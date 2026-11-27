@@ -16,6 +16,7 @@ var pagReveal = require("./pag-reveal.js");
 var pagTear = require("./pag-tear.js");
 var tearTemplate = require("./pag-tear-template.js");
 var packetSurface = require("./packet-surface.js");
+var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
 var tearFlights = tearFlight.plan(10);
 
@@ -110,7 +111,7 @@ var cardFace = require("./cardface.js").paint;
 /** A shared packet surface for the picker and its movement into the tear stage. */
 function paintSeriesPacket(s, rect, opacity, labelOpacity) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
-  packetSurface.draw(c,assets.pack(s.id),rect,s);
+  packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
   draw.text(s.name,cx,rect.y+rect.h+22,{size:15,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
   draw.text(s.desc,cx,rect.y+rect.h+41,{size:9.5,color:theme.bodyBright,align:"center",alpha:alpha});
@@ -121,7 +122,7 @@ function seriesRect(vp, index, at) {
   var h=Math.min(w*packetSurface.HEIGHT/packetSurface.WIDTH,Math.max(64,layout.contentH(vp)-130));
   w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
   var left=(W-w*count-gap*(count-1))/2;
-  return {x:left+index*(w+gap),y:layout.contentTop(vp)+68+Math.sin(at/700+index)*2,w:w,h:h};
+  return {x:left+index*(w+gap),y:layout.contentTop(vp)+68+(packMotion.reduced()?0:Math.sin(at/2600+index)*2),w:w,h:h};
 }
 function renderSeriesPick(vp, state, options) {
   options = options || {};
@@ -134,16 +135,17 @@ function renderSeriesPick(vp, state, options) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
     paintSeriesPacket(s,rect,opacity,1);
-    // The flat booster and its caption are one selectable option.
+    // The foil pouch and its caption are one selectable option.
     zones.push({id:"series",seriesId:s.id,rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h+48}});
   });
   return {zones:zones,contentH:layout.contentH(vp)};
 }
 function renderOpening(vp, state, anim) {
+  packMotion.leave();
   var at = anim.at, s = pack.seriesOf(anim.series), index = pack.SERIES.indexOf(s);
   renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
   var from = seriesRect(vp,index,at);
-  var target = pack.tearRect(layout.contentTop(vp));
+  var target = pack.tearRect(layout.contentTop(vp),vp);
   var rect = {x:animation.tween(from.x,target.x,at,pack.OPEN_MS,"inOutCubic"),
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
     w:animation.tween(from.w,target.w,at,pack.OPEN_MS,"inOutCubic"),
@@ -192,7 +194,7 @@ function renderTear(vp, state, anim) {
   var c = draw.getCtx();
   var opacity = c.globalAlpha;
 
-  var packet = pack.tearRect(top);
+  var packet = pack.tearRect(top,vp);
   var w = packet.w;
   var h = packet.h;
   var cx = W / 2;
@@ -203,7 +205,7 @@ function renderTear(vp, state, anim) {
   var exit = tearFlight.packet(fin);
 
   // 从真正的封口剥离；起手位置无需与它对齐，闭合时不画撕线。
-  var seamY = y0 + packetSurface.SEAM;
+  var seamY = y0 + packetSurface.SEAM * packet.h / packetSurface.HEIGHT;
   var direction = anim.tearDirection === -1 ? -1 : 1;
   var amp = 0.9 + p * 1.8; // 锯齿随进度变粗，撕口「裂长」
   var seed = (s.id.charCodeAt(0) || 1) * 0.37;
@@ -214,7 +216,7 @@ function renderTear(vp, state, anim) {
   // Cards leave the mouth separately, then converge on the unchanged ring slots.
   if (fin > 0) {
     tearFlights.forEach(function(flight) {
-      var frame = tearFlight.sample(flight,fin);
+      var frame = tearFlight.sample(flight,fin,{x:packet.x,y:packet.y-top,w:packet.w,h:packet.h});
       if (frame.opacity <= 0) return;
       c.save(); c.translate(frame.x,top+frame.y); c.rotate(frame.rotation*Math.PI/180);
       c.scale(frame.scaleX,frame.scaleY); c.globalAlpha *= frame.opacity;
@@ -244,7 +246,7 @@ function renderTear(vp, state, anim) {
 
   /** 有生成图就贴图，没有就退回渐变 */
   function body(img) {
-    packetSurface.draw(c,img,packet,s,{shadow:false,tilt:anim.tilt || 0});
+    packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false});
   }
 
   var img = assets.pack(s.id);
@@ -258,7 +260,7 @@ function renderTear(vp, state, anim) {
   c.globalAlpha *= exit.opacity;
   packetSurface.draw(c,img,packet,s,{shadowOnly:true,tilt:anim.tilt || 0});
 
-  if (p > 0) packetSurface.interior(c,{x:x0-5,y:seamY-20,w:160,h:40},s,Math.min(1,p*2));
+  if (p > 0) packetSurface.interior(c,{x:x0-5,y:seamY-20,w:w+10,h:40},s,Math.min(1,p*2));
   if (p <= 0) {
     body(img);
   } else {
@@ -762,6 +764,7 @@ function busy(state) {
   var anim = state.anim || {};
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;
   if (anim.kind === "tear") {
+    if (packMotion.busy(anim.series)) return true;
     // 撕开等玩家划；但撕通之后那条纸还在飘，这一段要连着出帧
     return Boolean(anim.doneAt) && now() - anim.doneAt < pack.TEAR_FINISH_MS;
   }
@@ -769,7 +772,7 @@ function busy(state) {
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
   if (anim.kind === "ring") return true; // 牌一直上下漂浮，得连着出帧
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
-  if (anim.kind === "pack") return true; // 呼吸动画
+  if (anim.kind === "pack") return !packMotion.reduced() || packMotion.busy(); // 呼吸动画
   return false;
 }
 
@@ -805,7 +808,20 @@ function pointOf(vp, state, roleId) {
   return null;
 }
 
+function hover(vp,state,x,y) {
+  packMotion.leave();
+  if(state.tab!=="today" || state.draw || !state.anim) return false;
+  var kind=state.anim.kind,rect,id;
+  if(kind==="pack") {
+    for(var i=0;i<pack.SERIES.length;i++) {var r=seriesRect(vp,i,now());if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h) {rect=r;id=pack.SERIES[i].id;break;}}
+  } else if(kind==="tear") {rect=pack.tearRect(layout.contentTop(vp),vp);id=state.anim.series;}
+  if(rect&&x>=rect.x&&x<=rect.x+rect.w&&y>=rect.y&&y<=rect.y+rect.h) packMotion.move(id,x,y,rect);
+  return kind==="pack" || kind==="tear";
+}
 module.exports = {
+  hover:hover,
+  leave:packMotion.leave,
+  resetMotion:packMotion.reset,
   render: render,
   busy: busy,
   hitRing: hitRing,

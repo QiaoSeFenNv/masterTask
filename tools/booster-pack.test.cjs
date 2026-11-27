@@ -21,7 +21,7 @@ function setup(height) {
 }
 test('Booster has the reference-style slender ratio and one geometry for Canvas and PAG',()=>{
   const r=pack.tearRect(92);
-  assert.equal(r.w,150);assert.equal(r.h,278);assert.ok(r.w/r.h<.56);
+  assert.equal(r.w,139);assert.equal(r.h,278);assert.equal(r.w/r.h,.5);assert.ok(r.w/r.h<.56);
   assert.equal(r.w,surface.WIDTH);assert.equal(r.h,surface.HEIGHT);
   assert.deepEqual(spec.packet,{x:r.x,y:r.y-92,width:r.w,height:r.h,seam:surface.SEAM,tiltDegrees:8,returnMs:260});
   const body=spec.textures.find(t=>t.name==='packet-body');assert.equal(body.width,r.w);assert.equal(body.height,r.h);
@@ -38,55 +38,53 @@ test('All three selectable boosters preserve the final aspect and fit small scre
     }
   }
 });
-test('Missing artwork and foil still paint a complete, labelled silver booster on frame one',()=>{
+test('Missing artwork and foil still paint a complete, labelled foil pouch on frame one',()=>{
   const {c,ops}=context();
-  for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:150,h:278},series,{shadow:false});
-  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===150&&op[4]===278).length,3);
-  for(const text of ['每日角色','TRADING CARD PACK','深海','暮色','晨曦','DAILY ROLES / 10 CARDS'])
+  for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
+  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,12);
+  for(const text of ['每日角色','DAILY ROLES · CARD PACK','深海','暮色','晨曦','MASTERTASK'])
     assert.ok(ops.some(op=>op[0]==='fillText'&&op[1]===text),text);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
 });
-test('Closed pack sides are straight and rounded only at the four tiny corners',()=>{
-  const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:150,h:278},pack.SERIES[0],{shadow:false});
-  const curves=ops.filter(op=>op[0]==='quadraticCurveTo');
-  assert.equal(curves.length,8); // Once for the clipping path, once for its outline.
-  for(const [,cx,cy,x,y] of curves) {
-    assert.ok([3,6,144,147].includes(cx)&&[3,6,144,147].includes(x));
-    assert.ok([2,5,273,276].includes(cy)&&[2,5,273,276].includes(y));
-  }
-  assert.ok(ops.some(op=>op[0]==='lineTo'&&op[1]===147&&op[2]===273));
-  assert.ok(ops.some(op=>op[0]==='lineTo'&&op[1]===3&&op[2]===5));
+test('Pouch has serrated outer cuts, pinched sides and a notch at the tear seam',()=>{
+  const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
+  const path=ops.slice(ops.findIndex(op=>op[0]==='beginPath')+1,ops.findIndex(op=>op[0]==='closePath'));
+  assert.equal(path[0][0],'moveTo');assert.deepEqual(path[0].slice(1),[0,278*.0135]);
+  assert.ok(path.some(op=>op[0]==='lineTo'&&Math.abs(op[1]-139*.974)<1e-8&&Math.abs(op[2]-surface.SEAM)<1e-8));
+  assert.ok(path.some(op=>op[0]==='lineTo'&&op[1]===139*.007&&op[2]===278*.87));
+  assert.ok(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.001).length===40);
+  assert.ok(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.999).length===40);
 });
 test('Full-bleed print removes ornamental edges without distorting its circular illustration',()=>{
   const {c,ops}=context(),image={width:512,height:768};
-  surface.paint(c,image,{x:10,y:20,w:150,h:278},pack.SERIES[0],{shadow:false});
+  surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
   const op=ops.find(op=>op[0]==='drawImage');assert.equal(op[1],image);
   const [, ,sx,sy,sw,sh,dx,dy,dw,dh]=op;
   assert.ok(sx>0&&sy>0&&sx+sw<=512&&sy+sh<=768);assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-  assert.deepEqual([dx,dy,dw,dh],[5,34,140,224]);
+  assert.deepEqual([dx,dy,dw,dh],[0,0,139,278]);
 });
 test('Painter and flattened opening remain self-contained for the PAG texture builder',()=>{
   for(const painter of [surface.paint,surface.interior]) {
     const copy=vm.runInNewContext('('+painter.toString()+')');const {c}=context();
-    if(painter===surface.paint)copy(c,null,{x:0,y:0,w:150,h:278},pack.SERIES[0],{shadow:false});
+    if(painter===surface.paint)copy(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
     else copy(c,{x:0,y:0,w:160,h:40},pack.SERIES[0],1);
     assert.equal(c.globalAlpha,1);
   }
 });
-test('All strip and body textures use the updated whole-booster print, but keep the original 24-unit seam',()=>{
+test('All strip and body textures use the updated whole-booster print, and share the side-notch seam',()=>{
   const textures=require('../game/js/tear-textures.js'),calls=[];
   const painter=(c,image,rect)=>calls.push(rect);
   for(const t of spec.textures.filter(t=>t.name==='packet-body'||t.name.startsWith('strip-')))
     textures.paint(context().c,t.name,t.width,t.height,pack.SERIES[0],null,painter,null,null,spec.packet);
   assert.equal(calls.length,4);
-  for(const r of calls)assert.deepEqual(r,{x:0,y:0,w:150,h:278});
-  assert.equal(surface.SEAM,24);assert.ok(spec.textures.filter(t=>t.name.startsWith('strip-')).every(t=>t.height===42));
+  for(const r of calls)assert.deepEqual(r,{x:0,y:0,w:139,h:278});
+  assert.equal(surface.SEAM,46.5);assert.ok(spec.textures.filter(t=>t.name.startsWith('strip-')).every(t=>t.height===64));
 });
 test('Seal masks have the correct new dimensions and remain small project assets',()=>{
   for(const series of pack.SERIES) {
     const data=fs.readFileSync(require('node:path').join(__dirname,'../game/assets/packet-foil-'+series.id+'.png'));
     assert.equal(data.subarray(1,4).toString(),'PNG');assert.equal(data.readUInt32BE(16),surface.WIDTH*2);
-    assert.equal(data.readUInt32BE(20),surface.HEIGHT*2);assert.ok(data.length<40000,'seal-only PNG should stay below 40KB');
+    assert.equal(data.readUInt32BE(20),surface.HEIGHT*2);assert.ok(data.length<200000,'cached foil material should stay below 200KB');
   }
 });
 test('Dragging cached printing never rebuilds it; a late-loaded image or foil invalidates just the face',()=>{
@@ -96,13 +94,13 @@ test('Dragging cached printing never rebuilds it; a late-loaded image or foil in
     if(name==='./env.js')return {getWx:()=>wx};if(name==='./assets.js')return {foil:()=>foil};throw Error('Unexpected '+name);
   }};
   vm.runInNewContext(fs.readFileSync(require.resolve('../game/js/packet-surface.js'),'utf8'),scope);
-  const cache=scope.module.exports,{c}=context(),r={x:0,y:0,w:150,h:278},s=pack.SERIES[0];
+  const cache=scope.module.exports,{c}=context(),r={x:0,y:0,w:139,h:278},s=pack.SERIES[0];
   cache.draw(c,null,r,s);assert.equal(canvases.length,2);
   cache.draw(c,null,{...r,x:10,w:120,h:222.4},s);assert.equal(canvases.length,2);
   const image={width:512,height:768};cache.draw(c,image,r,s);assert.equal(canvases.length,3);
   foil={width:300,height:556};cache.draw(c,image,r,s);assert.equal(canvases.length,4);
   cache.draw(c,image,r,s);assert.equal(canvases.length,4);
-  assert.deepEqual(canvases.slice(1).map(c=>[c.width,c.height]),[[300,556],[300,556],[300,556]]);
+  assert.deepEqual(canvases.slice(1).map(c=>[c.width,c.height]),[[278,556],[278,556],[278,556]]);
 });
 test('The sealed booster and its tear instruction stay above navigation on a small phone',()=>{
   const {vp,state,ops}=setup(540);state.anim={kind:'tear',series:'deep',p:0};
@@ -119,4 +117,50 @@ test('Actual 320px browser safe-area metrics leave a readable gap beneath the se
   require('../game/js/packview.js').render(vp,state);
   const r=pack.tearRect(layout.contentTop(vp)),hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');
   assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
+});
+
+test('Cosmetic pointer motion is bounded, time-based and returns to rest',()=>{
+  const motion=require('../game/js/pack-motion.js'),r={x:0,y:0,w:139,h:278};motion.reset();
+  motion.sample('deep',0);motion.move('deep',139,0,r);
+  let pose;for(let t=16;t<=1500;t+=16)pose=motion.sample('deep',t);
+  assert.ok(pose.ry>7.9&&pose.ry<=8);assert.ok(pose.rx>5.9&&pose.rx<=6);assert.ok(pose.glow>.99&&pose.glow<=1);
+  const repeated=motion.sample('deep',1488);assert.deepEqual(repeated,pose);
+  motion.leave();for(let t=1504;t<4500;t+=16)pose=motion.sample('deep',t);
+  assert.equal(pose.rx,0);assert.equal(pose.ry,0);assert.equal(pose.glow,0);assert.equal(motion.busy(),false);
+  motion.reset();
+});
+test('Only the hovered pouch lights up; hovering never selects or mutates the offer',()=>{
+  const view=require('../game/js/packview.js'),motion=require('../game/js/pack-motion.js');motion.reset();
+  const {vp,state}=setup(667),zones=view.render(vp,state).zones,before=JSON.stringify(state);
+  const r=zones[1].rect;assert.equal(view.hover(vp,state,r.x+r.w,r.y+20),true);
+  let pose;for(let t=16;t<=1600;t+=16)pose=motion.sample('dusk',t);
+  assert.ok(pose.glow>.99);assert.equal(motion.sample('deep',1600).glow,0);assert.equal(JSON.stringify(state),before);
+  view.hover(vp,state,0,0);for(let t=1616;t<=4600;t+=16)pose=motion.sample('dusk',t);assert.equal(pose.glow,0);
+  motion.reset();
+});
+test('Reduced motion keeps pointer light but disables bag tilting and bobbing',()=>{
+  const motion=require('../game/js/pack-motion.js');const old=global.matchMedia;
+  try{global.matchMedia=()=>({matches:true});motion.reset();motion.move('deep',139,0,{x:0,y:0,w:139,h:278});
+    assert.deepEqual(motion.sample('deep',0),{rx:0,ry:0,mx:1,my:0,glow:1});assert.equal(motion.busy(),false);
+    const {vp,state}=setup(667),view=require('../game/js/packview.js'),clock=require('../game/js/animation.js');
+    const first=clock.withTime(0,()=>view.render(vp,state).zones),later=clock.withTime(2600,()=>view.render(vp,state).zones);
+    assert.deepEqual(first,later);assert.equal(view.busy(state),false);
+    motion.leave();motion.sample('deep',3000);assert.equal(motion.busy(),false);
+  }finally{global.matchMedia=old;motion.reset();}
+});
+
+test('Hidden picker poses cannot keep the waiting tear stage rendering forever',()=>{
+  const motion=require('../game/js/pack-motion.js'),view=require('../game/js/packview.js');motion.reset();
+  const r={x:0,y:0,w:139,h:278};motion.move('dusk',139,0,r);motion.sample('dusk',0);motion.leave();
+  const {vp,state}=setup(667);state.anim={kind:'tear',series:'deep',p:0};view.render(vp,state);
+  assert.equal(motion.busy(),true);assert.equal(motion.busy('deep'),false);assert.equal(view.busy(state),false);motion.reset();
+});
+test('Short-screen packets shrink without stretching and extraction still ends in the same ring',()=>{
+  const flight=require('../game/js/tear-flight.js');
+  for(const height of [460,480,540,667]){
+    const {vp,state,ops}=setup(height),top=layout.contentTop(vp),r=pack.tearRect(top,vp);state.anim={kind:'tear',series:'deep',p:0};
+    require('../game/js/packview.js').render(vp,state);assert.equal(r.w/r.h,.5);
+    const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
+    const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));
+  }
 });

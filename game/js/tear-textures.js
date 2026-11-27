@@ -1,8 +1,8 @@
 /** Static PAG textures derived from the existing packet artwork; no new illustration. */
 function paint(ctx, name, width, height, series, image, packetPainter, interiorPainter, foil, packet) {
   var c = ctx;
-  var seam = packet ? packet.seam : 24;
-  var packetWidth = packet ? packet.width : 150;
+  var seam = packet ? packet.seam : 46.5;
+  var packetWidth = packet ? packet.width : 139;
   var packetHeight = packet ? packet.height : 278;
   var accent = series.accent;
   var seed = (series.id.charCodeAt(0) || 1) * 0.37;

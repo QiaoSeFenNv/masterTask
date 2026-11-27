@@ -1,36 +1,36 @@
 {
-  "version": 1,
+  "version": 2,
   "width": 375,
   "height": 500,
   "frameRate": 60,
   "durationMs": 2200,
   "transparent": true,
   "packet": {
-    "x": 112.5,
+    "x": 118,
     "y": 48,
-    "width": 150,
+    "width": 139,
     "height": 278,
-    "seam": 24,
+    "seam": 46.5,
     "tiltDegrees": 8,
     "returnMs": 260
   },
   "textures": [
     {
       "name": "strip-flat",
-      "width": 150,
-      "height": 42,
+      "width": 139,
+      "height": 64,
       "imageIndex": 0
     },
     {
       "name": "strip-curl",
-      "width": 150,
-      "height": 42,
+      "width": 139,
+      "height": 64,
       "imageIndex": 1
     },
     {
       "name": "strip-fold",
-      "width": 150,
-      "height": 42,
+      "width": 139,
+      "height": 64,
       "imageIndex": 2
     },
     {
@@ -41,13 +41,13 @@
     },
     {
       "name": "packet-mouth",
-      "width": 160,
+      "width": 149,
       "height": 40,
       "imageIndex": 4
     },
     {
       "name": "packet-body",
-      "width": 150,
+      "width": 139,
       "height": 278,
       "imageIndex": 5
     },

@@ -8,8 +8,8 @@ function smooth(v){v=clamp(v);return v*v*(3-2*v);}
 function plan(count){
   return pack.ring(count,0,0,0).map(function(slot,rank){return {slot:slot,start:(FIRST_MS+rank*GAP_MS)/DURATION_MS,rank:rank,count:count};});
 }
-function sample(flight,p){
-  var slot=flight.slot,packetRect=pack.tearRect(0),cx=packetRect.x+packetRect.w/2,seam=packetRect.y+packetSurface.SEAM;
+function sample(flight,p,rectangle){
+  var slot=flight.slot,packetRect=rectangle||pack.tearRect(0),cx=packetRect.x+packetRect.w/2,seam=packetRect.y+packetSurface.SEAM*packetRect.h/packetSurface.HEIGHT;
   var ms=clamp(p)*DURATION_MS,u=clamp((ms-flight.start*DURATION_MS)/SLIDE_MS),slide=smooth(u);
   var spread=smooth((ms-(DURATION_MS-SPREAD_MS))/SPREAD_MS),exit=packet(p);
   var stackX=cx+(flight.rank-(flight.count-1)/2)*.35,stackY=128-flight.rank*.35;

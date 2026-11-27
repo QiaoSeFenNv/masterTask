@@ -150,7 +150,11 @@ var clamp01 = animation.clamp01;
 var easeOut = animation.easing.outCubic;
 var easeBack = animation.easing.outBack;
 
-function tearRect(top) { return {x:187.5-packetSurface.WIDTH/2,y:top+48,w:packetSurface.WIDTH,h:packetSurface.HEIGHT}; }
+function tearRect(top, vp) {
+  var h=vp?Math.min(packetSurface.HEIGHT,Math.max(64,require("./layout.js").contentH(vp)-80)):packetSurface.HEIGHT;
+  var w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
+  return {x:187.5-w/2,y:top+48,w:w,h:h};
+}
 
 module.exports = {
   OPEN_MS: OPEN_MS,

@@ -23,7 +23,9 @@
     "test:web": "node tools/web-check.cjs",
     "test:pages": "node --test tools/latest-pages.test.cjs tools/collection.test.cjs",
     "test:pack": "node --test tools/booster-pack.test.cjs",
-    "test:pack:web": "node tools/booster-pack-web-check.cjs"
+    "test:pack:web": "node tools/booster-pack-web-check.cjs",
+    "test:holo": "node tools/sync-roles.cjs && node --test tools/holo-card.test.cjs",
+    "test:holo:web": "node tools/holo-card-web-check.cjs"
   },
   "devDependencies": {
     "libpag-miniprogram": "4.3.51",

@@ -100,7 +100,7 @@ test('a left gesture never paints a cached right-facing first frame, then reuses
 });
 test('pouch seal and PAG clipping share the same upper opening, keeping the printed body intact',()=>{
   assert.equal(spec.packet.seam,require('../game/js/packet-surface.js').SEAM);
-  assert.equal(spec.packet.seam,24);assert.ok(spec.textures.filter(t=>t.name.startsWith('strip-')).every(t=>t.height===42));
+  assert.equal(spec.packet.seam,46.5);assert.ok(spec.textures.filter(t=>t.name.startsWith('strip-')).every(t=>t.height===64));
   assert.equal(spec.textures.find(t=>t.name==='packet-mouth').height,40);
 });
 

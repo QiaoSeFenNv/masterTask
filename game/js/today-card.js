@@ -5,10 +5,13 @@ var layout = require('./layout.js');
 var theme = require('./theme.js');
 var animation = require('./animation.js');
 var cardface = require('./cardface.js');
+var holoCard = require('./holo-card.js');
 var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
-function createViewer() {
+function createViewer(config) {
+var holo=config && config.holo ? holoCard.createHoloState() : null;
+var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], ratio = 0, bounds = null;
 
@@ -20,6 +23,7 @@ function sync(state) {
   if (next !== key) {
     key = next; role = state.draw && state.draw.role;
     yaw = 0; pitch = 0; gesture = null; motion = null; textures = [null, null]; ratio = 0;
+    if(holo) {holoCard.reset(holo);material.release();}
   }
 }
 function sample(time) {
@@ -36,42 +40,88 @@ function settle(target) {
   sample(animation.now());
 }
 function begin(x, y) {
+  if(holo) {
+    if(!holoEnabled || motion || !follow(x,y)) return false;
+    gesture={exited:false};return true;
+  }
   sample(animation.now());
   gesture = {x:x, y:y, yaw:yaw, pitch:pitch}; motion = null;
 }
 function move(x, y) {
+  if(holo) {
+    if(!gesture || gesture.exited) return;
+    if(!follow(x,y)) {gesture.exited=true;holoCard.release(holo);}
+    return;
+  }
   if (!gesture || !bounds) return;
   yaw = gesture.yaw + (x - gesture.x) / bounds.w * PI;
   pitch = Math.max(-PI / 3, Math.min(PI / 3, gesture.pitch - (y - gesture.y) / bounds.h * 2));
 }
 function end(cancelled, tapped) {
   if (!gesture) return;
+  if(holo) {
+    var exited=gesture.exited;gesture=null;holoCard.release(holo);
+    if(tapped && !cancelled && !exited) flip();
+    return;
+  }
   gesture = null;
   settle(Math.round(yaw / PI) * PI + (tapped && !cancelled ? PI : 0));
 }
 function flip() {
   if (!role || gesture || motion) return;
+  if(holo) holoCard.release(holo);
   settle(Math.round(yaw / PI) * PI + PI);
 }
 function cancel() {
+  if(holo) holoCard.reset(holo);
   gesture = null; motion = null;
   yaw = Math.round(yaw / PI) * PI % (2 * PI); pitch = 0;
 }
 function reset() {
   key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;
-  textures=[null,null];ratio=0;bounds=null;
+  textures=[null,null];ratio=0;bounds=null;holoEnabled=false;
+  if(holo) {holoCard.reset(holo);material.release();}
 }
 function snapshot() {
   sample(animation.now());
-  return {yaw:yaw, pitch:pitch, back:Math.cos(yaw) < 0, busy:Boolean(motion), dragging:Boolean(gesture)};
+  return {yaw:yaw, pitch:pitch, back:Math.cos(yaw) < 0, busy:Boolean(motion || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
+    holo:holo ? {enabled:holoEnabled,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
+      glareX:holo.glareX,glareY:holo.glareY,holoOpacity:holo.holoOpacity,holoAngle:holo.holoAngle,
+      quality:holo.quality,active:holo.target.active} : null};
 }
 function rect(vp) {
   var h = Math.max(150, Math.min(TH, layout.contentH(vp) - 104));
   var w = h * TW / TH;
   return {x:(layout.W-w)/2, y:layout.contentTop(vp)+(layout.contentH(vp)-h-44)/2, w:w, h:h};
 }
+function pose() {
+  return {yaw:yaw+(holoEnabled?holo.tiltY*PI/180:0),pitch:pitch+(holoEnabled?holo.tiltX*PI/180:0)};
+}
+// Invert the same planar perspective used for drawing, not the inflated axis-aligned hit zone.
+function localPoint(x,y) {
+  if(!bounds) return null;
+  var r=bounds,p=pose(),cy=Math.cos(p.yaw),sy=Math.sin(p.yaw),cx=Math.cos(p.pitch),sx=Math.sin(p.pitch);
+  var px=x-r.x-r.w/2,py=y-r.y-r.h/2,z=Math.cos(yaw)<0?-1:1,d=900;
+  var a=d*cy-px*cx*sy,b=px*sx,c=d*sx*sy-py*cx*sy,e=d*cx+py*sx;
+  var u=px*(d-cx*cy*z)-d*sy*z,v=py*(d-cx*cy*z)+d*sx*cy*z,det=a*e-b*c;
+  if(Math.abs(det)<.0001) return null;
+  var lx=(u*e-b*v)/det,ly=(a*v-u*c)/det;
+  if(!isFinite(lx) || !isFinite(ly) || Math.abs(lx)>r.w/2 || Math.abs(ly)>r.h/2) return null;
+  return {nx:(Math.cos(yaw)<0?-lx:lx)/(r.w/2),ny:ly/(r.h/2)};
+}
+function follow(x,y) {
+  var p=localPoint(x,y);
+  if(!p) return false;
+  holoCard.setTarget(holo,p.nx,p.ny);return true;
+}
+function hover(x,y) {
+  if(!holoEnabled || gesture || motion) return false;
+  var p=localPoint(x,y);
+  return p?holoCard.setTarget(holo,p.nx,p.ny):holoCard.release(holo);
+}
+function leave() {return holoEnabled && !gesture ? holoCard.release(holo) : false;}
 function project(x, y, z, r) {
-  var cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+  var p=pose(),cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cx = Math.cos(p.pitch), sx = Math.sin(p.pitch);
   var px = x * cy + z * sy;
   var zz = -x * sy + z * cy;
   var py = y * cx - zz * sx;
@@ -188,9 +238,11 @@ function triangle(c, image, a,b,d, u,v,w) {
 function render(vp,state,options) {
   var options=options || {};
   sync(state); sample(animation.now());
+  holoEnabled=Boolean(holo && options.holoEnabled!==false && !(state.anim && state.anim.kind==='reveal'));
+  if(holo) holoCard.update(holo,animation.now(),holoEnabled,reducedMotion());
   if (!role) return {zones:[],contentH:layout.contentH(vp)};
   var r=options.rect || rect(vp); bounds=r;
-  var back=Math.cos(yaw)<0;
+  var back=Math.cos(yaw)<0,p=pose();
   var points=corners(r,back?-1:1),outline=silhouette(r,back?-1:1),rear=silhouette(r,back?1:-1);
   var c=draw.getCtx();
   c.save();c.translate(r.x+r.w/2,r.y+r.h+20);c.scale(1,.17);
@@ -198,20 +250,23 @@ function render(vp,state,options) {
   shadow.addColorStop(0,'rgba(18,15,22,.20)');shadow.addColorStop(1,'rgba(18,15,22,0)');
   c.fillStyle=shadow;c.fillRect(-r.w*.62,-r.w*.62,r.w*1.24,r.w*1.24);c.restore();
   c.save();
-  if(Math.abs(Math.sin(yaw))>.005 || Math.abs(pitch)>.005) {
+  if(Math.abs(Math.sin(p.yaw))>.005 || Math.abs(p.pitch)>.005) {
     for(var side=0;side<outline.length;side++) {
       var j=(side+1)%outline.length;path(c,[rear[side],rear[j],outline[j],outline[side]]);
-      c.fillStyle=side<10?'#dacda9':'#928062';c.fill();
+      c.fillStyle=holoEnabled?(side<10?'#d7dee7':'#8995a4'):(side<10?'#dacda9':'#928062');c.fill();
     }
   }
   var image=surface(back);
+  var showingHolo=holoEnabled && !back && !motion;
+  if(showingHolo) image=material.surface(image,holo);
   if (image && typeof c.transform === 'function') {
     // Rounded corners are projected with the face, including at steep angles.
     path(c,outline);c.clip();
-    if (Math.abs(Math.sin(yaw))<.0001 && Math.abs(pitch)<.0001) {
+    if (Math.abs(Math.sin(p.yaw))<.0001 && Math.abs(p.pitch)<.0001) {
       c.drawImage(image,r.x,r.y,r.w,r.h);
     } else {
-      var nx=6,ny=9,grid=[];
+      var reducedMesh=showingHolo && holo.quality==='reduced';
+      var nx=reducedMesh?2:6,ny=reducedMesh?3:9,grid=[];
       for (var gy=0;gy<=ny;gy++) for (var gx=0;gx<=nx;gx++) {
         grid.push(project((back?1-gx/nx:gx/nx)*r.w-r.w/2,gy/ny*r.h-r.h/2,back?-1:1,r));
       }
@@ -223,17 +278,20 @@ function render(vp,state,options) {
         triangle(c,image,a,b,d,u,v,w);triangle(c,image,b,e,d,v,z,w);
       }
     }
+    if(!showingHolo) {
     var light=c.createLinearGradient(r.x-r.w*.3*Math.sin(yaw),r.y,r.x+r.w,r.y+r.h);
     light.addColorStop(0,'rgba(255,255,255,0)');light.addColorStop(.45,'rgba(255,255,255,'+(Math.abs(Math.sin(yaw))*.13)+')');
     light.addColorStop(.65,'rgba(255,255,255,0)');light.addColorStop(1,'rgba(0,0,0,'+(Math.abs(Math.sin(pitch))*.16)+')');
     c.fillStyle=light;c.fillRect(r.x-r.w,r.y-r.h,r.w*3,r.h*3);
+    }
   } else {
     // Old Canvas implementations still show both sides and a compressed flip.
-    c.translate(r.x+r.w/2,r.y+r.h/2);c.scale(Math.max(.012,Math.abs(Math.cos(yaw)))*r.w/TW,Math.cos(pitch)*r.h/TH);
+    c.translate(r.x+r.w/2,r.y+r.h/2);c.scale(Math.max(.012,Math.abs(Math.cos(p.yaw)))*r.w/TW,Math.cos(p.pitch)*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back);
+    if(holoEnabled && !back) draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
   }
   c.restore();
-  if(options.hint!==false) draw.text('拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
+  if(options.hint!==false) draw.text(holo?'按住晃动看反光 · 轻点翻面':'拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
   var minX=Math.min.apply(null,points.map(function(p){return p.x}));
   var minY=Math.min.apply(null,points.map(function(p){return p.y}));
   var maxX=Math.max.apply(null,points.map(function(p){return p.x}));
@@ -241,8 +299,8 @@ function render(vp,state,options) {
   return {zones:[{id:options.zoneId || 'today-card',rect:{x:minX-10,y:minY-10,w:maxX-minX+20,h:maxY-minY+20}}],
     contentH:layout.contentH(vp)};
 }
-return {render:render,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,TURN_MS:TURN_MS};
+return {render:render,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,TURN_MS:TURN_MS};
 
 }
-module.exports=createViewer();
+module.exports=createViewer({holo:true});
 module.exports.create=createViewer;

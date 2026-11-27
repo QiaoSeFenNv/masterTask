@@ -176,7 +176,9 @@ function paint() {
   if (anim.kind === "opening" && time - anim.at >= pack.OPEN_MS) {
     store.enterTear();
   } else if ((anim.kind === "tear" || anim.kind === "tearFinish") && anim.doneAt) {
-    if (anim.kind === "tear") store.enterTearFinish(pagTear.begin(anim.doneAt, pack.seriesOf(anim.series),anim.tearDirection || 1), pagTear.status().durationMs);
+    var packetFits=pack.tearRect(layout.contentTop(v),v).h===require("./packet-surface.js").HEIGHT;
+    if (anim.kind === "tear") store.enterTearFinish(packetFits?pagTear.begin(anim.doneAt, pack.seriesOf(anim.series),anim.tearDirection || 1):"fallback", pagTear.status().durationMs);
+    if (!packetFits && st.anim.finishMode === "pag") store.fallbackTearFinish();
     if (st.anim.finishMode === "pag" && pagTear.status().mode !== "pag") store.fallbackTearFinish();
     if (time - st.anim.doneAt >= st.anim.finishMs) store.enterRing();
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
@@ -312,11 +314,14 @@ function firstTouch(e) {
 }
 
 function onTouchStart(e) {
+  if(drag && drag.card) return; // A second finger must not restart the card gesture.
   var t = firstTouch(e);
   if (!t) return;
   sfx.unlock();
   var p = toDesign(t);
-  var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(env.viewport())) : null;
+  var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
+  packview.hover(env.viewport(),store.state,localPack.x,localPack.y);
+  var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(env.viewport()),env.viewport()) : null;
   var packetPoint = entryPoint(p.x, p.y, "tear");
   function inPacket(point) {
     return packet && point.x >= packet.x - 12 && point.x <= packet.x + packet.w + 12 &&
@@ -343,8 +348,11 @@ function onTouchStart(e) {
   var controller=cardController(store.state);
   if(controller && zone && (zone.id==='today-card' || zone.id==='calendar-card')) {
     var cardPoint=controller===todayCard?entryPoint(p.x,p.y,''):p;
-    drag.card=controller;
-    controller.begin(cardPoint.x,cardPoint.y);
+    if(controller.begin(cardPoint.x,cardPoint.y)!==false) {
+      drag.card=controller;
+      drag.identifier=t.identifier;
+      requestFrame();
+    }
   }
 }
 
@@ -364,9 +372,30 @@ function tearDragging(st) {
   );
 }
 
+function cardTouch(e, ending) {
+  if(!drag || !drag.card || drag.identifier==null) return firstTouch(e);
+  var touches=ending?e.changedTouches:e.touches;
+  if(!touches) return null;
+  for(var i=0;i<touches.length;i++) if(touches[i].identifier===drag.identifier) return touches[i];
+  return null;
+}
+function onMouseMove(e) {
+  if(drag) return;
+  var packPoint=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
+  var localPack=entryPoint(packPoint.x,packPoint.y,(store.state.anim||{}).kind);
+  if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
+  if(!todayCardActive(store.state)) return;
+  var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
+  var local=entryPoint(p.x,p.y,'');
+  if(todayCard.hover(local.x,local.y)) requestFrame();
+}
+function onMouseLeave() {
+  packview.leave();requestFrame();
+  if(!drag && todayCard.leave()) requestFrame();
+}
 function onTouchMove(e) {
   if (!drag) return;
-  var t = firstTouch(e);
+  var t = cardTouch(e,false);
   if (!t) return;
   var p = toDesign(t);
   var dx = p.x - drag.startX;
@@ -377,7 +406,7 @@ function onTouchMove(e) {
   if(drag.card) {
     if(cardController(store.state)!==drag.card) {drag.card.cancel();return;}
     if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
-    if(drag.moved) {
+    if(drag.moved || drag.card===todayCard) {
       var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
       drag.card.move(cardPoint.x,cardPoint.y);
       requestFrame();
@@ -392,6 +421,7 @@ function onTouchMove(e) {
 
   // 使用实际划动距离；左右、上下、斜划都有效，点击和微小抖动不撕开。
   if (tearDragging(store.state)) {
+    var packPoint=entryPoint(p.x,p.y,"tear");packview.hover(env.viewport(),store.state,packPoint.x,packPoint.y);
     var stepX = p.x - (drag.prevX == null ? drag.startX : drag.prevX);
     var stepY = p.y - (drag.prevY == null ? drag.startY : drag.prevY);
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
@@ -435,6 +465,8 @@ function onTouchMove(e) {
 
 function onTouchEnd(e) {
   if (!drag) return;
+  packview.leave();
+  if(drag.card && e && !e.canceled && !cardTouch(e,true)) return;
   if (e && e.canceled) {
     var wasTearing = tearDragging(store.state);
     if (drag.card) { drag.card.end(true); requestFrame(); }
@@ -652,6 +684,7 @@ function fallbackKeyboard(w) {
 /* ---------------- 启动 ---------------- */
 
 function boot() {
+  packview.resetMotion();
   var w = env.getWx();
   env.refreshMetrics();
   bg.apply(); // 恢复上次选的背景模式；自动模式就按当前钟点
@@ -665,14 +698,19 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { todayCard.cancel(); calendarCard.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { packview.leave(); todayCard.cancel(); calendarCard.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {
     w.onTouchStart(onTouchStart);
     w.onTouchMove(onTouchMove);
     w.onTouchEnd(onTouchEnd);
+    if(typeof w.onTouchCancel==='function') w.onTouchCancel(function(e) {
+      onTouchEnd(Object.assign({},e,{canceled:true}));
+    });
   }
+  if(w && typeof w.onMouseMove==='function') w.onMouseMove(onMouseMove);
+  if(w && typeof w.onMouseLeave==='function') w.onMouseLeave(onMouseLeave);
   return runtime;
 }
 

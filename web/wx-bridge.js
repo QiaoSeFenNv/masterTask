@@ -1,6 +1,6 @@
 /** The small wx surface used by the existing Canvas game, backed by browser APIs. */
 export function installWechatBridge({canvas, surface, api, modal}) {
-  const events = {start: [], move: [], end: [], hide: [], show: []};
+  const events = {start: [], move: [], end: [], hide: [], show: [], hover: [], leave: []};
   const transientStorage = new Map();
   let mainCreated = false;
   let activePointer = null;
@@ -33,11 +33,13 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     emit('start', packet(lastPoint));
   });
   canvas.addEventListener('pointermove', event => {
+    if (activePointer === null && event.pointerType === 'mouse') {emit('hover', point(event)); return;}
     if (event.pointerId !== activePointer) return;
     event.preventDefault();
     lastPoint = point(event);
     emit('move', packet(lastPoint));
   });
+  canvas.addEventListener('pointerleave', () => {if (activePointer === null) emit('leave');});
   function finish(event, canceled) {
     if (event.pointerId !== activePointer) return;
     event.preventDefault();
@@ -142,6 +144,8 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     onTouchStart(callback) { events.start.push(callback); },
     onTouchMove(callback) { events.move.push(callback); },
     onTouchEnd(callback) { events.end.push(callback); },
+    onMouseMove(callback) { events.hover.push(callback); },
+    onMouseLeave(callback) { events.leave.push(callback); },
     onHide(callback) { events.hide.push(callback); },
     onShow(callback) { events.show.push(callback); },
     showModal(options) { modal(options); },

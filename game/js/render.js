@@ -209,7 +209,8 @@ function renderIdle(vp, state) {
 
 /** 已抽卡：以可旋转的双面角色卡作为今日页主体。 */
 function renderDrawn(vp, state) {
-  return todayCard.render(vp, state);
+  return todayCard.render(vp, state, {holoEnabled:state.tab==='today' &&
+    state.status==='ready' && !(state.anim && state.anim.kind) && !state.selected});
 }
 
 /* ==================== 日历 ==================== */
