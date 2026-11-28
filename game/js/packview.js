@@ -446,8 +446,8 @@ function cardShadow(slot, w, h) {
   c.translate(slot.x, slot.y + h / 2);
   c.scale(rx, ry);
   var shadow = draw.radialGradient(0, 0, 0, 0, 0, 1, [
-    [0, "rgba(0,0,0,0.64)"], [0.30, "rgba(0,0,0,0.38)"],
-    [0.65, "rgba(0,0,0,0.11)"], [1, "rgba(0,0,0,0)"],
+    [0, "rgba(0,0,0,0.34)"], [0.30, "rgba(0,0,0,0.16)"],
+    [0.65, "rgba(0,0,0,0.05)"], [1, "rgba(0,0,0,0)"],
   ]);
   c.fillStyle = shadow;
   c.fillRect(-1, -1, 2, 2);

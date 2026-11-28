@@ -265,10 +265,10 @@ function render(vp,state,options) {
   var back=Math.cos(yaw)<0,p=pose();
   var points=corners(r,back?-1:1),outline=silhouette(r,back?-1:1),rear=silhouette(r,back?1:-1);
   var c=draw.getCtx();
-  c.save();c.translate(r.x+r.w/2,r.y+r.h+20);c.scale(1,.17);
-  var shadow=draw.radialGradient(0,0,0,0,0,r.w*.62,
-    [[0,'rgba(18,15,22,.20)'],[1,'rgba(18,15,22,0)']]);
-  c.fillStyle=shadow;c.fillRect(-r.w*.62,-r.w*.62,r.w*1.24,r.w*1.24);c.restore();
+  c.save();c.translate(r.x+r.w/2,r.y+r.h+14);c.scale(1,.12);
+  var shadow=draw.radialGradient(0,0,0,0,0,r.w*.72,
+    [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']]);
+  c.fillStyle=shadow;c.fillRect(-r.w*.72,-r.w*.72,r.w*1.44,r.w*1.44);c.restore();
   c.save();
   if(Math.abs(Math.sin(p.yaw))>.005 || Math.abs(p.pitch)>.005) {
     for(var side=0;side<outline.length;side++) {
