@@ -11,6 +11,7 @@ var env = require("./env.js");
 var todayCard = require("./today-card.js");
 var cardface = require("./cardface.js");
 var roleArt = require("./role-art.js");
+var assets = require("./assets.js");
 
 var W = layout.W;
 var PAD = layout.PAD;
@@ -343,7 +344,41 @@ function renderCollection(vp, state) {
 
 /* ==================== 详情弹层 ==================== */
 
+var sheetCache = null;
+assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; });
+
+/** Cache the transparent overlay, not the page underneath it. */
 function renderSheet(vp, state) {
+  if (!state.selected) { sheetCache = null; return []; }
+  var main = draw.getCanvas(), c = draw.getCtx();
+  var key = JSON.stringify([state.selected, vp.width, vp.height, vp.safeTop, vp.safeBottom,
+    state.scroll || 0, state.sheetScroll || 0, theme.phase, theme.sheetFill, theme.scrim,
+    theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
+    theme.gold, theme.packTop, theme.packBottom]);
+  if (!main || !main.width || !main.height) return paintSheet(vp, state);
+  if (!sheetCache || sheetCache.owner !== main || sheetCache.width !== main.width || sheetCache.height !== main.height) {
+    try {
+      var api = env.getWx();
+      var off = api && typeof api.createOffscreenCanvas === "function" &&
+        api.createOffscreenCanvas({type:"2d", width:main.width, height:main.height});
+      if (!off || off === main || !off.getContext("2d")) return paintSheet(vp, state);
+      sheetCache = {img:off, owner:main, width:main.width, height:main.height};
+    } catch (e) { return paintSheet(vp, state); }
+  }
+  if (sheetCache.key !== key) {
+    sheetCache.zones = draw.withCanvas(sheetCache.img, function (offCtx) {
+      offCtx.setTransform(1,0,0,1,0,0);offCtx.clearRect(0,0,main.width,main.height);
+      offCtx.setTransform(main.width/env.DESIGN_WIDTH,0,0,main.width/env.DESIGN_WIDTH,0,0);
+      return paintSheet(vp, state);
+    });
+    sheetCache.key = key;
+  }
+  try { c.drawImage(sheetCache.img,0,0,W,vp.height); }
+  catch (e) { sheetCache = null; return paintSheet(vp, state); }
+  return sheetCache.zones;
+}
+
+function paintSheet(vp, state) {
   var sel = state.selected;
   if (!sel) return [];
   var zones = [];
@@ -461,7 +496,6 @@ module.exports = {
   renderTabbar: renderTabbar,
   renderToday: renderToday,
   renderIdle: renderIdle,
-  renderDrawn: renderDrawn,
   renderDrawn: renderDrawn,
   renderCalendar: renderCalendar,
   renderCollection: renderCollection,

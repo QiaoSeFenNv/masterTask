@@ -1,5 +1,5 @@
 /** Static PAG textures derived from the existing packet artwork; no new illustration. */
-function paint(ctx, name, width, height, series, image, packetPainter, interiorPainter, foil, packet) {
+function paint(ctx, name, width, height, series, image, packetPainter, interiorPainter, foil, packet, packetBitmap) {
   var c = ctx;
   var seam = packet ? packet.seam : 46.5;
   var packetWidth = packet ? packet.width : 139;
@@ -28,7 +28,12 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     else { var g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,series.top);g.addColorStop(.5,series.mid);g.addColorStop(1,series.bottom);c.fillStyle=g;c.fillRect(0,0,w,h); }
   }
   function packetArtwork() {
-    if(packetPainter)packetPainter(c,image,{x:0,y:0,w:packetWidth,h:packetHeight},series,{shadow:false,foil:foil});
+    if(packetBitmap) {
+      // All three strips and the body crop the same sealed packet, including its foil/folds.
+      var cropHeight=Math.min(height,packetHeight);
+      c.drawImage(packetBitmap,0,0,packetBitmap.width,packetBitmap.height*cropHeight/packetHeight,
+        0,0,packetWidth,cropHeight);
+    } else if(packetPainter)packetPainter(c,image,{x:0,y:0,w:packetWidth,h:packetHeight},series,{shadow:false,foil:foil});
     else artwork(packetWidth,packetHeight);
   }
   c.clearRect(0,0,width,height);

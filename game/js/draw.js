@@ -9,6 +9,49 @@ var env = require("./env.js");
 var ctx = null;
 var canvas = null;
 
+// Contexts own gradients/metrics; WeakMap does not retain retired offscreen surfaces.
+var gradientCaches = new WeakMap();
+var lineCaches = new WeakMap();
+var GRADIENT_LIMIT = 128;
+var LINE_LIMIT = 256;
+
+function cacheFor(store) {
+  var c = getCtx();
+  var cache = store.get(c);
+  var w = canvas && canvas.width, h = canvas && canvas.height;
+  if (!cache || cache.width !== w || cache.height !== h) {
+    cache = { width: w, height: h, entries: new Map() };
+    store.set(c, cache);
+  }
+  return cache.entries;
+}
+
+function remember(cache, key, value, limit) {
+  if (cache.size >= limit) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+  return value;
+}
+
+function cachedGradient(kind, coordinates, stops) {
+  var cache = cacheFor(gradientCaches);
+  var key = JSON.stringify([kind, coordinates, stops]);
+  var value = cache.get(key);
+  if (value) return value;
+  var c = getCtx();
+  var g = c[kind].apply(c, coordinates);
+  for (var i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+  return remember(cache, key, g, GRADIENT_LIMIT);
+}
+
+/** Coordinates stay local: Canvas applies the current transform when filling. */
+function gradient(x0, y0, x1, y1, stops) {
+  return cachedGradient("createLinearGradient", [x0, y0, x1, y1], stops);
+}
+
+function radialGradient(x0, y0, r0, x1, y1, r1, stops) {
+  return cachedGradient("createRadialGradient", [x0, y0, r0, x1, y1, r1], stops);
+}
+
 function init(c) {
   canvas = c;
   ctx = canvas.getContext("2d");
@@ -73,24 +116,17 @@ function roundRect(x, y, w, h, r) {
 }
 
 function linearGradient(x, y, w, h, colors, angle) {
-  var c = getCtx();
   var deg = angle == null ? 135 : angle;
   var rad = (deg * Math.PI) / 180;
   var cx = x + w / 2;
   var cy = y + h / 2;
   var len = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
-  var g = c.createLinearGradient(
-    cx - Math.cos(rad) * len,
-    cy - Math.sin(rad) * len,
-    cx + Math.cos(rad) * len,
-    cy + Math.sin(rad) * len
-  );
-  var stops = colors && colors.length ? colors : ["#2a2135", "#1a1522"];
-  for (var i = 0; i < stops.length; i++) {
-    var p = stops.length === 1 ? 0 : i / (stops.length - 1);
-    g.addColorStop(p, stops[i]);
-  }
-  return g;
+  var colorsOf = colors && colors.length ? colors : ["#2a2135", "#1a1522"];
+  var stops = colorsOf.map(function (color, i) {
+    return [colorsOf.length === 1 ? 0 : i / (colorsOf.length - 1), color];
+  });
+  return gradient(cx - Math.cos(rad) * len, cy - Math.sin(rad) * len,
+    cx + Math.cos(rad) * len, cy + Math.sin(rad) * len, stops);
 }
 
 function fillRect(x, y, w, h, color) {
@@ -101,13 +137,16 @@ function fillRect(x, y, w, h, color) {
 
 function fillGradientRect(x, y, w, h, colors, angle, radius) {
   var c = getCtx();
-  c.fillStyle = linearGradient(x, y, w, h, colors, angle);
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = linearGradient(0, 0, w, h, colors, angle);
   if (radius) {
-    roundRect(x, y, w, h, radius);
+    roundRect(0, 0, w, h, radius);
     c.fill();
   } else {
-    c.fillRect(x, y, w, h);
+    c.fillRect(0, 0, w, h);
   }
+  c.restore();
 }
 
 function strokeRoundRect(x, y, w, h, r, color, lineWidth) {
@@ -208,9 +247,11 @@ function text(str, x, y, opts) {
   c.textBaseline = o.baseline || "alphabetic";
   if (o.alpha != null) c.globalAlpha = o.alpha;
   if (o.shadow) {
-    c.shadowColor = o.shadow.color || "rgba(0,0,0,0.35)";
-    c.shadowBlur = o.shadow.blur || 0;
-    c.shadowOffsetY = o.shadow.y || 0;
+    // A second glyph pass, not a blurred intermediate surface.
+    c.shadowColor = "rgba(0,0,0,0)";
+    c.fillStyle = o.shadow.color || "rgba(0,0,0,0.35)";
+    c.fillText(String(str), x + (o.shadow.x || 0), y + (o.shadow.y || 0));
+    c.fillStyle = o.color || "#efe9df";
   }
   c.fillText(String(str), x, y);
   c.restore();
@@ -239,27 +280,34 @@ function wrapText(str, x, y, maxWidth, lineHeight, opts) {
   c.textBaseline = "alphabetic";
   if (o.alpha != null) c.globalAlpha = o.alpha;
 
-  var chars = String(str).split("");
-  var lines = [];
-  var line = "";
-  for (var i = 0; i < chars.length; i++) {
-    var test = line + chars[i];
-    if (c.measureText(test).width > maxWidth && line.length > 0) {
-      lines.push(line);
-      line = chars[i];
-    } else {
-      line = test;
+  var cache = cacheFor(lineCaches);
+  var key = JSON.stringify([String(str), maxWidth, c.font, maxLines]);
+  var lines = cache.get(key);
+  if (!lines) {
+    var chars = String(str).split("");
+    lines = [];
+    var line = "";
+    for (var i = 0; i < chars.length; i++) {
+      var test = line + chars[i];
+      if (c.measureText(test).width > maxWidth && line.length > 0) {
+        lines.push(line);
+        line = chars[i];
+      } else {
+        line = test;
+      }
     }
-  }
-  if (line) lines.push(line);
+    if (line) lines.push(line);
 
-  if (lines.length > maxLines) {
-    lines = lines.slice(0, maxLines);
-    var last = lines[maxLines - 1];
-    while (last.length && c.measureText(last + "…").width > maxWidth) {
-      last = last.slice(0, -1);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length && c.measureText(last + "…").width > maxWidth) {
+        last = last.slice(0, -1);
+      }
+      lines[maxLines - 1] = last + "…";
     }
-    lines[maxLines - 1] = last + "…";
+
+    remember(cache, key, lines, LINE_LIMIT);
   }
 
   for (var j = 0; j < lines.length; j++) {
@@ -278,6 +326,8 @@ module.exports = {
   clear: clear,
   roundRect: roundRect,
   linearGradient: linearGradient,
+  gradient: gradient,
+  radialGradient: radialGradient,
   fillRect: fillRect,
   fillGradientRect: fillGradientRect,
   strokeRoundRect: strokeRoundRect,

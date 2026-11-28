@@ -19,7 +19,7 @@ function paint(x, y, w, h, r, role, opts) {
     serif: true,
     color: "#ffffff",
     align: "center",
-    shadow: { color: "rgba(0,0,0,0.35)", blur: 8, y: 1 },
+    shadow: { color: "rgba(0,0,0,0.35)", y: 1 },
   });
   if (o.tagline !== false) {
     draw.text(role.tagline || "", x + w / 2, y + h * 0.74, {

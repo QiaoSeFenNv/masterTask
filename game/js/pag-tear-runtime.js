@@ -61,6 +61,45 @@ function checkFile(file) {
     }finally{layers.delete();}
   });
 }
+/** One packet painting and one atlas readback; copy contiguous RGBA rows into each upload. */
+function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
+  var artwork=assets.pack(series.id),foil=assets.foil(series.id),packet=template.packet;
+  var packetBitmap=makeCanvas('2d',Math.round(packet.width*ratio),Math.round(packet.height*ratio));
+  resource.bitmaps.push(packetBitmap);
+  var packetCtx=packetBitmap.getContext('2d');packetCtx.setTransform(ratio,0,0,ratio,0,0);
+  packetSurface.paint(packetCtx,artwork,{x:0,y:0,w:packet.width,h:packet.height},series,{shadow:false,foil:foil});
+  var slots=template.textures.map(function(texture){return {
+    texture:texture,width:Math.round(texture.width*ratio),height:Math.round(texture.height*ratio),x:0,y:0,
+  };});
+  var atlasWidth=Math.max.apply(null,slots.map(function(slot){return slot.width;}));
+  var x=0,y=0,rowHeight=0;
+  slots.slice().sort(function(a,b){return b.height-a.height;}).forEach(function(slot){
+    if(x+slot.width>atlasWidth){y+=rowHeight;x=0;rowHeight=0;}
+    slot.x=x;slot.y=y;x+=slot.width;rowHeight=Math.max(rowHeight,slot.height);
+  });
+  var atlas=makeCanvas('2d',atlasWidth,y+rowHeight);resource.bitmaps.push(atlas);
+  var c=atlas.getContext('2d');
+  slots.forEach(function(slot){
+    var texture=slot.texture;
+    c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
+    c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
+    textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap);
+    c.restore();
+  });
+  // ImageData is straight RGBA. SDK 4.3.51 copies fromPixels before returning.
+  var data=c.getImageData(0,0,atlas.width,atlas.height).data;
+  slots.forEach(function(slot){
+    var rowBytes=slot.width*4,pixels=new Uint8Array(rowBytes*slot.height);
+    for(var row=0;row<slot.height;row++){
+      var offset=((slot.y+row)*atlas.width+slot.x)*4;
+      pixels.set(data.subarray(offset,offset+rowBytes),row*rowBytes);
+    }
+    var image=sdk.PAGImage.fromPixels(pixels,slot.width,slot.height,pixelTypes.ColorType.RGBA_8888,pixelTypes.AlphaType.Unpremultiplied);
+    resource.images.push(image);file.replaceImage(slot.texture.imageIndex,image);
+  });
+  // These CPU surfaces are preparation-only, not retained for the lifetime of the PAG view.
+  resource.bitmaps.forEach(function(bitmap){bitmap.width=1;bitmap.height=1;});resource.bitmaps=[];
+}
 function create(series) {
   return preload().then(function(runtime){
     var sdk=runtime.sdk,ratio=Math.max(1,Math.min(2,env.size().pixelRatio||1));
@@ -68,17 +107,7 @@ function create(series) {
     var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],poseControls:[],direction:1};
     return sdk.PAGFile.load(runtime.bytes).then(function(file){
       resource.file=file;checkFile(file);
-      var artwork=assets.pack(series.id),foil=assets.foil(series.id);
-      template.textures.forEach(function(texture){
-        var bitmap=makeCanvas('2d',Math.round(texture.width*ratio),Math.round(texture.height*ratio));resource.bitmaps.push(bitmap);
-        var c=bitmap.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);
-        textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,template.packet);
-        // SDK 4.3.51 uploads OffscreenCanvas bytes without premultiplying them.
-        // ImageData is straight RGBA; declare that explicitly instead of making pale edges additive.
-        var pixels=c.getImageData(0,0,bitmap.width,bitmap.height).data;
-        var image=sdk.PAGImage.fromPixels(pixels,bitmap.width,bitmap.height,pixelTypes.ColorType.RGBA_8888,pixelTypes.AlphaType.Unpremultiplied);
-        resource.images.push(image);file.replaceImage(texture.imageIndex,image);
-      });
+      prepareImages(resource,sdk,file,series,ratio,pixelTypes);
       // Reuse matrices for direction changes; no extra file, view, GL buffer or frame allocation.
       [0,1,2,4,5].forEach(function(index){
         var list=file.getLayersByEditableIndex(index,5);
@@ -89,20 +118,27 @@ function create(series) {
       // SDK applies DPR itself. Keep tear at <=1.5x for sharper cards with 44% fewer pixels than 2x.
       var dpr=Math.max(1,env.size().pixelRatio||1),scale=Math.min(1.5,dpr);
       resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
-      resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true,depth:false,stencil:false,antialias:false});
+      resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
       if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');
       return sdk.PAGView.init(file,resource.canvas,{firstFrame:false});
     }).then(function(view){
       resource.view=view;resource.durationMs=template.durationMs;resource.frameRate=template.frameRate;
-      // Frame zero hides the curl, fibers and cards. Decode them now, before the swipe.
-      var warming=Promise.resolve();
-      [0,.08,.60,0].forEach(function(progress){warming=warming.then(function(){view.setProgress(progress);return view.flush();});});
-      return warming;
-    }).then(function(){
       resource.renderCanvas=makeCanvas("2d",resource.canvas.width,resource.canvas.height);
       resource.renderCanvas.isPAGFrame=true;resource.renderCtx=resource.renderCanvas.getContext("2d");
       if(!resource.renderCtx)throw new Error("PAG tear frame snapshot is unavailable");
-      copyFrame(resource);return resource;
+      // Frame zero hides the curl, fibers and cards. Decode them now, before the swipe.
+      var warming=Promise.resolve();
+      [0,.08,.60,0].forEach(function(progress,index){warming=warming.then(function(){
+        view.setProgress(progress);return view.flush().then(function(result){
+          if(index===3){
+            if(result===false)throw new Error("PAG tear initial frame was not rendered");
+            copyFrame(resource);
+          }
+        });
+      });});
+      return warming;
+    }).then(function(){
+      return resource;
     }).catch(function(error){destroy(resource);throw error;});
   });
 }
@@ -125,10 +161,12 @@ function setDirection(resource,progress,direction){
   });
 }
 function copyFrame(resource){
-  var c=resource.renderCtx;c.clearRect(0,0,resource.renderCanvas.width,resource.renderCanvas.height);c.drawImage(resource.canvas,0,0);
+  // Consume the GL frame in the flush microtask, before the non-preserved buffer is discarded.
+  var c=resource.renderCtx,op=c.globalCompositeOperation;c.globalCompositeOperation="copy";
+  try{c.drawImage(resource.canvas,0,0);}finally{c.globalCompositeOperation=op;}
 }
 function flush(resource,progress,direction){
   resource.view.setProgress(progress);setDirection(resource,progress,direction==null?resource.direction:direction);
-  return resource.view.flush().then(function(result){copyFrame(resource);return result;});
+  return resource.view.flush().then(function(result){if(result!==false)copyFrame(resource);return result;});
 }
 module.exports={supported:shared.supported,preload:preload,create:create,flush:flush,destroy:destroy};

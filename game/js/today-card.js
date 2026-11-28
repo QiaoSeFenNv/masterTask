@@ -218,6 +218,26 @@ function surface(back) {
     return canvas;
   } catch (_) { return null; }
 }
+/** Fixed gradient ramps move/rotate with the light; tilt only changes their opacity. */
+function paintLight(c,r) {
+  var white=Math.abs(Math.sin(yaw))*.13,black=Math.abs(Math.sin(pitch))*.16;
+  if (!white && !black) return;
+  var dx=r.w*(1+.3*Math.sin(yaw)),dy=r.h,length=Math.sqrt(dx*dx+dy*dy);
+  var span=Math.max(r.w,r.h)*4,alpha=c.globalAlpha;
+  c.save();c.beginPath();c.rect(r.x-r.w,r.y-r.h,r.w*3,r.h*3);c.clip();
+  c.translate(r.x-r.w*.3*Math.sin(yaw),r.y);c.rotate(Math.atan2(dy,dx));c.scale(length,1);
+  if (white) {
+    c.globalAlpha=alpha*white;
+    c.fillStyle=draw.gradient(0,0,1,0,[[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
+    c.fillRect(-span/length,-span,span*2/length,span*2);
+  }
+  if (black) {
+    c.globalAlpha=alpha*black;
+    c.fillStyle=draw.gradient(0,0,1,0,[[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']]);
+    c.fillRect(-span/length,-span,span*2/length,span*2);
+  }
+  c.restore();
+}
 /** Affine triangles of a small mesh approximate a projective texture without WebGL. */
 function triangle(c, image, a,b,d, u,v,w) {
   var det=(v.x-u.x)*(w.y-u.y)-(w.x-u.x)*(v.y-u.y);
@@ -246,8 +266,8 @@ function render(vp,state,options) {
   var points=corners(r,back?-1:1),outline=silhouette(r,back?-1:1),rear=silhouette(r,back?1:-1);
   var c=draw.getCtx();
   c.save();c.translate(r.x+r.w/2,r.y+r.h+20);c.scale(1,.17);
-  var shadow=c.createRadialGradient(0,0,0,0,0,r.w*.62);
-  shadow.addColorStop(0,'rgba(18,15,22,.20)');shadow.addColorStop(1,'rgba(18,15,22,0)');
+  var shadow=draw.radialGradient(0,0,0,0,0,r.w*.62,
+    [[0,'rgba(18,15,22,.20)'],[1,'rgba(18,15,22,0)']]);
   c.fillStyle=shadow;c.fillRect(-r.w*.62,-r.w*.62,r.w*1.24,r.w*1.24);c.restore();
   c.save();
   if(Math.abs(Math.sin(p.yaw))>.005 || Math.abs(p.pitch)>.005) {
@@ -266,7 +286,7 @@ function render(vp,state,options) {
       c.drawImage(image,r.x,r.y,r.w,r.h);
     } else {
       var reducedMesh=showingHolo && holo.quality==='reduced';
-      var nx=reducedMesh?2:6,ny=reducedMesh?3:9,grid=[];
+      var nx=reducedMesh?2:4,ny=reducedMesh?3:6,grid=[];
       for (var gy=0;gy<=ny;gy++) for (var gx=0;gx<=nx;gx++) {
         grid.push(project((back?1-gx/nx:gx/nx)*r.w-r.w/2,gy/ny*r.h-r.h/2,back?-1:1,r));
       }
@@ -279,10 +299,7 @@ function render(vp,state,options) {
       }
     }
     if(!showingHolo) {
-    var light=c.createLinearGradient(r.x-r.w*.3*Math.sin(yaw),r.y,r.x+r.w,r.y+r.h);
-    light.addColorStop(0,'rgba(255,255,255,0)');light.addColorStop(.45,'rgba(255,255,255,'+(Math.abs(Math.sin(yaw))*.13)+')');
-    light.addColorStop(.65,'rgba(255,255,255,0)');light.addColorStop(1,'rgba(0,0,0,'+(Math.abs(Math.sin(pitch))*.16)+')');
-    c.fillStyle=light;c.fillRect(r.x-r.w,r.y-r.h,r.w*3,r.h*3);
+    paintLight(c,r);
     }
   } else {
     // Old Canvas implementations still show both sides and a compressed flip.

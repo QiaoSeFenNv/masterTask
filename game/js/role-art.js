@@ -14,15 +14,16 @@ function paint(rect, role, opts) {
     c.save();
     draw.roundRect(rect.x, rect.y, rect.w, rect.h, rect.r);
     c.clip();
-    var shade = c.createLinearGradient(0, rect.y + rect.h * 0.45, 0, rect.y + rect.h);
-    shade.addColorStop(0, "rgba(0,0,0,0)");
-    shade.addColorStop(1, "rgba(0,0,0,0.82)");
+    c.translate(rect.x, rect.y);
+    var shade = draw.gradient(0, rect.h * 0.45, 0, rect.h, [
+      [0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.82)"],
+    ]);
     c.fillStyle = shade;
-    c.fillRect(rect.x, rect.y, rect.w, rect.h);
+    c.fillRect(0, 0, rect.w, rect.h);
     c.restore();
     draw.text(role.name || "", rect.x + rect.w / 2, rect.y + rect.h - 38, {
       size: 15, weight: "600", serif: true, color: "#ffffff", align: "center",
-      shadow: { color: "rgba(0,0,0,0.45)", blur: 8, y: 1 },
+      // The cached dark caption gradient supplies contrast without a text blur.
     });
     draw.text("抽到 " + role.times + " 次", rect.x + rect.w / 2, rect.y + rect.h - 18, {
       size: 10, color: "rgba(255,255,255,0.85)", align: "center",

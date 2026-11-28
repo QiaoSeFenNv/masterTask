@@ -9,7 +9,7 @@
  * 每次启动、每个屏幕尺寸看到的都一样，不会自己跳动。
  *
  * 切换：paint() 每帧检查时段，变了就做一个 1.2s 的交叉淡入，
- * 旧背景先冻结成一张离屏图再逐帧淡出，避免每帧重画两份星点。
+ * 星空和背景图合成为离屏快照；旧快照淡出，主画布每帧只 blit 一次。
  */
 
 var draw = require("./draw.js");
@@ -173,85 +173,115 @@ PAINTERS[dayphase.NIGHT] = paintNight;
 PAINTERS[dayphase.MORNING] = paintMorning;
 PAINTERS[dayphase.MIDDAY] = paintMidday;
 
-/* ---------------- 交叉淡入 ---------------- */
+/* ---------------- 缓存与交叉淡入 ---------------- */
 
-var fading = null; // { img, start }
+var fading = null; // Frozen, background-only composite; never snapshots the cleared UI canvas.
 var current = "";
+var base = null;
+var scene = null;
 
-/** 把当前画布截成一张离屏图；拿不到就算了，下次直接硬切 */
-function snapshot(canvas) {
-  if (!canvas) return null;
-  var w = canvas.width;
-  var h = canvas.height;
-  var api = env.getWx();
-  if (!api || typeof api.createOffscreenCanvas !== "function") return null;
+function surface(canvas) {
+  if (!canvas || !canvas.width || !canvas.height) return null;
   try {
-    var off = api.createOffscreenCanvas({ type: "2d", width: w, height: h });
-    if (!off || !off.getContext) return null;
-    off.getContext("2d").drawImage(canvas, 0, 0);
-    return off;
-  } catch (e) {
-    return null;
-  }
+    var api = env.getWx();
+    if (!api || typeof api.createOffscreenCanvas !== "function") return null;
+    var off = api.createOffscreenCanvas({ type: "2d", width: canvas.width, height: canvas.height });
+    return off && off !== canvas && off.getContext("2d") ? off : null;
+  } catch (e) { return null; }
 }
 
-/* ---------------- 主流程 ---------------- */
-
-/** 现在该画哪个时段：以 theme 里已经 apply 好的为准，保证底色和文字同步 */
 function activePhase() {
   return theme.phase || dayphase.phase();
 }
 
+/** Prepare only; backdrop.paint commits after app.js has applied pin/unpin for this frame. */
 function paint(vp) {
-  var ctx = draw.getCtx();
   var canvas = draw.getCanvas();
-  var w = vp.width || DESIGN_W;
-  var h = vp.height;
+  var w = vp.width || DESIGN_W, h = vp.height;
   var want = activePhase();
-
-  if (!current) {
-    current = want;
-  } else if (want !== current) {
-    // 换时段：先把旧画面截下来，盖在新背景上淡出
-    var old = snapshot(canvas);
+  var key = JSON.stringify([want, w, h, canvas && canvas.width, canvas && canvas.height,
+    theme.bg, theme.bgTop, theme.bgMid, theme.bgBottom]);
+  if (base && base.key === key && base.owner === canvas) return base.img;
+  var resized = base && (base.owner !== canvas || base.width !== canvas.width || base.height !== canvas.height || base.w !== w || base.h !== h);
+  if (resized) { fading = null; scene = null; }
+  if (current && current !== want) {
+    var old = scene ? scene.img : base && base.img;
     if (old) fading = { img: old, start: animation.now() };
-    current = want;
+    scene = null;
   }
-
-  var painter = PAINTERS[current] || paintNight;
-  painter(ctx, w, h);
-
-  if (fading) {
-    var t = animation.progress(fading.start, FADE_MS);
-    if (t >= 1) {
-      fading = null;
-    } else {
-      ctx.save();
-      ctx.globalAlpha = animation.tween(1, 0, fading.start, FADE_MS, "inOutCubic");
-      try {
-        ctx.drawImage(fading.img, 0, 0, w, h);
-      } catch (e) {
-        fading = null;
-      }
-      ctx.restore();
-    }
+  current = want;
+  var off = surface(canvas);
+  base = null;
+  if (off) {
+    draw.withCanvas(off, function (c) {
+      c.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
+      (PAINTERS[current] || paintNight)(c, w, h);
+    });
+    base = { key: key, img: off, owner: canvas, width: canvas.width, height: canvas.height, w: w, h: h };
   }
+  return off;
 }
 
-/** 测试用：钉死某个时段，下次 paint 直接换成它 */
+function paintFade(c, w, h) {
+  if (!fading) return;
+  c.save();
+  c.globalAlpha = animation.tween(1, 0, fading.start, FADE_MS, "inOutCubic");
+  c.drawImage(fading.img, 0, 0, w, h);
+  c.restore();
+}
+
+/** Combine stars, wallpaper and transient fades offscreen; one main-canvas blit even during fades. */
+function compose(vp, layer) {
+  paint(vp);
+  var canvas = draw.getCanvas(), c = draw.getCtx();
+  var w = vp.width || DESIGN_W, h = vp.height;
+  var image = layer && layer.image, alpha = layer && layer.alpha || 0;
+  var layerKey = layer && layer.key || "";
+  if (fading && animation.progress(fading.start, FADE_MS) >= 1) fading = null;
+  if (!base) {
+    // Old runtimes without offscreen canvases retain the complete, uncached background.
+    (PAINTERS[current] || paintNight)(c, w, h);
+    draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+    paintFade(c, w, h);
+    return Boolean(image);
+  }
+  if (!scene) {
+    var off = surface(canvas);
+    if (off) scene = { img: off };
+  }
+  if (!scene) {
+    c.drawImage(base.img, 0, 0, w, h);
+    return draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+  }
+  if (scene.base !== base.img || scene.image !== image || scene.alpha !== alpha ||
+      scene.key !== layerKey || scene.fade || fading) {
+    draw.withCanvas(scene.img, function (offCtx) {
+      offCtx.setTransform(1, 0, 0, 1, 0, 0);
+      offCtx.clearRect(0, 0, canvas.width, canvas.height);
+      offCtx.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
+      offCtx.drawImage(base.img, 0, 0, w, h);
+      draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+      paintFade(offCtx, w, h);
+    });
+    scene.base = base.img; scene.image = image; scene.alpha = alpha;
+    scene.key = layerKey; scene.fade = Boolean(fading);
+  }
+  c.drawImage(scene.img, 0, 0, w, h);
+  return Boolean(image);
+}
+
 function forcePhase(p) {
   theme.apply(p);
-  current = "";
-  fading = null;
+  current = ""; fading = null; base = null; scene = null;
 }
 
-/** 交叉淡入还在跑吗（外层据此继续排下一帧） */
 function isFading() {
   return Boolean(fading);
 }
 
 module.exports = {
   paint: paint,
+  compose: compose,
   forcePhase: forcePhase,
   isFading: isFading,
   STAR_COUNT: STAR_COUNT,

@@ -93,7 +93,7 @@ function destroy(resource) {
       if (extension) extension.loseContext();
     } catch (e) {}
   }
-  var canvases = [resource.canvas, resource.bitmap];
+  var canvases = [resource.canvas, resource.glCanvas, resource.bitmap];
   for (var j = 0; j < canvases.length; j++) {
     if (canvases[j]) { canvases[j].width = 1; canvases[j].height = 1; }
   }
@@ -101,7 +101,7 @@ function destroy(resource) {
 function create(role) {
   return preload().then(function (runtime) {
     var sdk = runtime.sdk;
-    var resource = { view: null, file: null, image: null, canvas: null, bitmap: null, gl: null };
+    var resource = { view: null, file: null, image: null, canvas: null, glCanvas: null, bitmap: null, gl: null };
     return sdk.PAGFile.load(runtime.bytes).then(function (file) {
       resource.file = file;
       if (file.width() !== template.width || file.height() !== template.height ||
@@ -121,27 +121,45 @@ function create(role) {
       // SDK 4.3.51 applies device DPR in PAGView.init. Bound the final GL buffer to 2x.
       var dpr = Math.max(1, env.size().pixelRatio || 1);
       var scale = Math.min(2, dpr);
-      resource.canvas = makeCanvas("webgl", Math.round(template.width * scale / dpr), Math.round(template.height * scale / dpr));
-      resource.gl = resource.canvas.getContext("webgl", {
-        alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true,
+      resource.glCanvas = makeCanvas("webgl", Math.round(template.width * scale / dpr), Math.round(template.height * scale / dpr));
+      resource.gl = resource.glCanvas.getContext("webgl", {
+        alpha: true, premultipliedAlpha: true,
         depth: false, stencil: false, antialias: false,
       });
       if (!resource.gl) throw new Error("PAG WebGL context is unavailable");
-      return sdk.PAGView.init(file, resource.canvas, { firstFrame: false });
+      return sdk.PAGView.init(file, resource.glCanvas, { firstFrame: false });
     }).then(function (view) {
       resource.view = view;
       resource.durationMs = template.durationMs;
       resource.frameRate = template.frameRate;
+      // pag-reveal.js reads resource.canvas on later RAFs, so expose a stable 2D frame there.
+      resource.canvas = makeCanvas("2d", resource.glCanvas.width, resource.glCanvas.height);
+      resource.canvas.isPAGFrame = true;
+      resource.renderCtx = resource.canvas.getContext("2d");
+      if (!resource.renderCtx) throw new Error("PAG reveal frame snapshot is unavailable");
       view.setProgress(0);
-      return view.flush();
+      return view.flush().then(function (result) {
+        if (result === false) throw new Error("PAG reveal initial frame was not rendered");
+        copyFrame(resource);
+      });
     }).then(function () { return resource; }).catch(function (error) {
       destroy(resource);
       throw error;
     });
   });
 }
+function copyFrame(resource) {
+  // No delayed GL readback or screenshot API: preserve only the already-flushed 2D bitmap.
+  var c = resource.renderCtx, op = c.globalCompositeOperation;
+  c.globalCompositeOperation = "copy";
+  try { c.drawImage(resource.glCanvas, 0, 0); }
+  finally { c.globalCompositeOperation = op; }
+}
 function flush(resource, progress) {
   resource.view.setProgress(progress);
-  return resource.view.flush();
+  return resource.view.flush().then(function (result) {
+    if (result !== false) copyFrame(resource);
+    return result;
+  });
 }
 module.exports = { supported: supported, preload: preload, create: create, flush: flush, destroy: destroy };

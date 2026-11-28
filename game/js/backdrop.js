@@ -14,7 +14,7 @@
  * 拉伸后四边正好落回底色里；alpha 又低，看不出变形。
  */
 
-var draw = require("./draw.js");
+var starfield = require("./starfield.js");
 var assets = require("./assets.js");
 var theme = require("./theme.js");
 var dayphase = require("./dayphase.js");
@@ -81,18 +81,16 @@ function fadeFactor() {
 function paint(vp) {
   var series = seriesFor();
   var img = assets.bg(series);
-  if (!img) return false;
 
-  if (series !== lastKey) {
+
+  if (img && series !== lastKey) {
     if (lastKey) fadeAt = animation.now();
     lastKey = series;
   }
 
   var a = baseAlpha() * fadeFactor();
-  if (a <= 0) return false;
-
-  var w = vp.width || draw.unit(375);
-  return draw.image(img, 0, 0, w, vp.height, 0, a, "stretch");
+  // Commit after pin/unpin, rather than drawing the wallpaper over a separate starfield blit.
+  return starfield.compose(vp, { image: img, alpha: a, key: series + ":" + pinned });
 }
 
 /** 过场里钉住某个系列的外景 */

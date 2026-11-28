@@ -400,6 +400,24 @@ function spinOf(state) {
   return (state && state.ringSpin) || 0;
 }
 
+var ringStarts = new WeakMap();
+/** Dampen the existing bob to rest; rendering, hit tests and takeoff share the same pose. */
+function ringOf(state, top, time) {
+  var anim = state.anim || {}, start = ringStarts.get(state);
+  if (anim.kind === "ring" && (!start || start.anim !== anim)) {
+    start = { anim: anim, at: anim.at || 0 };
+    ringStarts.set(state, start);
+  }
+  var elapsed = Math.max(0, (time == null ? now() : time) - (start ? start.at : anim.at || 0));
+  var amplitude = packMotion.reduced() ? 0 : 1 - animation.easing.outCubic(pack.clamp01(elapsed / pack.TOP_MS));
+  var list = pack.ring(state.offer.length, spinOf(state), top, Math.min(elapsed, pack.TOP_MS));
+  list.forEach(function (slot) {
+    var rest = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
+    slot.y = rest + (slot.y - rest) * amplitude;
+  });
+  return list;
+}
+
 /** 某张已点开的牌翻面进度 0..1 */
 function flipOf(state, roleId) {
   var at = (state.pickedAt || {})[roleId];
@@ -427,11 +445,10 @@ function cardShadow(slot, w, h) {
   c.globalAlpha *= 0.10 + pack.clamp01(slot.depth) * 0.22;
   c.translate(slot.x, slot.y + h / 2);
   c.scale(rx, ry);
-  var shadow = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  shadow.addColorStop(0, "rgba(0,0,0,0.64)");
-  shadow.addColorStop(0.30, "rgba(0,0,0,0.38)");
-  shadow.addColorStop(0.65, "rgba(0,0,0,0.11)");
-  shadow.addColorStop(1, "rgba(0,0,0,0)");
+  var shadow = draw.radialGradient(0, 0, 0, 0, 0, 1, [
+    [0, "rgba(0,0,0,0.64)"], [0.30, "rgba(0,0,0,0.38)"],
+    [0.65, "rgba(0,0,0,0.11)"], [1, "rgba(0,0,0,0)"],
+  ]);
   c.fillStyle = shadow;
   c.fillRect(-1, -1, 2, 2);
   c.restore();
@@ -441,7 +458,7 @@ function renderRing(vp, state, anim) {
   var zones = [];
   var top = layout.contentTop(vp);
   var s = pack.seriesOf(anim.series);
-  var list = pack.ring(state.offer.length, spinOf(state), top);
+  var list = ringOf(state, top);
   var c = draw.getCtx();
 
   draw.text("左右拖动转一圈，点三张", W / 2, top + 8, {
@@ -559,7 +576,7 @@ function renderTop(vp, state, anim) {
   var c = draw.getCtx();
   var picked = pickedRolesOf(state);
   // 冻结起飞位置，飞行过程中不再跟随环的漂浮重新算起点。
-  var list = pack.ring(state.offer.length, spinOf(state), top, anim.at);
+  var list = ringOf(state, top, anim.at);
   var from = {};
   list.forEach(function (slot) {
     var role = state.offer[slot.i];
@@ -770,7 +787,15 @@ function busy(state) {
   }
   if (anim.kind === "tearFinish") return now() - anim.doneAt < anim.finishMs;
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
-  if (anim.kind === "ring") return true; // 牌一直上下漂浮，得连着出帧
+  if (anim.kind === "ring") {
+    if (!packMotion.reduced() && since(anim) < pack.TOP_MS) return true;
+    if (anyFlipping(state)) return true;
+    var pickedAt = state.pickedAt || {};
+    for (var id in pickedAt) {
+      if (now() - pickedAt[id] < pack.FLIP_MS / 2 + 660) return true;
+    }
+    return false; // Dragging/picking already invalidates through the store subscription.
+  }
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
   if (anim.kind === "pack") return !packMotion.reduced() || packMotion.busy(); // 呼吸动画
   return false;
@@ -781,7 +806,7 @@ function hitRing(vp, state, x, y) {
   var anim = state.anim || {};
   if (anim.kind !== "ring") return "";
   var top = layout.contentTop(vp);
-  var list = pack.ring(state.offer.length, spinOf(state), top);
+  var list = ringOf(state, top);
   // 命中按绘制顺序的逆序找（近的优先）
   for (var i = list.length - 1; i >= 0; i--) {
     var slot = list[i];
@@ -800,7 +825,7 @@ function hitRing(vp, state, x, y) {
 /** 某张牌现在在屏幕上的中心点（测试和小游戏里都用得上） */
 function pointOf(vp, state, roleId) {
   var top = layout.contentTop(vp);
-  var list = pack.ring(state.offer.length, spinOf(state), top);
+  var list = ringOf(state, top);
   for (var i = 0; i < list.length; i++) {
     var role = state.offer[list[i].i];
     if (role && role.id === roleId) return { x: list[i].x, y: list[i].y };

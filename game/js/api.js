@@ -4,9 +4,10 @@
  */
 
 const env = require("./env.js");
+const config = require("./config.js");
 
 const TOKEN_KEY = "roles_token";
-const BASE_URL = "http://127.0.0.1:3000";
+// 服务端地址见 game/js/config.js（开发版走本地，体验版/正式版走 PROD_BASE_URL）。
 
 let token = null;
 let loginPromise = null;
@@ -16,7 +17,7 @@ function wx() {
 }
 
 function baseUrl() {
-  return BASE_URL;
+  return config.baseUrl();
 }
 
 function getToken() {

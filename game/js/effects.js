@@ -14,13 +14,15 @@ function halo(rect, color, strength) {
   var x = rect.x + rect.w / 2;
   var y = rect.y + rect.h / 2;
   var radius = Math.max(rect.w, rect.h) * 0.85;
-  var g = c.createRadialGradient(x, y, 0, x, y, radius);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "rgba(0,0,0,0)");
+  var local = typeof c.translate === "function" && typeof c.scale === "function";
+  var g = local ? draw.radialGradient(0, 0, 0, 0, 0, 1, [[0, color], [1, "rgba(0,0,0,0)"]]) :
+    draw.radialGradient(x, y, 0, x, y, radius, [[0, color], [1, "rgba(0,0,0,0)"]]);
   c.save();
   c.globalAlpha *= animation.clamp01(strength) * 0.42;
+  if (local) { c.translate(x, y); c.scale(radius, radius); }
   c.fillStyle = g;
-  c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  if (local) c.fillRect(-1, -1, 2, 2);
+  else c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   c.restore();
 }
 
@@ -61,19 +63,24 @@ function sweep(rect, p) {
   var c = draw.getCtx();
   var band = rect.w * 0.45;
   var x = rect.x - rect.h * 0.35 - band + p * (rect.w + rect.h * 0.35 + band * 2);
-  var g = c.createLinearGradient(x, rect.y, x + band, rect.y);
-  g.addColorStop(0, "rgba(255,255,255,0)");
-  g.addColorStop(0.5, "rgba(255,255,255,0.52)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
+  var local = typeof c.translate === "function" && typeof c.scale === "function";
+  var stops = [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.52)"], [1, "rgba(255,255,255,0)"]];
+  var g = local ? draw.gradient(0, 0, 1, 0, stops) : draw.gradient(x, rect.y, x + band, rect.y, stops);
   c.save();
   draw.roundRect(rect.x, rect.y, rect.w, rect.h, rect.r || 12);
   c.clip();
   c.fillStyle = g;
   c.beginPath();
-  c.moveTo(x, rect.y);
-  c.lineTo(x + band, rect.y);
-  c.lineTo(x + band + rect.h * 0.35, rect.y + rect.h);
-  c.lineTo(x + rect.h * 0.35, rect.y + rect.h);
+  if (local) {
+    c.translate(x, rect.y); c.scale(band, 1);
+    c.moveTo(0, 0); c.lineTo(1, 0);
+    c.lineTo(1 + rect.h * 0.35 / band, rect.h);
+    c.lineTo(rect.h * 0.35 / band, rect.h);
+  } else {
+    c.moveTo(x, rect.y); c.lineTo(x + band, rect.y);
+    c.lineTo(x + band + rect.h * 0.35, rect.y + rect.h);
+    c.lineTo(x + rect.h * 0.35, rect.y + rect.h);
+  }
   c.closePath();
   c.fill();
   c.restore();
