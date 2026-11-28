@@ -17,7 +17,7 @@ async function packTemplate(spec,data) {
 }
 async function main() {
   const spec=JSON.parse(await fs.readFile(path.join(ROOT,'tools/pag/reveal-template.json'),'utf8'));
-  const result=await packTemplate(spec,await fs.readFile(path.join(ROOT,'game/assets/pag/reveal.pag')));
+  const result=await packTemplate(spec,await fs.readFile(path.join(ROOT,'tools/pag/reveal.pag')));
   console.log('Packaged PAG template ('+result.bytes+' bytes): '+result.sha256);
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

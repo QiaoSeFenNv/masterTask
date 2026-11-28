@@ -37,30 +37,29 @@ test('Every registered image ships, and portraits are not eagerly preloaded', ()
   const {assets, requests} = setup();
   for (const file of Object.values(assets.FILES)) assert.ok(fs.existsSync(path.join(__dirname, '../game/assets', file)), file);
   assets.preload(); assets.preload();
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 4);
   assert.ok(requests.every(image => !image.source.includes('role-')));
 });
 test('Portraits load once on demand and notify the renderer when ready', () => {
   const {assets, requests} = setup(); let redraws = 0;
   assets.onLoad(() => redraws++);
   assert.equal(assets.role('detective'), null); assets.role('detective');
-  assert.equal(requests.length, 1); assert.equal(assets.pending(), 1);
+  assert.equal(requests.length, 2); assert.equal(assets.pending(), 2);
   requests[0].onload();
-  assert.equal(assets.role('detective'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 0);
+  assert.equal(assets.role('detective'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
 });
 test('Unfinished portraits use painted scenery without requesting nonexistent files', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  for (const role of roles) {
-    assert.ok(assets.role(role.id), role.id);
-    if (role.id !== 'detective') assert.equal(requests.length, 7);
-  }
+  for (const role of roles) assets.role(role.id);
   assert.equal(requests.length, 7);
+  requests.forEach(image => image.onload());
+  for (const role of roles) assert.ok(assets.role(role.id), role.id);
 });
 test('Failed portrait decoding retains scenery without retry storms', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  assets.role('detective'); requests[6].onerror();
+  assets.role('detective'); requests[4].onerror(); requests[5].onload();
   for (let i = 0; i < 3; i++) assert.equal(assets.role('detective'), assets.bg('deep'));
-  assert.equal(requests.length, 7); assert.equal(assets.pending(), 0);
+  assert.equal(requests.length, 6); assert.equal(assets.pending(), 0);
 });
 test('First frame is a complete gradient card, without the old emoji artwork', () => {
   const {art, ops} = setup(false);

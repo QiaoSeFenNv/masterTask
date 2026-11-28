@@ -20,7 +20,7 @@ async function packTearTemplate(spec,data,root=ROOT) {
 }
 async function main() {
   const spec=JSON.parse(await fs.readFile(path.join(ROOT,'tools/pag/tear-template.json'),'utf8'));
-  const result=await packTearTemplate(spec,await fs.readFile(path.join(ROOT,'game/assets/pag/tear.pag')));
+  const result=await packTearTemplate(spec,await fs.readFile(path.join(ROOT,'tools/pag/tear.pag')));
   console.log('Packaged tear.pag ('+result.bytes+' bytes): '+result.sha256);
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

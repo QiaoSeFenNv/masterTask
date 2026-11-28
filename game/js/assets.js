@@ -1,7 +1,8 @@
 /**
  * 图片资源：卡包外表、场景背景和已完成的角色油画。
  *
- * 全部懒加载：没加载好时返回 null，调用方自己退回纯渐变的画法，
+ * 启动预加载卡包和当前时段背景，其余按需加载；没加载好时返回 null，
+ * 调用方自己退回纯渐变的画法，
  * 所以启动第一帧永远是完整的，图片到了下一帧自然顶上去。
  *
  * 只在有 wx.createImage 的环境里真的去加载（小游戏 / 模拟器）；
@@ -25,9 +26,10 @@ var sounds = {};
 var FILES = {};
 PACK_IDS.forEach(function (id) {
   FILES["pack:" + id] = "pack-" + id + ".jpg";
-  FILES["foil:" + id] = "packet-foil-" + id + ".png";
   FILES["bg:" + id] = "bg-" + id + ".jpg";
 });
+
+FILES["foil:shared"] = "packet-foil-deep.png";
 
 // Only register artwork that actually ships; missing portraits must not issue 404s.
 FILES["role:detective"] = "role-detective.jpg";
@@ -85,8 +87,11 @@ function load(key, file) {
 function preload() {
   if (kicked) return;
   kicked = true;
+  // Match backdrop's phase mapping, including the restored manual theme.
+  var phase = require("./theme.js").phase;
+  var currentBg = { night: "deep", morning: "dusk", midday: "dawn" }[phase] || "deep";
   Object.keys(FILES).forEach(function (k) {
-    if (k.indexOf("role:") !== 0 && k.indexOf("foil:") !== 0) load(k, FILES[k]);
+    if (k.indexOf("pack:") === 0 || k === "bg:" + currentBg) load(k, FILES[k]);
   });
 }
 
@@ -102,14 +107,17 @@ function pack(seriesId) {
 
 /** Transparent satin highlights for seals and folds; the original art stays separate. */
 function foil(seriesId) {
-  var key = "foil:" + seriesId;
-  if (FILES[key]) load(key, FILES[key]);
+  if (PACK_IDS.indexOf(seriesId) < 0) return null;
+  var key = "foil:shared";
+  load(key, FILES[key]);
   return get(key);
 }
 
 /** 卡包背景（正方形） */
 function bg(seriesId) {
-  return get("bg:" + seriesId);
+  var key = "bg:" + seriesId;
+  if (FILES[key]) load(key, FILES[key]);
+  return get(key);
 }
 
 /** Role portraits load only when a visible, unlocked card requests one. */

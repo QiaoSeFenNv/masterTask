@@ -82,7 +82,7 @@ test('All strip and body textures use the updated whole-booster print, and share
 });
 test('Seal masks have the correct new dimensions and remain small project assets',()=>{
   for(const series of pack.SERIES) {
-    const data=fs.readFileSync(require('node:path').join(__dirname,'../game/assets/packet-foil-'+series.id+'.png'));
+    const data=fs.readFileSync(require('node:path').join(__dirname,'../game/assets/packet-foil-deep.png'));
     assert.equal(data.subarray(1,4).toString(),'PNG');assert.equal(data.readUInt32BE(16),surface.WIDTH*2);
     assert.equal(data.readUInt32BE(20),surface.HEIGHT*2);assert.ok(data.length<200000,'cached foil material should stay below 200KB');
   }
@@ -164,3 +164,4 @@ test('Short-screen packets shrink without stretching and extraction still ends i
     const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));
   }
 });
+

@@ -49,7 +49,7 @@ test('Canvas composition failure is a sticky fallback, including a queued flush'
   await c.settled();assert.equal(c.begin(1,deep),'fallback');assert.equal(a.destroyed.length,1);assert.match(c.status().error,/canvas failed/);await c.release();
 });
 test('tear-only packaging matches its raw file and rejects a reveal contract or damaged PAG',async()=>{
-  const {validate,packTearTemplate}=require('./pack-pag-tear.cjs'),data=await fs.readFile(path.join(__dirname,'../game/assets/pag/tear.pag'));
+  const {validate,packTearTemplate}=require('./pack-pag-tear.cjs'),data=await fs.readFile(path.join(__dirname,'./pag/tear.pag'));
   const temporary=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'roles-tear-pack-'));
   let packaged;
   try{await packTearTemplate(spec,data,temporary);packaged=require(path.join(temporary,'game/data/tear-pag.js'));}

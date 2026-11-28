@@ -41,6 +41,10 @@ var state = {
 };
 
 var listeners = [];
+var STATS_TTL_MS = 10000;
+var statsUpdatedAt = null;
+var statsRequest = null;
+var statsVersion = 0;
 
 function subscribe(fn) {
   listeners.push(fn);
@@ -108,6 +112,7 @@ function loadToday() {
   return api
     .get("/api/draw/today")
     .then(function (res) {
+      if (state.date && state.date !== res.date) invalidateStats();
       state.date = res.date;
       state.draw = layout.normalizeDraw(res.drawn ? res.draw : null);
       prepareScratch(res.drawn ? res.draw : null);
@@ -130,11 +135,40 @@ function loadToday() {
     });
 }
 
-function loadStats() {
-  return api
-    .get("/api/stats")
+function invalidateStats() {
+  statsUpdatedAt = null;
+  statsRequest = null;
+  statsVersion++;
+}
+
+/** Share fresh stats and in-flight requests between today and collection. */
+function fetchStats() {
+  var age = Date.now() - statsUpdatedAt;
+  if (statsUpdatedAt !== null && age >= 0 && age < STATS_TTL_MS) return Promise.resolve(state.stats);
+  if (statsRequest) return statsRequest;
+  var version = statsVersion;
+  var request = api.get("/api/stats")
     .then(function (s) {
+      // A draw/checkin may finish while an older stats request is still pending.
+      if (version !== statsVersion) return fetchStats();
       state.stats = s;
+      statsUpdatedAt = Date.now();
+      return s;
+    })
+    .then(function (s) {
+      if (statsRequest === request) statsRequest = null;
+      return s;
+    }, function (err) {
+      if (statsRequest === request) statsRequest = null;
+      throw err;
+    });
+  statsRequest = request;
+  return request;
+}
+
+function loadStats() {
+  return fetchStats()
+    .then(function () {
       emit();
     })
     .catch(function () {
@@ -331,6 +365,7 @@ function confirmPick() {
   return api
     .post("/api/draw", { roleId: target })
     .then(function (d) {
+      invalidateStats();
       state.date = d.date;
       state.draw = layout.normalizeDraw(d);
       prepareScratch(d);
@@ -375,6 +410,7 @@ function redrawToday() {
   return api
     .post("/api/draw/redraw", {})
     .then(function () {
+      invalidateStats();
       state.shifting = false;
       // 服务端已经作废今天的卡；回到空态再拉一次，就会重新发一包牌
       state.draw = null;
@@ -447,6 +483,7 @@ function toggleTask(taskId) {
       note: t.note || "",
     })
     .then(function () {
+      invalidateStats();
       if (t.done && state.draw.doneCount === state.draw.tasks.length) {
         toast("今日任务全部完成");
       }
@@ -488,6 +525,7 @@ function saveNote() {
       note: text,
     })
     .then(function () {
+      invalidateStats();
       target.note = text;
       state.noteEditing = false;
       emit();
@@ -570,15 +608,8 @@ function loadCollection() {
   emit();
 
   var roles = require("../data/roles.js");
-  var owned = {};
-  (state.stats.collected || []).forEach(function (c) {
-    owned[c.roleId] = c.times;
-  });
-
-  return api
-    .get("/api/stats")
+  return fetchStats()
     .then(function (s) {
-      state.stats = s;
       var map = {};
       (s.collected || []).forEach(function (c) {
         map[c.roleId] = c.times;

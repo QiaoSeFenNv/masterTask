@@ -10,7 +10,7 @@ async function build() {
   // Repackage the existing tear asset; generated Base64 is never required in a fresh clone.
   await require("./pack-pag-tear.cjs").packTearTemplate(
     JSON.parse(await fs.readFile(path.join(ROOT,"tools/pag/tear-template.json"),"utf8")),
-    await fs.readFile(path.join(ROOT,"game/assets/pag/tear.pag")));
+    await fs.readFile(path.join(ROOT,"tools/pag/tear.pag")));
   // Delete only this generated directory; resolve its parent before any recursive operation.
   const root = await fs.realpath(ROOT);
   const parent = await fs.realpath(WEB);

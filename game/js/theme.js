@@ -32,16 +32,10 @@ var NIGHT = {
   frame: "rgba(226,232,255,0.16)",
   softFill: "rgba(160,190,255,0.05)",
   softBorder: "rgba(170,200,255,0.09)",
-  checkOff: "rgba(190,210,255,0.30)",
 
-  taskText: "#e6dfd5",
-  noteText: "#dde5f6",
-  tagFill: "rgba(169,156,192,0.14)",
-  editFill: "rgba(198,216,255,0.10)",
   navFill: "rgba(255,255,255,0.06)",
   lockedFill: "rgba(255,255,255,0.025)",
   lockedQ: "rgba(255,255,255,0.14)",
-  futureFill: "rgba(255,255,255,0.02)",
 
   tabbarFill: "rgba(6,10,20,0.88)",
   sheetFill: "#17121f",
@@ -58,8 +52,6 @@ var NIGHT = {
   idleRule: "rgba(232,220,200,0.3)",
   idleBtn: "rgba(232,220,200,0.10)",
   closeFill: "rgba(232,220,200,0.12)",
-  glowFill: "rgba(232,220,200,0.14)",
-  glowEdge: "rgba(232,220,200,0.04)",
 };
 
 /** 早上：晨雾（米白 → 淡暖粉 → 浅蓝） */
@@ -86,16 +78,10 @@ var MORNING = {
   frame: "rgba(96,76,120,0.20)",
   softFill: "rgba(255,255,255,0.58)",
   softBorder: "rgba(140,118,160,0.18)",
-  checkOff: "rgba(120,100,150,0.38)",
 
-  taskText: "#3b3450",
-  noteText: "#4a4260",
-  tagFill: "rgba(140,110,160,0.12)",
-  editFill: "rgba(255,255,255,0.70)",
   navFill: "rgba(255,255,255,0.62)",
   lockedFill: "rgba(120,100,150,0.06)",
   lockedQ: "rgba(120,100,150,0.28)",
-  futureFill: "rgba(120,100,150,0.035)",
 
   tabbarFill: "rgba(253,247,241,0.92)",
   sheetFill: "#fffaf4",
@@ -112,8 +98,6 @@ var MORNING = {
   idleRule: "rgba(169,123,70,0.28)",
   idleBtn: "rgba(169,123,70,0.10)",
   closeFill: "rgba(169,123,70,0.14)",
-  glowFill: "rgba(169,123,70,0.16)",
-  glowEdge: "rgba(169,123,70,0.05)",
 };
 
 /** 中午：晴空（清透天蓝 → 暖白） */
@@ -140,16 +124,10 @@ var MIDDAY = {
   frame: "rgba(60,90,130,0.20)",
   softFill: "rgba(255,255,255,0.62)",
   softBorder: "rgba(90,130,180,0.18)",
-  checkOff: "rgba(70,105,150,0.38)",
 
-  taskText: "#27354a",
-  noteText: "#33445c",
-  tagFill: "rgba(90,130,180,0.12)",
-  editFill: "rgba(255,255,255,0.72)",
   navFill: "rgba(255,255,255,0.66)",
   lockedFill: "rgba(70,105,150,0.06)",
   lockedQ: "rgba(70,105,150,0.26)",
-  futureFill: "rgba(70,105,150,0.035)",
 
   tabbarFill: "rgba(244,250,255,0.92)",
   sheetFill: "#ffffff",
@@ -166,8 +144,6 @@ var MIDDAY = {
   idleRule: "rgba(176,125,60,0.28)",
   idleBtn: "rgba(176,125,60,0.10)",
   closeFill: "rgba(176,125,60,0.14)",
-  glowFill: "rgba(176,125,60,0.16)",
-  glowEdge: "rgba(176,125,60,0.05)",
 };
 
 var PALETTES = {};
