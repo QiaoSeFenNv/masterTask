@@ -48,10 +48,10 @@ test('Portraits load once on demand and notify the renderer when ready', () => {
   requests[0].onload();
   assert.equal(assets.role('detective'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
 });
-test('Unfinished portraits use painted scenery without requesting nonexistent files', () => {
+test('All portraits are registered and load on demand without requesting nonexistent files', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
   for (const role of roles) assets.role(role.id);
-  assert.equal(requests.length, 7);
+  assert.equal(requests.filter(image => image.source.includes('role-')).length, roles.length);
   requests.forEach(image => image.onload());
   for (const role of roles) assert.ok(assets.role(role.id), role.id);
 });

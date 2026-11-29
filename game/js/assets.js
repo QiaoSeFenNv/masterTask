@@ -33,6 +33,25 @@ FILES["foil:shared"] = "packet-foil-deep.png";
 
 // Only register artwork that actually ships; missing portraits must not issue 404s.
 FILES["role:detective"] = "role-detective.jpg";
+FILES["role:wanderer"] = "role-wanderer.jpg";
+FILES["role:apprentice"] = "role-apprentice.jpg";
+FILES["role:poet"] = "role-poet.jpg";
+FILES["role:architect"] = "role-architect.jpg";
+FILES["role:gardener"] = "role-gardener.jpg";
+FILES["role:screenwriter"] = "role-screenwriter.jpg";
+FILES["role:watchmaker"] = "role-watchmaker.jpg";
+FILES["role:collector"] = "role-collector.jpg";
+FILES["role:chef"] = "role-chef.jpg";
+FILES["role:courier"] = "role-courier.jpg";
+FILES["role:photographer"] = "role-photographer.jpg";
+FILES["role:explorer"] = "role-explorer.jpg";
+FILES["role:translator"] = "role-translator.jpg";
+FILES["role:nightwatch"] = "role-nightwatch.jpg";
+FILES["role:storyteller"] = "role-storyteller.jpg";
+FILES["role:alchemist"] = "role-alchemist.jpg";
+FILES["role:surveyor"] = "role-surveyor.jpg";
+FILES["role:bard"] = "role-bard.jpg";
+FILES["role:coach"] = "role-coach.jpg";
 
 // Temporary oil-painted scenery for roles whose dedicated portraits are not ready.
 // These are visual backdrops, not pack membership (packs do not affect the draw).
