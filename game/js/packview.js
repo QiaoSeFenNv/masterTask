@@ -62,13 +62,13 @@ function pickedRolesOf(state) {
 
 /* ---------------- 卡背 / 卡面 ---------------- */
 
-/** 卡背：生成的包面图 + 内描边；图没到就用系列渐变兜底 */
+/** 卡背：塔罗黑金星象图 + 内描边；图没到就用系列渐变兜底 */
 function cardBack(x, y, w, h, r, series, alpha) {
   var c = draw.getCtx();
   var a = (alpha == null ? 1 : alpha) * c.globalAlpha;
   c.save();
 
-  var img = assets.pack(series.id);
+  var img = assets.cardBack();
   // 翻面动画会把卡横向压扁，这时按比例裁切就变成「放大」了，得改成拉伸
   var iw = img ? img.width || img.naturalWidth || 0 : 0;
   var ih = img ? img.height || img.naturalHeight || 0 : 0;

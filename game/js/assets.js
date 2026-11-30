@@ -30,6 +30,7 @@ PACK_IDS.forEach(function (id) {
 });
 
 FILES["foil:shared"] = "packet-foil-deep.png";
+FILES["cardback:shared"] = "card-back.jpg";
 
 // Only register artwork that actually ships; missing portraits must not issue 404s.
 FILES["role:detective"] = "role-detective.jpg";
@@ -123,6 +124,13 @@ function pack(seriesId) {
   return get("pack:" + seriesId);
 }
 
+/** Tarot card back: one shared black-gold celestial design for both pools. */
+function cardBack() {
+  var key = "cardback:shared";
+  load(key, FILES[key]);
+  return get(key);
+}
+
 /** Transparent satin highlights for seals and folds; the original art stays separate. */
 function foil(seriesId) {
   if (PACK_IDS.indexOf(seriesId) < 0) return null;
@@ -213,6 +221,7 @@ module.exports = {
   releaseSounds: releaseSounds,
   SOUND_FILES: SOUND_FILES,
   pack: pack,
+  cardBack: cardBack,
   foil: foil,
   bg: bg,
   role: role,
