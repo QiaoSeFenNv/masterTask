@@ -96,8 +96,13 @@ function cardBack(x, y, w, h, r, series, alpha) {
     c.fill();
   }
 
+  // Rainbow border: diagonal holographic gradient replaces the white frame.
+  var rainbow = draw.gradient(x, y, x + w, y + h, [
+    [0, "#ff004c"], [0.16, "#ff8a00"], [0.33, "#ffee00"], [0.5, "#00e436"],
+    [0.66, "#00a8ff"], [0.83, "#7a00ff"], [1, "#ff004c"],
+  ]);
   c.globalAlpha = a;
-  strokeRound(x, y, w, h, r, theme.frame, 1);
+  strokeRound(x, y, w, h, r, rainbow, 1.5);
   strokeRound(x + 4, y + 4, w - 8, h - 8, Math.max(2, r - 4), "rgba(255,255,255,0.16)", 1);
 
   c.restore();

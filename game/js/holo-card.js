@@ -176,7 +176,7 @@ function createRenderer(options) {
       // L1: faint film; no idle animation or temporal sweep. Low-quality freezes hue rotation.
       if (s.holoOpacity>.001) {
         c.save();saved++;clip(c,border,border,w-2*border,h-2*border,radius-border);
-        c.globalCompositeOperation=res.mode;c.globalAlpha=s.holoOpacity*(res.mode==='source-over' ? .10 : .32);
+        c.globalCompositeOperation=res.mode;c.globalAlpha=s.holoOpacity*(res.mode==='source-over' ? .10 : .62);
         c.translate(w/2,h/2);c.rotate(angle);
         c.drawImage(res.film,-res.film.width/dpr/2,-res.film.height/dpr/2,res.film.width/dpr,res.film.height/dpr);
         c.restore();saved--;
@@ -194,7 +194,7 @@ function createRenderer(options) {
       c.drawImage(res.rim,0,0,w,h);
       c.save();saved++;c.beginPath();roundPath(c,1.5,1.5,w-3,h-3,radius-1.5);
       roundPath(c,border,border,w-2*border,h-2*border,radius-border,true);c.clip();
-      c.globalCompositeOperation='source-over';c.globalAlpha=.16+mag*.54;
+      c.globalCompositeOperation='source-over';c.globalAlpha=.24+mag*.72;
       c.translate(w/2,h/2);c.rotate(angle);
       c.drawImage(res.film,-res.film.width/dpr/2,-res.film.height/dpr/2,res.film.width/dpr,res.film.height/dpr);
       c.restore();saved--;source=image;composedKey=key;
