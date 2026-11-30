@@ -63,7 +63,7 @@ function checkFile(file) {
 }
 /** One packet painting and one atlas readback; copy contiguous RGBA rows into each upload. */
 function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
-  var artwork=assets.pack(series.id),foil=assets.foil(series.id),packet=template.packet;
+  var artwork=assets.pack(series.id),foil=assets.foil(series.id),packet=template.packet,cardBack=assets.cardBack();
   var packetBitmap=makeCanvas('2d',Math.round(packet.width*ratio),Math.round(packet.height*ratio));
   resource.bitmaps.push(packetBitmap);
   var packetCtx=packetBitmap.getContext('2d');packetCtx.setTransform(ratio,0,0,ratio,0,0);
@@ -83,7 +83,7 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
     var texture=slot.texture;
     c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
     c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
-    textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap);
+    textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap,cardBack);
     c.restore();
   });
   // ImageData is straight RGBA. SDK 4.3.51 copies fromPixels before returning.
