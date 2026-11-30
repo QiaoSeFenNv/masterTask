@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "clawhud-mcp"
+version = "0.1.0"
+description = "Quota-aware ClawHUD image generation through the real browser UI"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3.0,<3", "playwright>=1.56,<2"]
+
+[project.scripts]
+clawhud-mcp = "clawhud_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.14,<1"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clawhud_mcp"]
