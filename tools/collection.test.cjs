@@ -142,3 +142,38 @@ test('Sheet holo begin outside the card does not capture the gesture', () => {
   assert.equal(view.sheetHolo.begin(10, 10), false);
   assert.equal(view.sheetHolo.snapshot().dragging, false);
 });
+
+test('Sheet holo card flips to the back on tap and back to the front', () => {
+  const {view, assets, requests} = setup(); assets.role('detective'); requests[0].onload();
+  const vp = env.viewport();
+  const cardRect = layout.sheetCardRect(vp);
+  const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
+  const sel = card('detective');
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: sel}));
+  assert.equal(view.sheetHolo.snapshot().back, false);
+  animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  animation.withTime(1210, () => view.renderSheet(vp, {selected: sel}));
+  assert.equal(view.sheetHolo.snapshot().flipping, true, 'flip animates');
+  animation.withTime(1420, () => view.renderSheet(vp, {selected: sel}));
+  const back = view.sheetHolo.snapshot();
+  assert.equal(back.back, true, 'tap flips to the back');
+  assert.equal(back.flipping, false);
+  animation.withTime(1500, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  animation.withTime(1920, () => view.renderSheet(vp, {selected: sel}));
+  const front = view.sheetHolo.snapshot();
+  assert.equal(front.back, false, 'tap flips back to the front');
+  assert.equal(front.flipping, false);
+});
+
+test('Changing the selected role resets the sheet card to the front', () => {
+  const {view, assets, requests} = setup(); assets.role('detective'); requests[0].onload();
+  const vp = env.viewport();
+  const cardRect = layout.sheetCardRect(vp);
+  const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('detective')}));
+  animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  animation.withTime(1420, () => view.renderSheet(vp, {selected: card('detective')}));
+  assert.equal(view.sheetHolo.snapshot().back, true);
+  animation.withTime(1500, () => view.renderSheet(vp, {selected: card('photographer')}));
+  assert.equal(view.sheetHolo.snapshot().back, false, 'new role starts on the front');
+});
