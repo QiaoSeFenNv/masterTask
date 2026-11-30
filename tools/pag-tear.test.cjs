@@ -1,52 +1,52 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {createController}=require('../game/js/pag-tear.js');
 const pack=require('../game/js/pack.js'),spec=require('../game/js/pag-tear-template.js');
-const deep=pack.seriesOf('deep'),dusk=pack.seriesOf('dusk');
+const joy=pack.seriesOf('joy'),change=pack.seriesOf('change');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 function adapter(overrides={}){const created=[],destroyed=[],flushed=[];return {created,destroyed,flushed,supported:()=>true,preload:async()=>true,
   create:async series=>{const r={canvas:{series:series.id},durationMs:spec.durationMs,frameRate:spec.frameRate};created.push(r);return r;},
   destroy:r=>{if(r)destroyed.push(r);},flush:async(r,p)=>{flushed.push(p);},...overrides};}
 test('tear is optional without WXWebAssembly, including preload and release',async()=>{
-  const a=adapter({supported:()=>false}),c=createController(a);assert.equal(await c.preload(),false);assert.equal(await c.prepare(deep),false);
-  assert.equal(c.begin(1,deep),'fallback');assert.equal(c.paint({drawImage(){}},1,deep,{x:0,y:0,w:375,h:500},.5),false);await c.release();assert.equal(a.created.length,0);
+  const a=adapter({supported:()=>false}),c=createController(a);assert.equal(await c.preload(),false);assert.equal(await c.prepare(joy),false);
+  assert.equal(c.begin(1,joy),'fallback');assert.equal(c.paint({drawImage(){}},1,joy,{x:0,y:0,w:375,h:500},.5),false);await c.release();assert.equal(a.created.length,0);
 });
 test('one warmed SDK and same-series preparation are reused; identical PAG frames are not flushed twice',async()=>{
   let preloads=0;const a=adapter({preload:async()=>{preloads++;}}),c=createController(a);await Promise.all([c.preload(),c.preload()]);
-  await c.prepare(deep);await c.prepare(deep);assert.equal(c.begin(1,deep),'pag');
+  await c.prepare(joy);await c.prepare(joy);assert.equal(c.begin(1,joy),'pag');
   for(const p of [0,.2,.201,.8]){c.seek(p);await c.settled();}assert.equal(preloads,1);assert.equal(a.created.length,1);assert.deepEqual(a.flushed,[26/132,105/132]);await c.release();
 });
 test('an in-flight flush is unique and release waits for it before freeing the surface',async()=>{
   const gate=deferred();let calls=0,active=0,max=0;const a=adapter({flush:async()=>{calls++;active++;max=Math.max(max,active);await gate.promise;active--;}}),c=createController(a);
-  await c.prepare(deep);c.begin(1,deep);c.seek(.2);await tick();c.seek(.8);assert.equal(calls,1);
+  await c.prepare(joy);c.begin(1,joy);c.seek(.2);await tick();c.seek(.8);assert.equal(calls,1);
   const releasing=c.release();assert.equal(a.destroyed.length,0);gate.resolve();await releasing;assert.equal(max,1);assert.equal(a.destroyed.length,1);assert.equal(c.status().ready,false);
 });
-test('a stale deep packet cannot overwrite a newer dusk preparation',async()=>{
-  const gate=deferred(),a=adapter(),normal=a.create;a.create=series=>series.id==='deep'?gate.promise:normal(series);const c=createController(a);
-  const first=c.prepare(deep);await tick();const second=c.prepare(dusk);const stale={canvas:{series:'deep'},durationMs:spec.durationMs,frameRate:60};gate.resolve(stale);
+test('a stale joy packet cannot overwrite a newer change preparation',async()=>{
+  const gate=deferred(),a=adapter(),normal=a.create;a.create=series=>series.id==='joy'?gate.promise:normal(series);const c=createController(a);
+  const first=c.prepare(joy);await tick();const second=c.prepare(change);const stale={canvas:{series:'joy'},durationMs:spec.durationMs,frameRate:60};gate.resolve(stale);
   assert.equal(await first,false);assert.equal(await second,true);assert.ok(a.destroyed.includes(stale));const drawn=[];
-  assert.equal(c.paint({drawImage:canvas=>drawn.push(canvas.series)},2,dusk,{x:0,y:0,w:375,h:500},0),true);assert.deepEqual(drawn,['dusk']);await c.release();
+  assert.equal(c.paint({drawImage:canvas=>drawn.push(canvas.series)},2,change,{x:0,y:0,w:375,h:500},0),true);assert.deepEqual(drawn,['change']);await c.release();
 });
 test('preparation arriving after the swipe keeps Canvas for that entire completion',async()=>{
-  const gate=deferred(),a=adapter({create:()=>gate.promise}),c=createController(a);const preparing=c.prepare(deep);assert.equal(c.begin(11,deep),'fallback');
-  gate.resolve({canvas:{},durationMs:spec.durationMs,frameRate:60});assert.equal(await preparing,true);assert.equal(c.begin(11,deep),'fallback');assert.equal(c.begin(12,deep),'pag');await c.release();
+  const gate=deferred(),a=adapter({create:()=>gate.promise}),c=createController(a);const preparing=c.prepare(joy);assert.equal(c.begin(11,joy),'fallback');
+  gate.resolve({canvas:{},durationMs:spec.durationMs,frameRate:60});assert.equal(await preparing,true);assert.equal(c.begin(11,joy),'fallback');assert.equal(c.begin(12,joy),'pag');await c.release();
 });
 test('SDK or template preparation failure stays skippable by the same slow Canvas extraction',async()=>{
-  const c=createController(adapter({create:async()=>{throw new Error('template failed');}}));assert.equal(await c.prepare(deep),false);assert.equal(c.begin(1,deep),'fallback');assert.match(c.status().error,/template failed/);await c.release();
+  const c=createController(adapter({create:async()=>{throw new Error('template failed');}}));assert.equal(await c.prepare(joy),false);assert.equal(c.begin(1,joy),'fallback');assert.match(c.status().error,/template failed/);await c.release();
 });
 test('a failed flush frees the resource and cannot restart PAG in the same completion',async()=>{
-  const a=adapter({flush:async()=>{throw new Error('flush failed');}}),c=createController(a);await c.prepare(deep);c.begin(1,deep);c.seek(.4);await c.settled();await c.settled();
+  const a=adapter({flush:async()=>{throw new Error('flush failed');}}),c=createController(a);await c.prepare(joy);c.begin(1,joy);c.seek(.4);await c.settled();await c.settled();
   assert.equal(c.status().mode,'fallback');assert.equal(c.status().ready,false);assert.equal(a.destroyed.length,1);assert.match(c.status().error,/flush failed/);
-  await c.prepare(deep);assert.equal(c.begin(1,deep),'fallback');await c.release();assert.equal(a.destroyed.length,1);
+  await c.prepare(joy);assert.equal(c.begin(1,joy),'fallback');await c.release();assert.equal(a.destroyed.length,1);
 });
 test('background pause suppresses flush; resume samples the shared clock progress',async()=>{
-  const a=adapter(),c=createController(a);await c.prepare(deep);c.begin(1,deep);c.pause();c.seek(.4);await c.settled();assert.deepEqual(a.flushed,[]);
+  const a=adapter(),c=createController(a);await c.prepare(joy);c.begin(1,joy);c.pause();c.seek(.4);await c.settled();assert.deepEqual(a.flushed,[]);
   c.resume();c.seek(.75);await c.settled();assert.deepEqual(a.flushed,[99/132]);await c.release();
 });
 test('Canvas composition failure is a sticky fallback, including a queued flush',async()=>{
-  const a=adapter(),c=createController(a);await c.prepare(deep);
-  assert.equal(c.paint({drawImage(){throw new Error('canvas failed');}},1,deep,{x:0,y:0,w:375,h:500},.3),false);
-  await c.settled();assert.equal(c.begin(1,deep),'fallback');assert.equal(a.destroyed.length,1);assert.match(c.status().error,/canvas failed/);await c.release();
+  const a=adapter(),c=createController(a);await c.prepare(joy);
+  assert.equal(c.paint({drawImage(){throw new Error('canvas failed');}},1,joy,{x:0,y:0,w:375,h:500},.3),false);
+  await c.settled();assert.equal(c.begin(1,joy),'fallback');assert.equal(a.destroyed.length,1);assert.match(c.status().error,/canvas failed/);await c.release();
 });
 test('tear-only packaging matches its raw file and rejects a reveal contract or damaged PAG',async()=>{
   const {validate,packTearTemplate}=require('./pack-pag-tear.cjs'),data=await fs.readFile(path.join(__dirname,'./pag/tear.pag'));
@@ -91,11 +91,11 @@ test('spent wrapper clears the final card layout while the original finish timin
 test('a left gesture never paints a cached right-facing first frame, then reuses the same PAG resource',async()=>{
   const gate=deferred(),seen=[];let paints=0;
   const a=adapter({flush:async(r,p,direction)=>{seen.push({p,direction});await gate.promise;}}),c=createController(a);
-  await c.prepare(deep);assert.equal(c.begin(50,deep,-1),'pag');
+  await c.prepare(joy);assert.equal(c.begin(50,joy,-1),'pag');
   const rect={x:0,y:0,w:375,h:500,direction:-1},ctx={drawImage(){paints++;}};
-  assert.equal(c.paint(ctx,50,deep,rect,0),false);await tick();
-  assert.equal(c.paint(ctx,50,deep,rect,0),false);assert.equal(paints,0);assert.deepEqual(seen,[{p:0,direction:-1}]);
-  gate.resolve();await c.settled();assert.equal(c.paint(ctx,50,deep,rect,0),true);assert.equal(paints,1);assert.equal(a.created.length,1);
+  assert.equal(c.paint(ctx,50,joy,rect,0),false);await tick();
+  assert.equal(c.paint(ctx,50,joy,rect,0),false);assert.equal(paints,0);assert.deepEqual(seen,[{p:0,direction:-1}]);
+  gate.resolve();await c.settled();assert.equal(c.paint(ctx,50,joy,rect,0),true);assert.equal(paints,1);assert.equal(a.created.length,1);
   await c.release();assert.equal(a.destroyed.length,1);
 });
 test('pouch seal and PAG clipping share the same upper opening, keeping the printed body intact',()=>{
@@ -123,9 +123,9 @@ test('each card slides for 600ms, holds as a stack, then spreads without a veloc
 test('main Canvas composites a stable PAG snapshot while the next GL flush is in flight',async()=>{
   const gate=deferred(),live={},snapshot={},drawn=[];
   const a=adapter({create:async()=>({canvas:live,renderCanvas:snapshot,durationMs:spec.durationMs,frameRate:60}),flush:()=>gate.promise});
-  const c=createController(a);await c.prepare(deep);c.begin(1,deep);
-  c.paint({drawImage:source=>drawn.push(source)},1,deep,{x:0,y:0,w:375,h:500},.2);await tick();
-  c.paint({drawImage:source=>drawn.push(source)},1,deep,{x:0,y:0,w:375,h:500},.3);
+  const c=createController(a);await c.prepare(joy);c.begin(1,joy);
+  c.paint({drawImage:source=>drawn.push(source)},1,joy,{x:0,y:0,w:375,h:500},.2);await tick();
+  c.paint({drawImage:source=>drawn.push(source)},1,joy,{x:0,y:0,w:375,h:500},.3);
   assert.deepEqual(drawn,[snapshot,snapshot]);assert.ok(!drawn.includes(live),'Do not copy a WebGL buffer that is still being written');
   gate.resolve();await c.settled();await c.release();
 });

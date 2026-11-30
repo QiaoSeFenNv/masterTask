@@ -18,7 +18,7 @@ var table = {};
 var listeners = [];
 var kicked = false;
 
-var PACK_IDS = ["deep", "dusk", "dawn"];
+var PACK_IDS = ["joy", "change"];
 var SOUND_FILES = {tear:"sfx/tear.wav",flip:"sfx/flip.wav",settle:"sfx/settle.wav"};
 var sounds = {};
 
@@ -57,9 +57,8 @@ FILES["role:coach"] = "role-coach.jpg";
 // These are visual backdrops, not pack membership (packs do not affect the draw).
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
-  deep: ["detective", "apprentice", "architect", "watchmaker", "nightwatch", "alchemist", "surveyor"],
-  dusk: ["poet", "screenwriter", "collector", "photographer", "translator", "storyteller", "bard"],
-  dawn: ["wanderer", "gardener", "chef", "courier", "explorer", "coach"],
+  joy: ["chef", "gardener", "photographer", "poet", "bard", "storyteller", "watchmaker", "collector", "translator", "apprentice"],
+  change: ["wanderer", "explorer", "architect", "detective", "alchemist", "courier", "nightwatch", "surveyor", "coach", "screenwriter"],
 };
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });
@@ -108,7 +107,7 @@ function preload() {
   kicked = true;
   // Match backdrop's phase mapping, including the restored manual theme.
   var phase = require("./theme.js").phase;
-  var currentBg = { night: "deep", morning: "dusk", midday: "dawn" }[phase] || "deep";
+  var currentBg = { night: "change", morning: "joy", midday: "joy" }[phase] || "joy";
   Object.keys(FILES).forEach(function (k) {
     if (k.indexOf("pack:") === 0 || k === "bg:" + currentBg) load(k, FILES[k]);
   });

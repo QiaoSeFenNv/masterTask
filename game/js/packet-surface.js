@@ -40,7 +40,7 @@ function paint(c,image,rect,series,options) {
   if(options.foil&&!options.materialOnly)c.drawImage(options.foil,0,0,width,height);else material();
   if(!options.materialOnly){c.textAlign='center';c.textBaseline='alphabetic';c.fillStyle='#0b4550';c.font='900 14.6px "PingFang SC", "Microsoft YaHei", sans-serif';c.fillText('每日角色',width/2,18);
     c.font='700 5.2px "Bahnschrift", "PingFang SC", sans-serif';c.fillStyle='#38666b';c.fillText('DAILY ROLES · CARD PACK',width/2,25.2);
-    var colors=series.id==='dawn'?['#ffffff','#fff1d0','#efbd7e','#c47740']:series.id==='dusk'?['#ffffff','#f4ddff','#cc91e8','#8153ac']:['#ffffff','#c9f4ec','#5fd6c8','#0b6d84'];
+    var colors=series.id==='change'?['#ffffff','#f0e4ff','#c9a0f0','#7a4fc0']:['#ffffff','#fff1d0','#ffce7a','#e8932e'];
     c.save();c.translate(width/2,height*.847);c.transform(1,0,-.0524,1,0,0);c.font='900 41.7px "PingFang SC", "Microsoft YaHei", sans-serif';
     if(typeof c.strokeText==='function'){c.strokeStyle='rgba(4,42,52,.82)';c.lineWidth=2.1;c.strokeText(series.name,0,0);}c.fillStyle=gradient(0,-42,0,0,[[0,colors[0]],[.34,colors[1]],[.58,colors[2]],[1,colors[3]]]);c.fillText(series.name,0,0);c.restore();
     c.font='700 5.8px "Bahnschrift", "PingFang SC", sans-serif';c.fillStyle='#eafcf7';c.fillText(series.name+'系列 ◆ DAILY ROLES',width/2,height*.895);

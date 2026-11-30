@@ -20,11 +20,11 @@ var theme = require("./theme.js");
 var dayphase = require("./dayphase.js");
 var animation = require("./animation.js");
 
-/** 时段 -> 用哪张背景图。三张各用一次，色调上也说得通 */
+/** 时段 -> 用哪张背景图。夜里走大的改变，其余走小确幸，色调上也说得通 */
 var MAP = {};
-MAP[dayphase.NIGHT] = "deep"; // 深夜压一层近乎黑的深青
-MAP[dayphase.MORNING] = "dusk"; // 晨雾里透出一点紫灰
-MAP[dayphase.MIDDAY] = "dawn"; // 晴空上浮一层暖金
+MAP[dayphase.NIGHT] = "change"; // 深夜压一层近乎黑的深紫
+MAP[dayphase.MORNING] = "joy"; // 晨光里透出一点暖金
+MAP[dayphase.MIDDAY] = "joy"; // 晴空上浮一层暖金
 
 /**
  * 各时段平时铺多浓。
@@ -51,7 +51,7 @@ var fadeAt = 0;
 function seriesFor() {
   if (pinned) return pinned;
   var p = theme.phase || dayphase.phase();
-  return MAP[p] || "deep";
+  return MAP[p] || "joy";
 }
 
 function baseAlpha() {

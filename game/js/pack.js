@@ -1,8 +1,8 @@
 /**
  * 开卡包的过场。
  *
- * 三个纯外观的「系列」，只决定卡包长什么样，不影响抽到谁：
- *   深海 / 暮色 / 晨曦
+ * 两个纯外观的「卡池」，只决定卡包长什么样，不影响抽到谁：
+ *   小确幸 / 大的改变
  *
  * 这里只放几何、时序、命中这类纯计算，用户的选择存在 store 里。
  */
@@ -12,31 +12,22 @@ var packetSurface = require("./packet-surface.js");
 
 var SERIES = [
   {
-    id: "deep",
-    name: "深海",
-    desc: "沉一点，亮一点",
-    top: "#164a66",
-    mid: "#0d2a3d",
-    bottom: "#061420",
-    accent: "#8fe3ff",
+    id: "joy",
+    name: "小确幸",
+    desc: "日子里的小光",
+    top: "#f7ead0",
+    mid: "#eec98f",
+    bottom: "#c99a5b",
+    accent: "#ff9e2c",
   },
   {
-    id: "dusk",
-    name: "暮色",
-    desc: "天还没黑透",
-    top: "#4a2a5e",
-    mid: "#2a1740",
-    bottom: "#120a1e",
-    accent: "#e3aaff",
-  },
-  {
-    id: "dawn",
-    name: "晨曦",
-    desc: "刚醒的那一会儿",
-    top: "#f3cfa8",
-    mid: "#d8825c",
-    bottom: "#7d4736",
-    accent: "#fff1d8",
+    id: "change",
+    name: "大的改变",
+    desc: "转身的那一刻",
+    top: "#3a2a6e",
+    mid: "#241a4d",
+    bottom: "#120a2e",
+    accent: "#ffc93c",
   },
 ];
 

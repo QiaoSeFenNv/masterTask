@@ -26,11 +26,11 @@ test('Booster has the reference-style slender ratio and one geometry for Canvas 
   assert.deepEqual(spec.packet,{x:r.x,y:r.y-92,width:r.w,height:r.h,seam:surface.SEAM,tiltDegrees:8,returnMs:260});
   const body=spec.textures.find(t=>t.name==='packet-body');assert.equal(body.width,r.w);assert.equal(body.height,r.h);
 });
-test('All three selectable boosters preserve the final aspect and fit small screens with captions',()=>{
+test('Both selectable boosters preserve the final aspect and fit small screens with captions',()=>{
   const view=require('../game/js/packview.js');
   for(const height of [460,540,667,844]) {
     const {vp,state}=setup(height),zones=view.render(vp,state).zones;
-    assert.equal(zones.length,3);
+    assert.equal(zones.length,2);
     for(const z of zones) {
       assert.ok(Math.abs(z.rect.w/(z.rect.h-48)-surface.WIDTH/surface.HEIGHT)<1e-9);
       assert.ok(z.rect.y>=layout.contentTop(vp));assert.ok(z.rect.y+z.rect.h<=layout.contentBottom(vp));
@@ -41,8 +41,8 @@ test('All three selectable boosters preserve the final aspect and fit small scre
 test('Missing artwork and foil still paint a complete, labelled foil pouch on frame one',()=>{
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
-  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,12);
-  for(const text of ['每日角色','DAILY ROLES · CARD PACK','深海','暮色','晨曦','MASTERTASK'])
+  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,8);
+  for(const text of ['每日角色','DAILY ROLES · CARD PACK','小确幸','大的改变','MASTERTASK'])
     assert.ok(ops.some(op=>op[0]==='fillText'&&op[1]===text),text);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
 });
@@ -103,7 +103,7 @@ test('Dragging cached printing never rebuilds it; a late-loaded image or foil in
   assert.deepEqual(canvases.slice(1).map(c=>[c.width,c.height]),[[278,556],[278,556],[278,556]]);
 });
 test('The sealed booster and its tear instruction stay above navigation on a small phone',()=>{
-  const {vp,state,ops}=setup(540);state.anim={kind:'tear',series:'deep',p:0};
+  const {vp,state,ops}=setup(540);state.anim={kind:'tear',series:'joy',p:0};
   require('../game/js/packview.js').render(vp,state);
   const r=pack.tearRect(layout.contentTop(vp));assert.ok(r.y+r.h<layout.contentBottom(vp));
   const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');assert.ok(hint);
@@ -113,7 +113,7 @@ test('The sealed booster and its tear instruction stay above navigation on a sma
 test('Actual 320px browser safe-area metrics leave a readable gap beneath the sealed pack',()=>{
   const height=543.75;env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:18.75,bottom:height-14.0625}})});
   const {c,ops}=context();draw.init({width:750,height:height*2,getContext:()=>c});
-  const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(0,10),picked:[],anim:{kind:'tear',series:'dawn',p:0}};
+  const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(0,10),picked:[],anim:{kind:'tear',series:'joy',p:0}};
   require('../game/js/packview.js').render(vp,state);
   const r=pack.tearRect(layout.contentTop(vp)),hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');
   assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
@@ -121,11 +121,11 @@ test('Actual 320px browser safe-area metrics leave a readable gap beneath the se
 
 test('Cosmetic pointer motion is bounded, time-based and returns to rest',()=>{
   const motion=require('../game/js/pack-motion.js'),r={x:0,y:0,w:139,h:278};motion.reset();
-  motion.sample('deep',0);motion.move('deep',139,0,r);
-  let pose;for(let t=16;t<=1500;t+=16)pose=motion.sample('deep',t);
+  motion.sample('joy',0);motion.move('joy',139,0,r);
+  let pose;for(let t=16;t<=1500;t+=16)pose=motion.sample('joy',t);
   assert.ok(pose.ry>7.9&&pose.ry<=8);assert.ok(pose.rx>5.9&&pose.rx<=6);assert.ok(pose.glow>.99&&pose.glow<=1);
-  const repeated=motion.sample('deep',1488);assert.deepEqual(repeated,pose);
-  motion.leave();for(let t=1504;t<4500;t+=16)pose=motion.sample('deep',t);
+  const repeated=motion.sample('joy',1488);assert.deepEqual(repeated,pose);
+  motion.leave();for(let t=1504;t<4500;t+=16)pose=motion.sample('joy',t);
   assert.equal(pose.rx,0);assert.equal(pose.ry,0);assert.equal(pose.glow,0);assert.equal(motion.busy(),false);
   motion.reset();
 });
@@ -133,32 +133,32 @@ test('Only the hovered pouch lights up; hovering never selects or mutates the of
   const view=require('../game/js/packview.js'),motion=require('../game/js/pack-motion.js');motion.reset();
   const {vp,state}=setup(667),zones=view.render(vp,state).zones,before=JSON.stringify(state);
   const r=zones[1].rect;assert.equal(view.hover(vp,state,r.x+r.w,r.y+20),true);
-  let pose;for(let t=16;t<=1600;t+=16)pose=motion.sample('dusk',t);
-  assert.ok(pose.glow>.99);assert.equal(motion.sample('deep',1600).glow,0);assert.equal(JSON.stringify(state),before);
-  view.hover(vp,state,0,0);for(let t=1616;t<=4600;t+=16)pose=motion.sample('dusk',t);assert.equal(pose.glow,0);
+  let pose;for(let t=16;t<=1600;t+=16)pose=motion.sample('change',t);
+  assert.ok(pose.glow>.99);assert.equal(motion.sample('joy',1600).glow,0);assert.equal(JSON.stringify(state),before);
+  view.hover(vp,state,0,0);for(let t=1616;t<=4600;t+=16)pose=motion.sample('change',t);assert.equal(pose.glow,0);
   motion.reset();
 });
 test('Reduced motion keeps pointer light but disables bag tilting and bobbing',()=>{
   const motion=require('../game/js/pack-motion.js');const old=global.matchMedia;
-  try{global.matchMedia=()=>({matches:true});motion.reset();motion.move('deep',139,0,{x:0,y:0,w:139,h:278});
-    assert.deepEqual(motion.sample('deep',0),{rx:0,ry:0,mx:1,my:0,glow:1});assert.equal(motion.busy(),false);
+  try{global.matchMedia=()=>({matches:true});motion.reset();motion.move('joy',139,0,{x:0,y:0,w:139,h:278});
+    assert.deepEqual(motion.sample('joy',0),{rx:0,ry:0,mx:1,my:0,glow:1});assert.equal(motion.busy(),false);
     const {vp,state}=setup(667),view=require('../game/js/packview.js'),clock=require('../game/js/animation.js');
     const first=clock.withTime(0,()=>view.render(vp,state).zones),later=clock.withTime(2600,()=>view.render(vp,state).zones);
     assert.deepEqual(first,later);assert.equal(view.busy(state),false);
-    motion.leave();motion.sample('deep',3000);assert.equal(motion.busy(),false);
+    motion.leave();motion.sample('joy',3000);assert.equal(motion.busy(),false);
   }finally{global.matchMedia=old;motion.reset();}
 });
 
 test('Hidden picker poses cannot keep the waiting tear stage rendering forever',()=>{
   const motion=require('../game/js/pack-motion.js'),view=require('../game/js/packview.js');motion.reset();
-  const r={x:0,y:0,w:139,h:278};motion.move('dusk',139,0,r);motion.sample('dusk',0);motion.leave();
-  const {vp,state}=setup(667);state.anim={kind:'tear',series:'deep',p:0};view.render(vp,state);
-  assert.equal(motion.busy(),true);assert.equal(motion.busy('deep'),false);assert.equal(view.busy(state),false);motion.reset();
+  const r={x:0,y:0,w:139,h:278};motion.move('change',139,0,r);motion.sample('change',0);motion.leave();
+  const {vp,state}=setup(667);state.anim={kind:'tear',series:'joy',p:0};view.render(vp,state);
+  assert.equal(motion.busy(),true);assert.equal(motion.busy('joy'),false);assert.equal(view.busy(state),false);motion.reset();
 });
 test('Short-screen packets shrink without stretching and extraction still ends in the same ring',()=>{
   const flight=require('../game/js/tear-flight.js');
   for(const height of [460,480,540,667]){
-    const {vp,state,ops}=setup(height),top=layout.contentTop(vp),r=pack.tearRect(top,vp);state.anim={kind:'tear',series:'deep',p:0};
+    const {vp,state,ops}=setup(height),top=layout.contentTop(vp),r=pack.tearRect(top,vp);state.anim={kind:'tear',series:'joy',p:0};
     require('../game/js/packview.js').render(vp,state);assert.equal(r.w/r.h,.5);
     const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
     const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));

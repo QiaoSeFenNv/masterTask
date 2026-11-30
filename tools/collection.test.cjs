@@ -37,7 +37,7 @@ test('Every registered image ships, and portraits are not eagerly preloaded', ()
   const {assets, requests} = setup();
   for (const file of Object.values(assets.FILES)) assert.ok(fs.existsSync(path.join(__dirname, '../game/assets', file)), file);
   assets.preload(); assets.preload();
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 3);
   assert.ok(requests.every(image => !image.source.includes('role-')));
 });
 test('Portraits load once on demand and notify the renderer when ready', () => {
@@ -57,9 +57,9 @@ test('All portraits are registered and load on demand without requesting nonexis
 });
 test('Failed portrait decoding retains scenery without retry storms', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  assets.role('detective'); requests[4].onerror(); requests[5].onload();
-  for (let i = 0; i < 3; i++) assert.equal(assets.role('detective'), assets.bg('deep'));
-  assert.equal(requests.length, 6); assert.equal(assets.pending(), 0);
+  assets.role('detective'); requests[3].onerror(); requests[4].onload();
+  for (let i = 0; i < 3; i++) assert.equal(assets.role('detective'), assets.bg('change'));
+  assert.equal(requests.length, 5); assert.equal(assets.pending(), 0);
 });
 test('First frame is a complete gradient card, without the old emoji artwork', () => {
   const {art, ops} = setup(false);
