@@ -263,6 +263,7 @@ function paint() {
   return Boolean(
     (st.tab==='calendar' && calendarCard.busy(v)) ||
     (todayCardActive(st) && todayCard.snapshot().busy) ||
+    (st.selected && st.selected.id && view.sheetHolo.snapshot().busy) ||
     entryFrame.busy || starfield.isFading() || backdrop.isFading() ||
     (packStage && (recoiling || packview.busy(st))) ||
     (st.toast && time - st.toastAt < 2000)
@@ -303,6 +304,7 @@ function todayCardActive(st) {
 }
 
 function cardController(st) {
+  if (st.selected && st.selected.id) return view.sheetHolo;
   if(st.tab==='calendar' && calendarCard.interactive()) return calendarCard;
   return todayCardActive(st) ? todayCard : null;
 }
@@ -346,7 +348,7 @@ function onTouchStart(e) {
   if (tilting) store.tiltTear(drag.tilt);
   var zone = topZoneAt(p.x, p.y);
   var controller=cardController(store.state);
-  if(controller && zone && (zone.id==='today-card' || zone.id==='calendar-card')) {
+  if(controller && zone && (zone.id==='today-card' || zone.id==='calendar-card' || zone.id==='sheet-card')) {
     var cardPoint=controller===todayCard?entryPoint(p.x,p.y,''):p;
     if(controller.begin(cardPoint.x,cardPoint.y)!==false) {
       drag.card=controller;
@@ -384,6 +386,11 @@ function onMouseMove(e) {
   var packPoint=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var localPack=entryPoint(packPoint.x,packPoint.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
+  if(store.state.selected && store.state.selected.id) {
+    var sp=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
+    if(view.sheetHolo.hover(sp.x,sp.y)) requestFrame();
+    return;
+  }
   if(!todayCardActive(store.state)) return;
   var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var local=entryPoint(p.x,p.y,'');
@@ -392,6 +399,7 @@ function onMouseMove(e) {
 function onMouseLeave() {
   packview.leave();requestFrame();
   if(!drag && todayCard.leave()) requestFrame();
+  if(!drag && view.sheetHolo.leave()) requestFrame();
 }
 function onTouchMove(e) {
   if (!drag) return;
@@ -406,7 +414,7 @@ function onTouchMove(e) {
   if(drag.card) {
     if(cardController(store.state)!==drag.card) {drag.card.cancel();return;}
     if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
-    if(drag.moved || drag.card===todayCard) {
+    if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
       var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
       drag.card.move(cardPoint.x,cardPoint.y);
       requestFrame();

@@ -262,8 +262,15 @@ function collectionContentH(count) {
 /* ---------------- 详情弹层 ---------------- */
 
 function sheetRect(vp) {
-  var h = 300;
+  var h = 520;
   return { x: 0, y: vp.height - h - vp.safeBottom - 20, w: W, h: h };
+}
+
+/** Large 2:3 appreciation card inside the detail sheet, horizontally centered. */
+function sheetCardRect(vp) {
+  var w = 200, h = 300;
+  var sheet = sheetRect(vp);
+  return { x: (W - w) / 2, y: sheet.y + 16, w: w, h: h, r: 18 };
 }
 
 /* ---------------- 命中 ---------------- */
@@ -329,6 +336,7 @@ module.exports = {
   collectionCardRect: collectionCardRect,
   collectionContentH: collectionContentH,
   sheetRect: sheetRect,
+  sheetCardRect: sheetCardRect,
   bgButtonRect: bgButtonRect,
   hit: hit,
 };

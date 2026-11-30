@@ -5,6 +5,7 @@ const path = require('node:path');
 const env = require('../game/js/env.js');
 const draw = require('../game/js/draw.js');
 const layout = require('../game/js/layout.js');
+const animation = require('../game/js/animation.js');
 const roles = require('../game/data/roles.js').roles;
 
 function setup(images = true) {
@@ -25,7 +26,7 @@ function setup(images = true) {
     fill: () => ops.push(['fill']),
   }, {get(target, key) { return key in target ? target[key] : () => {}; }});
   draw.init({width: 750, height: 1624, getContext: () => ctx});
-  for (const name of ['assets', 'role-art', 'render']) delete require.cache[require.resolve('../game/js/' + name + '.js')];
+  for (const name of ['assets', 'role-art', 'render', 'cardface', 'holo-card']) delete require.cache[require.resolve('../game/js/' + name + '.js')];
   return { requests, ops, assets: require('../game/js/assets.js'), art: require('../game/js/role-art.js'),
     view: require('../game/js/render.js'), failDraw: () => { throwing = true; } };
 }
@@ -108,6 +109,36 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const zones = view.renderSheet(env.viewport(), {selected: card('detective')});
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '累计抽到 2 次'));
-  assert.equal(zones[0].id, 'sheet-close');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭').every(op => op[3] < zones[0].rect.y));
+  assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
+  const close = zones.find(z => z.id === 'sheet-close');
+  assert.ok(close);
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭').every(op => op[3] < close.rect.y));
+});
+
+test('Sheet holo card tilts with a drag and returns to rest on release', () => {
+  const {view, assets, requests} = setup(); assets.role('detective'); requests[0].onload();
+  const vp = env.viewport();
+  const cardRect = layout.sheetCardRect(vp);
+  const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('detective')}));
+  assert.equal(view.sheetHolo.snapshot().dragging, false);
+  assert.equal(view.sheetHolo.begin(cx, cy), true);
+  view.sheetHolo.move(cardRect.x + cardRect.w * 0.9, cardRect.y + cardRect.h * 0.9);
+  animation.withTime(1016, () => view.renderSheet(vp, {selected: card('detective')}));
+  const tilted = view.sheetHolo.snapshot();
+  assert.ok(tilted.nx > 0 && tilted.ny > 0, 'drag tilts the card');
+  assert.ok(tilted.holoOpacity > 0, 'tilt shows the holo film');
+  animation.withTime(1016, () => view.sheetHolo.end());
+  animation.withTime(2000, () => view.renderSheet(vp, {selected: card('detective')}));
+  const rested = view.sheetHolo.snapshot();
+  assert.ok(Math.abs(rested.nx) < 0.01 && Math.abs(rested.ny) < 0.01, 'release returns to rest');
+  assert.equal(rested.dragging, false);
+});
+
+test('Sheet holo begin outside the card does not capture the gesture', () => {
+  const {view, assets, requests} = setup(); assets.role('detective'); requests[0].onload();
+  const vp = env.viewport();
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('detective')}));
+  assert.equal(view.sheetHolo.begin(10, 10), false);
+  assert.equal(view.sheetHolo.snapshot().dragging, false);
 });

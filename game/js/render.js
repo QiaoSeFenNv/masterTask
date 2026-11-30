@@ -10,6 +10,7 @@ var theme = require("./theme.js");
 var env = require("./env.js");
 var todayCard = require("./today-card.js");
 var cardface = require("./cardface.js");
+var holoCard = require("./holo-card.js");
 var roleArt = require("./role-art.js");
 var assets = require("./assets.js");
 
@@ -344,17 +345,133 @@ function renderCollection(vp, state) {
 
 /* ==================== 详情弹层 ==================== */
 
+/** Interactive holo appreciation card inside the detail sheet. */
+var SHEET_CARD_W = 200, SHEET_CARD_H = 300;
+var sheetHolo = holoCard.createHoloState();
+var sheetMaterial = holoCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H});
+var sheetRoleKey = "";
+var sheetFace = null;
+var sheetFaceKey = "";
+var sheetFaceDpr = 0;
+var sheetCardRectLast = null;
+var sheetGesture = null;
+
+function sheetReducedMotion() {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Paint the role card face to an offscreen canvas; null when no offscreen canvas exists. */
+function sheetFaceCanvas(role) {
+  var dpr = Math.max(1, Math.min(1.5, env.size().pixelRatio || 1));
+  if (sheetFace && sheetFaceKey === role.id && sheetFaceDpr === dpr) return sheetFace;
+  sheetFace = null; sheetFaceKey = role.id; sheetFaceDpr = dpr;
+  var wx = env.getWx();
+  var canvas = null;
+  try {
+    if (wx && typeof wx.createOffscreenCanvas === "function") {
+      canvas = wx.createOffscreenCanvas({type: "2d", width: Math.ceil(SHEET_CARD_W * dpr), height: Math.ceil(SHEET_CARD_H * dpr)});
+    } else if (wx && typeof wx.createCanvas === "function") {
+      canvas = wx.createCanvas();
+    }
+    if (!canvas || canvas === draw.getCanvas() || !canvas.getContext("2d")) return null;
+    canvas.width = Math.ceil(SHEET_CARD_W * dpr);
+    canvas.height = Math.ceil(SHEET_CARD_H * dpr);
+  } catch (e) { return null; }
+  try {
+    draw.withCanvas(canvas, function (c) {
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cardface.paint(0, 0, SHEET_CARD_W, SHEET_CARD_H, 18, role, {
+        nameSize: 32, tagline: false,
+        border: "rgba(237,220,171,.65)", borderWidth: 1.2,
+      });
+    });
+  } catch (e) { return null; }
+  sheetFace = canvas;
+  return canvas;
+}
+
+function sheetCardRectNow() {
+  if (sheetCardRectLast) return sheetCardRectLast;
+  try { return layout.sheetCardRect(env.viewport()); } catch (e) { return null; }
+}
+
+function sheetHoloPoint(x, y) {
+  var r = sheetCardRectNow();
+  if (!r) return null;
+  if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return null;
+  return {nx: (x - (r.x + r.w / 2)) / (r.w / 2), ny: (y - (r.y + r.h / 2)) / (r.h / 2)};
+}
+
+var sheetHoloController = {
+  begin: function (x, y) {
+    var p = sheetHoloPoint(x, y);
+    if (!p) return false;
+    sheetGesture = {active: true};
+    holoCard.setTarget(sheetHolo, p.nx, p.ny);
+    return true;
+  },
+  move: function (x, y) {
+    if (!sheetGesture) return;
+    var p = sheetHoloPoint(x, y);
+    if (!p) return;
+    holoCard.setTarget(sheetHolo, p.nx, p.ny);
+  },
+  end: function () {
+    sheetGesture = null;
+    holoCard.release(sheetHolo);
+  },
+  cancel: function () {
+    sheetGesture = null;
+    holoCard.reset(sheetHolo);
+  },
+  hover: function (x, y) {
+    if (sheetGesture) return false;
+    var p = sheetHoloPoint(x, y);
+    if (!p) return holoCard.release(sheetHolo);
+    return holoCard.setTarget(sheetHolo, p.nx, p.ny);
+  },
+  leave: function () {
+    if (sheetGesture) return false;
+    return holoCard.release(sheetHolo);
+  },
+  active: function (state) {
+    return Boolean(state && state.selected && state.selected.id);
+  },
+  rect: sheetCardRectNow,
+  snapshot: function () {
+    return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
+      holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active,
+      dragging: Boolean(sheetGesture), busy: holoCard.busy(sheetHolo)};
+  },
+  reset: function () {
+    sheetGesture = null;
+    holoCard.reset(sheetHolo);
+    sheetMaterial.release();
+    sheetFace = null;
+  },
+};
+
 var sheetCache = null;
-assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; });
+assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; sheetFace = null; });
 
 /** Cache the transparent overlay, not the page underneath it. */
 function renderSheet(vp, state) {
   if (!state.selected) { sheetCache = null; return []; }
+  var sel = state.selected;
+  if (sel.id && sel.id !== sheetRoleKey) {
+    sheetRoleKey = sel.id;
+    holoCard.reset(sheetHolo);
+    sheetMaterial.release();
+    sheetFace = null;
+  }
+  if (sel.id) holoCard.update(sheetHolo, animation.now(), true, sheetReducedMotion());
   var main = draw.getCanvas(), c = draw.getCtx();
+  var holoPose = sel.id ? [Math.round(sheetHolo.nx * 100) / 100, Math.round(sheetHolo.ny * 100) / 100,
+    Math.round(sheetHolo.holoOpacity * 100) / 100, Math.round(sheetHolo.holoAngle * 100) / 100] : [0, 0, 0, 0];
   var key = JSON.stringify([state.selected, vp.width, vp.height, vp.safeTop, vp.safeBottom,
     state.scroll || 0, state.sheetScroll || 0, theme.phase, theme.sheetFill, theme.scrim,
     theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
-    theme.gold, theme.packTop, theme.packBottom]);
+    theme.gold, theme.packTop, theme.packBottom, holoPose]);
   if (!main || !main.width || !main.height) return paintSheet(vp, state);
   if (!sheetCache || sheetCache.owner !== main || sheetCache.width !== main.width || sheetCache.height !== main.height) {
     try {
@@ -399,24 +516,32 @@ function paintSheet(vp, state) {
   draw.fillRect(0, sheet.y, W, 1, theme.frame);
 
   if (sel.id) {
-    var portrait = { x: PAD, y: sheet.y + 24, w: 84, h: 126, r: 10 };
-    roleArt.paint(portrait, sel, { caption: false });
-    var textX = PAD + portrait.w + 18;
-    var textW = W - PAD - textX;
-    draw.text(sel.name || "", textX, sheet.y + 52, {
-      size: 22, weight: "600", serif: true, color: theme.text,
+    var card = layout.sheetCardRect(vp);
+    sheetCardRectLast = card;
+    var face = sheetFaceCanvas(sel);
+    if (face) {
+      var holoImg = null;
+      try { holoImg = sheetMaterial.surface(face, sheetHolo); } catch (e) { holoImg = null; }
+      if (holoImg) {
+        c.drawImage(holoImg, card.x, card.y, card.w, card.h);
+      } else {
+        cardface.paint(card.x, card.y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+      }
+    } else {
+      cardface.paint(card.x, card.y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+    }
+    zones.push({ id: "sheet-card", rect: card, radius: card.r });
+    draw.text(sel.tagline || "", W / 2, card.y + card.h + 26, {
+      size: 12, color: theme.muted, align: "center",
     });
-    draw.wrapText(sel.tagline || "", textX, sheet.y + 78, textW, 18, {
-      size: 12, color: theme.muted, maxLines: 2,
+    draw.text("共 " + sel.taskCount + " 条角色任务", W / 2, card.y + card.h + 50, {
+      size: 11, color: theme.body, align: "center",
     });
-    draw.text("共 " + sel.taskCount + " 条角色任务", textX, sheet.y + 122, {
-      size: 11, color: theme.body,
+    draw.text("累计抽到 " + sel.times + " 次", W / 2, card.y + card.h + 69, {
+      size: 11, color: theme.muted, align: "center",
     });
-    draw.text("累计抽到 " + sel.times + " 次", textX, sheet.y + 143, {
-      size: 11, color: theme.muted,
-    });
-    draw.wrapText(sel.intro || "", PAD, sheet.y + 180, W - PAD * 2, 19, {
-      size: 12.5, color: theme.body, maxLines: 3,
+    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 94, W - PAD * 2, 19, {
+      size: 12.5, color: theme.body, maxLines: 2,
     });
   } else {
     draw.text(sel.emoji || "", sheet.x + PAD, sheet.y + 56, { size: 30 });
@@ -500,6 +625,7 @@ module.exports = {
   renderCalendar: renderCalendar,
   renderCollection: renderCollection,
   renderSheet: renderSheet,
+  sheetHolo: sheetHoloController,
   renderToast: renderToast,
   renderBgButton: renderBgButton,
   fill: fill,
