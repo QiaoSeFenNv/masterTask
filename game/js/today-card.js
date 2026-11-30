@@ -170,6 +170,21 @@ function centeredCopy(text, y, width, size, color) {
     draw.text(line,TW/2,y+i*size*1.5,{size:size,color:color,align:'center'});
   });
 }
+/** Small four-pointed gold star used as a corner ornament on the back panel. */
+function star4(c, x, y, r, color) {
+  c.save();
+  c.fillStyle = color;
+  c.beginPath();
+  for (var i = 0; i < 8; i++) {
+    var a = i * Math.PI / 4 - Math.PI / 2;
+    var rad = i % 2 === 0 ? r : r * 0.28;
+    var px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.closePath();
+  c.fill();
+  c.restore();
+}
 function paintFace(back) {
   var c = draw.getCtx();
   if (!back) {
@@ -183,6 +198,12 @@ function paintFace(back) {
     draw.fillGradientRect(0,0,TW,TH,['#f8f4e9','#eee7d8'],155,18);
     draw.strokeRoundRect(.7,.7,TW-1.4,TH-1.4,18,'rgba(92,71,38,.36)',1);
     draw.strokeRoundRect(12,12,TW-24,TH-24,11,'rgba(92,71,38,.17)',.7);
+    // Gold ornamental frame + four corner stars around the text panel.
+    draw.strokeRoundRect(6,6,TW-12,TH-12,15,'rgba(176,132,52,.45)',1);
+    star4(c,12,12,5,'rgba(176,132,52,.65)');
+    star4(c,TW-12,12,5,'rgba(176,132,52,.65)');
+    star4(c,12,TH-12,5,'rgba(176,132,52,.65)');
+    star4(c,TW-12,TH-12,5,'rgba(176,132,52,.65)');
     draw.text('角色描述',TW/2,42,{size:11,color:'#80735f',align:'center'});
     draw.text(role.name || '',TW/2,100,{size:30,weight:'600',serif:true,color:'#302c28',align:'center'});
     centeredCopy(role.tagline || '',132,TW-54,13,'#77654d');
