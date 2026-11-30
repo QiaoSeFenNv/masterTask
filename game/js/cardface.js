@@ -1,6 +1,7 @@
 /** Shared role artwork for interactive cards and the PAG replacement bitmap. */
 var draw = require("./draw.js");
 var theme = require("./theme.js");
+var crest = require("./crest.js");
 
 function paint(x, y, w, h, r, role, opts) {
   var o = opts || {};
@@ -9,10 +10,10 @@ function paint(x, y, w, h, r, role, opts) {
   draw.fillGradientRect(x, y, w, h, role.gradient || [theme.packTop, theme.packBottom], 150, r);
   draw.strokeRoundRect(x, y, w, h, r, o.border || theme.frame, o.borderWidth || 1);
 
-  draw.text(role.emoji || "🎴", x + w / 2, y + h * 0.42, {
-    size: (o.emojiSize || 26) * s,
-    align: "center",
-  });
+  // The crest replaces the emoji: one original geometric emblem per role,
+  // drawn in the role accent colour. Radius tracks the old emoji size.
+  crest.paint(draw.getCtx(), role.id, x + w / 2, y + h * 0.42,
+    (o.emojiSize || 26) * s * 0.62, role.accent || theme.gold);
   draw.text(role.name || "", x + w / 2, y + h * 0.62, {
     size: (o.nameSize || 13) * s,
     weight: "600",
