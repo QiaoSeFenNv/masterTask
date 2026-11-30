@@ -38,12 +38,12 @@ test('Both selectable boosters preserve the final aspect and fit small screens w
     }
   }
 });
-test('Missing artwork and foil still paint a complete, labelled foil pouch on frame one',()=>{
+test('Missing artwork and foil still paint a complete foil pouch on frame one',()=>{
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,8);
-  for(const text of ['每日角色','DAILY ROLES · CARD PACK','小确幸','大的改变','MASTERTASK'])
-    assert.ok(ops.some(op=>op[0]==='fillText'&&op[1]===text),text);
+  // The pack carries no text: the tarot covers carry the design.
+  assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
 });
 test('Pouch has serrated outer cuts, pinched sides and a notch at the tear seam',()=>{
