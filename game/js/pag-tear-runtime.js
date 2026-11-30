@@ -101,13 +101,13 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   resource.bitmaps.forEach(function(bitmap){bitmap.width=1;bitmap.height=1;});resource.bitmaps=[];
 }
 function waitForArtwork(series) {
-  var artwork=assets.pack(series.id),cardBack=assets.cardBack(),foil=assets.foil(series.id);
-  if (artwork && cardBack && foil) return Promise.resolve();
+  var artwork=assets.pack(series.id),cardBack=assets.cardBack();
+  if (artwork && cardBack) return Promise.resolve();
   return new Promise(function(resolve) {
     var done=false;
     var finish=function(){ if(!done){ done=true; resolve(); } };
     assets.onLoad(function(){
-      if (assets.pack(series.id) && assets.cardBack() && assets.foil(series.id)) finish();
+      if (assets.pack(series.id) && assets.cardBack()) finish();
     });
     setTimeout(finish, 2500);
   });

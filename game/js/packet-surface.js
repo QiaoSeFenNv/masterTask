@@ -37,12 +37,12 @@ function paint(c,image,rect,series,options) {
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
     c.fillStyle=gradient(0,height*.68,0,height*.94,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.60)']]);c.fillRect(0,height*.68,width,height*.26);}
-  if(options.foil&&!options.materialOnly)c.drawImage(options.foil,0,0,width,height);else material();
+  material(); // Foil PNG is mint-blue and clashes with the tarot style; code-drawn black-gold material instead.
   if(!options.materialOnly){c.textAlign='center';c.textBaseline='alphabetic';c.fillStyle='#e8c85a';c.font='900 14.6px "PingFang SC", "Microsoft YaHei", sans-serif';c.fillText('每日角色',width/2,18);
     c.font='700 5.2px "Bahnschrift", "PingFang SC", sans-serif';c.fillStyle='#b8a05a';c.fillText('DAILY ROLES · CARD PACK',width/2,25.2);
     var colors=series.id==='change'?['#ffffff','#f0e4ff','#c9a0f0','#7a4fc0']:['#ffffff','#fff1d0','#ffce7a','#e8932e'];
-    c.save();c.translate(width/2,height*.847);c.transform(1,0,-.0524,1,0,0);c.font='900 41.7px "PingFang SC", "Microsoft YaHei", sans-serif';
-    if(typeof c.strokeText==='function'){c.strokeStyle='rgba(0,0,0,.85)';c.lineWidth=2.1;c.strokeText(series.name,0,0);}c.fillStyle=gradient(0,-42,0,0,[[0,colors[0]],[.34,colors[1]],[.58,colors[2]],[1,colors[3]]]);c.fillText(series.name,0,0);c.restore();
+    c.save();c.translate(width/2,height*.847);c.transform(1,0,-.0524,1,0,0);c.font='900 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+    if(typeof c.strokeText==='function'){c.strokeStyle='rgba(0,0,0,.85)';c.lineWidth=2.1;c.strokeText(series.name,0,0);}c.fillStyle=gradient(0,-28,0,0,[[0,colors[0]],[.34,colors[1]],[.58,colors[2]],[1,colors[3]]]);c.fillText(series.name,0,0);c.restore();
     c.font='700 5.8px "Bahnschrift", "PingFang SC", sans-serif';c.fillStyle='#f4e4a0';c.fillText(series.name+'系列 ◆ DAILY ROLES',width/2,height*.895);
     c.fillStyle='#d4af37';c.font='900 6px "Bahnschrift", "PingFang SC", sans-serif';c.fillText('MASTERTASK',width/2,height*.980);
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
