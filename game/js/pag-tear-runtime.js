@@ -100,6 +100,18 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   // These CPU surfaces are preparation-only, not retained for the lifetime of the PAG view.
   resource.bitmaps.forEach(function(bitmap){bitmap.width=1;bitmap.height=1;});resource.bitmaps=[];
 }
+function waitForArtwork(series) {
+  var artwork=assets.pack(series.id),cardBack=assets.cardBack(),foil=assets.foil(series.id);
+  if (artwork && cardBack && foil) return Promise.resolve();
+  return new Promise(function(resolve) {
+    var done=false;
+    var finish=function(){ if(!done){ done=true; resolve(); } };
+    assets.onLoad(function(){
+      if (assets.pack(series.id) && assets.cardBack() && assets.foil(series.id)) finish();
+    });
+    setTimeout(finish, 2500);
+  });
+}
 function create(series) {
   return preload().then(function(runtime){
     var sdk=runtime.sdk,ratio=Math.max(1,Math.min(2,env.size().pixelRatio||1));
@@ -107,20 +119,22 @@ function create(series) {
     var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],poseControls:[],direction:1};
     return sdk.PAGFile.load(runtime.bytes).then(function(file){
       resource.file=file;checkFile(file);
-      prepareImages(resource,sdk,file,series,ratio,pixelTypes);
-      // Reuse matrices for direction changes; no extra file, view, GL buffer or frame allocation.
-      [0,1,2,4,5].forEach(function(index){
-        var list=file.getLayersByEditableIndex(index,5);
-        try{var layer=list.get(0),control={index:index,layer:layer,matrix:null};resource.poseControls.push(control);
-          control.matrix=layer.matrix();
-        }finally{list.delete();}
+      return waitForArtwork(series).then(function(){
+        prepareImages(resource,sdk,file,series,ratio,pixelTypes);
+        // Reuse matrices for direction changes; no extra file, view, GL buffer or frame allocation.
+        [0,1,2,4,5].forEach(function(index){
+          var list=file.getLayersByEditableIndex(index,5);
+          try{var layer=list.get(0),control={index:index,layer:layer,matrix:null};resource.poseControls.push(control);
+            control.matrix=layer.matrix();
+          }finally{list.delete();}
+        });
+        // SDK applies DPR itself. Keep tear at <=1.5x for sharper cards with 44% fewer pixels than 2x.
+        var dpr=Math.max(1,env.size().pixelRatio||1),scale=Math.min(1.5,dpr);
+        resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
+        resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
+        if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');
+        return sdk.PAGView.init(file,resource.canvas,{firstFrame:false});
       });
-      // SDK applies DPR itself. Keep tear at <=1.5x for sharper cards with 44% fewer pixels than 2x.
-      var dpr=Math.max(1,env.size().pixelRatio||1),scale=Math.min(1.5,dpr);
-      resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
-      resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
-      if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');
-      return sdk.PAGView.init(file,resource.canvas,{firstFrame:false});
     }).then(function(view){
       resource.view=view;resource.durationMs=template.durationMs;resource.frameRate=template.frameRate;
       resource.renderCanvas=makeCanvas("2d",resource.canvas.width,resource.canvas.height);
