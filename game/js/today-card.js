@@ -185,6 +185,26 @@ function star4(c, x, y, r, color) {
   c.fill();
   c.restore();
 }
+/** Repeating star-and-dot motif along one edge of the back panel. */
+function edgeOrnament(c, x0, y0, x1, y1) {
+  var dx = x1 - x0, dy = y1 - y0;
+  var len = Math.sqrt(dx * dx + dy * dy);
+  var step = 22;
+  var n = Math.floor(len / step);
+  for (var i = 1; i < n; i++) {
+    var t = i / n;
+    var x = x0 + dx * t, y = y0 + dy * t;
+    if (i % 2 === 1) star4(c, x, y, 2.5, 'rgba(176,132,52,.55)');
+    else {
+      c.save();
+      c.fillStyle = 'rgba(176,132,52,.5)';
+      c.beginPath();
+      c.arc(x, y, 1.2, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  }
+}
 function paintFace(back) {
   var c = draw.getCtx();
   if (!back) {
@@ -204,6 +224,11 @@ function paintFace(back) {
     star4(c,TW-12,12,5,'rgba(176,132,52,.65)');
     star4(c,12,TH-12,5,'rgba(176,132,52,.65)');
     star4(c,TW-12,TH-12,5,'rgba(176,132,52,.65)');
+    // Star-and-dot texture running along all four sides.
+    edgeOrnament(c, 24, 12, TW-24, 12);
+    edgeOrnament(c, 24, TH-12, TW-24, TH-12);
+    edgeOrnament(c, 12, 24, 12, TH-24);
+    edgeOrnament(c, TW-12, 24, TW-12, TH-24);
     draw.text('角色描述',TW/2,42,{size:11,color:'#80735f',align:'center'});
     draw.text(role.name || '',TW/2,100,{size:30,weight:'600',serif:true,color:'#302c28',align:'center'});
     centeredCopy(role.tagline || '',132,TW-54,13,'#77654d');
