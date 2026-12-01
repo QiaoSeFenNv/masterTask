@@ -353,7 +353,7 @@ function spinOf(state) {
 }
 
 var ringStarts = new WeakMap();
-/** Dampen the existing bob to rest; rendering, hit tests and takeoff share the same pose. */
+/** 漂浮和摇摆一直不停；渲染、点选和起飞共用同一组位置。 */
 function ringOf(state, top, time) {
   var anim = state.anim || {}, start = ringStarts.get(state);
   if (anim.kind === "ring" && (!start || start.anim !== anim)) {
@@ -361,11 +361,15 @@ function ringOf(state, top, time) {
     ringStarts.set(state, start);
   }
   var elapsed = Math.max(0, (time == null ? now() : time) - (start ? start.at : anim.at || 0));
-  var amplitude = packMotion.reduced() ? 0 : 1 - animation.easing.outCubic(pack.clamp01(elapsed / pack.TOP_MS));
-  var list = pack.ring(state.offer.length, spinOf(state), top, Math.min(elapsed, pack.TOP_MS));
+  var reduced = packMotion.reduced();
+  // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）；
+  // 摇摆在入场 TOP_MS 内从 0 淡入，和飞入落点（转角 0）接得上。
+  var swayIn = reduced ? 0 : animation.easing.outCubic(pack.clamp01(elapsed / pack.TOP_MS));
+  var list = pack.ring(state.offer.length, spinOf(state), top, elapsed);
   list.forEach(function (slot) {
     var rest = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
-    slot.y = rest + (slot.y - rest) * amplitude;
+    if (reduced) { slot.y = rest; slot.rot = 0; slot.bob = 0; }
+    else slot.rot *= swayIn;
   });
   return list;
 }
@@ -393,8 +397,10 @@ function cardShadow(slot, w, h) {
   var rx = w * slot.wscale * 0.46;
   var ry = Math.min(10 * slot.scale, rx * 0.24);
   if (rx <= 0 || ry <= 0) return;
+  // 漂得越高，影子越淡：浮起来才有离地感。
+  var lift = slot.bob ? Math.max(0, -slot.bob) / pack.RING.bob : 0;
   c.save();
-  c.globalAlpha *= 0.10 + pack.clamp01(slot.depth) * 0.22;
+  c.globalAlpha *= (0.10 + pack.clamp01(slot.depth) * 0.22) * (1 - lift * 0.4);
   c.translate(slot.x, slot.y + h / 2);
   c.scale(rx, ry);
   var shadow = draw.radialGradient(0, 0, 0, 0, 0, 1, [
@@ -436,10 +442,11 @@ function renderRing(vp, state, anim) {
 
     cardShadow(slot, slot.w * slot.scale, ch);
 
-    // 卡一律正立，不跟着环歪着摆 —— 长方形就该是长方形。
-    // 「转过去」靠横向压扁（wscale）表现，不用真旋转。
+    // 卡不跟着环歪着摆 —— 长方形就该是长方形；「转过去」靠横向压扁（wscale）表现。
+    // 唯一的倾斜是原地轻轻摇摆（slot.rot，±2°），跟着漂浮走。
     c.save();
     c.translate(slot.x, slot.y);
+    if (slot.rot) c.rotate(slot.rot);
     c.globalAlpha *= slot.alpha == null ? 1 : slot.alpha;
 
     if (on) {
