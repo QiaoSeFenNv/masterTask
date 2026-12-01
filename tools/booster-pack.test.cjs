@@ -46,7 +46,7 @@ test('Missing artwork and foil still paint a complete foil pouch on frame one',(
   assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
 });
-test('Pouch has a clean straight outline, a blue seal line and a notch at the tear seam',()=>{
+test('Pouch has a clean straight outline, a gold seal line and a notch at the tear seam',()=>{
   const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
   const path=ops.slice(ops.findIndex(op=>op[0]==='beginPath')+1,ops.findIndex(op=>op[0]==='closePath'));
   assert.equal(path[0][0],'moveTo');assert.deepEqual(path[0].slice(1),[0,5]);
@@ -55,7 +55,7 @@ test('Pouch has a clean straight outline, a blue seal line and a notch at the te
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.001).length,0);
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.999).length,0);
   assert.ok(path.some(op=>op[0]==='lineTo'&&op[2]===0));
-  // One clean 1px blue line at the inner edge of each seal, and no ridge lines.
+  // One clean 1px gold line at the inner edge of each seal, and no ridge lines.
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[4]===1).length,2);
 });
 test('Full-bleed print removes ornamental edges without distorting its circular illustration',()=>{
