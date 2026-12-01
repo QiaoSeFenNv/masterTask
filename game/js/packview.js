@@ -369,14 +369,11 @@ function ringOf(state, top, time) {
   }
   var elapsed = Math.max(0, (time == null ? now() : time) - (start ? start.at : anim.at || 0));
   var reduced = packMotion.reduced();
-  // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）；
-  // 摇摆在入场 TOP_MS 内从 0 淡入，和飞入落点（转角 0）接得上。
-  var swayIn = reduced ? 0 : animation.easing.outCubic(pack.clamp01(elapsed / pack.TOP_MS));
+  // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）。
   var list = pack.ring(state.offer.length, spinOf(state, elapsed), top, elapsed);
   list.forEach(function (slot) {
     var rest = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
-    if (reduced) { slot.y = rest; slot.rot = 0; slot.bob = 0; }
-    else slot.rot *= swayIn;
+    if (reduced) { slot.y = rest; slot.bob = 0; }
   });
   return list;
 }
@@ -449,11 +446,10 @@ function renderRing(vp, state, anim) {
 
     cardShadow(slot, slot.w * slot.scale, ch);
 
-    // 卡不跟着环歪着摆 —— 长方形就该是长方形；「转过去」靠横向压扁（wscale）表现。
-    // 唯一的倾斜是原地轻轻摇摆（slot.rot，±2°），跟着漂浮走。
+    // 卡一律正立，不跟着环歪着摆 —— 长方形就该是长方形。
+    // 「转过去」靠横向压扁（wscale）表现，不用真旋转。
     c.save();
     c.translate(slot.x, slot.y);
-    if (slot.rot) c.rotate(slot.rot);
     c.globalAlpha *= slot.alpha == null ? 1 : slot.alpha;
 
     if (on) {

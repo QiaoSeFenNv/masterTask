@@ -76,8 +76,7 @@ var RING = {
  * ry 和 camK 是照着「正前方那张把后面全挡住」调的：后方的牌缩得够小、
  * 又只上下错开 ±ry，落进正前方那张的矩形里就看不见了，
  * 只在左右两侧露出一角，一眼才只有一张是完整的。
- * 卡片不跟着环的椭圆角度歪（rot 不是环的角度），只在原地轻轻摇摆 ±2°，
- * 矩形还是正的；摇摆跟着漂浮走。
+ * 卡片一律正立（rot 恒为 0），矩形不会被转成歪斜的菱形。
  */
 function ring(n, spin, top, tms) {
   var t = tms == null ? animation.now() : tms;
@@ -101,8 +100,6 @@ function ring(n, spin, top, tms) {
     // 看着就是一波一波有序地传过去；之前用 1.9 错开，相位绕一圈对不上，忽上忽下像乱抖。
     var front = (ca + 1) / 2; // 0 = 最后面，1 = 正前方
     var bob = Math.sin(t / 680 + i * stepA) * RING.bob * (0.35 + 0.65 * front);
-    // 摇摆：跟着漂浮一起轻轻晃，幅度很小（±2°），卡面还是正的。
-    var sway = Math.sin(t / 680 + i * stepA + 0.9) * 0.035;
 
     out.push({
       i: i,
@@ -113,7 +110,7 @@ function ring(n, spin, top, tms) {
       wscale: wscale,
       alpha: 0.52 + 0.48 * front,
       depth: front,
-      rot: sway,
+      rot: 0,
       bob: bob,
       w: RING.cardW,
       h: RING.cardH,
