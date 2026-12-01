@@ -5,30 +5,44 @@ function paint(c,image,rect,series,options) {
   options=options||{};var width=139,height=278;
   function gradient(x0,y0,x1,y1,stops) {var g=c.createLinearGradient(x0,y0,x1,y1);for(var i=0;i<stops.length;i++)g.addColorStop(stops[i][0],stops[i][1]);return g;}
   function face() {
+    // Clean straight outline with softly rounded corners; the only cut is the tear notch on the right side.
+    // No serration: the reference pack seals with a straight edge and a blue line, not zigzag teeth.
+    var r=5;
     c.beginPath();
-    for(var i=0;i<=80;i++) {var x=width*i/80,y=height*(i%2?.001:.0135);if(!i)c.moveTo(x,y);else c.lineTo(x,y);}
-    [[1,.07],[.993,.132],[.993,.152],[.974,46.5/height],[.993,.18],[.995,.45],[.995,.60],[.993,.87],[1,.93],[1,.9865]].forEach(function(p){c.lineTo(width*p[0],height*p[1]);});
-    for(var j=79;j>=0;j--)c.lineTo(width*j/80,height*(j%2?.999:.9865));
-    [[0,.93],[.007,.87],[.005,.60],[.005,.45],[.007,.18],[.007,.132],[0,.07]].forEach(function(p){c.lineTo(width*p[0],height*p[1]);});c.closePath();
+    c.moveTo(0,r);
+    c.lineTo(0,height-r);
+    c.quadraticCurveTo(0,height,r,height);
+    c.lineTo(width-r,height);
+    c.quadraticCurveTo(width,height,width,height-r);
+    c.lineTo(width,52);
+    c.lineTo(width*.974,46.5); // 46.5 is the tear seam (same value as SEAM, kept literal so paint stays self-contained).
+    c.lineTo(width,41);
+    c.lineTo(width,r);
+    c.quadraticCurveTo(width,0,width-r,0);
+    c.lineTo(r,0);
+    c.quadraticCurveTo(0,0,0,r);
+    c.closePath();
   }
   function seal(top) {
-    var y=top?0:height*.94,h=height*(top?.105:.06);c.save();c.beginPath();
-    if(top){c.moveTo(0,0);c.lineTo(width,0);for(var i=40;i>=0;i--)c.lineTo(width*i/40,h*(i%2?1:.84));}
-    else{c.moveTo(0,y+h);for(var j=0;j<=40;j++)c.lineTo(width*j/40,y+h*(j%2?0:.16));c.lineTo(width,y+h);}
-    c.closePath();c.clip();c.fillStyle=gradient(0,y,0,y+h,[[0,'#1a1408'],[.38,'#8b6914'],[.55,'#d4af37'],[.78,'#f4e4a0'],[1,'#6b5a1e']]);c.fillRect(0,y,width,h);
-    for(var ridge=0;ridge<width;ridge+=4){c.fillStyle='rgba(255,255,255,.4)';c.fillRect(ridge,y,1,h);c.fillStyle='rgba(0,0,0,.28)';c.fillRect(ridge+1,y,1,h);}
-    c.fillStyle='rgba(0,0,0,.30)';c.fillRect(0,top?h-1:y,width,1);c.restore();
+    // Straight blue seal band: one clean blue line at its inner edge, no zigzag teeth, no ridge lines.
+    var y=top?0:height*.94,h=height*(top?.105:.06);
+    c.fillStyle=gradient(0,y,0,y+h,[[0,'#191968'],[.38,'#2f2fae'],[.62,'#4d4de0'],[.82,'#7d7df5'],[1,'#26268e']]);c.fillRect(0,y,width,h);
+    c.fillStyle='rgba(150,170,255,.85)';c.fillRect(0,top?y+h-1:y,width,1);
   }
   function material() {
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(0,0,0,.42)'],[.06,'rgba(0,0,0,.12)'],[.16,'rgba(0,0,0,0)'],[.84,'rgba(0,0,0,0)'],[.94,'rgba(0,0,0,.12)'],[1,'rgba(0,0,0,.42)']]);c.fillRect(0,0,width,height);
-    var belly=c.createRadialGradient(width*.5,height*.34,0,width*.5,height*.34,height*.53);belly.addColorStop(0,'rgba(255,255,255,.14)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
-    c.fillStyle=gradient(0,height*.098,0,height*.135,[[0,'rgba(0,0,0,.38)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.098,width,height*.037);
-    c.fillStyle=gradient(0,height*.91,0,height*.945,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.34)']]);c.fillRect(0,height*.91,width,height*.035);
-    for(var side=0;side<2;side++){c.save();if(side){c.translate(width,0);c.scale(-1,1);}var sw=width*.034;
-      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.38)'],[.45,'rgba(255,255,255,.13)'],[.78,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,.48)']]);c.fillRect(0,height*.105,sw,height*.835);
-      c.fillStyle='rgba(255,255,255,.05)';for(var sy=height*.105;sy<height*.94;sy+=6)c.fillRect(0,sy,sw,2);c.restore();}
-    [[3,42,60,92],[78,196,137,246],[102,49,137,87]].forEach(function(p){c.fillStyle=gradient(p[0],p[1],p[2],p[3],[[0,'rgba(255,255,255,0)'],[.5,'rgba(255,255,255,.065)'],[1,'rgba(255,255,255,0)']]);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(p[2],p[3]);c.lineTo(p[2]-12,p[3]);c.closePath();c.fill();});
-    c.strokeStyle='rgba(255,255,255,.024)';c.lineWidth=1;c.beginPath();for(var gx=0;gx<width;gx+=9){c.moveTo(gx,0);c.lineTo(gx-14,height);}c.stroke();seal(true);seal(false);
+    // Soft side falloff: the inflated pouch curves away at the edges.
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(0,0,0,.30)'],[.08,'rgba(0,0,0,.08)'],[.2,'rgba(0,0,0,0)'],[.8,'rgba(0,0,0,0)'],[.92,'rgba(0,0,0,.08)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,0,width,height);
+    // The air-filled bulge: one big soft highlight, centred a little above the middle.
+    var belly=c.createRadialGradient(width*.5,height*.42,0,width*.5,height*.42,height*.62);belly.addColorStop(0,'rgba(255,255,255,.20)');belly.addColorStop(.6,'rgba(255,255,255,.05)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
+    // Soft shadow under the top seal and over the bottom seal: the pouch puffs out between them.
+    c.fillStyle=gradient(0,height*.098,0,height*.15,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.098,width,height*.052);
+    c.fillStyle=gradient(0,height*.895,0,height*.945,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.26)']]);c.fillRect(0,height*.895,width,height*.05);
+    // Side curvature, no dashed lines.
+    for(var side=0;side<2;side++){c.save();if(side){c.translate(width,0);c.scale(-1,1);}var sw=width*.05;
+      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.105,sw,height*.835);c.restore();}
+    // One broad soft vertical sheen, not hard diagonal streaks.
+    c.fillStyle=gradient(width*.30,0,width*.56,0,[[0,'rgba(255,255,255,0)'],[.5,'rgba(255,255,255,.06)'],[1,'rgba(255,255,255,0)']]);c.fillRect(width*.30,0,width*.26,height);
+    seal(true);seal(false);
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
@@ -47,7 +61,7 @@ function interior(c, rect, series, opacity) {
   c.save(); c.globalAlpha *= opacity == null ? 1 : opacity;
   c.translate(rect.x, rect.y); c.scale(rect.w / 160, rect.h / 40);
   var lining = c.createLinearGradient(0, 17, 0, 25);
-  lining.addColorStop(0, '#d4af37'); lining.addColorStop(.48, 'rgba(0,4,8,.96)');
+  lining.addColorStop(0, '#b9c6dd'); lining.addColorStop(.48, 'rgba(0,4,8,.96)');
   lining.addColorStop(1, series.mid);
   c.beginPath(); c.moveTo(9, 21); c.quadraticCurveTo(80, 18, 151, 21);
   c.quadraticCurveTo(80, 25, 9, 21); c.closePath(); c.fillStyle = lining; c.fill();
@@ -89,7 +103,7 @@ function draw(c,image,rect,series,options){
   c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
   else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false});
-  // An inset light mask cannot fill the bag's serrated edge or its side notch.
+  // An inset light mask cannot fill the bag's rounded edge or its side notch.
   c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
   var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
   var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
