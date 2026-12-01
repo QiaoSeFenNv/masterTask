@@ -24,9 +24,9 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Thin translucent pool-tinted bands with a bright foil edge.
-    var h=height*.05,y=top?0:height-h,joy=series.id==='joy';
-    var stops=joy?[[0,'rgba(138,106,42,.55)'],[.35,'rgba(255,246,216,.55)'],[.5,'rgba(201,154,91,.55)'],[1,'rgba(232,200,138,.55)']]:[[0,'rgba(18,10,46,.55)'],[.35,'rgba(220,214,255,.55)'],[.5,'rgba(42,26,94,.55)'],[1,'rgba(74,58,138,.55)']];
+    // Translucent pool-tinted bands: 8% top (0–22.24), 10% bottom (250.2–278), with a bright foil edge.
+    var h=height*(top?.08:.10),y=top?0:height-h,joy=series.id==='joy';
+    var stops=joy?[[0,'rgba(138,106,42,.75)'],[.35,'rgba(255,246,216,.75)'],[.5,'rgba(201,154,91,.75)'],[1,'rgba(232,200,138,.75)']]:[[0,'rgba(18,10,46,.75)'],[.35,'rgba(220,214,255,.75)'],[.5,'rgba(42,26,94,.75)'],[1,'rgba(74,58,138,.75)']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
     c.fillStyle=top?(joy?'rgba(255,240,200,.95)':'rgba(220,210,255,.95)'):(joy?'rgba(216,178,90,.85)':'rgba(150,130,220,.85)');
     c.fillRect(0,top?y+h-1:y,width,1);
@@ -65,15 +65,15 @@ function paint(c,image,rect,series,options) {
     c.restore();
   }
   function plate() {
-    // cy=271.05, radius=6, edges=265.05–277.05; bottom band=264.1–278.
-    var cx=width/2,cy=height-height*.025,r=6,joy=series.id==='joy';
+    // cy=264.1, radius=8, edges=256.1–272.1; bottom band=250.2–278.
+    var cx=width/2,cy=height-height*.05,r=8,joy=series.id==='joy';
     c.save();c.fillStyle=joy?'#2a1e08':'#1a1030';
     c.strokeStyle=joy?'rgba(216,178,90,.9)':'rgba(200,200,220,.9)';c.lineWidth=1;
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
     if(joy){
-      // Scale the existing sun to a 2.5px disc with 5px rays inside the ring.
-      c.save();c.translate(cx,cy);c.scale(.5,.5);sun(0,0,5);c.restore();
-    }else crescent(cx,cy,3);
+      // Scale the existing sun to a 3.5px disc with 7px rays inside the ring.
+      c.save();c.translate(cx,cy);c.scale(.7,.7);sun(0,0,5);c.restore();
+    }else crescent(cx,cy,4);
     c.restore();
   }
   function material() {
@@ -82,11 +82,11 @@ function paint(c,image,rect,series,options) {
     // The air-filled bulge: one big soft highlight, centred a little above the middle.
     var belly=c.createRadialGradient(width*.5,height*.42,0,width*.5,height*.42,height*.62);belly.addColorStop(0,'rgba(255,255,255,.20)');belly.addColorStop(.6,'rgba(255,255,255,.05)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
     // Soft shadow under the top seal and over the bottom seal: the pouch puffs out between them.
-    c.fillStyle=gradient(0,height*.05,0,height*.10,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.05,width,height*.05);
+    c.fillStyle=gradient(0,height*.08,0,height*.13,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.08,width,height*.05);
     c.fillStyle=gradient(0,height*.90,0,height*.95,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.26)']]);c.fillRect(0,height*.90,width,height*.05);
     // Side curvature, no dashed lines.
     for(var side=0;side<2;side++){c.save();if(side){c.translate(width,0);c.scale(-1,1);}var sw=width*.05;
-      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.05,sw,height*.90);c.restore();}
+      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.08,sw,height*.84);c.restore();}
     // One broad soft vertical sheen, not hard diagonal streaks.
     c.fillStyle=gradient(width*.30,0,width*.56,0,[[0,'rgba(255,255,255,0)'],[.5,'rgba(255,255,255,.06)'],[1,'rgba(255,255,255,0)']]);c.fillRect(width*.30,0,width*.26,height);
     seal(true);seal(false);plate();
