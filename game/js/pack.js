@@ -97,11 +97,12 @@ function ring(n, spin, top, tms) {
     // 侧着看就压扁；给个下限，免得在 90° 处彻底消失成一条线
     var wscale = Math.max(RING.wMin, Math.abs(ca));
 
-    // 漂浮：每张相位错开，叠在一起才不是齐刷刷地抖
+    // 漂浮：一圈刚好一个波，相位按环的角度步进（stepA），波峰依次经过每张牌，
+    // 看着就是一波一波有序地传过去；之前用 1.9 错开，相位绕一圈对不上，忽上忽下像乱抖。
     var front = (ca + 1) / 2; // 0 = 最后面，1 = 正前方
-    var bob = Math.sin(t / 680 + i * 1.9) * RING.bob * (0.35 + 0.65 * front);
+    var bob = Math.sin(t / 680 + i * stepA) * RING.bob * (0.35 + 0.65 * front);
     // 摇摆：跟着漂浮一起轻轻晃，幅度很小（±2°），卡面还是正的。
-    var sway = Math.sin(t / 680 + i * 1.9 + 0.9) * 0.035;
+    var sway = Math.sin(t / 680 + i * stepA + 0.9) * 0.035;
 
     out.push({
       i: i,

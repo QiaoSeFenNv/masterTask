@@ -747,13 +747,15 @@ function busy(state) {
   if (anim.kind === "tearFinish") return now() - anim.doneAt < anim.finishMs;
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
   if (anim.kind === "ring") {
-    if (!packMotion.reduced() && since(anim) < pack.TOP_MS) return true;
+    // 漂浮摇摆一直动，要连着出帧；不然浮动只在拖动/点选时才跳一格，看着又卡又僵。
+    // 减弱动效下才停（翻面和点选的余波仍要出帧）。
+    if (!packMotion.reduced()) return true;
     if (anyFlipping(state)) return true;
     var pickedAt = state.pickedAt || {};
     for (var id in pickedAt) {
       if (now() - pickedAt[id] < pack.FLIP_MS / 2 + 660) return true;
     }
-    return false; // Dragging/picking already invalidates through the store subscription.
+    return false;
   }
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
   if (anim.kind === "pack") return !packMotion.reduced() || packMotion.busy(); // 呼吸动画
