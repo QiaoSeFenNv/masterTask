@@ -161,24 +161,7 @@ function renderOpening(vp, state, anim) {
 
 /* ---------------- 阶段二：撕开 ---------------- */
 
-/** 撕口的锯齿段数：多了像毛边，少了像裂口 */
-var TEAR_SEGS = 16;
-
-/** 稳定的伪随机 0..1：同一个包每帧的锯齿位置必须一致，否则会「抖成噪点」 */
-function tearNoise(i, seed) {
-  var v = Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453;
-  return v - Math.floor(v);
-}
-
-/** 撕口在某一列上的偏移量（设计稿单位） */
-function tearOffset(t, amp, seed) {
-  var i = Math.round(t * TEAR_SEGS);
-  // 三个频率叠一起，边上才有毛糙感，又不会像锯齿梳子
-  var a = (tearNoise(i, seed) - 0.5) * 2;
-  var b = (tearNoise(i + 31, seed) - 0.5) * 1.1;
-  var c2 = (tearNoise(i + 77, seed) - 0.5) * 0.5;
-  return (a + b + c2) * 0.62 * amp;
-}
+// 撕口是一条干净的横线：不画锯齿，也不画毛边纤维。
 
 /**
  * 撕开这一阶段**等玩家自己划**，不再按时间自动跑完。
@@ -212,7 +195,6 @@ function renderTear(vp, state, anim) {
   // 从真正的封口剥离；起手位置无需与它对齐，闭合时不画撕线。
   var seamY = y0 + packetSurface.SEAM * packet.h / packetSurface.HEIGHT;
   var direction = anim.tearDirection === -1 ? -1 : 1;
-  var amp = 0.9 + p * 1.8; // 锯齿随进度变粗，撕口「裂长」
   var seed = (s.id.charCodeAt(0) || 1) * 0.37;
   var tearX = x0 + cw * (direction > 0 ? p : 1-p);
   var tornLeft = direction > 0 ? x0 : tearX;
@@ -273,10 +255,7 @@ function renderTear(vp, state, anim) {
   c.save();
   c.beginPath();
   c.moveTo(x0, seamY);
-  for (var i = 1; i <= TEAR_SEGS; i++) {
-    var t = i / TEAR_SEGS;
-    c.lineTo(x0 + cw * t, seamY + tearOffset(t, amp, seed));
-  }
+  c.lineTo(x0 + cw, seamY);
   c.lineTo(x0 + cw, y0 + ch);
   c.lineTo(x0, y0 + ch);
   c.closePath();
@@ -291,13 +270,8 @@ function renderTear(vp, state, anim) {
     var keepLeft = direction > 0 ? tearX : x0;
     var keepRight = direction > 0 ? x0+cw : tearX;
     c.moveTo(keepLeft,y0-2);c.lineTo(keepRight,y0-2);
-    c.lineTo(keepRight,seamY+tearOffset((keepRight-x0)/cw,amp,seed));
-    for (var j = TEAR_SEGS; j >= 0; j--) {
-      var tj = j / TEAR_SEGS;
-      if (x0+cw*tj < keepLeft || x0+cw*tj > keepRight) continue;
-      c.lineTo(x0 + cw * tj, seamY + tearOffset(tj, amp, seed));
-    }
-    c.lineTo(keepLeft,seamY+tearOffset((keepLeft-x0)/cw,amp,seed));
+    c.lineTo(keepRight,seamY);
+    c.lineTo(keepLeft,seamY);
     c.closePath();
     c.clip();
     body(img);
@@ -306,7 +280,7 @@ function renderTear(vp, state, anim) {
 
   }
 
-  /* --- 留在包上的那侧撕口：一条发亮的边 + 翘起的纤维 --- */
+  /* --- 留在包上的那侧撕口：一条发亮的横线 --- */
   if (p > 0.02) {
     var edgeA = Math.cos(((p - 0.02) / 0.98) * Math.PI * 0.5); // 越接近撕通越淡
     c.save();
@@ -314,12 +288,8 @@ function renderTear(vp, state, anim) {
     c.strokeStyle = s.accent;
     c.lineWidth = 1.4;
     c.beginPath();
-    c.moveTo(tornLeft,seamY+tearOffset((tornLeft-x0)/cw,amp,seed));
-    for (var m = 1; m <= TEAR_SEGS; m++) {
-      var tm = m / TEAR_SEGS;
-      if (x0+cw*tm < tornLeft || x0+cw*tm > tornRight) continue;
-      c.lineTo(x0 + cw * tm, seamY + tearOffset(tm, amp, seed));
-    }
+    c.moveTo(tornLeft,seamY);
+    c.lineTo(tornRight,seamY);
     c.stroke();
     c.restore();
   }
@@ -339,34 +309,11 @@ function renderTear(vp, state, anim) {
     c.beginPath();
     c.moveTo(tornLeft,y0-2);
     c.lineTo(tornRight,y0-2);
-    c.lineTo(tornRight,seamY+tearOffset((tornRight-x0)/cw,amp,seed));
-    for (var k = TEAR_SEGS; k >= 0; k--) {
-      var tk = k / TEAR_SEGS;
-      var sx = x0 + cw * tk;
-      if (sx < tornLeft || sx > tornRight) continue;
-      c.lineTo(sx, seamY + tearOffset(tk, amp, seed));
-    }
+    c.lineTo(tornRight,seamY);
+    c.lineTo(tornLeft,seamY);
     c.closePath();
     c.clip();
     body(img);
-
-    // 这条纸的下沿毛边：白纤维，纸被撕开就是这个样子
-    c.globalAlpha = a * 0.8;
-    c.strokeStyle = "rgba(255,255,255,0.36)";
-    c.lineWidth = 0.8;
-    c.beginPath();
-    for (var f = 0; f <= TEAR_SEGS; f++) {
-      var tf = f / TEAR_SEGS;
-      var fx = x0 + cw * tf;
-      if (fx < tornLeft || fx > tornRight) continue;
-      var fy = seamY + tearOffset(tf, amp, seed);
-      var n1 = tearNoise(f + 11, seed) - 0.5;
-      var n2 = tearNoise(f + 53, seed) - 0.5;
-      var len = 1.5 + Math.abs(n1) * 5;
-      c.moveTo(fx, fy);
-      c.lineTo(fx + Math.sin(n2 * 1.4) * len, fy + Math.cos(n2 * 1.4) * len);
-    }
-    c.stroke();
     c.restore();
   }
 
