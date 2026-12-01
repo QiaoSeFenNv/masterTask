@@ -97,7 +97,7 @@ function cardBack(x, y, w, h, r, series, alpha) {
   }
 
   c.globalAlpha = a;
-  strokeRound(x + 4, y + 4, w - 8, h - 8, Math.max(2, r - 4), "rgba(255,255,255,0.16)", 1);
+  strokeRound(x + 4, y + 4, w - 8, h - 8, Math.max(2, r - 4), "rgba(0,0,0,0.5)", 1);
 
   c.restore();
 }
