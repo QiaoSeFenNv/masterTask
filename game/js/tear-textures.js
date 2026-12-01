@@ -70,10 +70,7 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     else { c.fillStyle='rgba(0,9,17,.9)';round(4,height/2-5,width-8,10,5);c.fill(); }
   } else if(name==='card-back') {
     c.save();round(1,1,width-2,height-2,9);c.clip();cardBackArt(width,height);c.restore();
-    var rb=c.createLinearGradient(0,0,width,height);
-    rb.addColorStop(0,'#ff004c');rb.addColorStop(.16,'#ff8a00');rb.addColorStop(.33,'#ffee00');
-    rb.addColorStop(.5,'#00e436');rb.addColorStop(.66,'#00a8ff');rb.addColorStop(.83,'#7a00ff');rb.addColorStop(1,'#ff004c');
-    round(1,1,width-2,height-2,9);c.strokeStyle=rb;c.lineWidth=1.5;c.stroke();
+
     round(5,5,width-10,height-10,6);c.strokeStyle='rgba(255,255,255,.12)';c.lineWidth=.8;c.stroke();
   } else if(name==='fiber') {
     c.strokeStyle='rgba(253,253,246,.44)';c.lineWidth=.75;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
