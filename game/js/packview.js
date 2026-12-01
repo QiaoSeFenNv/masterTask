@@ -344,19 +344,12 @@ function renderTearFinish(vp, state, anim) {
 
 /* ---------------- 阶段三：环形十张 ---------------- */
 
-/** 环自己慢慢转的速度：一圈 36 秒，牌在环上循环流转。 */
-var RING_AUTO_MS = 36000;
-
 /**
- * 环的角度 = 玩家拖动的角度 + 自己慢慢转的角度。
- * 自己转得很慢（一圈 36 秒），牌在环上循环流转，又看得清、点得到；
- * 方向和向右拖一致（转角增大，正前方的牌向右流走）。减弱动效下不转。
- * 之前按时长自己转得太快、看不清，才改成只拖动；现在要的是慢速流转。
+ * 环的角度完全由玩家拖动决定（state.ringSpin），不自动转。
+ * 试过一圈 36 秒的慢速流转，用户说不要旋转，只要上下浮动。
  */
-function spinOf(state, elapsed) {
-  var base = (state && state.ringSpin) || 0;
-  if (elapsed == null || packMotion.reduced()) return base;
-  return base + ((elapsed % RING_AUTO_MS) / RING_AUTO_MS) * Math.PI * 2;
+function spinOf(state) {
+  return (state && state.ringSpin) || 0;
 }
 
 var ringStarts = new WeakMap();
@@ -370,7 +363,7 @@ function ringOf(state, top, time) {
   var elapsed = Math.max(0, (time == null ? now() : time) - (start ? start.at : anim.at || 0));
   var reduced = packMotion.reduced();
   // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）。
-  var list = pack.ring(state.offer.length, spinOf(state, elapsed), top, elapsed);
+  var list = pack.ring(state.offer.length, spinOf(state), top, elapsed);
   list.forEach(function (slot) {
     var rest = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
     if (reduced) { slot.y = rest; slot.bob = 0; }
