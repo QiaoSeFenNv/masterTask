@@ -26,7 +26,7 @@ function paint(c,image,rect,series,options) {
   function seal(top) {
     // Asymmetric saturated seals with a quiet repeating star motif.
     var h=height*(top?.12:.07),y=top?0:height-h,joy=series.id==='joy';
-    var stops=joy?[[0,'#8a6a2a'],[.5,'#c99a5b'],[1,'#e8c88a']]:[[0,'#120a2e'],[.5,'#2a1a5e'],[1,'#4a3a8a']];
+    var stops=joy?[[0,'#8a6a2a'],[.35,'#fff6d8'],[.5,'#c99a5b'],[1,'#e8c88a']]:[[0,'#120a2e'],[.35,'#dcd6ff'],[.5,'#2a1a5e'],[1,'#4a3a8a']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
     motif(y+h/2,top?2.5:2,joy?'rgba(255,232,180,.7)':'rgba(200,180,255,.7)');
     c.fillStyle=top?(joy?'rgba(255,240,200,.95)':'rgba(220,210,255,.95)'):(joy?'rgba(216,178,90,.85)':'rgba(150,130,220,.85)');
@@ -61,16 +61,16 @@ function paint(c,image,rect,series,options) {
     // Silver disc with a plate-coloured offset disc forming the crescent.
     c.save();c.fillStyle='rgba(200,200,220,.95)';
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();
-    c.fillStyle='#0b0805';
+    c.fillStyle='#1a1030';
     c.beginPath();c.arc(cx+r*.45,cy-r*.25,r*.9,0,Math.PI*2);c.fill();
     c.restore();
   }
   function plate() {
     var cx=width/2,cy=height-height*.07,joy=series.id==='joy';
-    c.save();c.fillStyle='#0b0805';
-    c.strokeStyle=joy?'rgba(216,178,90,.9)':'rgba(200,200,220,.9)';c.lineWidth=1;
-    c.beginPath();c.moveTo(cx,cy-9);c.lineTo(cx+22,cy);
-    c.lineTo(cx,cy+9);c.lineTo(cx-22,cy);c.closePath();c.fill();c.stroke();
+    c.save();c.fillStyle=joy?'#2a1e08':'#1a1030';
+    c.strokeStyle=joy?'rgba(216,178,90,.65)':'rgba(200,200,220,.65)';c.lineWidth=1;
+    c.beginPath();c.moveTo(cx,cy-7);c.lineTo(cx+18,cy);
+    c.lineTo(cx,cy+7);c.lineTo(cx-18,cy);c.closePath();c.fill();c.stroke();
     if(joy)sun(cx,cy,3.5);else crescent(cx,cy,4);
     c.restore();
   }
