@@ -66,7 +66,7 @@ function paint(c,image,rect,series,options) {
     c.restore();
   }
   function plate() {
-    var cx=width/2,cy=height-height*.07,joy=series.id==='joy';
+    var cx=width/2,cy=height-height*.035,joy=series.id==='joy';
     c.save();c.fillStyle=joy?'#2a1e08':'#1a1030';
     c.strokeStyle=joy?'rgba(216,178,90,.65)':'rgba(200,200,220,.65)';c.lineWidth=1;
     c.beginPath();c.moveTo(cx,cy-7);c.lineTo(cx+18,cy);
