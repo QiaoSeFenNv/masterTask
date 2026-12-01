@@ -164,9 +164,9 @@ function apply(phase) {
   return theme;
 }
 
-/* 启动时先按当前时段铺一遍，避免第一帧闪成夜里。
+/* 启动时先按深空铺一遍；主题不再跟时间自动变。
    bg.js 会在 boot 时按用户存的模式再覆盖一次。 */
-apply(dayphase.phase());
+apply(dayphase.NIGHT);
 
 module.exports = theme;
 module.exports.apply = apply;

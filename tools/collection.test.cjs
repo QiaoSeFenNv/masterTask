@@ -58,9 +58,17 @@ test('All portraits are registered and load on demand without requesting nonexis
 });
 test('Failed portrait decoding retains scenery without retry storms', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  assets.role('detective'); requests[3].onerror(); requests[4].onload();
+  const portraitIdx = requests.length;
+  assets.role('detective');
+  requests[portraitIdx].onerror();
+  // The scenery fallback (bg:change) is preloaded at night and loads on demand by day;
+  // either way it must be ready before the role can fall back to it.
+  const fallback = requests.find(image => image.source.includes('bg-change.jpg'));
+  if (fallback) fallback.onload();
+  const count = requests.length;
   for (let i = 0; i < 3; i++) assert.equal(assets.role('detective'), assets.bg('change'));
-  assert.equal(requests.length, 5); assert.equal(assets.pending(), 0);
+  assert.equal(requests.length, count, 'no retry storm');
+  assert.equal(assets.pending(), 0);
 });
 test('First frame is a complete gradient card, without the old emoji artwork', () => {
   const {art, ops} = setup(false);

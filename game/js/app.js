@@ -41,7 +41,7 @@ var frameLoop = animation.createLoop({
 
 /**
  * 按「背景模式」把主题切到该有的配色。
- * 自动模式看钟；手动模式不看钟。只有实际变了才重画，免得每帧都刷。
+ * 主题只手动切，不看钟。只有实际变了才重画，免得每帧都刷。
  */
 function syncPhase() {
   var p = bg.resolve();
@@ -695,7 +695,7 @@ function boot() {
   packview.resetMotion();
   var w = env.getWx();
   env.refreshMetrics();
-  bg.apply(); // 恢复上次选的背景模式；自动模式就按当前钟点
+  bg.apply(); // 恢复上次选的背景模式；默认深空
 
   // 生成的图（卡包外表 + 卡包背景）开始加载；到了就重画一帧
   assets.onLoad(requestFrame);

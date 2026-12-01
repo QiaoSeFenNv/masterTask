@@ -1,10 +1,10 @@
 /**
- * 背景模式：自动（跟时间）或手动钉住某一套。
+ * 背景模式：只手动切换，不跟时间自动变。
  *
- * 点一下按钮按 自动 → 晨雾 → 晴空 → 深空 → 自动 循环，
+ * 点一下按钮按 晨雾 → 晴空 → 深空 → 晨雾 循环，
  * 选择存本地（wx.setStorageSync），下次进来还是这个模式。
  *
- * 自动模式下时段由 dayphase 决定；手动模式下不看钟。
+ * 默认深空。以前存的“自动”不再认，读到就当深空。
  */
 
 var dayphase = require("./dayphase.js");
@@ -13,20 +13,13 @@ var env = require("./env.js");
 
 var KEY = "roles_bg_mode";
 
-/** 循环顺序就是这个数组的顺序 */
-var MODES = ["auto", dayphase.MORNING, dayphase.MIDDAY, dayphase.NIGHT];
+/** 循环顺序就是这个数组的顺序；没有“自动”，只手动 */
+var MODES = [dayphase.MORNING, dayphase.MIDDAY, dayphase.NIGHT];
 
 var LABELS = {};
-LABELS.auto = "自动";
 LABELS[dayphase.MORNING] = "晨雾";
 LABELS[dayphase.MIDDAY] = "晴空";
 LABELS[dayphase.NIGHT] = "深空";
-
-/** 按钮上更短的写法：自动时后面缀一个时段单字，省得按钮太宽 */
-var SHORT = {};
-SHORT[dayphase.MORNING] = "晨";
-SHORT[dayphase.MIDDAY] = "午";
-SHORT[dayphase.NIGHT] = "夜";
 
 var mode = null; // 懒加载：第一次用时才读存储
 
@@ -52,7 +45,7 @@ function writeStored(m) {
 
 function load() {
   var saved = readStored();
-  mode = MODES.indexOf(saved) >= 0 ? saved : "auto";
+  mode = MODES.indexOf(saved) >= 0 ? saved : dayphase.NIGHT;
   return mode;
 }
 
@@ -61,10 +54,9 @@ function current() {
   return mode;
 }
 
-/** 现在该画哪套：自动就看钟，手动就用选的那套 */
+/** 现在该画哪套：就是手动选的那套，不看钟 */
 function resolve() {
-  var m = current();
-  return m === "auto" ? dayphase.phase() : m;
+  return current();
 }
 
 /** 把主题切到当前模式对应的配色 */
@@ -82,16 +74,14 @@ function cycle() {
   return mode;
 }
 
-/** 按钮上的字：自动时顺带显示当前时段（自动 · 夜），手动时就是那套的名字 */
+/** 按钮上的字：就是那套的名字 */
 function label() {
-  var m = current();
-  if (m === "auto") return "自动 · " + (SHORT[resolve()] || "");
-  return LABELS[m] || "自动";
+  return LABELS[current()] || "深空";
 }
 
 /** 测试用：直接指定模式 */
 function setMode(m) {
-  mode = MODES.indexOf(m) >= 0 ? m : "auto";
+  mode = MODES.indexOf(m) >= 0 ? m : dayphase.NIGHT;
   writeStored(mode);
   apply();
   return mode;
