@@ -24,14 +24,13 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Symmetric black-gold tarot bands, modelled on the tarot box: same height
-    // top and bottom, a thin gold line at the inner edge, and a small gold sun
-    // centred on the band. The old blue-violet bands were different heights,
-    // so the top and bottom edges never matched.
-    var h=height*.105,y=top?0:height-h;
-    c.fillStyle=gradient(0,y,0,y+h,[[0,'#0b0805'],[.5,'#241a08'],[.8,'#4a340c'],[1,'#7a5c14']]);c.fillRect(0,y,width,h);
-    c.fillStyle='rgba(216,178,90,.92)';c.fillRect(0,top?y+h-1:y,width,1);
-    sun(width/2,y+h/2,5);
+    // Asymmetric saturated seals with a quiet repeating star motif.
+    var h=height*(top?.12:.07),y=top?0:height-h,joy=series.id==='joy';
+    var stops=joy?[[0,'#8a6a2a'],[.5,'#c99a5b'],[1,'#e8c88a']]:[[0,'#120a2e'],[.5,'#2a1a5e'],[1,'#4a3a8a']];
+    c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
+    motif(y+h/2,top?2.5:2,joy?'rgba(255,232,180,.7)':'rgba(200,180,255,.7)');
+    c.fillStyle=top?(joy?'rgba(255,240,200,.95)':'rgba(220,210,255,.95)'):(joy?'rgba(216,178,90,.85)':'rgba(150,130,220,.85)');
+    c.fillRect(0,top?y+h-1:y,width,1);
   }
   function sun(cx,cy,r) {
     // Small gold sun: a filled disc with eight short rays.
@@ -53,13 +52,26 @@ function paint(c,image,rect,series,options) {
     c.lineTo(cx+r*.28,cy+r*.28);c.lineTo(cx,cy+r);c.lineTo(cx-r*.28,cy+r*.28);
     c.lineTo(cx-r,cy);c.lineTo(cx-r*.28,cy-r*.28);c.closePath();c.fill();
   }
-  function cornerStars() {
-    // Small gold four-pointed stars just inside the four corners, like the
-    // filigree corners on the tarot box.
-    var inset=9,r=3.2;
-    c.save();c.fillStyle='rgba(216,178,90,.85)';
-    star4(inset,inset,r);star4(width-inset,inset,r);
-    star4(inset,height-inset,r);star4(width-inset,height-inset,r);
+  function motif(y,r,colour) {
+    c.save();c.fillStyle=colour;
+    for(var i=0;i<7;i++)star4(width*(i+.5)/7,y,r);
+    c.restore();
+  }
+  function crescent(cx,cy,r) {
+    // Silver disc with a plate-coloured offset disc forming the crescent.
+    c.save();c.fillStyle='rgba(200,200,220,.95)';
+    c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();
+    c.fillStyle='#0b0805';
+    c.beginPath();c.arc(cx+r*.45,cy-r*.25,r*.9,0,Math.PI*2);c.fill();
+    c.restore();
+  }
+  function plate() {
+    var cx=width/2,cy=height-height*.07,joy=series.id==='joy';
+    c.save();c.fillStyle='#0b0805';
+    c.strokeStyle=joy?'rgba(216,178,90,.9)':'rgba(200,200,220,.9)';c.lineWidth=1;
+    c.beginPath();c.moveTo(cx,cy-9);c.lineTo(cx+22,cy);
+    c.lineTo(cx,cy+9);c.lineTo(cx-22,cy);c.closePath();c.fill();c.stroke();
+    if(joy)sun(cx,cy,3.5);else crescent(cx,cy,4);
     c.restore();
   }
   function material() {
@@ -68,14 +80,14 @@ function paint(c,image,rect,series,options) {
     // The air-filled bulge: one big soft highlight, centred a little above the middle.
     var belly=c.createRadialGradient(width*.5,height*.42,0,width*.5,height*.42,height*.62);belly.addColorStop(0,'rgba(255,255,255,.20)');belly.addColorStop(.6,'rgba(255,255,255,.05)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
     // Soft shadow under the top seal and over the bottom seal: the pouch puffs out between them.
-    c.fillStyle=gradient(0,height*.105,0,height*.157,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.105,width,height*.052);
-    c.fillStyle=gradient(0,height*.845,0,height*.895,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.26)']]);c.fillRect(0,height*.845,width,height*.05);
+    c.fillStyle=gradient(0,height*.12,0,height*.17,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.12,width,height*.05);
+    c.fillStyle=gradient(0,height*.88,0,height*.93,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.26)']]);c.fillRect(0,height*.88,width,height*.05);
     // Side curvature, no dashed lines.
     for(var side=0;side<2;side++){c.save();if(side){c.translate(width,0);c.scale(-1,1);}var sw=width*.05;
-      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.105,sw,height*.835);c.restore();}
+      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.12,sw,height*.81);c.restore();}
     // One broad soft vertical sheen, not hard diagonal streaks.
     c.fillStyle=gradient(width*.30,0,width*.56,0,[[0,'rgba(255,255,255,0)'],[.5,'rgba(255,255,255,.06)'],[1,'rgba(255,255,255,0)']]);c.fillRect(width*.30,0,width*.26,height);
-    seal(true);seal(false);cornerStars();
+    seal(true);seal(false);plate();
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
@@ -84,7 +96,7 @@ function paint(c,image,rect,series,options) {
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
     c.fillStyle=gradient(0,height*.68,0,height*.94,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.60)']]);c.fillRect(0,height*.68,width,height*.26);}
-  material(); // Bands are code-drawn black-gold tarot, matching the card back.
+  material(); // Bands are code-drawn pool colours with stars and a diamond emblem.
   // No text on the pack: the tarot covers carry the design; keep only the sheen.
   if(!options.materialOnly){
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
