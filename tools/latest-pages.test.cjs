@@ -42,8 +42,8 @@ test('Every role fits the centered 2:3 today card without requiring the old scro
 test('Foil textures are registered but lazy, with one request and gradient-compatible failure',()=>{
  const requests=[];env.setWx({createImage:()=>{const image={width:64,height:64};Object.defineProperty(image,'src',{set(src){requests.push({image,src});}});return image;}});
  delete require.cache[require.resolve('../game/js/assets.js')];const assets=require('../game/js/assets.js');assets.preload();
- assert.equal(requests.length,3);assert.equal(assets.foil('joy'),null);assert.equal(requests.length,4);assets.foil('joy');assert.equal(requests.length,4);
- requests[3].image.onerror();assert.equal(assets.foil('joy'),null);assert.equal(requests.length,4);
+ assert.equal(requests.length,2);assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);assets.foil('joy');assert.equal(requests.length,3);
+ requests[2].image.onerror();assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);
  for(const file of Object.values(assets.FILES))assert.ok(fs.existsSync('game/assets/'+file));
 });
 test('The integrated entrypoint uses the new viewers and preserves oil collection rendering',()=>{

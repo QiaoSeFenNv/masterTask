@@ -38,7 +38,7 @@ test('Every registered image ships, and portraits are not eagerly preloaded', ()
   const {assets, requests} = setup();
   for (const file of Object.values(assets.FILES)) assert.ok(fs.existsSync(path.join(__dirname, '../game/assets', file)), file);
   assets.preload(); assets.preload();
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 2);
   assert.ok(requests.every(image => !image.source.includes('role-')));
 });
 test('Portraits load once on demand and notify the renderer when ready', () => {

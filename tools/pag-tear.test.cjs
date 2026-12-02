@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {createController}=require('../game/js/pag-tear.js');
 const pack=require('../game/js/pack.js'),spec=require('../game/js/pag-tear-template.js');
-const joy=pack.seriesOf('joy'),change=pack.seriesOf('change');
+const joy=pack.seriesOf('joy'),change={id:'change',top:'#e8f4fd',mid:'#b8d9f7',bottom:'#8cb8e8',accent:'#8fc7ff'};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 function adapter(overrides={}){const created=[],destroyed=[],flushed=[];return {created,destroyed,flushed,supported:()=>true,preload:async()=>true,

@@ -18,7 +18,7 @@ var table = {};
 var listeners = [];
 var kicked = false;
 
-var PACK_IDS = ["joy", "change"];
+var PACK_IDS = ["joy"];
 var SOUND_FILES = {tear:"sfx/tear.wav",flip:"sfx/flip.wav",settle:"sfx/settle.wav"};
 var sounds = {};
 
@@ -28,6 +28,7 @@ PACK_IDS.forEach(function (id) {
   FILES["pack:" + id] = "pack-" + id + ".jpg";
   FILES["bg:" + id] = "bg-" + id + ".jpg";
 });
+FILES["bg:change"] = "bg-change.jpg";
 
 FILES["foil:shared"] = "packet-foil-deep.png";
 FILES["cardback:shared"] = "card-back.jpg";
@@ -218,4 +219,3 @@ module.exports = {
   pending: pending,
   FILES: FILES
 };
-

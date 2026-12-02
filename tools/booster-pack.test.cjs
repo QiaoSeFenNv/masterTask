@@ -26,11 +26,11 @@ test('Booster has the reference-style slender ratio and one geometry for Canvas 
   assert.deepEqual(spec.packet,{x:r.x,y:r.y-92,width:r.w,height:r.h,seam:surface.SEAM,tiltDegrees:8,returnMs:260});
   const body=spec.textures.find(t=>t.name==='packet-body');assert.equal(body.width,r.w);assert.equal(body.height,r.h);
 });
-test('Both selectable boosters preserve the final aspect and fit small screens with captions',()=>{
+test('The single selectable booster preserves the final aspect and fits small screens with captions',()=>{
   const view=require('../game/js/packview.js');
   for(const height of [460,540,667,844]) {
     const {vp,state}=setup(height),zones=view.render(vp,state).zones;
-    assert.equal(zones.length,2);
+    assert.equal(zones.length,1);
     for(const z of zones) {
       assert.ok(Math.abs(z.rect.w/(z.rect.h-48)-surface.WIDTH/surface.HEIGHT)<1e-9);
       assert.ok(z.rect.y>=layout.contentTop(vp));assert.ok(z.rect.y+z.rect.h<=layout.contentBottom(vp));
@@ -41,7 +41,7 @@ test('Both selectable boosters preserve the final aspect and fit small screens w
 test('Missing artwork and foil still paint a complete foil pouch on frame one',()=>{
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
-  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,8);
+  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,4);
   // The pack carries no text: the tarot covers carry the design.
   assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
@@ -135,10 +135,10 @@ test('Cosmetic pointer motion is bounded, time-based and returns to rest',()=>{
 test('Only the hovered pouch lights up; hovering never selects or mutates the offer',()=>{
   const view=require('../game/js/packview.js'),motion=require('../game/js/pack-motion.js');motion.reset();
   const {vp,state}=setup(667),zones=view.render(vp,state).zones,before=JSON.stringify(state);
-  const r=zones[1].rect;assert.equal(view.hover(vp,state,r.x+r.w,r.y+20),true);
-  let pose;for(let t=16;t<=1600;t+=16)pose=motion.sample('change',t);
-  assert.ok(pose.glow>.99);assert.equal(motion.sample('joy',1600).glow,0);assert.equal(JSON.stringify(state),before);
-  view.hover(vp,state,0,0);for(let t=1616;t<=4600;t+=16)pose=motion.sample('change',t);assert.equal(pose.glow,0);
+  const r=zones[0].rect;assert.equal(view.hover(vp,state,r.x+r.w,r.y+20),true);
+  let pose;for(let t=16;t<=1600;t+=16)pose=motion.sample('joy',t);
+  assert.ok(pose.glow>.99);assert.equal(JSON.stringify(state),before);
+  view.hover(vp,state,0,0);for(let t=1616;t<=4600;t+=16)pose=motion.sample('joy',t);assert.equal(pose.glow,0);
   motion.reset();
 });
 test('Reduced motion keeps pointer light but disables bag tilting and bobbing',()=>{
@@ -154,6 +154,7 @@ test('Reduced motion keeps pointer light but disables bag tilting and bobbing',(
 
 test('Hidden picker poses cannot keep the waiting tear stage rendering forever',()=>{
   const motion=require('../game/js/pack-motion.js'),view=require('../game/js/packview.js');motion.reset();
+  // Motion accepts arbitrary ids: this hidden pose is not the torn joy series.
   const r={x:0,y:0,w:139,h:278};motion.move('change',139,0,r);motion.sample('change',0);motion.leave();
   const {vp,state}=setup(667);state.anim={kind:'tear',series:'joy',p:0};view.render(vp,state);
   assert.equal(motion.busy(),true);assert.equal(motion.busy('joy'),false);assert.equal(view.busy(state),false);motion.reset();
@@ -167,4 +168,3 @@ test('Short-screen packets shrink without stretching and extraction still ends i
     const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));
   }
 });
-
