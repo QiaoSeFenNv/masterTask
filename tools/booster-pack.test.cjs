@@ -46,11 +46,10 @@ test('Missing artwork and foil still paint a complete foil pouch on frame one',(
   assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
 });
-test('Pouch has a clean straight outline, a gold seal line and a notch at the tear seam',()=>{
+test('Pouch has a clean straight outline and a gold seal line',()=>{
   const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
   const path=ops.slice(ops.findIndex(op=>op[0]==='beginPath')+1,ops.findIndex(op=>op[0]==='closePath'));
   assert.equal(path[0][0],'moveTo');assert.deepEqual(path[0].slice(1),[0,5]);
-  assert.ok(path.some(op=>op[0]==='lineTo'&&Math.abs(op[1]-139*.974)<1e-8&&Math.abs(op[2]-surface.SEAM)<1e-8));
   // No serration: the top and bottom edges are straight, with no zigzag teeth.
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.001).length,0);
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.999).length,0);
@@ -74,7 +73,7 @@ test('Painter and flattened opening remain self-contained for the PAG texture bu
     assert.equal(c.globalAlpha,1);
   }
 });
-test('All strip and body textures use the updated whole-booster print, and share the side-notch seam',()=>{
+test('All strip and body textures use the updated whole-booster print, and share the tear seam',()=>{
   const textures=require('../game/js/tear-textures.js'),calls=[];
   const painter=(c,image,rect)=>calls.push(rect);
   for(const t of spec.textures.filter(t=>t.name==='packet-body'||t.name.startsWith('strip-')))

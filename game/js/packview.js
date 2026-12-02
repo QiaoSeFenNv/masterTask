@@ -62,7 +62,7 @@ function pickedRolesOf(state) {
 
 /* ---------------- 卡背 / 卡面 ---------------- */
 
-/** 卡背：塔罗黑金星象图 + 内描边；图没到就用系列渐变兜底 */
+/** 卡背：图自带金框，不再另画内描边；图没到就用系列渐变兜底 */
 function cardBack(x, y, w, h, r, series, alpha) {
   var c = draw.getCtx();
   var a = (alpha == null ? 1 : alpha) * c.globalAlpha;
@@ -97,7 +97,6 @@ function cardBack(x, y, w, h, r, series, alpha) {
   }
 
   c.globalAlpha = a;
-  strokeRound(x + 4, y + 4, w - 8, h - 8, Math.max(2, r - 4), "rgba(0,0,0,0.5)", 1);
 
   c.restore();
 }

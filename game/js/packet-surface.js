@@ -1,11 +1,11 @@
 /** Slender foil pouch shared by selection, touch tearing and editable PAG textures. */
-var WIDTH=139, HEIGHT=278, SEAM=46.5; // Right-side notch below the upper seal.
+var WIDTH=139, HEIGHT=278, SEAM=46.5; // Tear seam below the upper seal.
 // Self-contained: the builders serialize this painter into a browser canvas.
 function paint(c,image,rect,series,options) {
   options=options||{};var width=139,height=278;
   function gradient(x0,y0,x1,y1,stops) {var g=c.createLinearGradient(x0,y0,x1,y1);for(var i=0;i<stops.length;i++)g.addColorStop(stops[i][0],stops[i][1]);return g;}
   function face() {
-    // Clean straight outline with softly rounded corners; the only cut is the tear notch on the right side.
+    // Clean straight outline with softly rounded corners and no cut on the right side.
     // No serration: the reference pack seals with a straight edge and a blue line, not zigzag teeth.
     var r=5;
     c.beginPath();
@@ -15,7 +15,6 @@ function paint(c,image,rect,series,options) {
     c.lineTo(width-r,height);
     c.quadraticCurveTo(width,height,width,height-r);
     c.lineTo(width,52);
-    c.lineTo(width*.974,46.5); // 46.5 is the tear seam (same value as SEAM, kept literal so paint stays self-contained).
     c.lineTo(width,41);
     c.lineTo(width,r);
     c.quadraticCurveTo(width,0,width-r,0);
@@ -161,7 +160,7 @@ function draw(c,image,rect,series,options){
   c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
   else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false});
-  // An inset light mask cannot fill the bag's rounded edge or its side notch.
+  // An inset light mask cannot fill the bag's rounded edge.
   c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
   var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
   var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
