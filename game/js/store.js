@@ -19,7 +19,7 @@ var state = {
   date: "",
   scratch: null, // today-only content cover; persisted by draw seed
   draw: null, // normalized by layout.normalizeDraw，落定后才有
-  offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 10 张，只能看外观
+  offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
   picked: [], // 已点开的 roleId，最多 3 个
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
   ringSpin: 0, // 环的当前角度，由玩家左右拖动决定（毫弧度累加）

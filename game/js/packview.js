@@ -1,5 +1,5 @@
 /**
- * 开卡包过场：选系列 → 撕开 → 十张环形 → 点三张 → 飞成候选排 → 选一张。
+ * 开卡包过场：选系列 → 撕开 → 九张环形 → 点三张 → 飞成候选排 → 选一张。
  *
  * 只画，不改状态。需要推进状态的地方（比如飞行结束进入可选），
  * 回调 store 的对应方法。
@@ -18,7 +18,7 @@ var tearTemplate = require("./pag-tear-template.js");
 var packetSurface = require("./packet-surface.js");
 var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
-var tearFlights = tearFlight.plan(10);
+var tearFlights = tearFlight.plan(9);
 
 var W = layout.W;
 var PAD = layout.PAD;

@@ -37,7 +37,6 @@ FILES["cardback:shared"] = "card-back.jpg";
 FILES["role:anya"] = "role-anya.jpg";
 FILES["role:loid"] = "role-loid.jpg";
 FILES["role:yor"] = "role-yor.jpg";
-FILES["role:bond"] = "role-bond.jpg";
 FILES["role:damian"] = "role-damian.jpg";
 FILES["role:becky"] = "role-becky.jpg";
 FILES["role:franky"] = "role-franky.jpg";
@@ -46,10 +45,10 @@ FILES["role:fiona"] = "role-fiona.jpg";
 FILES["role:yuri"] = "role-yuri.jpg";
 
 // Temporary oil-painted scenery for roles whose dedicated portraits are not ready.
-// Single pool: all 10 characters fall back to the joy backdrop, regardless of pack.
+// Single pool: all 9 characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
-  joy: ["anya", "loid", "yor", "bond", "damian", "becky", "franky", "henry", "fiona", "yuri"]
+  joy: ["anya", "loid", "yor", "damian", "becky", "franky", "henry", "fiona", "yuri"]
 };
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });

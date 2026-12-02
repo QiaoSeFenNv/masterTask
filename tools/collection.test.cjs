@@ -106,7 +106,7 @@ test('Locked roles show their portraits in full color, while offscreen roles are
 });
 test('2:3 grid scrolls through the last row with hit zones clipped to content', () => {
   const {view} = setup(false), vp = env.viewport();
-  for (let i = 0; i < 10; i++) assert.equal(layout.collectionCardRect(i).h / layout.collectionCardRect(i).w, 1.5);
+  for (let i = 0; i < roles.length; i++) assert.equal(layout.collectionCardRect(i).h / layout.collectionCardRect(i).w, 1.5);
   const state = {collection: {cards: cards(), loading: false}, scroll: 0};
   const result = view.renderCollection(vp, state);
   state.scroll = result.contentH - layout.contentH(vp);
