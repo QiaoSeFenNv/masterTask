@@ -65,19 +65,25 @@ function paint(c,image,rect,series,options) {
     c.restore();
   }
   function plate() {
-    // Unified peanut seal: cy=264.1, radius=8, edges=256.1–272.1; bottom band=250.2–278.
-    var cx=width/2,cy=height-height*.05,r=8;
+    // Unified peanut seal: cy=264.1, radius=10, edges=254.1–274.1; bottom band=250.2–278.
+    var cx=width/2,cy=height-height*.05,r=10;
     c.save();c.fillStyle='#2a1e08';
     c.strokeStyle='rgba(216,178,90,.9)';c.lineWidth=1;
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
-    // Two overlapping golden lobes and a short curved waist suggest Anya's favourite peanut.
+    // Two larger golden lobes (r=3.6 and r=4.0), pinched sides and a thicker curved waist suggest Anya's favourite peanut.
     c.fillStyle='rgba(232,196,106,.95)';
-    c.beginPath();c.arc(cx,cy-2.2,2.8,0,Math.PI*2);c.fill();
-    c.beginPath();c.arc(cx,cy+2.4,3.1,0,Math.PI*2);c.fill();
-    c.strokeStyle='rgba(130,86,30,.9)';c.lineWidth=.7;
+    var diagonal=Math.SQRT1_2;
     c.beginPath();
-    c.moveTo(cx-1.6,cy+.1);
-    c.quadraticCurveTo(cx,cy+1.1,cx+1.6,cy+.1);
+    c.moveTo(cx+3.6*diagonal,cy-3+3.6*diagonal);
+    c.quadraticCurveTo(cx+1.4,cy+.2,cx+4*diagonal,cy+3-4*diagonal);
+    c.arc(cx,cy+3,4,-Math.PI/4,Math.PI*1.25);
+    c.quadraticCurveTo(cx-1.4,cy+.2,cx-3.6*diagonal,cy-3+3.6*diagonal);
+    c.arc(cx,cy-3,3.6,Math.PI*.75,Math.PI*2.25);
+    c.closePath();c.fill();
+    c.strokeStyle='rgba(130,86,30,.9)';c.lineWidth=1.2;
+    c.beginPath();
+    c.moveTo(cx-1.8,cy+.1);
+    c.quadraticCurveTo(cx,cy+1.2,cx+1.8,cy+.1);
     c.stroke();
     c.restore();
   }
@@ -159,7 +165,6 @@ function draw(c,image,rect,series,options){
   c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
   var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
   var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
-  light.addColorStop(0,'rgba(255,255,255,'+(.084+pose.glow*.12)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.024+pose.glow*.032)+')');light.addColorStop(1,'rgba(255,255,255,0)');
-  c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);c.restore();c.restore();
+  light.addColorStop(0,'rgba(255,255,255,'+(.084+pose.glow*.12)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.024+pose.glow*.032)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);c.restore();c.restore();
 }
 module.exports={paint:paint,draw:draw,interior:interior,WIDTH:WIDTH,HEIGHT:HEIGHT,SEAM:SEAM};
