@@ -91,13 +91,18 @@ test('Canvas image drawing errors retain a complete gradient fallback', () => {
   assert.ok(ops.some(op => op[0] === 'fill'));
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '阿尼亚·福杰'));
 });
-test('Locked and offscreen roles never request or reveal their portraits', () => {
+test('Locked roles show their portraits in full color, while offscreen roles are never requested', () => {
   const {view, requests, ops} = setup(); const list = cards();
   const first = list.shift(); first.owned = true; list.push(first);
   view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
-  assert.equal(requests.length, 0);
+  assert.ok(requests.length > 0);
+  assert.ok(!requests.some(request => request.source.includes('role-anya.jpg')));
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '未解锁'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '阿尼亚·福杰'));
+  requests.forEach(image => image.onload());
+  ops.length = 0;
+  view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
+  assert.ok(ops.some(op => op[0] === 'image'));
 });
 test('2:3 grid scrolls through the last row with hit zones clipped to content', () => {
   const {view} = setup(false), vp = env.viewport();

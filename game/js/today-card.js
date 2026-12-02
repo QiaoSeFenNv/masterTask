@@ -6,6 +6,7 @@ var theme = require('./theme.js');
 var animation = require('./animation.js');
 var cardface = require('./cardface.js');
 var holoCard = require('./holo-card.js');
+var assets = require('./assets.js');
 var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
@@ -14,6 +15,9 @@ var holo=config && config.holo ? holoCard.createHoloState() : null;
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], ratio = 0, bounds = null;
+assets.onLoad(function () {
+  textures = [null, null];
+});
 
 function reducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -211,9 +215,6 @@ function paintFace(back) {
     cardface.paint(0,0,TW,TH,18,role,{emojiSize:80,nameSize:32,tagline:false,
       border:'rgba(237,220,171,.65)',borderWidth:1.2});
     draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
-    draw.text('每日角色',TW/2,38,{size:11,color:'rgba(255,255,255,.80)',align:'center'});
-    centeredCopy(role.tagline || '',TH*.74,TW-46,14,'rgba(255,255,255,.90)');
-    draw.fillRect(TW/2-20,TH-49,40,1,'rgba(237,220,171,.55)');
   } else {
     draw.fillGradientRect(0,0,TW,TH,['#f8f4e9','#eee7d8'],155,18);
     draw.strokeRoundRect(.7,.7,TW-1.4,TH-1.4,18,'rgba(92,71,38,.36)',1);

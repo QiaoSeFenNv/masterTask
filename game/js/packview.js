@@ -316,7 +316,7 @@ function renderTear(vp, state, anim) {
     fin > 0 ? "撕开了" : p <= 0.01 ? "划动卡包，撕开包装" : p < 1 ? "继续划开…" : "撕开了";
   draw.text(hint, W / 2, Math.min(y0 + ch + 32, layout.contentBottom(vp) - 14), {
     size: 12,
-    color: theme.muted,
+    color: theme.bodyBright,
     align: "center",
     alpha: fin > 0 ? 0 : opacity * exit.opacity,
   });
@@ -412,7 +412,7 @@ function renderRing(vp, state, anim) {
 
   draw.text("左右拖动转一圈，点三张", W / 2, top + 8, {
     size: 12,
-    color: theme.muted,
+    color: theme.bodyBright,
     align: "center",
   });
 
