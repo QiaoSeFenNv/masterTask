@@ -1,8 +1,8 @@
 /**
  * 开卡包的过场。
  *
- * 两个纯外观的「卡池」，只决定卡包长什么样，不影响抽到谁：
- *   小确幸 / 大的改变
+ * 现在只有一个「间谍过家家」卡包，两个槽位使用同一设计，
+ * 纯粹是外观展示，不影响抽到谁。
  *
  * 这里只放几何、时序、命中这类纯计算，用户的选择存在 store 里。
  */
@@ -13,21 +13,21 @@ var packetSurface = require("./packet-surface.js");
 var SERIES = [
   {
     id: "joy",
-    name: "小确幸",
-    desc: "日子里的小光",
-    top: "#f7ead0",
-    mid: "#eec98f",
-    bottom: "#c99a5b",
-    accent: "#ff9e2c",
+    name: "间谍过家家",
+    desc: "今天，你是谁？",
+    top: "#fde8e8",
+    mid: "#f7b8c4",
+    bottom: "#e88ca0",
+    accent: "#ff8fab",
   },
   {
     id: "change",
-    name: "大的改变",
-    desc: "转身的那一刻",
-    top: "#3a2a6e",
-    mid: "#241a4d",
-    bottom: "#120a2e",
-    accent: "#ffc93c",
+    name: "间谍过家家",
+    desc: "今天，你是谁？",
+    top: "#fde8e8",
+    mid: "#f7b8c4",
+    bottom: "#e88ca0",
+    accent: "#ff8fab",
   },
 ];
 
@@ -167,3 +167,4 @@ module.exports = {
   easeOut: easeOut,
   easeBack: easeBack,
 };
+

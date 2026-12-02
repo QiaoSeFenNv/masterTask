@@ -24,11 +24,11 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Unified translucent parchment bands: 8% top (0–22.24), 10% bottom (250.2–278), with a bright foil edge.
+    // Unified translucent pink/cream bands: 8% top (0–22.24), 10% bottom (250.2–278), with a bright pink/cream foil edge.
     var h=height*(top?.08:.10),y=top?0:height-h;
-    var stops=[[0,'rgba(196,164,110,.75)'],[.35,'rgba(245,230,190,.75)'],[.5,'rgba(170,134,80,.75)'],[1,'rgba(214,186,128,.75)']];
+    var stops=[[0,'rgba(253,232,232,.75)'],[.35,'rgba(255,255,255,.75)'],[.5,'rgba(247,184,196,.75)'],[1,'rgba(232,140,160,.75)']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
-    c.fillStyle=top?'rgba(240,220,170,.95)':'rgba(190,158,92,.85)';
+    c.fillStyle=top?'rgba(255,240,240,.95)':'rgba(232,140,160,.85)';
     c.fillRect(0,top?y+h-1:y,width,1);
   }
   function sun(cx,cy,r) {
@@ -65,28 +65,20 @@ function paint(c,image,rect,series,options) {
     c.restore();
   }
   function plate() {
-    // Unified gold D20 seal: cy=264.1, radius=8, edges=256.1–272.1; bottom band=250.2–278.
+    // Unified peanut seal: cy=264.1, radius=8, edges=256.1–272.1; bottom band=250.2–278.
     var cx=width/2,cy=height-height*.05,r=8;
     c.save();c.fillStyle='#2a1e08';
     c.strokeStyle='rgba(216,178,90,.9)';c.lineWidth=1;
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
-    // Six-point outer silhouette and three inner edges form the die's triangular facets.
-    var dx=Math.sqrt(3)*2.5;
-    c.strokeStyle='rgba(232,196,106,.95)';c.lineWidth=.8;
+    // Two overlapping golden lobes and a short curved waist suggest Anya's favourite peanut.
+    c.fillStyle='rgba(232,196,106,.95)';
+    c.beginPath();c.arc(cx,cy-2.2,2.8,0,Math.PI*2);c.fill();
+    c.beginPath();c.arc(cx,cy+2.4,3.1,0,Math.PI*2);c.fill();
+    c.strokeStyle='rgba(130,86,30,.9)';c.lineWidth=.7;
     c.beginPath();
-    c.moveTo(cx,cy-5);
-    c.lineTo(cx+dx,cy-2.5);
-    c.lineTo(cx+dx,cy+2.5);
-    c.lineTo(cx,cy+5);
-    c.lineTo(cx-dx,cy+2.5);
-    c.lineTo(cx-dx,cy-2.5);
-    c.closePath();c.stroke();
-    c.beginPath();
-    c.moveTo(cx,cy-5);c.lineTo(cx-dx,cy+2.5);
-    c.moveTo(cx,cy-5);c.lineTo(cx+dx,cy+2.5);
-    c.moveTo(cx-dx,cy+2.5);c.lineTo(cx+dx,cy+2.5);
+    c.moveTo(cx-1.6,cy+.1);
+    c.quadraticCurveTo(cx,cy+1.1,cx+1.6,cy+.1);
     c.stroke();
-    c.fillStyle='rgba(232,196,106,.95)';star4(cx,cy,1.6);
     c.restore();
   }
   function material() {
@@ -111,7 +103,7 @@ function paint(c,image,rect,series,options) {
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
     c.fillStyle=gradient(0,height*.68,0,height*.94,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.60)']]);c.fillRect(0,height*.68,width,height*.26);}
-  material(); // Thin translucent parchment bands with a small gold D20 seal.
+  material(); // Thin translucent pink/cream bands with a small golden peanut seal.
   // No text on the pack: the single RPG cover carries the design; keep only the sheen.
   if(!options.materialOnly){
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}

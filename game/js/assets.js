@@ -33,33 +33,22 @@ FILES["foil:shared"] = "packet-foil-deep.png";
 FILES["cardback:shared"] = "card-back.jpg";
 
 // Only register artwork that actually ships; missing portraits must not issue 404s.
-FILES["role:detective"] = "role-detective.jpg";
-FILES["role:wanderer"] = "role-wanderer.jpg";
-FILES["role:apprentice"] = "role-apprentice.jpg";
-FILES["role:poet"] = "role-poet.jpg";
-FILES["role:architect"] = "role-architect.jpg";
-FILES["role:gardener"] = "role-gardener.jpg";
-FILES["role:screenwriter"] = "role-screenwriter.jpg";
-FILES["role:watchmaker"] = "role-watchmaker.jpg";
-FILES["role:collector"] = "role-collector.jpg";
-FILES["role:chef"] = "role-chef.jpg";
-FILES["role:courier"] = "role-courier.jpg";
-FILES["role:photographer"] = "role-photographer.jpg";
-FILES["role:explorer"] = "role-explorer.jpg";
-FILES["role:translator"] = "role-translator.jpg";
-FILES["role:nightwatch"] = "role-nightwatch.jpg";
-FILES["role:storyteller"] = "role-storyteller.jpg";
-FILES["role:alchemist"] = "role-alchemist.jpg";
-FILES["role:surveyor"] = "role-surveyor.jpg";
-FILES["role:bard"] = "role-bard.jpg";
-FILES["role:coach"] = "role-coach.jpg";
+FILES["role:anya"] = "role-anya.jpg";
+FILES["role:loid"] = "role-loid.jpg";
+FILES["role:yor"] = "role-yor.jpg";
+FILES["role:bond"] = "role-bond.jpg";
+FILES["role:damian"] = "role-damian.jpg";
+FILES["role:becky"] = "role-becky.jpg";
+FILES["role:franky"] = "role-franky.jpg";
+FILES["role:henry"] = "role-henry.jpg";
+FILES["role:fiona"] = "role-fiona.jpg";
+FILES["role:yuri"] = "role-yuri.jpg";
 
 // Temporary oil-painted scenery for roles whose dedicated portraits are not ready.
-// These are visual backdrops, not pack membership (packs do not affect the draw).
+// Single pool: all 10 characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
-  joy: ["chef", "gardener", "photographer", "poet", "bard", "storyteller", "watchmaker", "collector", "translator", "apprentice"],
-  change: ["wanderer", "explorer", "architect", "detective", "alchemist", "courier", "nightwatch", "surveyor", "coach", "screenwriter"],
+  joy: ["anya", "loid", "yor", "bond", "damian", "becky", "franky", "henry", "fiona", "yuri"]
 };
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });
@@ -229,3 +218,4 @@ module.exports = {
   pending: pending,
   FILES: FILES
 };
+
