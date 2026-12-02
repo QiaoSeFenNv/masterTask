@@ -17,7 +17,7 @@ function context() {
 function setup(height) {
   env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:0,bottom:height}})});
   const result=context();draw.init({width:750,height:height*2,getContext:()=>result.c});
-  return {...result,vp:env.viewport(),state:{status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'pack'},scroll:0}};
+  return {...result,vp:env.viewport(),state:{status:'ready',tab:'today',offer:roles.slice(),anim:{kind:'pack'},scroll:0}};
 }
 test('Booster has the reference-style slender ratio and one geometry for Canvas and PAG',()=>{
   const r=pack.tearRect(92);
@@ -115,7 +115,7 @@ test('The sealed booster and its tear instruction stay above navigation on a sma
 test('Actual 320px browser safe-area metrics leave a readable gap beneath the sealed pack',()=>{
   const height=543.75;env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:18.75,bottom:height-14.0625}})});
   const {c,ops}=context();draw.init({width:750,height:height*2,getContext:()=>c});
-  const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'tear',series:'joy',p:0}};
+  const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(),anim:{kind:'tear',series:'joy',p:0}};
   require('../game/js/packview.js').render(vp,state);
   const r=pack.tearRect(layout.contentTop(vp)),hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');
   assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);

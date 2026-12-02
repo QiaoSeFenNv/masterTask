@@ -20,13 +20,13 @@ var state = {
   scratch: null, // today-only content cover; persisted by draw seed
   draw: null, // normalized by layout.normalizeDraw，落定后才有
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
-  picked: [], // 已点开的 roleId，最多 3 个
-  pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
-  ringSpin: 0, // 环的当前角度，由玩家左右拖动决定（毫弧度累加）
-  slot: "", // 从这 3 张里选中的那张，落定用
+  // 已点开的 roleId，最多 3 个
+  // roleId -> 翻面起始时间，只给翻面动画用
+  // 环的当前角度，由玩家左右拖动决定（毫弧度累加）
+  // 从这 3 张里选中的那张，落定用
   shifting: false, // 落定进行中
   canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
-  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(飞上方) | pick(选一张) | reveal(揭晓)
+  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | reveal(揭晓)
   stats: { streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] },
   shuffling: false,
   noteDraft: "",
@@ -118,10 +118,6 @@ function loadToday() {
       prepareScratch(res.drawn ? res.draw : null);
       state.offer = state.draw ? [] : res.offer || [];
       state.canRedraw = Boolean(res.canRedraw);
-      state.picked = [];
-      state.pickedAt = {};
-      state.ringSpin = 0;
-      state.slot = "";
       state.anim = { kind: state.draw ? "" : "pack", at: animation.now() };
       state.noteDraft = state.draw ? state.draw.noteDraft : "";
       state.status = "ready";
@@ -291,108 +287,46 @@ function fallbackTearFinish() {
 }
 
 /** 撕开完成段播放结束后进环形；由 app 在统一时钟里推进。 */
-function enterRing() {
-  if (state.anim.kind !== "tear" && state.anim.kind !== "tearFinish") return;
-  if (!state.anim.doneAt) return; // 还没撕通，不许进去
-  state.anim = { kind: "ring", at: animation.now(), series: state.anim.series };
-  state.ringSpin = 0;
-  emit();
-}
-
 /**
  * 玩家左右拖动环：按手指横向位移转角，并做缓存和边界夹取。
  * 整个环是一个「盘」，转一圈没关系，这里不取模 —— 大角度留着更顺，
  * 只在数值太大时回卷，免得浮点精度越来越差。
  */
-function rotateRing(dx) {
-  if (state.anim.kind !== "ring") return;
-  var next = (state.ringSpin || 0) + dx * 0.012;
-  // 回到 [-2π, 2π]：等价角度，手感连续
-  var TAU = Math.PI * 2;
-  if (next > TAU || next < -TAU) next = next % TAU;
-  state.ringSpin = next;
-}
-
 /** 环里点一张：没满 3 张就加进去，满了不再接受 */
-function flipCard(roleId) {
-  if (state.anim.kind !== "ring") return;
-  if (!findOffer(roleId)) return;
-  if (state.picked.indexOf(roleId) >= 0) return;
-  if (state.picked.length >= 3) {
-    toast("三张就够了");
-    return;
-  }
-  state.picked.push(roleId);
-  state.pickedAt[roleId] = animation.now();
-  sfx.play("flip");
-  emit();
-  if (state.picked.length === 3) {
-    // 点满三张：等最后一张翻完，再飞到上方成候选排
-    state.anim = { kind: "top", at: animation.now() + pack.FLIP_MS, series: state.anim.series };
-    emit();
-  }
-}
-
 /** 三张就位后，从里面选一张 */
-function selectSlot(roleId) {
-  if (state.shifting) return;
-  if (state.anim.kind !== "pick" && state.anim.kind !== "top") return;
-  if (state.picked.indexOf(roleId) < 0) return;
-  state.slot = roleId;
-  emit();
-}
-
 /** 三张飞到位了：进入可选阶段 */
-function enterPick() {
-  if (state.anim.kind !== "top") return;
-  state.anim = { kind: "pick", at: animation.now(), series: state.anim.series };
-  emit();
-}
-
 /** 落定:选完即定死,之后当天不可再改 */
-function confirmPick() {
+function drawSingle() {
   if (state.shifting || state.draw) return Promise.resolve();
-  // 必须从这三张里明确点一张，不替用户拿主意
-  if (!state.slot || state.picked.indexOf(state.slot) < 0) {
-    toast("先选一张");
-    return Promise.resolve();
-  }
-  var target = state.slot;
-  var slotIndex = state.picked.indexOf(target);
   var series = state.anim.series;
   state.shifting = true;
   emit();
-  return api
-    .post("/api/draw", { roleId: target })
-    .then(function (d) {
-      invalidateStats();
-      state.date = d.date;
-      state.draw = layout.normalizeDraw(d);
-      prepareScratch(d);
-      state.offer = [];
-      state.picked = [];
-      state.pickedAt = {};
-      state.ringSpin = 0;
-      state.slot = "";
-      state.anim = { kind: "reveal", at: animation.now(), series: series, slotIndex: slotIndex };
-      state.scroll = 0;
-      state.noteDraft = state.draw.noteDraft;
-      state.shifting = false;
-      sfx.play("settle");
-      emit();
-      return loadStats();
-    })
-    .catch(function (err) {
-      state.shifting = false;
-      emit();
-      toast(msgOf(err));
-      throw err;
-    });
+  return api.post("/api/draw", {}).then(function (d) {
+    invalidateStats();
+    state.date = d.date;
+    state.draw = layout.normalizeDraw(d);
+    prepareScratch(d);
+    state.offer = [];
+    state.anim = { kind: "reveal", at: animation.now(), series: series };
+    state.scroll = 0;
+    state.noteDraft = state.draw.noteDraft;
+    state.shifting = false;
+    sfx.play("settle");
+    emit();
+    return loadStats();
+  }).catch(function (err) {
+    state.shifting = false;
+    emit();
+    toast(msgOf(err));
+    state.anim = { kind: "pack", at: animation.now(), series: "" };
+    emit();
+    throw err;
+  });
 }
 
 /** 保留旧名:老调用点直接拨到「落定」 */
 function drawToday() {
-  return confirmPick();
+  return drawSingle();
 }
 
 /**
@@ -417,10 +351,6 @@ function redrawToday() {
       state.scratch = null;
       try { env.getWx().removeStorageSync(SCRATCH_KEY); } catch (e) { /* local storage unavailable */ }
       state.offer = [];
-      state.picked = [];
-      state.pickedAt = {};
-      state.ringSpin = 0;
-      state.slot = "";
       state.anim = { kind: "pack", at: animation.now(), series: "" };
       emit();
       return loadToday().then(function () {
@@ -451,15 +381,6 @@ function stage() {
 }
 
 /** 三张候选（按点开的顺序） */
-function pickedRoles() {
-  var out = [];
-  for (var i = 0; i < state.picked.length; i++) {
-    var r = findOffer(state.picked[i]);
-    if (r) out.push(r);
-  }
-  return out;
-}
-
 function toggleTask(taskId) {
   if (!state.draw) return;
   var t = null;
@@ -670,6 +591,7 @@ function closeSelected() {
 }
 
 module.exports = {
+  drawSingle,
   state: state,
   subscribe: subscribe,
   emit: emit,
@@ -690,15 +612,15 @@ module.exports = {
   tickTear: tickTear,
   enterTearFinish: enterTearFinish,
   fallbackTearFinish: fallbackTearFinish,
-  enterRing: enterRing,
-  rotateRing: rotateRing,
-  flipCard: flipCard,
-  selectSlot: selectSlot,
+
+
+
+
   stage: stage,
-  enterPick: enterPick,
+
   finishReveal: finishReveal,
-  pickedRoles: pickedRoles,
-  confirmPick: confirmPick,
+
+
   toggleTask: toggleTask,
   setNoteDraft: setNoteDraft,
   saveNote: saveNote,

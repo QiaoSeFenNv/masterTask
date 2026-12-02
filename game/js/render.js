@@ -312,21 +312,22 @@ function renderCollection(vp, state) {
     var b = layout.collectionCardRect(i);
     var r = { x: b.x, y: top + b.y - (state.scroll || 0), w: b.w, h: b.h, r: b.r };
 
-    // Paint all visible portraits; scroll clipping avoids offscreen decoding and bounds hit zones.
+    // Do not decode offscreen/locked portraits; scroll clipping also bounds hit zones.
     if (r.y + r.h <= listTop || r.y >= listBottom) return;
     if (card.owned) {
       roleArt.paint(r, card);
     } else {
-      roleArt.paint(r, card, {caption:false});
-      fill({
-        x: r.x + r.w / 2 - 28,
-        y: r.y + r.h - 28,
-        w: 56,
-        h: 20,
-      }, "rgba(0,0,0,.65)", 10);
-      draw.text("未解锁", r.x + r.w / 2, r.y + r.h - 18, {
+      fill(r, theme.lockedFill, r.r);
+      stroke(r, theme.softBorder, r.r, 1);
+      draw.text("?", r.x + r.w / 2, r.y + r.h * 0.48, {
+        size: 30,
+        serif: true,
+        color: theme.lockedQ,
+        align: "center",
+      });
+      draw.text("未解锁", r.x + r.w / 2, r.y + r.h * 0.75, {
         size: 11,
-        color: "#ffffff",
+        color: theme.faint,
         align: "center",
       });
     }
