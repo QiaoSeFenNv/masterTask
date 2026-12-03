@@ -7,7 +7,7 @@
 
 var env = require('./env.js');
 
-var PROD_BASE_URL = '';
+var PROD_BASE_URL = 'https://roles-api.keyseek.online';
 var DEV_BASE_URL = 'http://127.0.0.1:3000';
 
 function baseUrl() {
