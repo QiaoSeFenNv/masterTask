@@ -316,6 +316,73 @@ test("flipping a second card is a no-op", () => {
   assert.equal(calls, 0);
 });
 
+test("flipped card flies up and reveals from the centre, never the left edge", () => {
+  const layout = require("../game/js/layout.js");
+  const translates = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 1,
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate(x, y) { translates.push({ x, y }); },
+    scale() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    fillRect() {},
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": { getCtx: () => ctx, text: noop },
+    "./theme.js": {},
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": {},
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": {},
+    "./pag-tear-template.js": {},
+    "./packet-surface.js": {},
+    "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
+    "./tear-flight.js": { plan: () => [] },
+    "./cardface.js": { paint: noop },
+  });
+  // Real layout vp shape: { width, height, safeTop, safeBottom }.
+  const vp = { width: 375, height: 812, safeTop: 0, safeBottom: 0 };
+  const offer = Array.from({ length: 9 }, (_, i) => ({
+    id: "role-" + i, name: "Role " + i, accent: "#ffffff",
+  }));
+  const role = offer[4];
+  const topAt = BASE + pack.FLIP_MS;
+  const state = {
+    offer,
+    picked: [role.id],
+    pickedAt: { [role.id]: BASE },
+    ringSpin: 0,
+    anim: { kind: "top", at: topAt, series: "dusk" },
+  };
+
+  const result = animation.withTime(topAt + pack.TOP_MS, () => packview.render(vp, state));
+  assert.equal(result.done, true);
+  assert.equal(translates.length, 1);
+  const topEndX = translates[0].x;
+  // pickCardRect(1) centre is 187.5 up to float error (187.49999999999997).
+  assert.ok(Math.abs(topEndX - 187.5) < 0.01, "the fly-up ends in the centred slot, got " + topEndX);
+  assert.ok(Math.abs(topEndX - 72) > 1, "the fly-up must not end near the left edge");
+
+  translates.length = 0;
+  const revealAt = topAt + pack.TOP_MS;
+  state.offer = [];
+  state.draw = { role };
+  state.anim = { kind: "reveal", at: revealAt, series: "dusk", slotIndex: 0 };
+  animation.withTime(revealAt, () => packview.render(vp, state));
+  assert.equal(translates.length, 1);
+  const revealStartX = translates[0].x;
+  assert.ok(Math.abs(revealStartX - 187.5) < 0.01, "the reveal starts in the centred slot, got " + revealStartX);
+  assert.ok(Math.abs(revealStartX - 72) > 1, "the reveal must not start near the left edge");
+});
+
 test("particles stay bounded and light effects restore canvas opacity", () => {
   const draw = require("../game/js/draw.js");
   const effects = require("../game/js/effects.js");

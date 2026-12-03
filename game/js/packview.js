@@ -516,7 +516,7 @@ function renderTop(vp, state, anim) {
     size: 12, color: theme.muted, align: "center",
   });
   picked.forEach(function (role, i) {
-    var dst = layout.pickCardRect(i);
+    var dst = layout.pickCardRect(1);
     var start = from[role.id] || { x: W / 2, y: top + 220, w: dst.w, h: dst.h, scale: 0.8, wscale: 1 };
     var x = animation.tween(start.x, dst.x + dst.w / 2, anim.at, pack.TOP_MS, "outBack");
     var y = animation.tween(start.y, targetTop + dst.y + dst.h / 2, anim.at, pack.TOP_MS, "outBack");
@@ -541,7 +541,7 @@ function renderReveal(vp, state, anim) {
   var role = state.draw.role;
   var top = layout.contentTop(vp);
   var available = layout.contentH(vp);
-  var source = layout.pickCardRect(anim.slotIndex || 0);
+  var source = layout.pickCardRect(1);
   var height = Math.min(270, available * 0.58);
   var width = height * 2 / 3;
   var curve = "outCubic";
