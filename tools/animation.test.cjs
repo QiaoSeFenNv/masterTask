@@ -188,125 +188,64 @@ function storeWith(api, feedback = []) {
   });
   Object.assign(store.state, {
     status: "ready", draw: null, offer: [{ id: "a" }, { id: "b" }, { id: "c" }],
-    picked: ["a", "b", "c"], slot: "b", shifting: false,
-    anim: { kind: "tearFinish", at: BASE, series: "dusk" },
+    picked: ["a", "b", "c"], pickedAt: {}, slot: "b", shifting: false,
+    anim: { kind: "pick", at: BASE, series: "dusk" },
   });
   return store;
 }
 
-test("drawSingle failure resets the pack and allows retry", async () => {
+test("confirmation failure preserves candidates and allows retry", async () => {
   const feedback = [];
   const store = storeWith({ post: () => Promise.reject(new Error("offline")) }, feedback);
-  Object.assign(store.state, {
-    status: "ready",
-    draw: null,
-    offer: [{id:"a"}, {id:"b"}, {id:"c"}],
-    shifting: false,
-    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
-  });
-  await assert.rejects(store.drawSingle(), /offline/);
+  await assert.rejects(store.confirmPick(), /offline/);
   assert.equal(store.state.shifting, false);
+  assert.equal(store.state.slot, "b");
   assert.equal(store.state.offer.length, 3);
-  assert.deepEqual(store.state.offer, [{id:"a"}, {id:"b"}, {id:"c"}]);
+  assert.equal(store.stage(), "pick");
   assert.equal(store.state.draw, null);
-  assert.equal(store.stage(), "pack");
-  assert.equal(feedback.includes("settle"), false);
+  assert.deepEqual(feedback, [], "A failed confirmation has no settle cue");
 });
 
-test("drawSingle happens once and reveal completion preserves the saved draw", async () => {
+test("confirmation happens once and reveal completion preserves the saved draw", async () => {
+  let resolveDraw;
   let calls = 0;
-  let resolvePost;
   const feedback = [];
   const store = storeWith({
     post: (url, body) => {
       calls++;
-      assert.equal(url, "/api/draw");
-      assert.equal(body && body.roleId, undefined);
-      return new Promise((resolve) => { resolvePost = resolve; });
+      assert.equal(body.roleId, "b");
+      return new Promise((resolve) => { resolveDraw = resolve; });
     },
     get: () => Promise.resolve({}),
   }, feedback);
-  Object.assign(store.state, {
-    status: "ready",
-    draw: null,
-    offer: [{id:"a"}, {id:"b"}, {id:"c"}],
-    shifting: false,
-    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
-  });
-  const pending = store.drawSingle();
+  store.state.anim = { kind: "tear", series: "dusk", doneAt: BASE };
+  store.state.picked = [];
+  store.enterRing();
+  assert.equal(store.state.anim.series, "dusk");
+  ["a", "b", "c"].forEach((id) => store.flipCard(id));
+  assert.equal(store.state.anim.kind, "top");
+  assert.equal(store.state.anim.series, "dusk");
+  store.enterPick();
+  store.selectSlot("b");
+  const pending = store.confirmPick();
+  store.selectSlot("a");
+  await store.confirmPick();
   assert.equal(calls, 1);
-  await store.drawSingle();
-  assert.equal(calls, 1);
-  const draw = { date: "2026-11-24", role: { id: "a", name: "角色" }, tasks: [], noteDraft: "" };
-  resolvePost(draw);
+  assert.deepEqual(feedback, ["flip", "flip", "flip"], "The network response has not settled yet");
+  assert.equal(store.state.slot, "b");
+  const draw = { date: "2026-11-24", role: { id: "b", name: "角色" }, tasks: [], noteDraft: "" };
+  resolveDraw(draw);
   await pending;
-  assert.deepEqual(feedback, ["settle"]);
-  assert.equal(store.stage(), "drawReady");
-  assert.deepEqual(store.state.draw, draw);
-  assert.equal(store.state.offer.length, 0);
-  assert.equal(store.state.anim.series, "dusk");
-  const savedDraw = store.state.draw;
-  const readyAnim = store.state.anim;
-  store.finishReveal();
-  assert.equal(store.stage(), "drawReady");
-  assert.strictEqual(store.state.anim, readyAnim);
-  assert.strictEqual(store.state.draw, savedDraw);
-  store.revealDrawn();
+  assert.deepEqual(feedback, ["flip", "flip", "flip", "settle"]);
+  await store.confirmPick();
+  assert.equal(feedback.filter((name) => name === "settle").length, 1);
   assert.equal(store.stage(), "reveal");
-  assert.equal(store.state.anim.fromDrawReady, true);
   assert.equal(store.state.anim.series, "dusk");
-  assert.deepEqual(feedback, ["settle", "flip"]);
+  assert.equal(store.state.anim.slotIndex, 1);
+  assert.equal(store.state.offer.length, 0);
   store.finishReveal();
   assert.equal(store.stage(), "");
-  assert.strictEqual(store.state.draw, savedDraw);
-  assert.deepEqual(store.state.draw, draw);
-});
-
-test("drawn card stays face-down until tapped", async () => {
-  const draw = { date: "2026-11-24", role: { id: "a", name: "角色" }, tasks: [], noteDraft: "" };
-  const feedback = [];
-  const store = storeWith({
-    post: () => Promise.resolve(draw),
-    get: () => Promise.resolve({}),
-  }, feedback);
-  Object.assign(store.state, {
-    status: "ready",
-    draw: null,
-    shifting: false,
-    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
-  });
-
-  await store.drawSingle();
-  assert.equal(store.stage(), "drawReady");
-  const readyAnim = store.state.anim;
-  store.finishReveal();
-  assert.equal(store.stage(), "drawReady");
-  assert.strictEqual(store.state.anim, readyAnim);
-
-  store.revealDrawn();
-  assert.equal(store.stage(), "reveal");
-  assert.equal(store.state.anim.fromDrawReady, true);
-  const revealAnim = store.state.anim;
-  store.revealDrawn();
-  assert.equal(store.stage(), "reveal");
-  assert.strictEqual(store.state.anim, revealAnim);
-  assert.deepEqual(feedback, ["settle", "flip"]);
-
-  const freshFeedback = [];
-  const fresh = storeWith({
-    post: () => Promise.resolve(draw),
-    get: () => Promise.resolve({}),
-  }, freshFeedback);
-  Object.assign(fresh.state, {
-    draw: null,
-    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
-  });
-  const freshAnim = fresh.state.anim;
-  fresh.revealDrawn();
-  assert.equal(fresh.stage(), "tearFinish");
-  assert.strictEqual(fresh.state.anim, freshAnim);
-  assert.equal(fresh.state.draw, null);
-  assert.deepEqual(freshFeedback, []);
+  assert.equal(store.state.draw, draw);
 });
 
 test("particles stay bounded and light effects restore canvas opacity", () => {

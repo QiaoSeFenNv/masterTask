@@ -50,6 +50,6 @@ test('The integrated entrypoint uses the new viewers and preserves oil collectio
  const app=fs.readFileSync('game/js/app.js','utf8'),render=fs.readFileSync('game/js/render.js','utf8');
  assert.match(app,/require\("\.\/today-card\.js"\)/);assert.match(app,/require\("\.\/calendar-card\.js"\)/);
  assert.match(render,/return todayCard\.render\(vp, state, \{holoEnabled:/);assert.match(render,/roleArt\.paint/);
- const pick=fs.readFileSync('game/js/packview.js','utf8');assert.doesNotMatch(pick,/亲手刮开/);
+ const pick=fs.readFileSync('game/js/packview.js','utf8');assert.doesNotMatch(pick,/亲手刮开/);assert.match(pick,/今日页翻面/);
  assert.doesNotMatch(app,/drag\.scratch|scratchPoint/);assert.doesNotMatch(render,/scratchView\.paint|刮开卡背/);
 });

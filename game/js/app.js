@@ -91,9 +91,16 @@ function syncPag() {
   var kind = (st.anim || {}).kind;
   syncTearPag(st, kind);
   if (st.tab !== "today" || st.status !== "ready") { pagReveal.release(); return; }
-  if ((kind === "reveal" || kind === "drawReady") && st.draw) { pagReveal.prepare(st.draw.role); return; }
+  if (kind === "reveal" && st.draw) { pagReveal.prepare(st.draw.role); return; }
   if (!st.draw) {
     pagReveal.preload();
+    if (kind === "pick" || kind === "top") {
+      var roles = store.pickedRoles();
+      for (var i = 0; i < roles.length; i++) {
+        if (roles[i].id === st.slot) { pagReveal.prepare(roles[i]); break; }
+      }
+      return;
+    }
   }
   pagReveal.release();
 }
@@ -173,8 +180,10 @@ function paint() {
     if (anim.kind === "tear") store.enterTearFinish(packetFits?pagTear.begin(anim.doneAt, pack.seriesOf(anim.series),anim.tearDirection || 1):"fallback", pagTear.status().durationMs);
     if (!packetFits && st.anim.finishMode === "pag") store.fallbackTearFinish();
     if (st.anim.finishMode === "pag" && pagTear.status().mode !== "pag") store.fallbackTearFinish();
-    if (time - st.anim.doneAt >= st.anim.finishMs) store.drawSingle().catch(function () {});
-  }  else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
+    if (time - st.anim.doneAt >= st.anim.finishMs) store.enterRing();
+  } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
+    store.enterPick();
+  } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
     store.finishReveal();
   }
   var recoiling = store.tickTear(time);
@@ -249,7 +258,7 @@ function paint() {
     var packRes = packview.render(v, st);
     if (enteringPack) draw.restore();
     zones = (enteringPack ? entryZones(packRes.zones || []) : packRes.zones || []).concat(tabZones);
-    if (packStage === "reveal" || packStage === "drawReady") st.scrollMax = 0;
+    if (packStage === "reveal") st.scrollMax = 0;
   }
   return Boolean(
     (st.tab==='calendar' && calendarCard.busy(v)) ||
@@ -332,7 +341,7 @@ function onTouchStart(e) {
     tearDirection: 0,
     scroll: store.state.scroll,
     moved: false,
-    
+    turned: false,
     tilting: Boolean(tilting),
     tilt: tilting ? store.state.anim.tilt || 0 : 0,
   };
@@ -350,6 +359,10 @@ function onTouchStart(e) {
 }
 
 /** 环形阶段：横向拖动 = 转动转盘 */
+function ringDragging(st) {
+  return st.tab === "today" && !st.draw && st.anim && st.anim.kind === "ring";
+}
+
 /** 撕开阶段：任意位置、任意方向的划动推进撕开，不要求沿封口划。 */
 function tearDragging(st) {
   return (
@@ -435,6 +448,18 @@ function onTouchMove(e) {
   }
 
   // 转盘：横向为主就别拿去滚动页面
+  if (ringDragging(store.state) && Math.abs(dx) > 6) {
+    drag.turned = true;
+    drag.moved = true;
+    store.rotateRing(p.x - (drag.prevX == null ? drag.startX : drag.prevX));
+    drag.prevX = p.x;
+    requestFrame();
+    return;
+  }
+  if (drag.turned) {
+    drag.prevX = p.x;
+    return;
+  }
 
   if (Math.abs(dy) > 8) drag.moved = true;
   if (drag.moved && store.state.scrollMax > 0) {
@@ -491,6 +516,14 @@ function dispatch(x, y) {
   var st = store.state;
 
   // 环形阶段要靠几何命中（卡片是转着的，zones 里存不下来）
+  if (st.tab === "today" && st.status === "ready" && !st.draw && st.anim.kind === "ring") {
+    var ringPoint = entryPoint(x, y, "ring");
+    var hitId = packview.hitRing(env.viewport(), st, ringPoint.x, ringPoint.y);
+    if (hitId) {
+      store.flipCard(hitId);
+      return;
+    }
+  }
 
   if (!z) return;
 
@@ -509,14 +542,17 @@ function dispatch(x, y) {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) store.finishReveal();
     return;
   }
-  if (z.id === "drawReady") {
-    store.revealDrawn();
-    requestFrame();
-    return;
-  }
   if (!st.draw && packOwnsScreen(st)) {
     if (z.id === "series") {
       store.chooseSeries(z.seriesId);
+      return;
+    }
+    if (z.id === "slot") {
+      if (!st.shifting) store.selectSlot(z.roleId);
+      return;
+    }
+    if (z.id === "confirm-pick") {
+      if (!st.shifting) store.confirmPick().catch(function () {});
       return;
     }
   }
