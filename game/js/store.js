@@ -26,7 +26,7 @@ var state = {
   slot: "", // 从这 3 张里选中的那张，落定用
   shifting: false, // 落定进行中
   canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
-  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(飞上方) | pick(选一张) | reveal(揭晓)
+  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(单张飞起) | reveal(揭晓)
   stats: { streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] },
   shuffling: false,
   noteDraft: "",
@@ -313,48 +313,31 @@ function rotateRing(dx) {
   state.ringSpin = next;
 }
 
-/** 环里点一张：没满 3 张就加进去，满了不再接受 */
+/** 环里点一张：翻开的这张就是本次抽取，失败后点它可重试 */
 function flipCard(roleId) {
   if (state.anim.kind !== "ring") return;
+  if (state.shifting || state.draw) return;
   if (!findOffer(roleId)) return;
-  if (state.picked.indexOf(roleId) >= 0) return;
-  if (state.picked.length >= 3) {
-    toast("三张就够了");
-    return;
-  }
-  state.picked.push(roleId);
-  state.pickedAt[roleId] = animation.now();
-  sfx.play("flip");
-  emit();
-  if (state.picked.length === 3) {
-    // 点满三张：等最后一张翻完，再飞到上方成候选排
+  if (state.picked.indexOf(roleId) >= 0) {
+    // 已翻开的牌重试：保留翻面时间，不重复播放翻牌音效。
     state.anim = { kind: "top", at: animation.now() + pack.FLIP_MS, series: state.anim.series };
     emit();
+    return;
   }
-}
-
-/** 三张就位后，从里面选一张 */
-function selectSlot(roleId) {
-  if (state.shifting) return;
-  if (state.anim.kind !== "pick" && state.anim.kind !== "top") return;
-  if (state.picked.indexOf(roleId) < 0) return;
+  if (state.picked.length >= 1) return;
+  var now = animation.now();
+  state.picked.push(roleId);
   state.slot = roleId;
+  state.pickedAt[roleId] = now;
+  sfx.play("flip");
+  state.anim = { kind: "top", at: now + pack.FLIP_MS, series: state.anim.series };
   emit();
 }
 
-/** 三张飞到位了：进入可选阶段 */
-function enterPick() {
-  if (state.anim.kind !== "top") return;
-  state.anim = { kind: "pick", at: animation.now(), series: state.anim.series };
-  emit();
-}
-
-/** 落定:选完即定死,之后当天不可再改 */
+/** 翻开的这张就是本次抽取，飞起后自动确认，落定后当天不可再改。 */
 function confirmPick() {
   if (state.shifting || state.draw) return Promise.resolve();
-  // 必须从这三张里明确点一张，不替用户拿主意
   if (!state.slot || state.picked.indexOf(state.slot) < 0) {
-    toast("先选一张");
     return Promise.resolve();
   }
   var target = state.slot;
@@ -384,6 +367,9 @@ function confirmPick() {
     })
     .catch(function (err) {
       state.shifting = false;
+      if (state.anim.kind === "top") {
+        state.anim = { kind: "ring", at: animation.now(), series: series };
+      }
       emit();
       toast(msgOf(err));
       throw err;
@@ -448,16 +434,6 @@ function stage() {
   if (state.draw && state.anim.kind === "reveal") return "reveal";
   if (state.draw) return "";
   return state.anim.kind || "pack";
-}
-
-/** 三张候选（按点开的顺序） */
-function pickedRoles() {
-  var out = [];
-  for (var i = 0; i < state.picked.length; i++) {
-    var r = findOffer(state.picked[i]);
-    if (r) out.push(r);
-  }
-  return out;
 }
 
 function toggleTask(taskId) {
@@ -693,11 +669,8 @@ module.exports = {
   enterRing: enterRing,
   rotateRing: rotateRing,
   flipCard: flipCard,
-  selectSlot: selectSlot,
   stage: stage,
-  enterPick: enterPick,
   finishReveal: finishReveal,
-  pickedRoles: pickedRoles,
   confirmPick: confirmPick,
   toggleTask: toggleTask,
   setNoteDraft: setNoteDraft,

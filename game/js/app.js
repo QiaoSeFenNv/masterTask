@@ -94,8 +94,10 @@ function syncPag() {
   if (kind === "reveal" && st.draw) { pagReveal.prepare(st.draw.role); return; }
   if (!st.draw) {
     pagReveal.preload();
-    if (kind === "pick" || kind === "top") {
-      var roles = store.pickedRoles();
+    if (kind === "top") {
+      var roles = store.state.offer.filter(function (role) {
+        return role.id === st.slot;
+      }).slice(0, 1);
       for (var i = 0; i < roles.length; i++) {
         if (roles[i].id === st.slot) { pagReveal.prepare(roles[i]); break; }
       }
@@ -182,7 +184,7 @@ function paint() {
     if (st.anim.finishMode === "pag" && pagTear.status().mode !== "pag") store.fallbackTearFinish();
     if (time - st.anim.doneAt >= st.anim.finishMs) store.enterRing();
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
-    store.enterPick();
+    store.confirmPick().catch(function () {});
   } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
     store.finishReveal();
   }
@@ -545,14 +547,6 @@ function dispatch(x, y) {
   if (!st.draw && packOwnsScreen(st)) {
     if (z.id === "series") {
       store.chooseSeries(z.seriesId);
-      return;
-    }
-    if (z.id === "slot") {
-      if (!st.shifting) store.selectSlot(z.roleId);
-      return;
-    }
-    if (z.id === "confirm-pick") {
-      if (!st.shifting) store.confirmPick().catch(function () {});
       return;
     }
   }

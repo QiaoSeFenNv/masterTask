@@ -188,22 +188,66 @@ function storeWith(api, feedback = []) {
   });
   Object.assign(store.state, {
     status: "ready", draw: null, offer: [{ id: "a" }, { id: "b" }, { id: "c" }],
-    picked: ["a", "b", "c"], pickedAt: {}, slot: "b", shifting: false,
-    anim: { kind: "pick", at: BASE, series: "dusk" },
+    picked: [], pickedAt: {}, slot: "", shifting: false,
+    anim: { kind: "ring", at: BASE, series: "dusk" },
   });
   return store;
 }
 
-test("confirmation failure preserves candidates and allows retry", async () => {
+test("confirmation failure preserves the flipped card and allows retry", async () => {
+  let calls = 0;
+  let resolveDraw;
   const feedback = [];
-  const store = storeWith({ post: () => Promise.reject(new Error("offline")) }, feedback);
+  const store = storeWith({
+    post: (url, body) => {
+      calls++;
+      assert.equal(body.roleId, "b");
+      if (calls === 1) return Promise.reject(new Error("offline"));
+      return new Promise((resolve) => { resolveDraw = resolve; });
+    },
+    get: () => Promise.resolve({}),
+  }, feedback);
+  animation.withTime(BASE, () => store.flipCard("b"));
+  assert.equal(store.state.anim.kind, "top");
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.slot, "b");
+  assert.equal(store.state.pickedAt.b, BASE);
   await assert.rejects(store.confirmPick(), /offline/);
   assert.equal(store.state.shifting, false);
+  assert.equal(store.stage(), "ring");
+  assert.equal(store.state.anim.series, "dusk");
+  assert.deepEqual(store.state.picked, ["b"]);
   assert.equal(store.state.slot, "b");
+  assert.equal(store.state.pickedAt.b, BASE);
   assert.equal(store.state.offer.length, 3);
-  assert.equal(store.stage(), "pick");
   assert.equal(store.state.draw, null);
-  assert.deepEqual(feedback, [], "A failed confirmation has no settle cue");
+  assert.deepEqual(feedback, ["flip"], "A failed confirmation has no settle cue");
+  // Tapping a different card while one is flipped does nothing.
+  store.flipCard("a");
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.anim.kind, "ring");
+  assert.deepEqual(feedback, ["flip"]);
+  assert.equal(calls, 1);
+  // Tapping the flipped card again re-arms the fly-up without a second flip sound.
+  animation.withTime(BASE + 1000, () => store.flipCard("b"));
+  assert.equal(store.state.anim.kind, "top");
+  assert.equal(store.state.anim.at, BASE + 1000 + pack.FLIP_MS);
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.slot, "b");
+  assert.equal(store.state.pickedAt.b, BASE);
+  assert.deepEqual(feedback, ["flip"]);
+  const pending = store.confirmPick();
+  assert.equal(calls, 2);
+  const draw = { date: "2026-11-24", role: { id: "b", name: "角色" }, tasks: [], noteDraft: "" };
+  resolveDraw(draw);
+  await pending;
+  assert.deepEqual(feedback, ["flip", "settle"]);
+  assert.equal(store.stage(), "reveal");
+  assert.equal(store.state.anim.slotIndex, 0);
+  assert.equal(store.state.offer.length, 0);
+  store.finishReveal();
+  assert.equal(store.stage(), "");
+  assert.equal(store.state.draw, draw);
 });
 
 test("confirmation happens once and reveal completion preserves the saved draw", async () => {
@@ -222,30 +266,54 @@ test("confirmation happens once and reveal completion preserves the saved draw",
   store.state.picked = [];
   store.enterRing();
   assert.equal(store.state.anim.series, "dusk");
-  ["a", "b", "c"].forEach((id) => store.flipCard(id));
+  store.flipCard("b");
   assert.equal(store.state.anim.kind, "top");
   assert.equal(store.state.anim.series, "dusk");
-  store.enterPick();
-  store.selectSlot("b");
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.slot, "b");
   const pending = store.confirmPick();
-  store.selectSlot("a");
+  store.flipCard("a");
   await store.confirmPick();
   assert.equal(calls, 1);
-  assert.deepEqual(feedback, ["flip", "flip", "flip"], "The network response has not settled yet");
+  assert.deepEqual(feedback, ["flip"], "The network response has not settled yet");
   assert.equal(store.state.slot, "b");
   const draw = { date: "2026-11-24", role: { id: "b", name: "角色" }, tasks: [], noteDraft: "" };
   resolveDraw(draw);
   await pending;
-  assert.deepEqual(feedback, ["flip", "flip", "flip", "settle"]);
+  assert.deepEqual(feedback, ["flip", "settle"]);
   await store.confirmPick();
   assert.equal(feedback.filter((name) => name === "settle").length, 1);
   assert.equal(store.stage(), "reveal");
   assert.equal(store.state.anim.series, "dusk");
-  assert.equal(store.state.anim.slotIndex, 1);
+  assert.equal(store.state.anim.slotIndex, 0);
   assert.equal(store.state.offer.length, 0);
   store.finishReveal();
   assert.equal(store.stage(), "");
   assert.equal(store.state.draw, draw);
+});
+
+test("flipping a second card is a no-op", () => {
+  let calls = 0;
+  const feedback = [];
+  const store = storeWith({
+    post: () => {
+      calls++;
+      return Promise.reject(new Error("should not post"));
+    },
+    get: () => Promise.resolve({}),
+  }, feedback);
+  store.flipCard("b");
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.slot, "b");
+  assert.equal(store.state.anim.kind, "top");
+  const pickedAt = store.state.pickedAt.b;
+  store.flipCard("a");
+  assert.deepEqual(store.state.picked, ["b"]);
+  assert.equal(store.state.slot, "b");
+  assert.equal(store.state.pickedAt.b, pickedAt);
+  assert.equal(store.state.anim.kind, "top");
+  assert.deepEqual(feedback, ["flip"]);
+  assert.equal(calls, 0);
 });
 
 test("particles stay bounded and light effects restore canvas opacity", () => {

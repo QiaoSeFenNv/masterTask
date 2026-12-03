@@ -1,5 +1,5 @@
 /**
- * 开卡包过场：选系列 → 撕开 → 九张环形 → 点三张 → 飞成候选排 → 选一张。
+ * 开卡包过场：选系列 → 撕开 → 九张环形 → 点一张 → 飞起落定 → 揭晓。
  *
  * 只画，不改状态。需要推进状态的地方（比如飞行结束进入可选），
  * 回调 store 的对应方法。
@@ -44,7 +44,7 @@ function strokeRound(x, y, w, h, r, color, lw) {
   draw.strokeRoundRect(x, y, w, h, r, color, lw || 1);
 }
 
-/** 按点开的顺序取出那三张角色（state 里只有 id） */
+/** 取出翻开的那张角色（state 里只有 id） */
 function pickedRolesOf(state) {
   var out = [];
   var picked = state.picked || [];
@@ -409,17 +409,9 @@ function renderRing(vp, state, anim) {
   var list = ringOf(state, top);
   var c = draw.getCtx();
 
-  draw.text("左右拖动转一圈，点三张", W / 2, top + 8, {
+  draw.text("左右拖动转一圈，点一张", W / 2, top + 8, {
     size: 12,
     color: theme.bodyBright,
-    align: "center",
-  });
-
-  // 已经点了几张
-  var done = state.picked.length;
-  draw.text(done + " / 3", W / 2, top + 30, {
-    size: 11,
-    color: done >= 3 ? theme.gold : theme.faint,
     align: "center",
   });
 
@@ -466,16 +458,6 @@ function renderRing(vp, state, anim) {
     }
     c.restore();
 
-    if (on) {
-      var idx = state.picked.indexOf(role.id) + 1;
-      draw.circle(slot.x + cw / 2 - 12, slot.y - ch / 2 + 12, 11, theme.gold);
-      draw.text(String(idx), slot.x + cw / 2 - 12, slot.y - ch / 2 + 16, {
-        size: 12,
-        weight: "700",
-        color: theme.onGold,
-        align: "center",
-      });
-    }
   });
 
   // 拖动提示：环下方一对箭头，暗示「可以左右拨」。
@@ -514,10 +496,10 @@ function renderRing(vp, state, anim) {
   return { zones: zones, contentH: layout.contentH(vp), ring: list };
 }
 
-/* ---------------- 阶段四：三张飞到候选排 ---------------- */
+/** 单张飞起：翻开的牌飞到上方，随后自动确认。 */
 
 function renderTop(vp, state, anim) {
-  // 最后一张翻完之前继续画整个环，不能把等待时间画成三张静止的卡背。
+  // 最后一张翻完之前继续画整个环，不能把等待时间画成一张静止的卡背。
   if (now() < anim.at) return renderRing(vp, state, anim);
   var top = layout.contentTop(vp);
   var targetTop = layout.pickTop(vp);
@@ -530,7 +512,7 @@ function renderTop(vp, state, anim) {
     var role = state.offer[slot.i];
     if (role) from[role.id] = slot;
   });
-  draw.text("三张候选", W / 2, targetTop + 8, {
+  draw.text("就是它了", W / 2, targetTop + 8, {
     size: 12, color: theme.muted, align: "center",
   });
   picked.forEach(function (role, i) {
@@ -543,113 +525,13 @@ function renderTop(vp, state, anim) {
     c.save();
     c.translate(x, y);
     c.scale(cw / dst.w, ch / dst.h);
-    // 卡片已经在环上翻过，保持正面连续飞到候选位。
+    // 卡片已经在环上翻过，保持正面连续飞到揭晓起点。
     cardFace(-dst.w / 2, -dst.h / 2, dst.w, dst.h, 12, role, {
       emojiSize: 30, nameSize: 15, taglineSize: 9,
     });
     c.restore();
   });
   return { zones: [], contentH: layout.pickContentH(), done: animation.progress(anim.at, pack.TOP_MS) >= 1 };
-}
-
-/* ---------------- 阶段五：从三张里选一张 ---------------- */
-
-function renderPick(vp, state) {
-  var zones = [];
-  var top = layout.pickTop(vp);
-  var picked = pickedRolesOf(state);
-  var sel = null;
-  for (var i = 0; i < picked.length; i++) {
-    if (picked[i].id === state.slot) sel = picked[i];
-  }
-
-  draw.text("三张候选", W / 2, top + 8, {
-    size: 12,
-    color: theme.muted,
-    align: "center",
-  });
-
-  picked.forEach(function (role, i) {
-    var b = layout.pickCardRect(i);
-    var r = { x: b.x, y: top + b.y, w: b.w, h: b.h, r: b.r };
-    var on = role.id === state.slot;
-    if (on) r.y -= 6;
-
-    cardFace(r.x, r.y, r.w, r.h, r.r, role, {
-      border: on ? theme.gold : theme.frame,
-      borderWidth: on ? 2 : 1,
-      emojiSize: 30,
-      nameSize: 15,
-      taglineSize: 9,
-    });
-
-    if (on) {
-      draw.circle(r.x + r.w - 12, r.y + 12, 5, theme.gold);
-      draw.text("✓", r.x + r.w - 12, r.y + 15.5, {
-        size: 7.5,
-        weight: "700",
-        color: theme.onGold,
-        align: "center",
-      });
-    }
-    zones.push({ id: "slot", roleId: role.id, rect: r });
-  });
-
-  // 说明
-  var ib = layout.pickIntroRect();
-  var box = { x: ib.x, y: top + ib.y, w: ib.w, h: ib.h, r: ib.r };
-  fillRound(box.x, box.y, box.w, box.h, box.r, theme.softFill);
-  strokeRound(box.x, box.y, box.w, box.h, box.r, theme.softBorder, 1);
-  if (sel) {
-    draw.text(sel.name + " · " + sel.tagline, box.x + 16, box.y + 22, {
-      size: 11.5,
-      color: theme.gold,
-    });
-    draw.wrapText("选定后在今日页翻面，查看完整角色描述。", box.x + 16, box.y + 44, box.w - 32, 18, {
-      size: 12,
-      color: theme.body,
-      maxLines: 2,
-    });
-  } else {
-    draw.text("点一张，看看今天要成为谁。", box.x + 16, box.y + 36, {
-      size: 12.5,
-      color: theme.body,
-    });
-    draw.text("选定之后，今天就是它了。", box.x + 16, box.y + 60, {
-      size: 11,
-      color: theme.faint,
-    });
-  }
-
-  // 落定
-  var bb = layout.pickButtonRect();
-  var btn = { x: bb.x, y: top + bb.y, w: bb.w, h: bb.h, r: bb.r };
-  if (sel) {
-    draw.fillGradientRect(btn.x, btn.y, btn.w, btn.h, [theme.gold, theme.goldDeep], 135, btn.r);
-    draw.text(state.shifting ? "定下来…" : "就选「" + sel.name + "」", btn.x + btn.w / 2, btn.y + btn.h / 2 + 5, {
-      size: 15,
-      weight: "600",
-      color: theme.onGold,
-      align: "center",
-    });
-    if (!state.shifting) zones.push({ id: "confirm-pick", rect: btn });
-  } else {
-    fillRound(btn.x, btn.y, btn.w, btn.h, btn.r, theme.idleBtn);
-    strokeRound(btn.x, btn.y, btn.w, btn.h, btn.r, theme.frame, 1);
-    draw.text("先选一张", btn.x + btn.w / 2, btn.y + btn.h / 2 + 5, {
-      size: 14,
-      color: theme.faint,
-      align: "center",
-    });
-  }
-
-  draw.text(state.canRedraw ? "选定后当天生效（测试环境可重抽）" : "每天一次，选定不可更换", W / 2, btn.y + btn.h + 26, {
-    size: 10.5,
-    color: theme.faint,
-    align: "center",
-  });
-
-  return { zones: zones, contentH: layout.pickContentH() };
 }
 
 /* ---------------- 阶段六：落定揭晓 ---------------- */
@@ -720,7 +602,6 @@ function render(vp, state) {
   if (kind === "tearFinish") return renderTearFinish(vp, state, anim);
   if (kind === "ring") return renderRing(vp, state, anim);
   if (kind === "top") return renderTop(vp, state, anim);
-  if (kind === "pick") return renderPick(vp, state);
   return renderSeriesPick(vp, state);
 }
 
