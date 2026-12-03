@@ -76,8 +76,9 @@ export function createPreviewAPI(roles) {
     }
     if (method === 'POST' && path === '/api/draw') {
       if (profile.draws[date]) return {...profile.draws[date], isNew: false};
-      if (!offer(date).some(role => role.id === data.roleId)) throw new Error('只能从今天这包牌里选');
-      const role = roles.find(item => item.id === data.roleId);
+      const roleId = data.roleId || offer(date)[0].id;
+      if (!offer(date).some(role => role.id === roleId)) throw new Error('只能从今天这包牌里选');
+      const role = roles.find(item => item.id === roleId);
       const seed = randomId();
       const rand = seeded(seed);
       const tasks = shuffled(role.tasks, rand).slice(0, Math.min(role.tasks.length, 3 + (rand() > 0.65 ? 1 : 0)));
