@@ -26,7 +26,7 @@ var state = {
   // 从这 3 张里选中的那张，落定用
   shifting: false, // 落定进行中
   canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
-  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | reveal(揭晓)
+  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | drawReady(扣着的牌，等玩家点开) | reveal(揭晓)
   stats: { streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] },
   shuffling: false,
   noteDraft: "",
@@ -307,7 +307,7 @@ function drawSingle() {
     state.draw = layout.normalizeDraw(d);
     prepareScratch(d);
     state.offer = [];
-    state.anim = { kind: "reveal", at: animation.now(), series: series };
+    state.anim = { kind: "drawReady", at: animation.now(), series: series };
     state.scroll = 0;
     state.noteDraft = state.draw.noteDraft;
     state.shifting = false;
@@ -322,6 +322,18 @@ function drawSingle() {
     emit();
     throw err;
   });
+}
+
+function revealDrawn() {
+  if (state.anim.kind !== "drawReady" || !state.draw) return;
+  state.anim = {
+    kind: "reveal",
+    at: animation.now(),
+    series: state.anim.series,
+    fromDrawReady: true
+  };
+  sfx.play("flip");
+  emit();
 }
 
 /** 保留旧名:老调用点直接拨到「落定」 */
@@ -376,6 +388,7 @@ function finishReveal() {
 /** 现在流程在哪一步；已落定且揭晓结束则为空 */
 function stage() {
   if (state.draw && state.anim.kind === "reveal") return "reveal";
+  if (state.draw && state.anim.kind === "drawReady") return "drawReady";
   if (state.draw) return "";
   return state.anim.kind || "pack";
 }
@@ -619,6 +632,7 @@ module.exports = {
   stage: stage,
 
   finishReveal: finishReveal,
+  revealDrawn: revealDrawn,
 
 
   toggleTask: toggleTask,

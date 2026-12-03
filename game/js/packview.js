@@ -334,6 +334,38 @@ function renderTearFinish(vp, state, anim) {
 
 /* ---------------- 阶段五：从三张里选一张 ---------------- */
 
+function renderDrawReady(vp, state, anim) {
+  var c = draw.getCtx();
+  var top = layout.contentTop(vp);
+  var available = layout.contentH(vp);
+  var height = Math.min(270, available * 0.58);
+  var width = height * 2 / 3;
+  var cx = W / 2;
+  var cy = top + available * 0.42;
+  var x = cx - width / 2;
+  var y = cy - height / 2;
+  var rect = { x: x, y: y, w: width, h: height };
+  var s = pack.seriesOf(anim.series);
+  var pulse = Math.sin((anim.at + since(anim)) / 420);
+  var scale = 1 + pulse * 0.015;
+
+  effects.halo(rect, s.accent, 0.12 + (pulse + 1) * 0.04);
+  c.save();
+  c.translate(cx, cy);
+  c.scale(scale, scale);
+  c.translate(-cx, -cy);
+  cardBack(x, y, width, height, 16, s, 1);
+  c.restore();
+
+  draw.text("点一点，翻开今天的角色", cx, top + available * 0.77, {size: 17, weight: "600", serif: true, color: theme.text, align: "center"});
+  draw.text("每天只能抽一张", cx, top + available * 0.85, {size: 11, color: theme.muted, align: "center"});
+
+  return {
+    zones: [{ id: "drawReady", rect: { x: x, y: y, w: width, h: height } }],
+    contentH: available
+  };
+}
+
 /* ---------------- 阶段六：落定揭晓 ---------------- */
 
 function renderReveal(vp, state, anim) {
@@ -341,9 +373,9 @@ function renderReveal(vp, state, anim) {
   var role = state.draw.role;
   var top = layout.contentTop(vp);
   var available = layout.contentH(vp);
-  var source = pack.tearRect(layout.contentTop(vp), vp);
   var height = Math.min(270, available * 0.58);
   var width = height * 2 / 3;
+  var source = anim.fromDrawReady ? { x: W/2 - width/2, y: top + available*0.42 - height/2, w: width, h: height } : pack.tearRect(layout.contentTop(vp), vp);
   var curve = "outCubic";
   var x = animation.tween(source.x + source.w / 2, W / 2, anim.at, pack.REVEAL_FOCUS_MS, curve);
   var y = animation.tween(source.y + source.h / 2, top + available * 0.42, anim.at, pack.REVEAL_FOCUS_MS, curve);
@@ -394,6 +426,7 @@ function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
+  if (kind === "drawReady" && state.draw) return renderDrawReady(vp, state, anim);
   if (!state.offer || !state.offer.length) {
     return { zones: [], contentH: layout.contentH(vp) };
   }
@@ -414,6 +447,7 @@ function busy(state) {
   }
   if (anim.kind === "tearFinish") return now() - anim.doneAt < anim.finishMs;
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
+  if (anim.kind === "drawReady") return true;
   if (anim.kind === "pack") return !packMotion.reduced() || packMotion.busy(); // 呼吸动画
   return false;
 }

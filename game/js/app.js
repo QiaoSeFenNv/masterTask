@@ -91,7 +91,7 @@ function syncPag() {
   var kind = (st.anim || {}).kind;
   syncTearPag(st, kind);
   if (st.tab !== "today" || st.status !== "ready") { pagReveal.release(); return; }
-  if (kind === "reveal" && st.draw) { pagReveal.prepare(st.draw.role); return; }
+  if ((kind === "reveal" || kind === "drawReady") && st.draw) { pagReveal.prepare(st.draw.role); return; }
   if (!st.draw) {
     pagReveal.preload();
   }
@@ -249,7 +249,7 @@ function paint() {
     var packRes = packview.render(v, st);
     if (enteringPack) draw.restore();
     zones = (enteringPack ? entryZones(packRes.zones || []) : packRes.zones || []).concat(tabZones);
-    if (packStage === "reveal") st.scrollMax = 0;
+    if (packStage === "reveal" || packStage === "drawReady") st.scrollMax = 0;
   }
   return Boolean(
     (st.tab==='calendar' && calendarCard.busy(v)) ||
@@ -507,6 +507,11 @@ function dispatch(x, y) {
   }
   if (z.id === "reveal") {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) store.finishReveal();
+    return;
+  }
+  if (z.id === "drawReady") {
+    store.revealDrawn();
+    requestFrame();
     return;
   }
   if (!st.draw && packOwnsScreen(st)) {

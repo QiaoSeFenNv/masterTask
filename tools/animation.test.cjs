@@ -241,15 +241,72 @@ test("drawSingle happens once and reveal completion preserves the saved draw", a
   resolvePost(draw);
   await pending;
   assert.deepEqual(feedback, ["settle"]);
-  assert.equal(store.stage(), "reveal");
+  assert.equal(store.stage(), "drawReady");
   assert.deepEqual(store.state.draw, draw);
   assert.equal(store.state.offer.length, 0);
   assert.equal(store.state.anim.series, "dusk");
   const savedDraw = store.state.draw;
+  const readyAnim = store.state.anim;
+  store.finishReveal();
+  assert.equal(store.stage(), "drawReady");
+  assert.strictEqual(store.state.anim, readyAnim);
+  assert.strictEqual(store.state.draw, savedDraw);
+  store.revealDrawn();
+  assert.equal(store.stage(), "reveal");
+  assert.equal(store.state.anim.fromDrawReady, true);
+  assert.equal(store.state.anim.series, "dusk");
+  assert.deepEqual(feedback, ["settle", "flip"]);
   store.finishReveal();
   assert.equal(store.stage(), "");
   assert.strictEqual(store.state.draw, savedDraw);
   assert.deepEqual(store.state.draw, draw);
+});
+
+test("drawn card stays face-down until tapped", async () => {
+  const draw = { date: "2026-11-24", role: { id: "a", name: "角色" }, tasks: [], noteDraft: "" };
+  const feedback = [];
+  const store = storeWith({
+    post: () => Promise.resolve(draw),
+    get: () => Promise.resolve({}),
+  }, feedback);
+  Object.assign(store.state, {
+    status: "ready",
+    draw: null,
+    shifting: false,
+    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
+  });
+
+  await store.drawSingle();
+  assert.equal(store.stage(), "drawReady");
+  const readyAnim = store.state.anim;
+  store.finishReveal();
+  assert.equal(store.stage(), "drawReady");
+  assert.strictEqual(store.state.anim, readyAnim);
+
+  store.revealDrawn();
+  assert.equal(store.stage(), "reveal");
+  assert.equal(store.state.anim.fromDrawReady, true);
+  const revealAnim = store.state.anim;
+  store.revealDrawn();
+  assert.equal(store.stage(), "reveal");
+  assert.strictEqual(store.state.anim, revealAnim);
+  assert.deepEqual(feedback, ["settle", "flip"]);
+
+  const freshFeedback = [];
+  const fresh = storeWith({
+    post: () => Promise.resolve(draw),
+    get: () => Promise.resolve({}),
+  }, freshFeedback);
+  Object.assign(fresh.state, {
+    draw: null,
+    anim: {kind:"tearFinish", at:BASE, series:"dusk", doneAt:BASE, finishMs:1000}
+  });
+  const freshAnim = fresh.state.anim;
+  fresh.revealDrawn();
+  assert.equal(fresh.stage(), "tearFinish");
+  assert.strictEqual(fresh.state.anim, freshAnim);
+  assert.equal(fresh.state.draw, null);
+  assert.deepEqual(freshFeedback, []);
 });
 
 test("particles stay bounded and light effects restore canvas opacity", () => {
