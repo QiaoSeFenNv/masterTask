@@ -69,7 +69,7 @@ function paint(c,image,rect,series,options) {
     c.save();c.fillStyle='#2a1e08';
     c.strokeStyle='rgba(216,178,90,.9)';c.lineWidth=1;
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
-    // Two larger golden lobes (r=3.6 and r=4.0), pinched sides and a thicker curved waist suggest Anya's favourite peanut.
+    // Two larger golden lobes (r=3.6 and r=4.0), pinched sides and a thicker curved waist suggest a peanut.
     c.fillStyle='rgba(232,196,106,.95)';
     var diagonal=Math.SQRT1_2;
     c.beginPath();
