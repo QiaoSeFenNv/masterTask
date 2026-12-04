@@ -1,7 +1,7 @@
 /**
  * 开卡包的过场。
  *
- * 现在只有一个「间谍过家家」卡包，一个槽位，
+ * 现在只有一个「每日角色」卡包，一个槽位，
  * 纯粹是外观展示，不影响抽到谁。
  *
  * 这里只放几何、时序、命中这类纯计算，用户的选择存在 store 里。
@@ -13,7 +13,7 @@ var packetSurface = require("./packet-surface.js");
 var SERIES = [
   {
     id: "joy",
-    name: "间谍过家家",
+    name: "每日角色",
     desc: "今天，你是谁？",
     top: "#fde8e8",
     mid: "#f7b8c4",

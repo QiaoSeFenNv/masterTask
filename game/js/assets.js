@@ -1,5 +1,5 @@
 /**
- * 图片资源：卡包外表、场景背景和已完成的角色油画。
+ * 图片资源：卡包外表、场景背景和已完成的角色肖像。
  *
  * 启动预加载卡包和当前时段背景，其余按需加载；没加载好时返回 null，
  * 调用方自己退回纯渐变的画法，
@@ -34,21 +34,20 @@ FILES["foil:shared"] = "packet-foil-deep.png";
 FILES["cardback:shared"] = "card-back.jpg";
 
 // Only register artwork that actually ships; missing portraits must not issue 404s.
-FILES["role:anya"] = "role-anya.jpg";
-FILES["role:loid"] = "role-loid.jpg";
-FILES["role:yor"] = "role-yor.jpg";
-FILES["role:damian"] = "role-damian.jpg";
-FILES["role:becky"] = "role-becky.jpg";
-FILES["role:franky"] = "role-franky.jpg";
-FILES["role:henry"] = "role-henry.jpg";
-FILES["role:fiona"] = "role-fiona.jpg";
-FILES["role:yuri"] = "role-yuri.jpg";
+FILES["role:shenhuo"] = "role-shenhuo.jpg";
+FILES["role:bailu"] = "role-bailu.jpg";
+FILES["role:guyishun"] = "role-guyishun.jpg";
+FILES["role:shenmo"] = "role-shenmo.jpg";
+FILES["role:zhongjiu"] = "role-zhongjiu.jpg";
+FILES["role:gubei"] = "role-gubei.jpg";
+FILES["role:mowen"] = "role-mowen.jpg";
+FILES["role:tieniu"] = "role-tieniu.jpg";
+FILES["role:bairi"] = "role-bairi.jpg";
 
-// Temporary oil-painted scenery for roles whose dedicated portraits are not ready.
 // Single pool: all 9 characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
-  joy: ["anya", "loid", "yor", "damian", "becky", "franky", "henry", "fiona", "yuri"]
+  joy: ["shenhuo", "bailu", "guyishun", "shenmo", "zhongjiu", "gubei", "mowen", "tieniu", "bairi"]
 };
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });
