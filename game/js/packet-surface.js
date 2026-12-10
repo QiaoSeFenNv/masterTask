@@ -183,7 +183,7 @@ function draw(c,image,rect,series,options){
   c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1,glow=soft?pose.glow:0,lift=glow*rect.h*.03,scale=1+glow*.05;
   c.translate(cx,cy-lift);c.transform(Math.cos(ry)*bend*scale,Math.sin(rx)*Math.sin(ry)*scale,0,Math.cos(rx)*scale,0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
-  else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false});
+  else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false,back:options.back});
   // An inset light mask cannot fill the bag's rounded edge.
   c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
   var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);

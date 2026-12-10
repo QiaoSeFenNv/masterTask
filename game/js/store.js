@@ -283,7 +283,8 @@ function flipProgress(a, now) {
 }
 function flipPack() {
   var a = state.anim;
-  if (!a || a.kind !== "tear" || a.doneAt || (a.p || 0) > 0) return;
+  if (!a || (a.kind !== "tear" && a.kind !== "pack")) return;
+  if (a.kind === "tear" && (a.doneAt || (a.p || 0) > 0)) return;
   var now = animation.now();
   var cur = flipProgress(a, now);
   var to = cur >= 0.5 ? 0 : 1;

@@ -29,7 +29,6 @@ var canvas = null;
 var zones = [];
 var drag = null;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
-var packTapTimer = null; // 单击翻面的待触发定时器，双击/拖动时取消
 var openedKeyboard = false;
 var lastPhase = "";
 var ENTRY_MS = 220;
@@ -315,7 +314,6 @@ function firstTouch(e) {
 }
 
 function onTouchStart(e) {
-  if (packTapTimer) { clearTimeout(packTapTimer); packTapTimer = null; }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.
   var t = firstTouch(e);
   if (!t) return;
@@ -501,23 +499,26 @@ function onTouchEnd(e) {
     return;
   }
   if (wasDrag) return;
-  // 撕开阶段点卡包：单击翻面看背面封条，双击直接拆包。
-  if (store.state.anim && store.state.anim.kind === "tear" && !store.state.anim.doneAt) {
+  // 点卡包：单击立刻翻面看背面封条，双击才进去（选包 / 拆包）。
+  // 单击不等了 —— 等 300ms 才翻，看着像没反应，再点一下就变成双击直接进去了。
+  var nowMs = animation.now(), gap = nowMs - lastPackTapAt, isDouble = gap > 0 && gap < 250;
+  var animKind = (store.state.anim || {}).kind;
+  if (animKind === "pack") {
+    var pz = topZoneAt(point.x, point.y);
+    if (pz && pz.id === "series") {
+      lastPackTapAt = nowMs;
+      if (isDouble) { store.chooseSeries(pz.seriesId); }
+      else { store.flipPack(); }
+      requestFrame(); return;
+    }
+  }
+  if (animKind === "tear" && !store.state.anim.doneAt) {
     var vp = env.viewport(), top = layout.contentTop(vp), pr = pack.tearRect(top, vp);
     if (point.x >= pr.x - 12 && point.x <= pr.x + pr.w + 12 && point.y >= pr.y && point.y <= pr.y + pr.h) {
-      var nowMs = animation.now(), gap = nowMs - lastPackTapAt;
       lastPackTapAt = nowMs;
-      if (gap > 0 && gap < 300) {
-        if (packTapTimer) { clearTimeout(packTapTimer); packTapTimer = null; }
-        store.openPack(); requestFrame(); return;
-      }
-      if (packTapTimer) clearTimeout(packTapTimer);
-      packTapTimer = setTimeout(function () {
-        packTapTimer = null;
-        var a = store.state.anim;
-        if (a && a.kind === "tear" && !a.doneAt && (a.p || 0) === 0) { store.flipPack(); requestFrame(); }
-      }, 300);
-      return;
+      if (isDouble) { store.openPack(); }
+      else { store.flipPack(); }
+      requestFrame(); return;
     }
   }
   dispatch(point.x, point.y);

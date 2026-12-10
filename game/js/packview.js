@@ -107,9 +107,21 @@ var cardFace = require("./cardface.js").paint;
 /* ---------------- 阶段一：选系列 ---------------- */
 
 /** A shared packet surface for the picker and its movement into the tear stage. */
-function paintSeriesPacket(s, rect, opacity, labelOpacity) {
+function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
-  packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
+  flipP = flipP || 0;
+  if (flipP !== 0) {
+    var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
+    var pop = 1 + Math.sin(flipP * Math.PI) * 0.06;
+    var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    c.save();
+    c.translate(cx, cy); c.scale(k, pop); c.rotate(Math.sin(flipP * Math.PI) * 0.05); c.translate(-cx, -cy);
+    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id),back:flipP >= 0.5});
+    if (k < 0.1) { c.fillStyle = "rgba(20,16,32,0.85)"; c.fillRect(cx - 1.5, rect.y, 3, rect.h); }
+    c.restore();
+  } else {
+    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
+  }
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
   draw.text(s.name,cx,rect.y+rect.h+22,{size:15,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
   draw.text(s.desc,cx,rect.y+rect.h+41,{size:9.5,color:theme.bodyBright,align:"center",alpha:alpha});
@@ -132,7 +144,7 @@ function renderSeriesPick(vp, state, options) {
   pack.SERIES.forEach(function(s,i) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
-    paintSeriesPacket(s,rect,opacity,1);
+    paintSeriesPacket(s,rect,opacity,1,packFlipOf(state.anim));
     // The foil pouch and its caption are one selectable option.
     zones.push({id:"series",seriesId:s.id,rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h+48}});
   });
@@ -383,6 +395,7 @@ function ringOf(state, top, time) {
 /** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
 function packFlipOf(anim) {
   if (!anim || !anim.flipAt) return (anim && anim.flipTo) || 0;
+  if (packMotion.reduced()) return anim.flipTo || 0;
   return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.FLIP_MS, "inOutCubic");
 }
 
@@ -649,7 +662,7 @@ function busy(state) {
     return false;
   }
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
-  if (anim.kind === "pack") return !packMotion.reduced() || packMotion.busy(); // 呼吸动画
+  if (anim.kind === "pack") { if (anim.flipAt && now() - anim.flipAt < pack.FLIP_MS) return true; return !packMotion.reduced() || packMotion.busy(); } // 呼吸动画
   return false;
 }
 

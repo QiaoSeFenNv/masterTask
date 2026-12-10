@@ -204,3 +204,18 @@ test('Starting to tear resets a flipped pack to its front',()=>{
   assert.equal(store.state.anim.flipTo,0);
   assert.ok(store.state.anim.p>0);
 });
+
+test('Picker pack flips to its sealed back on a single click',()=>{
+  const store=require('../game/js/store.js'),clock=require('../game/js/animation.js');
+  store.state.anim={kind:'pack',series:'joy',at:0,flipAt:0,flipFrom:0,flipTo:0};
+  clock.withTime(1000,()=>store.flipPack());
+  assert.equal(store.state.anim.flipTo,1);
+  assert.ok(store.state.anim.flipAt>0);
+});
+
+test('Picker renders the sealed back when the pack is flipped',()=>{
+  const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
+  state.anim={kind:'pack',series:'joy',at:0,flipAt:0,flipFrom:0,flipTo:1};
+  view.render(vp,state);
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<2&&Math.abs(op[4]-20.85)<1));
+});
