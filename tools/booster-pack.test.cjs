@@ -102,7 +102,7 @@ test('Dragging cached printing never rebuilds it; a late-loaded image or foil in
   const image={width:512,height:768};cache.draw(c,image,r,s);assert.equal(canvases.length,3);
   foil={width:300,height:556};cache.draw(c,image,r,s);assert.equal(canvases.length,4);
   cache.draw(c,image,r,s);assert.equal(canvases.length,4);
-  assert.deepEqual(canvases.slice(1).map(c=>[c.width,c.height]),[[278,556],[278,556],[278,556]]);
+  assert.deepEqual(canvases.slice(1).map(c=>[c.width,c.height]),[[417,834],[417,834],[417,834]]);
 });
 test('The sealed booster and its tear instruction stay above navigation on a small phone',()=>{
   const {vp,state,ops}=setup(540);state.anim={kind:'tear',series:'joy',p:0};

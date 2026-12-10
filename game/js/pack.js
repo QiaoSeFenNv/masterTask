@@ -135,7 +135,7 @@ var easeOut = animation.easing.outCubic;
 var easeBack = animation.easing.outBack;
 
 function tearRect(top, vp) {
-  var h=vp?Math.min(packetSurface.HEIGHT,Math.max(64,require("./layout.js").contentH(vp)-80)):packetSurface.HEIGHT;
+  var h=vp?Math.min(packetSurface.DISPLAY_H||packetSurface.HEIGHT,Math.max(64,require("./layout.js").contentH(vp)-80)):packetSurface.HEIGHT;
   var w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
   return {x:187.5-w/2,y:top+48,w:w,h:h};
 }
