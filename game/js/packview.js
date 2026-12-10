@@ -403,19 +403,29 @@ function flipGeometry(rect, flipP) {
     edgeW: thick * s
   };
 }
-/** 侧边：枕头形 —— 中间胖（卡撑起来的地方），上下两端扁（封口处压平），不是一样粗的直条 */
+/** 侧边：一包卡的侧面 —— 中间是卡叠（近乎等厚、只有一点点鼓），上下两端是压平的封口，
+    不是光滑的椭圆。封口处压扁、带一点封边暗色，卡叠处微微鼓起。 */
 function drawPackEdge(c, rect, g) {
   if (g.edgeW < 0.5) return;
   var ecx = g.cx + g.edgeShift;
-  var top = rect.y, bottom = rect.y + rect.h, midY = (top + bottom) / 2;
-  var maxW = g.edgeW, minW = Math.max(1.5, maxW * 0.16);
+  var top = rect.y, h = rect.h, maxW = g.edgeW;
+  var sealW = Math.max(1.5, maxW * 0.20);
+  var bodyW = maxW * 0.96;
+  var SEAL = 0.09, TAPER = 0.12;
+  function halfW(t) {
+    var w, u;
+    if (t < SEAL) w = sealW;
+    else if (t < SEAL + TAPER) { u = (t - SEAL) / TAPER; w = sealW + (bodyW - sealW) * (u * u * (3 - 2 * u)); }
+    else if (t > 1 - SEAL) w = sealW;
+    else if (t > 1 - SEAL - TAPER) { u = (1 - SEAL - t) / TAPER; w = sealW + (bodyW - sealW) * (u * u * (3 - 2 * u)); }
+    else { var m = (t - SEAL - TAPER) / (1 - 2 * SEAL - 2 * TAPER); w = bodyW * (1 + 0.05 * Math.sin(Math.PI * m)); }
+    return w / 2;
+  }
+  var N = 28, i, t;
   c.save();
   c.beginPath();
-  c.moveTo(ecx - minW / 2, top);
-  c.quadraticCurveTo(ecx - maxW / 2, top, ecx - maxW / 2, midY);
-  c.quadraticCurveTo(ecx - maxW / 2, bottom, ecx - minW / 2, bottom);
-  c.quadraticCurveTo(ecx + maxW / 2, bottom, ecx + maxW / 2, midY);
-  c.quadraticCurveTo(ecx + maxW / 2, top, ecx - minW / 2, top);
+  for (i = 0; i <= N; i++) { t = i / N; if (i === 0) c.moveTo(ecx - halfW(t), top + t * h); else c.lineTo(ecx - halfW(t), top + t * h); }
+  for (i = N; i >= 0; i--) { t = i / N; c.lineTo(ecx + halfW(t), top + t * h); }
   c.closePath();
   var grad = c.createLinearGradient(ecx - maxW / 2, 0, ecx + maxW / 2, 0);
   grad.addColorStop(0, "#100e11");
@@ -423,8 +433,11 @@ function drawPackEdge(c, rect, g) {
   grad.addColorStop(1, "#100e11");
   c.fillStyle = grad;
   c.fill();
-  c.fillStyle = "rgba(255,255,255,0.18)";
-  c.fillRect(ecx - 0.5, top + 6, 1, rect.h - 12);
+  c.fillStyle = "rgba(0,0,0,0.28)";
+  c.fillRect(ecx - sealW / 2, top, sealW, h * SEAL);
+  c.fillRect(ecx - sealW / 2, top + h * (1 - SEAL), sealW, h * SEAL);
+  c.fillStyle = "rgba(255,255,255,0.16)";
+  c.fillRect(ecx - 0.5, top + h * (SEAL + TAPER), 1, h * (1 - 2 * SEAL - 2 * TAPER));
   c.restore();
 }
 
