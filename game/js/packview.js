@@ -462,6 +462,8 @@ function renderRing(vp, state, anim) {
 
   // 拖动提示：环下方一对箭头，暗示「可以左右拨」。
   // 要排在正前方那张的下边缘之外 —— 那张牌的最低点比环心低 ry + cardH/2。
+  // 注意：这里只显示「第 N / 9 张」位置，不显示正前方那张的人物名；
+  // 抽卡是盲抽，名字要等点开翻面之后才揭晓，提前露名就剧透了。
   var hintY = Math.min(top + pack.RING.cyOff + pack.RING.ry + pack.RING.cardH / 2 + 26, layout.contentBottom(vp) - 36);
   var front = list[list.length - 1];
   var frontRole = front && state.offer[front.i];
@@ -470,10 +472,7 @@ function renderRing(vp, state, anim) {
     if (hintY < front.y + front.h * front.scale / 2 + 18) {
       fillRound(PAD, hintY - 21, layout.innerW(), 48, 12, theme.bg);
     }
-    draw.text(frontRole.name, W / 2, hintY, {
-      size: 14, weight: "600", serif: true, color: theme.gold, align: "center",
-    });
-    draw.text("第 " + (front.i + 1) + " / " + state.offer.length + " 张", W / 2, hintY + 18, {
+    draw.text("第 " + (front.i + 1) + " / " + state.offer.length + " 张", W / 2, hintY, {
       size: 10.5, color: theme.muted, align: "center",
     });
   }
