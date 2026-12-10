@@ -6,7 +6,7 @@
  *
  * 现在改成：
  * - 铺满整屏，四边不留缝；
- * - 固定 alpha（深空：平时 0.55，过场钉住 0.5），图只当一层胶片颗粒，不改变主题色相；
+ * - 固定 alpha（平时 0.5，过场钉住 0.5），图只当一层淡淡的纸纹，不改变主题色相；
  * - 过场里钉住玩家挑中的那个系列（pin），出了过场再放开（unpin），回到按时段走。
  *
  * 生成图都是正方形，cover 到竖屏会把主体挤到一边，
@@ -19,9 +19,9 @@ var assets = require("./assets.js");
 var theme = require("./theme.js");
 var animation = require("./animation.js");
 
-/** 只有一个主题（深空）：背景图固定用 change，alpha 固定用夜里的值 */
-var SERIES = "change";
-var ALPHA = 0.55;
+/** 只有一个主题（明亮）：背景图固定用 light（浅色水彩），alpha 适中 */
+var SERIES = "light";
+var ALPHA = 0.5;
 var PINNED_ALPHA = 0.5;
 var FADE_MS = 900;
 
@@ -30,7 +30,7 @@ var lastKey = "";
 var fadeAt = 0;
 
 function seriesFor() {
-  if (pinned) return pinned;
+  // 明亮主题下氛围图恒为浅色；过场钉住的系列也不改底色。
   return SERIES;
 }
 

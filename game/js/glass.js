@@ -14,7 +14,7 @@
  *     the panel and stretched to fill it, so the backdrop reads magnified
  *     toward the centre (a real per-pixel bend needs a shader; this is
  *     the honest Canvas 2D stand-in).
- *   - tint: a dark indigo wash (dark glass: 62%) so text stays legible.
+ *   - tint: a white wash (light glass: 85% white) so text stays legible.
  *   - rim shine: a soft white gradient from the top edge.
  *   - hairline: a 1px white line at ~45% on the rim.
  *   - shadow: a soft dark band above the panel, separating it from content.
@@ -39,9 +39,9 @@ var env = require("./env.js");
 
 var SCALE = 0.25; // capture at 1/4 size; upscaling it is the frost
 var MAGNIFY = 1.05; // rim lens: sample a touch smaller, stretch to the panel
-var TINT = "rgba(30,28,52,0.62)"; // dark glass tint, slightly indigo
+var TINT = "rgba(255,255,255,0.80)"; // light glass tint (Apple light glass: 85% white)
 var SHINE_TOP = 0.13; // rim shine at the top edge
-var HAIRLINE = "rgba(255,255,255,0.45)"; // 1px white line on the rim
+var HAIRLINE = "rgba(0,0,0,0.08)"; // 1px dark hairline on light glass
 var SHADOW_H = 14; // soft shadow band above the panel, design units
 var SHADOW_ALPHA = 0.30;
 

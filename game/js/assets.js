@@ -29,6 +29,7 @@ PACK_IDS.forEach(function (id) {
   FILES["bg:" + id] = "bg-" + id + ".jpg";
 });
 FILES["bg:change"] = "bg-change.jpg";
+FILES["bg:light"] = "bg-light.jpg";
 
 FILES["foil:shared"] = "packet-foil-deep.png";
 FILES["cardback:shared"] = "card-back.jpg";

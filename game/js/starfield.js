@@ -1,9 +1,9 @@
 /**
- * 背景层：只有一个主题——静谧深空，铺满整个画布（所有 UI 之前）。
+ * 背景层：只有一个主题——明亮（Apple 浅色），铺满整个画布（所有 UI 之前）。
  *
- *   静谧深空：深蓝近黑 + 三团极淡星云 + 冷白星点（含十字星芒）
+ *   明亮：白底 + 极淡的浅灰云，干净，没有星星。
  *
- * 星点/雾点/碎光全部用固定种子生成，坐标存 0..1 比例：
+ * 云团用固定种子生成，坐标存 0..1 比例：
  * 每次启动、每个屏幕尺寸看到的都一样，不会自己跳动。
  *
  * 星空和背景图合成为离屏快照；主画布每帧只 blit 一次。
@@ -40,22 +40,10 @@ function buildDots(count, seed, make) {
 
 /* ---------------- 各时段用的点缀 ---------------- */
 
-var STAR_COUNT = 104;
-var STARS = buildDots(STAR_COUNT, 0x5f3a17, function (rnd) {
-  var s = rnd();
-  return {
-    xr: rnd(),
-    yr: Math.pow(rnd(), 1.18),
-    r: 0.45 + s * s * 1.25,
-    a: 0.3 + rnd() * 0.62,
-    bright: rnd() > 0.88,
-  };
-});
-
-var NIGHT_CLOUDS = [
-  { xr: 0.16, yr: 0.14, r: 0.66, color: "rgba(98,86,184,0.055)" },
-  { xr: 0.84, yr: 0.6, r: 0.72, color: "rgba(62,116,178,0.045)" },
-  { xr: 0.4, yr: 0.9, r: 0.56, color: "rgba(126,90,164,0.038)" },
+var LIGHT_CLOUDS = [
+  { xr: 0.16, yr: 0.14, r: 0.66, color: "rgba(148,163,184,0.05)" },
+  { xr: 0.84, yr: 0.6, r: 0.72, color: "rgba(0,122,255,0.035)" },
+  { xr: 0.4, yr: 0.9, r: 0.56, color: "rgba(148,163,184,0.04)" },
 ];
 
 /* ---------------- 画法 ---------------- */
@@ -77,30 +65,11 @@ function cloudsOf(ctx, list, w, h) {
   }
 }
 
-function paintNight(ctx, w, h) {
+function paintLight(ctx, w, h) {
   draw.fillRect(0, 0, w, h, theme.bg);
   draw.fillGradientRect(0, 0, w, h, [theme.bgTop, theme.bgMid, theme.bgBottom], 90, 0);
-  cloudsOf(ctx, NIGHT_CLOUDS, w, h);
-
-  for (var i = 0; i < STARS.length; i++) {
-    var st = STARS[i];
-    var x = st.xr * w;
-    var y = st.yr * h;
-    ctx.beginPath();
-    ctx.arc(x, y, st.r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(223,232,255," + st.a.toFixed(2) + ")";
-    ctx.fill();
-
-    // 最亮的那几颗加一点十字星芒，免得整片太平均
-    if (st.bright) {
-      ctx.fillStyle = "rgba(210,224,255," + (st.a * 0.45).toFixed(2) + ")";
-      ctx.fillRect(x - 0.6, y - 4.5, 1.2, 9);
-      ctx.fillRect(x - 4.5, y - 0.6, 9, 1.2);
-    }
-  }
+  cloudsOf(ctx, LIGHT_CLOUDS, w, h);
 }
-
-
 
 
 /* ---------------- 缓存与交叉淡入 ---------------- */
@@ -121,7 +90,7 @@ function surface(canvas) {
 }
 
 function activePhase() {
-  return "night";
+  return "light";
 }
 
 /** Prepare only; backdrop.paint commits after app.js has applied pin/unpin for this frame. */
@@ -145,7 +114,7 @@ function paint(vp) {
   if (off) {
     draw.withCanvas(off, function (c) {
       c.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
-      paintNight(c, w, h);
+      paintLight(c, w, h);
     });
     base = { key: key, img: off, owner: canvas, width: canvas.width, height: canvas.height, w: w, h: h };
   }
@@ -170,7 +139,7 @@ function compose(vp, layer) {
   if (fading && animation.progress(fading.start, FADE_MS) >= 1) fading = null;
   if (!base) {
     // Old runtimes without offscreen canvases retain the complete, uncached background.
-    paintNight(c, w, h);
+    paintLight(c, w, h);
     draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
     paintFade(c, w, h);
     return Boolean(image);
@@ -214,6 +183,5 @@ module.exports = {
   compose: compose,
   forcePhase: forcePhase,
   isFading: isFading,
-  STAR_COUNT: STAR_COUNT,
   FADE_MS: FADE_MS,
 };

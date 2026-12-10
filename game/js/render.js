@@ -82,7 +82,7 @@ function renderTabbar(vp, active) {
   var barH = vp.safeBottom + layout.tabbarH();
   // Liquid glass: frosted starfield + dark tint + rim shine + hairline.
   // Falls back to the flat fill when glass is unavailable (tests, no canvas).
-  if (!glass.paint(0, top, W, barH, 0, { tint: "rgba(10,14,28,0.60)", shadowH: 10, shadowAlpha: 0.22 })) {
+  if (!glass.paint(0, top, W, barH, 0, { tint: theme.glassTint, hairline: theme.glassHairline, shadowH: 10, shadowAlpha: 0.18 })) {
     draw.fillRect(0, top, W, barH, theme.tabbarFill);
     draw.fillRect(0, top, W, 1, theme.line);
   }
@@ -617,7 +617,7 @@ function paintSheet(vp, state) {
 
   // Liquid glass sheet: frosted page behind it + a darker tint (the scrim
   // is not in the capture, so the tint compensates). Flat fallback as usual.
-  if (!glass.paint(0, sheet.y, W, vp.height - sheet.y + 1, 0, { tint: "rgba(23,18,31,0.70)", shadowH: 12, shadowAlpha: 0.28 })) {
+  if (!glass.paint(0, sheet.y, W, vp.height - sheet.y + 1, 0, { tint: theme.glassTintSheet, hairline: theme.glassHairline, shadowH: 12, shadowAlpha: 0.22 })) {
     fill(
       { x: 0, y: sheet.y, w: W, h: vp.height - sheet.y + 1 },
       theme.sheetFill,
@@ -725,7 +725,7 @@ function renderToast(vp, state) {
   c.save();
   c.globalAlpha = alpha;
   // Liquid glass pill; falls back to the flat fill when unavailable.
-  if (!glass.paint(r.x, r.y, r.w, r.h, r.r, { tint: "rgba(36,29,46,0.65)", shadowH: 8, shadowAlpha: 0.25 })) {
+  if (!glass.paint(r.x, r.y, r.w, r.h, r.r, { tint: "rgba(28,28,30,0.72)", hairline: "rgba(255,255,255,0.25)", shadowH: 8, shadowAlpha: 0.25 })) {
     fill(r, theme.toastFill, r.r);
     stroke(r, theme.frame, 1);
   }
