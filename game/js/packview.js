@@ -403,19 +403,28 @@ function flipGeometry(rect, flipP) {
     edgeW: thick * s
   };
 }
-/** 侧边：一条有厚度、有圆润高光的竖条，不是头发丝 */
+/** 侧边：枕头形 —— 中间胖（卡撑起来的地方），上下两端扁（封口处压平），不是一样粗的直条 */
 function drawPackEdge(c, rect, g) {
   if (g.edgeW < 0.5) return;
-  var ex = g.cx + g.edgeShift - g.edgeW / 2;
-  var grad = c.createLinearGradient(ex, 0, ex + g.edgeW, 0);
+  var ecx = g.cx + g.edgeShift;
+  var top = rect.y, bottom = rect.y + rect.h, midY = (top + bottom) / 2;
+  var maxW = g.edgeW, minW = Math.max(1.5, maxW * 0.16);
+  c.save();
+  c.beginPath();
+  c.moveTo(ecx - minW / 2, top);
+  c.quadraticCurveTo(ecx - maxW / 2, top, ecx - maxW / 2, midY);
+  c.quadraticCurveTo(ecx - maxW / 2, bottom, ecx - minW / 2, bottom);
+  c.quadraticCurveTo(ecx + maxW / 2, bottom, ecx + maxW / 2, midY);
+  c.quadraticCurveTo(ecx + maxW / 2, top, ecx - minW / 2, top);
+  c.closePath();
+  var grad = c.createLinearGradient(ecx - maxW / 2, 0, ecx + maxW / 2, 0);
   grad.addColorStop(0, "#100e11");
   grad.addColorStop(0.5, "#3a3768");
   grad.addColorStop(1, "#100e11");
-  c.save();
   c.fillStyle = grad;
-  c.fillRect(ex, rect.y, g.edgeW, rect.h);
+  c.fill();
   c.fillStyle = "rgba(255,255,255,0.18)";
-  c.fillRect(ex + g.edgeW / 2 - 0.5, rect.y + 4, 1, rect.h - 8);
+  c.fillRect(ecx - 0.5, top + 6, 1, rect.h - 12);
   c.restore();
 }
 

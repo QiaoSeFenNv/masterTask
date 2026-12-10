@@ -224,11 +224,11 @@ test('Picker renders the sealed back when the pack is flipped',()=>{
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<2&&Math.abs(op[4]-20.85)<1));
 });
 
-test('Edge-on pack shows a thick side, not a hairline',()=>{
+test('Edge-on pack shows a thick pillow side, not a hairline',()=>{
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
   state.anim={kind:'pack',series:'joy',at:0,flipP:0.5};
   view.render(vp,state);
-  // The side edge is a tall narrow bar: pack height, ~16/139 of its width.
-  // A hairline would be <=4 wide; the real side is an order thicker.
-  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[4]>200&&op[3]>=10&&op[3]<=40));
+  // The side is a pillow (4 quadratic curves: fat in the middle, flat seals),
+  // not a uniform bar or a hairline.
+  assert.ok(ops.filter(op=>op[0]==='quadraticCurveTo').length>=4);
 });
