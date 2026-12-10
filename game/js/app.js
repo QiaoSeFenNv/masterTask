@@ -40,15 +40,10 @@ var frameLoop = animation.createLoop({
 });
 
 /**
- * 按「背景模式」把主题切到该有的配色。
- * 主题只手动切，不看钟。只有实际变了才重画，免得每帧都刷。
+ * 只有一个主题（深空），无需同步；启动时 bg.apply() 已铺好。
  */
 function syncPhase() {
-  var p = bg.resolve();
-  if (p === lastPhase) return false;
-  lastPhase = p;
-  theme.apply(p);
-  return true;
+  return false;
 }
 
 function setCanvas(c) {
@@ -216,7 +211,6 @@ function paint() {
         : "已解锁 " + countOwned(st) + " / " + st.collection.cards.length,
     };
     view.header(v, titles[st.tab] || "", subs[st.tab] || "");
-    view.renderBgButton(v, layout.bgButtonRect(v), bg);
   }
 
   // 揭晓淡出时露出的今日卡牌仍限制在内容区，不能穿过底部导航。
@@ -242,7 +236,6 @@ function paint() {
   });
   // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → tabbar → 换背景 → 弹层
   zones = list.concat(tabZones);
-  if (!packStage) zones.push({ id: "bg", rect: layout.bgButtonRect(v) });
   if (st.selected) {
     zones = zones.concat(view.renderSheet(v, st));
   }
@@ -599,13 +592,6 @@ function dispatch(x, y) {
   }
   if (z.id === "sheet-close") {
     store.closeSelected();
-    return;
-  }
-  if (z.id === "bg") {
-    bg.cycle();
-    lastPhase = ""; // 让 syncPhase 下次一定重新应用
-    requestFrame();
-    store.toast(bg.label());
     return;
   }
 }

@@ -1,14 +1,12 @@
 /**
- * 主题色。三个时段三套配色，星空的底色令牌也从这里取。
+ * 主题色：只有一个主题——静谧深空。
  *
- * 用法：别的模块 require 一次，拿到的是同一个对象；
- * 时段变了调用 theme.apply(phase)，所有 theme.xxx 立刻读到新值，
- * 不用重新 require，也不用把 theme 传得到处都是。
+ * 以前有晨雾 / 晴空 / 深空三套 + 手动循环 + 按时间切换，
+ * 现在只保留深空，不再切换。别的模块 require 一次，拿到的是同一个对象；
+ * apply() 永远铺深空。
  */
 
-var dayphase = require("./dayphase.js");
-
-/** 夜晚：静谧深空（原方案） */
+/** 静谧深空（唯一主题） */
 var NIGHT = {
   name: "静谧深空",
   bg: "#070b16",
@@ -54,120 +52,21 @@ var NIGHT = {
   closeFill: "rgba(232,220,200,0.12)",
 };
 
-/** 早上：晨雾（米白 → 淡暖粉 → 浅蓝） */
-var MORNING = {
-  name: "晨雾",
-  bg: "#fdf8f2",
-  bgTop: "#fdf9f4",
-  bgMid: "#fbeee6",
-  bgBottom: "#eef4fb",
-  bgSoft: "#f7f1ea",
-
-  text: "#2c2740",
-  body: "#5b5470",
-  bodyBright: "#413a56",
-  muted: "#6f6683",
-  faint: "#82798f",
-
-  gold: "#a97b46",
-  goldDeep: "#8a6134",
-  purple: "#7b6a96",
-  onGold: "#fffdf8",
-
-  line: "rgba(96,76,120,0.12)",
-  frame: "rgba(96,76,120,0.20)",
-  softFill: "rgba(255,255,255,0.58)",
-  softBorder: "rgba(140,118,160,0.18)",
-
-  navFill: "rgba(255,255,255,0.62)",
-  lockedFill: "rgba(120,100,150,0.06)",
-  lockedQ: "rgba(120,100,150,0.28)",
-
-  tabbarFill: "rgba(253,247,241,0.92)",
-  sheetFill: "#fffaf4",
-  toastFill: "#3b3450",
-  toastText: "#fffaf2",
-  scrim: "#2c2740",
-
-  packTop: "#f6ddd0",
-  packMid: "#fdf1e9",
-  packBottom: "#eaf1fa",
-
-  idleInner: "rgba(169,123,70,0.22)",
-  idleQ: "rgba(169,123,70,0.45)",
-  idleRule: "rgba(169,123,70,0.28)",
-  idleBtn: "rgba(169,123,70,0.10)",
-  closeFill: "rgba(169,123,70,0.14)",
-};
-
-/** 中午：晴空（清透天蓝 → 暖白） */
-var MIDDAY = {
-  name: "晴空",
-  bg: "#f4faff",
-  bgTop: "#eaf5ff",
-  bgMid: "#f3faff",
-  bgBottom: "#fffdf6",
-  bgSoft: "#f7fbff",
-
-  text: "#1e2a3c",
-  body: "#41536c",
-  bodyBright: "#2d3d54",
-  muted: "#5f6d81",
-  faint: "#77879a",
-
-  gold: "#b07d3c",
-  goldDeep: "#8d622c",
-  purple: "#5f7595",
-  onGold: "#fffdf8",
-
-  line: "rgba(60,90,130,0.12)",
-  frame: "rgba(60,90,130,0.20)",
-  softFill: "rgba(255,255,255,0.62)",
-  softBorder: "rgba(90,130,180,0.18)",
-
-  navFill: "rgba(255,255,255,0.66)",
-  lockedFill: "rgba(70,105,150,0.06)",
-  lockedQ: "rgba(70,105,150,0.26)",
-
-  tabbarFill: "rgba(244,250,255,0.92)",
-  sheetFill: "#ffffff",
-  toastFill: "#1e2a3c",
-  toastText: "#f4faff",
-  scrim: "#12203a",
-
-  packTop: "#cfe3f7",
-  packMid: "#eaf5ff",
-  packBottom: "#fdf8ec",
-
-  idleInner: "rgba(176,125,60,0.22)",
-  idleQ: "rgba(176,125,60,0.45)",
-  idleRule: "rgba(176,125,60,0.28)",
-  idleBtn: "rgba(176,125,60,0.10)",
-  closeFill: "rgba(176,125,60,0.14)",
-};
-
-var PALETTES = {};
-PALETTES[dayphase.NIGHT] = NIGHT;
-PALETTES[dayphase.MORNING] = MORNING;
-PALETTES[dayphase.MIDDAY] = MIDDAY;
-
 /** 对外暴露的就是这个对象，apply() 原地改键，所有引用自动跟着变 */
-var theme = { phase: dayphase.NIGHT };
+var theme = { phase: "night" };
 
-function apply(phase) {
-  var p = PALETTES[phase] || NIGHT;
-  var keys = Object.keys(p);
+function apply() {
+  var keys = Object.keys(NIGHT);
   for (var i = 0; i < keys.length; i++) {
-    theme[keys[i]] = p[keys[i]];
+    theme[keys[i]] = NIGHT[keys[i]];
   }
-  theme.phase = PALETTES[phase] ? phase : dayphase.NIGHT;
+  theme.phase = "night";
   return theme;
 }
 
-/* 启动时先按深空铺一遍；主题不再跟时间自动变。
-   bg.js 会在 boot 时按用户存的模式再覆盖一次。 */
-apply(dayphase.NIGHT);
+/* 启动时按深空铺一遍。 */
+apply();
 
 module.exports = theme;
 module.exports.apply = apply;
-module.exports.PALETTES = PALETTES;
+module.exports.PALETTES = { night: NIGHT };

@@ -47,8 +47,8 @@ function header(vp, title, sub) {
     color: theme.text,
   });
   if (sub) {
-    // 右侧留给「换背景」按钮，副标题在它左边
-    var rightEdge = layout.bgButtonRect(vp).x - 10;
+    // 只有一个主题，没有「换背景」按钮，副标题直接贴右沿
+    var rightEdge = vp.width - PAD;
     draw.text(sub, rightEdge, vp.safeTop + 40, {
       size: 12.5,
       color: theme.muted,
@@ -57,25 +57,6 @@ function header(vp, title, sub) {
   }
 }
 
-/** 右上角的「换背景」按钮:显示当前模式,点一下循环 */
-function renderBgButton(vp, rect, bg) {
-  var c = draw.getCtx();
-  var label = bg.label();
-  c.save();
-  c.beginPath();
-  draw.roundRect(rect.x, rect.y, rect.w, rect.h, rect.r);
-  c.fillStyle = theme.softFill;
-  c.fill();
-  c.strokeStyle = theme.frame;
-  c.lineWidth = 1;
-  c.stroke();
-  c.restore();
-  draw.text(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 4, {
-    size: 10.5,
-    color: theme.purple,
-    align: "center",
-  });
-}
 
 /* ---------------- TabBar ---------------- */
 
@@ -752,7 +733,6 @@ module.exports = {
   renderSheet: renderSheet,
   sheetHolo: sheetHoloController,
   renderToast: renderToast,
-  renderBgButton: renderBgButton,
   fill: fill,
   stroke: stroke,
   gradientFill: gradientFill,

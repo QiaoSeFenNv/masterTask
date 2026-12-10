@@ -1,20 +1,16 @@
 /**
- * 背景层：按时段选一套画法，铺满整个画布（所有 UI 之前）。
+ * 背景层：只有一个主题——静谧深空，铺满整个画布（所有 UI 之前）。
  *
- *   早上 -> 晨雾：米白底，淡暖粉从左上渗下来，浅蓝压在右上，几颗雾白光点
- *   中午 -> 晴空：天蓝渐深到底，右上一小块光晕，少量金色碎光
- *   晚上 -> 静谧深空：深蓝近黑 + 三团极淡星云 + 冷白星点（含十字星芒）
+ *   静谧深空：深蓝近黑 + 三团极淡星云 + 冷白星点（含十字星芒）
  *
  * 星点/雾点/碎光全部用固定种子生成，坐标存 0..1 比例：
  * 每次启动、每个屏幕尺寸看到的都一样，不会自己跳动。
  *
- * 切换：paint() 每帧检查时段，变了就做一个 1.2s 的交叉淡入，
- * 星空和背景图合成为离屏快照；旧快照淡出，主画布每帧只 blit 一次。
+ * 星空和背景图合成为离屏快照；主画布每帧只 blit 一次。
  */
 
 var draw = require("./draw.js");
 var theme = require("./theme.js");
-var dayphase = require("./dayphase.js");
 var env = require("./env.js");
 var animation = require("./animation.js");
 
@@ -62,40 +58,6 @@ var NIGHT_CLOUDS = [
   { xr: 0.4, yr: 0.9, r: 0.56, color: "rgba(126,90,164,0.038)" },
 ];
 
-/** 晨雾：左上一团暖粉，右上压一层浅蓝，底部回温 */
-var MORNING_CLOUDS = [
-  { xr: 0.12, yr: 0.1, r: 0.78, color: "rgba(255,204,172,0.20)" },
-  { xr: 0.9, yr: 0.42, r: 0.64, color: "rgba(190,218,255,0.20)" },
-  { xr: 0.5, yr: 0.94, r: 0.6, color: "rgba(255,232,214,0.12)" },
-];
-
-/** 中午：右上一小块日光，左下压两片很淡的云 */
-var MIDDAY_CLOUDS = [
-  { xr: 0.78, yr: 0.12, r: 0.54, color: "rgba(255,238,186,0.16)" },
-  { xr: 0.22, yr: 0.68, r: 0.62, color: "rgba(255,255,255,0.40)" },
-  { xr: 0.68, yr: 0.84, r: 0.5, color: "rgba(255,255,255,0.26)" },
-];
-
-var MIST_DOTS = buildDots(46, 0x3b7c21, function (rnd) {
-  var s = rnd();
-  return {
-    xr: rnd(),
-    yr: Math.pow(rnd(), 0.86),
-    r: 0.7 + s * s * 2.2,
-    a: 0.16 + rnd() * 0.34,
-  };
-});
-
-var DUST_DOTS = buildDots(30, 0x71d3a9, function (rnd) {
-  var s = rnd();
-  return {
-    xr: rnd(),
-    yr: Math.pow(rnd(), 1.3),
-    r: 0.5 + s * s * 1.4,
-    a: 0.18 + rnd() * 0.4,
-  };
-});
-
 /* ---------------- 画法 ---------------- */
 
 function cloudsOf(ctx, list, w, h) {
@@ -138,40 +100,8 @@ function paintNight(ctx, w, h) {
   }
 }
 
-function paintMorning(ctx, w, h) {
-  draw.fillRect(0, 0, w, h, theme.bg);
-  draw.fillGradientRect(0, 0, w, h, [theme.bgTop, theme.bgMid, theme.bgBottom], 160, 0);
-  cloudsOf(ctx, MORNING_CLOUDS, w, h);
 
-  // 雾光：白点带一点暖调，边缘虚
-  for (var i = 0; i < MIST_DOTS.length; i++) {
-    var d = MIST_DOTS[i];
-    ctx.beginPath();
-    ctx.arc(d.xr * w, d.yr * h, d.r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255,250,243," + d.a.toFixed(2) + ")";
-    ctx.fill();
-  }
-}
 
-function paintMidday(ctx, w, h) {
-  draw.fillRect(0, 0, w, h, theme.bg);
-  draw.fillGradientRect(0, 0, w, h, [theme.bgTop, theme.bgMid, theme.bgBottom], 175, 0);
-  cloudsOf(ctx, MIDDAY_CLOUDS, w, h);
-
-  // 浮尘：偏金的小点，集中在上面三分之一
-  for (var i = 0; i < DUST_DOTS.length; i++) {
-    var d = DUST_DOTS[i];
-    ctx.beginPath();
-    ctx.arc(d.xr * w, d.yr * h, d.r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255,240,200," + d.a.toFixed(2) + ")";
-    ctx.fill();
-  }
-}
-
-var PAINTERS = {};
-PAINTERS[dayphase.NIGHT] = paintNight;
-PAINTERS[dayphase.MORNING] = paintMorning;
-PAINTERS[dayphase.MIDDAY] = paintMidday;
 
 /* ---------------- 缓存与交叉淡入 ---------------- */
 
@@ -191,7 +121,7 @@ function surface(canvas) {
 }
 
 function activePhase() {
-  return theme.phase || dayphase.phase();
+  return "night";
 }
 
 /** Prepare only; backdrop.paint commits after app.js has applied pin/unpin for this frame. */
@@ -215,7 +145,7 @@ function paint(vp) {
   if (off) {
     draw.withCanvas(off, function (c) {
       c.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
-      (PAINTERS[current] || paintNight)(c, w, h);
+      paintNight(c, w, h);
     });
     base = { key: key, img: off, owner: canvas, width: canvas.width, height: canvas.height, w: w, h: h };
   }
@@ -240,7 +170,7 @@ function compose(vp, layer) {
   if (fading && animation.progress(fading.start, FADE_MS) >= 1) fading = null;
   if (!base) {
     // Old runtimes without offscreen canvases retain the complete, uncached background.
-    (PAINTERS[current] || paintNight)(c, w, h);
+    paintNight(c, w, h);
     draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
     paintFade(c, w, h);
     return Boolean(image);
@@ -270,8 +200,8 @@ function compose(vp, layer) {
   return Boolean(image);
 }
 
-function forcePhase(p) {
-  theme.apply(p);
+function forcePhase() {
+  theme.apply();
   current = ""; fading = null; base = null; scene = null;
 }
 
