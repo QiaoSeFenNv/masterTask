@@ -36,6 +36,7 @@ var TEAR_SWIPE = 150; // 把包口整条划开要横向拖多远（设计稿单�
 var TEAR_FINISH_MS = 480; // 撕通之后，上半条飘走的时长
 var TOP_MS = 620; // 三张飞到候选位的时长
 var FLIP_MS = 420; // 候选翻开
+var PACK_FLIP_MS = 340; // 卡包翻面：硬挺的箔袋，翻得干脆，不拉伸不弹
 var REVEAL_MS = 1000; // 落定后的聚焦揭晓
 var REVEAL_FOCUS_MS = 380; // 聚焦完成后可点击继续
 
@@ -149,6 +150,7 @@ module.exports = {
   TEAR_FINISH_MS: TEAR_FINISH_MS,
   TOP_MS: TOP_MS,
   FLIP_MS: FLIP_MS,
+  PACK_FLIP_MS: PACK_FLIP_MS,
   REVEAL_MS: REVEAL_MS,
   REVEAL_FOCUS_MS: REVEAL_FOCUS_MS,
   RING: RING,

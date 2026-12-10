@@ -279,7 +279,7 @@ function tickTear(tms) {
 function flipProgress(a, now) {
   if (!a) return 0;
   if (!a.flipAt) return a.flipTo || 0;
-  return animation.tween(a.flipFrom || 0, a.flipTo || 0, a.flipAt, pack.FLIP_MS, "inOutCubic", now);
+  return animation.tween(a.flipFrom || 0, a.flipTo || 0, a.flipAt, pack.PACK_FLIP_MS, "outCubic", now);
 }
 function flipPack() {
   var a = state.anim;

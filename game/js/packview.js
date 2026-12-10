@@ -112,12 +112,11 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   flipP = flipP || 0;
   if (flipP !== 0) {
     var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
-    var pop = 1 + Math.sin(flipP * Math.PI) * 0.06;
     var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
     c.save();
-    c.translate(cx, cy); c.scale(k, pop); c.rotate(Math.sin(flipP * Math.PI) * 0.05); c.translate(-cx, -cy);
+    c.translate(cx, cy); c.scale(k, 1); c.translate(-cx, -cy); // 只转不拉伸
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id),back:flipP >= 0.5});
-    if (k < 0.1) { c.fillStyle = "rgba(20,16,32,0.85)"; c.fillRect(cx - 1.5, rect.y, 3, rect.h); }
+    if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, rect.y, 4, rect.h); }
     c.restore();
   } else {
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
@@ -241,15 +240,13 @@ function renderTear(vp, state, anim) {
   function body(img) {
     if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
       var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
-      var pop = 1 + Math.sin(flipP * Math.PI) * 0.06;
       var back = flipP >= 0.5;
       c.save();
       c.translate(cx, y0 + ch / 2);
-      c.scale(k, pop);
-      c.rotate(Math.sin(flipP * Math.PI) * 0.05);
+      c.scale(k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
       c.translate(-cx, -(y0 + ch / 2));
       packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false,back:back});
-      if (k < 0.1) { c.fillStyle = "rgba(20,16,32,0.85)"; c.fillRect(cx - 1.5, y0, 3, ch); }
+      if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, y0, 4, ch); }
       c.restore();
       return;
     }
@@ -396,7 +393,7 @@ function ringOf(state, top, time) {
 function packFlipOf(anim) {
   if (!anim || !anim.flipAt) return (anim && anim.flipTo) || 0;
   if (packMotion.reduced()) return anim.flipTo || 0;
-  return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.FLIP_MS, "inOutCubic");
+  return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.PACK_FLIP_MS, "outCubic");
 }
 
 function flipOf(state, roleId) {
@@ -643,7 +640,7 @@ function busy(state) {
   var anim = state.anim || {};
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;
   if (anim.kind === "tear") {
-    if (anim.flipAt && now() - anim.flipAt < pack.FLIP_MS) return true;
+    if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true;
     if (packMotion.busy(anim.series)) return true;
     // 撕开等玩家划；但撕通之后那条纸还在飘，这一段要连着出帧
     return Boolean(anim.doneAt) && now() - anim.doneAt < pack.TEAR_FINISH_MS;
@@ -662,7 +659,7 @@ function busy(state) {
     return false;
   }
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
-  if (anim.kind === "pack") { if (anim.flipAt && now() - anim.flipAt < pack.FLIP_MS) return true; return !packMotion.reduced() || packMotion.busy(); } // 呼吸动画
+  if (anim.kind === "pack") { if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true; return !packMotion.reduced() || packMotion.busy(); } // 呼吸动画
   return false;
 }
 
