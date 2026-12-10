@@ -163,14 +163,14 @@ function draw(c,image,rect,series,options){
   var foil=options.foil||require('./assets.js').foil(series.id),entry=surfaceCache[series.id];
   if(!entry||entry.image!==image||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
     if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false});entry={image:image,foil:foil,canvas:canvas};surfaceCache[series.id]=entry;}}
-  c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,rx=options.softTilt===false?0:pose.rx*Math.PI/180,ry=options.softTilt===false?0:pose.ry*Math.PI/180,bend=options.softTilt===false?1:1-Math.min(.03,Math.abs(pose.ry)*.0012);
-  c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);
+  c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1,glow=soft?pose.glow:0,lift=glow*rect.h*.03,scale=1+glow*.05;
+  c.translate(cx,cy-lift);c.transform(Math.cos(ry)*bend*scale,Math.sin(rx)*Math.sin(ry)*scale,0,Math.cos(rx)*scale,0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
   else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false});
   // An inset light mask cannot fill the bag's rounded edge.
   c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
   var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
   var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
-  light.addColorStop(0,'rgba(255,255,255,'+(.084+pose.glow*.12)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.024+pose.glow*.032)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);c.restore();c.restore();
+  light.addColorStop(0,'rgba(255,255,255,'+(.10+pose.glow*.22)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.03+pose.glow*.06)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);c.restore();c.restore();
 }
 module.exports={paint:paint,draw:draw,interior:interior,WIDTH:WIDTH,HEIGHT:HEIGHT,SEAM:SEAM,DISPLAY_H:DISPLAY_H};

@@ -125,7 +125,7 @@ test('Cosmetic pointer motion is bounded, time-based and returns to rest',()=>{
   const motion=require('../game/js/pack-motion.js'),r={x:0,y:0,w:139,h:278};motion.reset();
   motion.sample('joy',0);motion.move('joy',139,0,r);
   let pose;for(let t=16;t<=1500;t+=16)pose=motion.sample('joy',t);
-  assert.ok(pose.ry>7.9&&pose.ry<=8);assert.ok(pose.rx>5.9&&pose.rx<=6);assert.ok(pose.glow>.99&&pose.glow<=1);
+  assert.ok(pose.ry>17.9&&pose.ry<=18);assert.ok(pose.rx>13.9&&pose.rx<=14);assert.ok(pose.glow>.99&&pose.glow<=1);
   const repeated=motion.sample('joy',1488);assert.deepEqual(repeated,pose);
   motion.leave();for(let t=1504;t<4500;t+=16)pose=motion.sample('joy',t);
   assert.equal(pose.rx,0);assert.equal(pose.ry,0);assert.equal(pose.glow,0);assert.equal(motion.busy(),false);
@@ -143,7 +143,7 @@ test('Only the hovered pouch lights up; hovering never selects or mutates the of
 test('Reduced motion keeps pointer light but disables bag tilting and bobbing',()=>{
   const motion=require('../game/js/pack-motion.js');const old=global.matchMedia;
   try{global.matchMedia=()=>({matches:true});motion.reset();motion.move('joy',139,0,{x:0,y:0,w:139,h:278});
-    assert.deepEqual(motion.sample('joy',0),{rx:0,ry:0,mx:1,my:0,glow:1});assert.equal(motion.busy(),false);
+    assert.deepEqual(motion.sample('joy',0),{rx:0,ry:0,mx:1,my:0,glow:1,reduced:true});assert.equal(motion.busy(),false);
     const {vp,state}=setup(667),view=require('../game/js/packview.js'),clock=require('../game/js/animation.js');
     const first=clock.withTime(0,()=>view.render(vp,state).zones),later=clock.withTime(2600,()=>view.render(vp,state).zones);
     assert.deepEqual(first,later);assert.equal(view.busy(state),false);
