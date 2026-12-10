@@ -293,6 +293,31 @@ function flipPack() {
   emit();
 }
 
+/** 拖着翻面（选包页）：手指划过卡包，翻面跟着手指走；松手过半就翻过去，不到半就弹回来 */
+function beginFlipDrag() {
+  var a = state.anim;
+  if (!a || a.kind !== "pack") return false;
+  a.flipDragFrom = flipProgress(a, animation.now()) >= 0.5 ? 1 : 0;
+  a.flipP = a.flipDragFrom; a.flipAt = 0;
+  return true;
+}
+function dragFlip(dx, packW) {
+  var a = state.anim;
+  if (!a || a.kind !== "pack" || a.flipDragFrom == null || !packW) return;
+  var t = Math.abs(dx) / packW;
+  a.flipP = a.flipDragFrom === 0 ? Math.max(0, Math.min(1, t)) : Math.max(0, Math.min(1, 1 - t));
+  emit();
+}
+function endFlipDrag() {
+  var a = state.anim;
+  if (!a || a.kind !== "pack" || a.flipP == null || a.flipDragFrom == null) return;
+  var from = a.flipDragFrom, p = a.flipP;
+  var to = from === 0 ? (p > 0.5 ? 1 : 0) : (p < 0.5 ? 0 : 1);
+  a.flipFrom = p; a.flipTo = to; a.flipAt = animation.now();
+  a.flipP = null; a.flipDragFrom = null;
+  if (to !== from) sfx.play("flip");
+  emit();
+}
 /** 双击卡包：直接拆包（等同于一次划满的撕开），从正面开始撕 */
 function openPack() {
   var a = state.anim;
@@ -700,6 +725,9 @@ module.exports = {
   rotateRing: rotateRing,
   flipCard: flipCard,
   flipPack: flipPack,
+  beginFlipDrag: beginFlipDrag,
+  dragFlip: dragFlip,
+  endFlipDrag: endFlipDrag,
   openPack: openPack,
   flipProgress: flipProgress,
   stage: stage,

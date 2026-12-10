@@ -329,6 +329,8 @@ function onTouchStart(e) {
   }
   // 入场期间同时接受画面坐标和设计稿坐标，包边缘起手也能把玩。
   var tilting = inPacket(packetPoint) || inPacket(p);
+  var packZone = (store.state.anim || {}).kind === "pack" ? topZoneAt(p.x, p.y) : null;
+  var flipPack = packZone && packZone.id === "series" ? {seriesId: packZone.seriesId, packW: packZone.rect.w, from: null} : null;
   drag = {
     startX: p.x,
     startY: p.y,
@@ -341,6 +343,8 @@ function onTouchStart(e) {
     moved: false,
     turned: false,
     tilting: Boolean(tilting),
+    flipPack: flipPack,
+    flipping: false,
     tilt: tilting ? store.state.anim.tilt || 0 : 0,
   };
   if (tilting) store.tiltTear(drag.tilt);
@@ -459,6 +463,16 @@ function onTouchMove(e) {
     return;
   }
 
+  // 选包页：横着划卡包就翻面，翻面跟着手指走
+  if (drag.flipPack && (store.state.anim || {}).kind === "pack") {
+    if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+      if (!drag.flipping) { drag.flipping = store.beginFlipDrag(); }
+      if (drag.flipping) { drag.moved = true; store.dragFlip(dx, drag.flipPack.packW); requestFrame(); }
+      return;
+    }
+    if (drag.flipping) { store.dragFlip(dx, drag.flipPack.packW); requestFrame(); return; }
+  }
+
   if (Math.abs(dy) > 8) drag.moved = true;
   if (drag.moved && store.state.scrollMax > 0) {
     var next = drag.scroll - dy;
@@ -485,7 +499,9 @@ function onTouchEnd(e) {
   var point = t ? toDesign(t) : { x: drag.startX, y: drag.lastY };
   var tearing = tearDragging(store.state);
   var wasCard = drag.card;
+  var wasFlipping = drag.flipping;
   drag = null;
+  if (wasFlipping) { store.endFlipDrag(); requestFrame(); return; }
   if (wasCard) {
     if (cardController(store.state)===wasCard) wasCard.end(false, !wasDrag);
     else wasCard.cancel();
@@ -499,26 +515,16 @@ function onTouchEnd(e) {
     return;
   }
   if (wasDrag) return;
-  // 点卡包：单击立刻翻面看背面封条，双击才进去（选包 / 拆包）。
-  // 单击不等了 —— 等 300ms 才翻，看着像没反应，再点一下就变成双击直接进去了。
-  var nowMs = animation.now(), gap = nowMs - lastPackTapAt, isDouble = gap > 0 && gap < 250;
+  // 点卡包不再翻面：翻面改成横着划（跟着手指走，过半松手就翻过去）。
+  // 选包页点一下还是选包；撕包页双击还是直接拆包。
   var animKind = (store.state.anim || {}).kind;
-  if (animKind === "pack") {
-    var pz = topZoneAt(point.x, point.y);
-    if (pz && pz.id === "series") {
-      lastPackTapAt = nowMs;
-      if (isDouble) { store.chooseSeries(pz.seriesId); }
-      else { store.flipPack(); }
-      requestFrame(); return;
-    }
-  }
   if (animKind === "tear" && !store.state.anim.doneAt) {
     var vp = env.viewport(), top = layout.contentTop(vp), pr = pack.tearRect(top, vp);
     if (point.x >= pr.x - 12 && point.x <= pr.x + pr.w + 12 && point.y >= pr.y && point.y <= pr.y + pr.h) {
+      var nowMs = animation.now(), gap = nowMs - lastPackTapAt;
       lastPackTapAt = nowMs;
-      if (isDouble) { store.openPack(); }
-      else { store.flipPack(); }
-      requestFrame(); return;
+      if (gap > 0 && gap < 250) { store.openPack(); requestFrame(); }
+      return;
     }
   }
   dispatch(point.x, point.y);

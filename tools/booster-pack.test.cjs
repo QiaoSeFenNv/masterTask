@@ -176,15 +176,16 @@ test('Pack back paints a paper seal band across the tear seam',()=>{
   assert.ok(ops.some(op=>op[0]==='arc'));
 });
 
-test('Single click flips the pack to its sealed back; a second click flips it back',()=>{
+test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{
   const store=require('../game/js/store.js'),clock=require('../game/js/animation.js');
-  store.state.anim={kind:'tear',series:'joy',p:0,doneAt:0,flipAt:0,flipFrom:0,flipTo:0};
-  clock.withTime(1000,()=>store.flipPack());
+  store.state.anim={kind:'pack',series:'joy',at:0,flipAt:0,flipFrom:0,flipTo:0,flipP:null,flipDragFrom:null};
+  assert.equal(store.beginFlipDrag(),true);
+  store.dragFlip(120,200);
+  assert.ok(Math.abs(store.state.anim.flipP-0.6)<0.01);
+  clock.withTime(1000,()=>store.endFlipDrag());
   assert.equal(store.state.anim.flipTo,1);
-  assert.ok(store.state.anim.flipAt>0);
-  assert.ok(store.flipProgress(store.state.anim,1000+pack.FLIP_MS)>=0.99);
-  clock.withTime(5000,()=>store.flipPack());
-  assert.equal(store.state.anim.flipTo,0);
+  assert.equal(store.state.anim.flipP,null);
+  assert.ok(store.flipProgress(store.state.anim,1000+pack.PACK_FLIP_MS)>=0.99);
 });
 
 test('Double-click opens the pack and resets any flip',()=>{
@@ -205,12 +206,15 @@ test('Starting to tear resets a flipped pack to its front',()=>{
   assert.ok(store.state.anim.p>0);
 });
 
-test('Picker pack flips to its sealed back on a single click',()=>{
+test('Dragging the picker pack less than halfway springs it back to the front',()=>{
   const store=require('../game/js/store.js'),clock=require('../game/js/animation.js');
-  store.state.anim={kind:'pack',series:'joy',at:0,flipAt:0,flipFrom:0,flipTo:0};
-  clock.withTime(1000,()=>store.flipPack());
-  assert.equal(store.state.anim.flipTo,1);
-  assert.ok(store.state.anim.flipAt>0);
+  store.state.anim={kind:'pack',series:'joy',at:0,flipAt:0,flipFrom:0,flipTo:0,flipP:null,flipDragFrom:null};
+  assert.equal(store.beginFlipDrag(),true);
+  store.dragFlip(60,200);
+  assert.ok(Math.abs(store.state.anim.flipP-0.3)<0.01);
+  clock.withTime(2000,()=>store.endFlipDrag());
+  assert.equal(store.state.anim.flipTo,0);
+  assert.equal(store.state.anim.flipP,null);
 });
 
 test('Picker renders the sealed back when the pack is flipped',()=>{

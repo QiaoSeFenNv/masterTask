@@ -391,7 +391,9 @@ function ringOf(state, top, time) {
 /** 某张已点开的牌翻面进度 0..1 */
 /** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
 function packFlipOf(anim) {
-  if (!anim || !anim.flipAt) return (anim && anim.flipTo) || 0;
+  if (!anim) return 0;
+  if (anim.flipP != null) return anim.flipP; // 拖着翻面：进度跟着手指走
+  if (!anim.flipAt) return anim.flipTo || 0;
   if (packMotion.reduced()) return anim.flipTo || 0;
   return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.PACK_FLIP_MS, "outCubic");
 }

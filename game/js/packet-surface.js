@@ -180,8 +180,8 @@ function draw(c,image,rect,series,options){
   var foil=options.foil||require('./assets.js').foil(series.id),cache=options.back?backCache:surfaceCache,entry=cache[series.id];
   if(!entry||entry.image!==image||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
     if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false,back:options.back});entry={image:image,foil:foil,canvas:canvas};cache[series.id]=entry;}}
-  c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1,glow=soft?pose.glow:0,lift=glow*rect.h*.03,scale=1+glow*.05;
-  c.translate(cx,cy-lift);c.transform(Math.cos(ry)*bend*scale,Math.sin(rx)*Math.sin(ry)*scale,0,Math.cos(rx)*scale,0,0);c.translate(-cx,-cy);
+  c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1;
+  c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
   else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false,back:options.back});
   // An inset light mask cannot fill the bag's rounded edge.
