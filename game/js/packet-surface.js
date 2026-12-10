@@ -23,11 +23,15 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Unified translucent pink/cream bands: 8% top (0–22.24), 10% bottom (250.2–278), with a bright pink/cream foil edge.
+    // Indigo seal bands matched to the adventurer cover: top uses the cover's
+    // top-band indigos, bottom uses the cover's bottom-band near-blacks;
+    // foil edge line is the castle gold. 8% top (0–22.24), 10% bottom (250.2–278).
     var h=height*(top?.08:.10),y=top?0:height-h;
-    var stops=[[0,'rgba(253,232,232,.75)'],[.35,'rgba(255,255,255,.75)'],[.5,'rgba(247,184,196,.75)'],[1,'rgba(232,140,160,.75)']];
+    var stops=top
+      ?[[0,'rgba(74,72,124,.75)'],[.35,'rgba(133,135,167,.75)'],[.5,'rgba(74,72,124,.75)'],[1,'rgba(45,42,86,.75)']]
+      :[[0,'rgba(37,34,47,.75)'],[.35,'rgba(59,56,82,.75)'],[.5,'rgba(37,34,47,.75)'],[1,'rgba(16,14,17,.75)']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
-    c.fillStyle=top?'rgba(255,240,240,.95)':'rgba(232,140,160,.85)';
+    c.fillStyle=top?'rgba(202,165,127,.95)':'rgba(202,165,127,.85)';
     c.fillRect(0,top?y+h-1:y,width,1);
   }
   function sun(cx,cy,r) {
