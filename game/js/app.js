@@ -14,6 +14,7 @@ var starfield = require("./starfield.js");
 var packview = require("./packview.js");
 var bg = require("./bg.js");
 var backdrop = require("./backdrop.js");
+var glass = require("./glass.js");
 var theme = require("./theme.js");
 var assets = require("./assets.js");
 var animation = require("./animation.js");
@@ -228,6 +229,7 @@ function paint() {
   st.scrollMax = Math.max(0, contentH - layout.contentH(v));
   if (st.scroll > st.scrollMax) st.scroll = st.scrollMax;
 
+  glass.capture(); // snapshot for the tab bar / toast glass
   view.renderTabbar(v, st.tab);
   view.renderToast(v, st);
 
