@@ -224,8 +224,23 @@ function renderTear(vp, state, anim) {
     c.restore();
   }
 
-  /** 有生成图就贴图，没有就退回渐变 */
+  /** 有生成图就贴图，没有就退回渐变；还没撕时可以 3D 翻面看背面封条 */
+  var flipP = packFlipOf(anim);
   function body(img) {
+    if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
+      var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
+      var pop = 1 + Math.sin(flipP * Math.PI) * 0.06;
+      var back = flipP >= 0.5;
+      c.save();
+      c.translate(cx, y0 + ch / 2);
+      c.scale(k, pop);
+      c.rotate(Math.sin(flipP * Math.PI) * 0.05);
+      c.translate(-cx, -(y0 + ch / 2));
+      packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false,back:back});
+      if (k < 0.1) { c.fillStyle = "rgba(20,16,32,0.85)"; c.fillRect(cx - 1.5, y0, 3, ch); }
+      c.restore();
+      return;
+    }
     packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false});
   }
 
@@ -365,6 +380,12 @@ function ringOf(state, top, time) {
 }
 
 /** 某张已点开的牌翻面进度 0..1 */
+/** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
+function packFlipOf(anim) {
+  if (!anim || !anim.flipAt) return (anim && anim.flipTo) || 0;
+  return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.FLIP_MS, "inOutCubic");
+}
+
 function flipOf(state, roleId) {
   var at = (state.pickedAt || {})[roleId];
   if (!at) return 1;
@@ -609,6 +630,7 @@ function busy(state) {
   var anim = state.anim || {};
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;
   if (anim.kind === "tear") {
+    if (anim.flipAt && now() - anim.flipAt < pack.FLIP_MS) return true;
     if (packMotion.busy(anim.series)) return true;
     // 撕开等玩家划；但撕通之后那条纸还在飘，这一段要连着出帧
     return Boolean(anim.doneAt) && now() - anim.doneAt < pack.TEAR_FINISH_MS;

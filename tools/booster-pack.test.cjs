@@ -167,3 +167,40 @@ test('Short-screen packets shrink without stretching and extraction still ends i
     const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));
   }
 });
+
+test('Pack back paints a paper seal band across the tear seam',()=>{
+  const {c,ops}=context();
+  surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
+  // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the wax-seal arc
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<1&&Math.abs(op[4]-20.85)<0.5));
+  assert.ok(ops.some(op=>op[0]==='arc'));
+});
+
+test('Single click flips the pack to its sealed back; a second click flips it back',()=>{
+  const store=require('../game/js/store.js'),clock=require('../game/js/animation.js');
+  store.state.anim={kind:'tear',series:'joy',p:0,doneAt:0,flipAt:0,flipFrom:0,flipTo:0};
+  clock.withTime(1000,()=>store.flipPack());
+  assert.equal(store.state.anim.flipTo,1);
+  assert.ok(store.state.anim.flipAt>0);
+  assert.ok(store.flipProgress(store.state.anim,1000+pack.FLIP_MS)>=0.99);
+  clock.withTime(5000,()=>store.flipPack());
+  assert.equal(store.state.anim.flipTo,0);
+});
+
+test('Double-click opens the pack and resets any flip',()=>{
+  const store=require('../game/js/store.js'),clock=require('../game/js/animation.js');
+  store.state.anim={kind:'tear',series:'joy',p:0.2,doneAt:0,flipAt:0,flipFrom:0,flipTo:1};
+  clock.withTime(2000,()=>store.openPack());
+  assert.equal(store.state.anim.p,1);
+  assert.ok(store.state.anim.doneAt>0);
+  assert.equal(store.state.anim.flipTo,0);
+  assert.equal(store.state.anim.flipAt,0);
+});
+
+test('Starting to tear resets a flipped pack to its front',()=>{
+  const store=require('../game/js/store.js');
+  store.state.anim={kind:'tear',series:'joy',p:0,doneAt:0,flipAt:0,flipFrom:0,flipTo:1};
+  store.swipeTear(10,1);
+  assert.equal(store.state.anim.flipTo,0);
+  assert.ok(store.state.anim.p>0);
+});

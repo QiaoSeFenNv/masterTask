@@ -197,7 +197,7 @@ function chooseSeries(seriesId) {
 function enterTear() {
   var a = state.anim;
   if (!a || a.kind !== "opening") return;
-  state.anim = {kind:"tear",at:a.at+pack.OPEN_MS,series:a.series,p:0,doneAt:0,recoilAt:0,tilt:0,tiltAt:0,tearDirection:1};
+  state.anim = {kind:"tear",at:a.at+pack.OPEN_MS,series:a.series,p:0,doneAt:0,recoilAt:0,tilt:0,tiltAt:0,tearDirection:1,flipAt:0,flipFrom:0,flipTo:0};
   emit();
 }
 
@@ -208,6 +208,7 @@ function enterTear() {
 function swipeTear(dx,direction) {
   var a = state.anim;
   if (!a || a.kind !== "tear" || a.doneAt) return;
+  if ((a.p || 0) === 0 && (a.flipTo || 0) !== 0) { a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0; } // 撕开只撕正面，翻面先回正面
   a.recoilAt = 0; // 手又动了，取消回弹
   a.p = pack.clamp01((a.p || 0) + dx / pack.TEAR_SWIPE);
   // 左划向左倾斜，其余划动保持原来的拉扯倾角，幅度与回正时长不变。
@@ -274,6 +275,34 @@ function tickTear(tms) {
   return moving;
 }
 
+/** 单击卡包：3D 翻面（正面 <-> 背面封条），只在还没开始撕时有效 */
+function flipProgress(a, now) {
+  if (!a) return 0;
+  if (!a.flipAt) return a.flipTo || 0;
+  return animation.tween(a.flipFrom || 0, a.flipTo || 0, a.flipAt, pack.FLIP_MS, "inOutCubic", now);
+}
+function flipPack() {
+  var a = state.anim;
+  if (!a || a.kind !== "tear" || a.doneAt || (a.p || 0) > 0) return;
+  var now = animation.now();
+  var cur = flipProgress(a, now);
+  var to = cur >= 0.5 ? 0 : 1;
+  a.flipFrom = cur; a.flipTo = to; a.flipAt = now;
+  sfx.play("flip");
+  emit();
+}
+
+/** 双击卡包：直接拆包（等同于一次划满的撕开），从正面开始撕 */
+function openPack() {
+  var a = state.anim;
+  if (!a || a.kind !== "tear" || a.doneAt) return;
+  a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0;
+  a.p = 1;
+  a.doneAt = animation.now();
+  returnTearTilt(a);
+  sfx.play("tear");
+  emit();
+}
 /** 撕通后锁定本次渲染器；慢到的 PAG 不能把 Canvas 完成段切走。 */
 function enterTearFinish(mode, durationMs) {
   var a = state.anim;
@@ -669,6 +698,9 @@ module.exports = {
   enterRing: enterRing,
   rotateRing: rotateRing,
   flipCard: flipCard,
+  flipPack: flipPack,
+  openPack: openPack,
+  flipProgress: flipProgress,
   stage: stage,
   finishReveal: finishReveal,
   confirmPick: confirmPick,

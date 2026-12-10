@@ -111,6 +111,23 @@ function paint(c,image,rect,series,options) {
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
   if(options.shadowOnly){c.restore();return;}c.save();face();c.clip();
+  if(options.back){
+    // 背面：深靛底 + 一道横过撕口的纸封条（封条）+ 中央蜡封。
+    c.fillStyle=gradient(0,0,width,height,[[0,'#2d2a56'],[.5,'#1e1c38'],[1,'#100e11']]);c.fillRect(0,0,width,height);
+    c.fillStyle='rgba(255,255,255,0.03)';
+    for(var i=0;i<7;i++)c.fillRect(width*(i+.5)/7-.5,0,1,height);
+    c.fillStyle=gradient(0,height*.90,0,height,[[0,'rgba(16,14,17,0)'],[1,'rgba(16,14,17,.75)']]);c.fillRect(0,height*.90,width,height*.10);
+    var bandH=height*.075,bandY=height*.167-bandH/2;
+    c.fillStyle='rgba(0,0,0,0.35)';c.fillRect(0,bandY+2,width,bandH);
+    c.fillStyle=gradient(0,bandY,0,bandY+bandH,[[0,'#f2ead8'],[.5,'#e8dcc8'],[1,'#d8c9a8']]);c.fillRect(0,bandY,width,bandH);
+    c.fillStyle='rgba(202,165,127,.9)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
+    var sealR=bandH*.62,sealX=width/2,sealY=bandY+bandH/2;
+    c.save();c.fillStyle='#c9a86a';c.beginPath();c.arc(sealX,sealY,sealR,0,Math.PI*2);c.fill();
+    c.strokeStyle='rgba(120,80,20,.55)';c.lineWidth=1;c.beginPath();c.arc(sealX,sealY,sealR-1.5,0,Math.PI*2);c.stroke();
+    c.fillStyle='rgba(90,60,10,.8)';star4(sealX,sealY,sealR*.42);c.restore();
+    c.fillStyle='rgba(0,0,0,0.18)';c.beginPath();c.moveTo(0,bandY);c.lineTo(6,bandY+bandH/2);c.lineTo(0,bandY+bandH);c.closePath();c.fill();
+    c.restore();c.restore();return;
+  }
   if(!options.materialOnly){c.fillStyle=gradient(0,0,width,height,[[0,series.top],[.48,series.mid],[1,series.bottom]]);c.fillRect(0,0,width,height);
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
@@ -149,7 +166,7 @@ function bitmap(width, height) {
   return canvas && typeof canvas.getContext === 'function' ? canvas : null;
 }
 // Cache printing and material; movement only changes the pose and a faint white light.
-var surfaceCache={},shadowCanvas=null;
+var surfaceCache={},backCache={},shadowCanvas=null;
 function draw(c,image,rect,series,options){
   options=options||{};var pose=options.pose||{rx:0,ry:0,mx:.5,my:.5,glow:0};
   if(options.shadow!==false){
@@ -160,9 +177,9 @@ function draw(c,image,rect,series,options){
     else paint(c,null,{x:rect.x+shx,y:rect.y+shy,w:rect.w,h:rect.h},series,{shadowOnly:true});
   }
   if(options.shadowOnly)return;
-  var foil=options.foil||require('./assets.js').foil(series.id),entry=surfaceCache[series.id];
+  var foil=options.foil||require('./assets.js').foil(series.id),cache=options.back?backCache:surfaceCache,entry=cache[series.id];
   if(!entry||entry.image!==image||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
-    if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false});entry={image:image,foil:foil,canvas:canvas};surfaceCache[series.id]=entry;}}
+    if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false,back:options.back});entry={image:image,foil:foil,canvas:canvas};cache[series.id]=entry;}}
   c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1,glow=soft?pose.glow:0,lift=glow*rect.h*.03,scale=1+glow*.05;
   c.translate(cx,cy-lift);c.transform(Math.cos(ry)*bend*scale,Math.sin(rx)*Math.sin(ry)*scale,0,Math.cos(rx)*scale,0,0);c.translate(-cx,-cy);
   if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
