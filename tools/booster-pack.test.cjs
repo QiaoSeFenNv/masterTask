@@ -224,3 +224,11 @@ test('Picker renders the sealed back when the pack is flipped',()=>{
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<2&&Math.abs(op[4]-20.85)<1));
 });
 
+test('Edge-on pack draws the thin-shell side profile',()=>{
+  const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
+  state.anim={kind:'pack',series:'joy',at:0,flipP:0.5};
+  view.render(vp,state);
+  // The side is a sampled thickness profile (seal band + shoulder + card
+  // region), drawn as a multi-point path, not a hairline or a fat bar.
+  assert.ok(ops.filter(op=>op[0]==='lineTo').length>=40);
+});

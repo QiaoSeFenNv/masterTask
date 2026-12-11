@@ -113,11 +113,12 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   if (flipP !== 0) {
     var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
     var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    var shift = packFlipShift(rect, flipP);
     c.save();
-    c.translate(cx, cy); c.scale(k, 1); c.translate(-cx, -cy); // 只转不拉伸
+    c.translate(cx + shift, cy); c.scale(k, 1); c.translate(-(cx + shift), -cy); // 只转不拉伸
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id),back:flipP >= 0.5});
-    if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, rect.y, 4, rect.h); }
     c.restore();
+    drawPackSide(c, rect, flipP);
   } else {
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
   }
@@ -241,13 +242,14 @@ function renderTear(vp, state, anim) {
     if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
       var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
       var back = flipP >= 0.5;
+      var shift = packFlipShift(packet, flipP);
       c.save();
-      c.translate(cx, y0 + ch / 2);
+      c.translate(cx + shift, y0 + ch / 2);
       c.scale(k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
-      c.translate(-cx, -(y0 + ch / 2));
+      c.translate(-(cx + shift), -(y0 + ch / 2));
       packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false,back:back});
-      if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, y0, 4, ch); }
       c.restore();
+      drawPackSide(c, packet, flipP);
       return;
     }
     packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false});
@@ -389,6 +391,72 @@ function ringOf(state, top, time) {
 }
 
 /** 某张已点开的牌翻面进度 0..1 */
+/** 卡包厚度分布 t(y)：薄封口 + 短肩部 + 宽缓装卡区（设计面 139x278，y 为设计高度）。
+    最大总厚度 8，封口 0.9（各长 12），肩部 20 内展开到装卡区 6，中心鼓到 8。
+    不是椭圆、不是等厚矩形：封口是直的窄段，肩部明确展开，主体 6->8 约 33% 变化。 */
+function packThickness(y) {
+  function S(u) { return u * u * (3 - 2 * u); }
+  if (y <= 12) return 0.9;
+  if (y < 32) return 0.9 + 5.1 * S((y - 12) / 20);
+  if (y <= 246) { var sn = Math.sin(Math.PI * (y - 32) / 214); return 6 + 2 * sn * sn; }
+  if (y < 266) return 0.9 + 5.1 * S((266 - y) / 20);
+  return 0.9;
+}
+/** 翻面时面片中心的水平偏移：让面片+侧边的整体轮廓居中，不横移（最大厚度 8 的一半）。 */
+function packFlipShift(rect, flipP) {
+  var s = Math.sin(flipP * Math.PI);
+  return (flipP < 0.5 ? 1 : -1) * 4 * s * (rect.w / packetSurface.WIDTH);
+}
+/** 翻面时卡包的侧边（厚度）：正交投影下贴在面片一侧，宽度 = t(y)*sinθ。
+    正面朝外侧边在左，背面朝外侧边在右，90° 时侧边居中满厚度。
+    有色金属折面：背面边缘色 -> 暗折面 -> 窄冷反光 -> 正面边缘色，不是灰条。 */
+function drawPackSide(c, rect, flipP) {
+  var theta = flipP * Math.PI;
+  var s = Math.sin(theta);
+  if (s < 0.02) return;
+  var k = Math.max(0.015, Math.abs(Math.cos(theta)));
+  var scale = rect.w / packetSurface.WIDTH;
+  var cx = rect.x + rect.w / 2;
+  var front = flipP < 0.5;
+  var shift = packFlipShift(rect, flipP);
+  var faceHalf = (rect.w / 2) * k;
+  var seamX = front ? (cx + shift - faceHalf) : (cx + shift + faceHalf);
+  var dir = front ? -1 : 1;
+  var N = 36, i, y, w, px, py;
+  c.save();
+  c.beginPath();
+  for (i = 0; i <= N; i++) {
+    y = (i / N) * packetSurface.HEIGHT;
+    w = packThickness(y) * s * scale;
+    px = seamX + dir * w;
+    py = rect.y + (y / packetSurface.HEIGHT) * rect.h;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  for (i = N; i >= 0; i--) {
+    y = (i / N) * packetSurface.HEIGHT;
+    py = rect.y + (y / packetSurface.HEIGHT) * rect.h;
+    c.lineTo(seamX, py);
+  }
+  c.closePath();
+  var maxW = 8 * s * scale;
+  var grad = c.createLinearGradient(seamX, 0, seamX + dir * maxW, 0);
+  if (front) {
+    grad.addColorStop(0, "#252743");
+    grad.addColorStop(0.16, "#BCC6D9");
+    grad.addColorStop(0.24, "#777B97");
+    grad.addColorStop(0.55, "#191B30");
+    grad.addColorStop(1, "#56516F");
+  } else {
+    grad.addColorStop(0, "#56516F");
+    grad.addColorStop(0.45, "#191B30");
+    grad.addColorStop(0.76, "#777B97");
+    grad.addColorStop(0.84, "#BCC6D9");
+    grad.addColorStop(1, "#252743");
+  }
+  c.fillStyle = grad;
+  c.fill();
+  c.restore();
+}
 /** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
 function packFlipOf(anim) {
   if (!anim) return 0;
