@@ -2,7 +2,7 @@
 var WIDTH=139, HEIGHT=278, SEAM=46.5; // Tear seam below the upper seal.
 // Max on-screen pack height: the sealed pack shows up to 200x400 (the
 // surface stays 139x278, which is also the baked PAG tear size).
-var DISPLAY_H=380;
+var DISPLAY_H=400;
 // Self-contained: the builders serialize this painter into a browser canvas.
 function paint(c,image,rect,series,options) {
   options=options||{};var width=139,height=278;
