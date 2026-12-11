@@ -224,11 +224,3 @@ test('Picker renders the sealed back when the pack is flipped',()=>{
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<2&&Math.abs(op[4]-20.85)<1));
 });
 
-test('Edge-on pack shows a card-stack side, not a hairline or an ellipse',()=>{
-  const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
-  state.anim={kind:'pack',series:'joy',at:0,flipP:0.5};
-  view.render(vp,state);
-  // The side is a multi-point profile (card stack + flat seals), not a
-  // uniform bar, a hairline, or a 4-curve ellipse.
-  assert.ok(ops.filter(op=>op[0]==='lineTo').length>=20);
-});

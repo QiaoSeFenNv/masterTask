@@ -111,12 +111,13 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
   if (flipP !== 0) {
-    var g = flipGeometry(rect, flipP);
+    var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
+    var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
     c.save();
-    c.translate(g.cx + g.faceShift, g.cy); c.scale(g.k, 1); c.translate(-(g.cx + g.faceShift), -g.cy); // 只转不拉伸
+    c.translate(cx, cy); c.scale(k, 1); c.translate(-cx, -cy); // 只转不拉伸
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id),back:flipP >= 0.5});
+    if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, rect.y, 4, rect.h); }
     c.restore();
-    drawPackEdge(c, rect, g);
   } else {
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
   }
@@ -238,15 +239,15 @@ function renderTear(vp, state, anim) {
   var flipP = packFlipOf(anim);
   function body(img) {
     if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
-      var g = flipGeometry(packet, flipP);
+      var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
       var back = flipP >= 0.5;
       c.save();
-      c.translate(g.cx + g.faceShift, g.cy);
-      c.scale(g.k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
-      c.translate(-(g.cx + g.faceShift), -g.cy);
+      c.translate(cx, y0 + ch / 2);
+      c.scale(k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
+      c.translate(-cx, -(y0 + ch / 2));
       packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false,back:back});
+      if (k < 0.12) { c.fillStyle = "rgba(20,16,32,0.9)"; c.fillRect(cx - 2, y0, 4, ch); }
       c.restore();
-      drawPackEdge(c, packet, g);
       return;
     }
     packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false});
@@ -389,58 +390,6 @@ function ringOf(state, top, time) {
 
 /** 某张已点开的牌翻面进度 0..1 */
 /** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
-/** 卡包厚度（设计稿单位，139 宽的包身约 16 厚），翻面时侧边就靠它撑起来 */
-var PACK_THICK = 16;
-/** 3D 盒子投影：面片压扁又平移，侧边（厚度）在转过去那侧露出来 */
-function flipGeometry(rect, flipP) {
-  var theta = flipP * Math.PI, k = Math.max(0.015, Math.abs(Math.cos(theta))), s = Math.sin(theta);
-  var thick = (PACK_THICK / packetSurface.WIDTH) * rect.w;
-  var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
-  return {
-    k: k, s: s, cx: cx, cy: cy,
-    faceShift: (flipP < 0.5 ? -1 : 1) * (thick / 2) * s,
-    edgeShift: (rect.w / 2) * Math.cos(theta),
-    edgeW: thick * s
-  };
-}
-/** 侧边：一包卡的侧面 —— 中间是卡叠（近乎等厚、只有一点点鼓），上下两端是压平的封口，
-    不是光滑的椭圆。封口处压扁、带一点封边暗色，卡叠处微微鼓起。 */
-function drawPackEdge(c, rect, g) {
-  if (g.edgeW < 0.5) return;
-  var ecx = g.cx + g.edgeShift;
-  var top = rect.y, h = rect.h, maxW = g.edgeW;
-  var sealW = Math.max(1.5, maxW * 0.20);
-  var bodyW = maxW * 0.96;
-  var SEAL = 0.09, TAPER = 0.12;
-  function halfW(t) {
-    var w, u;
-    if (t < SEAL) w = sealW;
-    else if (t < SEAL + TAPER) { u = (t - SEAL) / TAPER; w = sealW + (bodyW - sealW) * (u * u * (3 - 2 * u)); }
-    else if (t > 1 - SEAL) w = sealW;
-    else if (t > 1 - SEAL - TAPER) { u = (1 - SEAL - t) / TAPER; w = sealW + (bodyW - sealW) * (u * u * (3 - 2 * u)); }
-    else { var m = (t - SEAL - TAPER) / (1 - 2 * SEAL - 2 * TAPER); w = bodyW * (1 + 0.05 * Math.sin(Math.PI * m)); }
-    return w / 2;
-  }
-  var N = 28, i, t;
-  c.save();
-  c.beginPath();
-  for (i = 0; i <= N; i++) { t = i / N; if (i === 0) c.moveTo(ecx - halfW(t), top + t * h); else c.lineTo(ecx - halfW(t), top + t * h); }
-  for (i = N; i >= 0; i--) { t = i / N; c.lineTo(ecx + halfW(t), top + t * h); }
-  c.closePath();
-  var grad = c.createLinearGradient(ecx - maxW / 2, 0, ecx + maxW / 2, 0);
-  grad.addColorStop(0, "#100e11");
-  grad.addColorStop(0.5, "#3a3768");
-  grad.addColorStop(1, "#100e11");
-  c.fillStyle = grad;
-  c.fill();
-  c.fillStyle = "rgba(0,0,0,0.28)";
-  c.fillRect(ecx - sealW / 2, top, sealW, h * SEAL);
-  c.fillRect(ecx - sealW / 2, top + h * (1 - SEAL), sealW, h * SEAL);
-  c.fillStyle = "rgba(255,255,255,0.16)";
-  c.fillRect(ecx - 0.5, top + h * (SEAL + TAPER), 1, h * (1 - 2 * SEAL - 2 * TAPER));
-  c.restore();
-}
-
 function packFlipOf(anim) {
   if (!anim) return 0;
   if (anim.flipP != null) return anim.flipP; // 拖着翻面：进度跟着手指走
