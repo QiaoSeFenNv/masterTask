@@ -362,7 +362,7 @@ var RING_DRAG_K = 0.012;
 var RING_V_MAX = 0.012; // rad/ms
 var RING_V_STOP = 0.00006;
 var RING_SAMPLE_MS = 45;
-var RING_FRICTION_MS = 420; // 滑行衰减时间常数，太小甩完就停、没手感
+var RING_FRICTION_MS = 520; // 滑行衰减时间常数，太小甩完就停、没手感
 
 function addRingAngle(delta) {
   var next = (state.ringSpin || 0) + delta;
