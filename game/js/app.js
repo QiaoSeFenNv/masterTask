@@ -175,11 +175,15 @@ function paint() {
   if (anim.kind === "opening" && time - anim.at >= pack.OPEN_MS) {
     store.enterTear();
   } else if ((anim.kind === "tear" || anim.kind === "tearFinish") && anim.doneAt) {
-    var packetFits=pack.tearRect(layout.contentTop(v),v).h===require("./packet-surface.js").HEIGHT;
-    if (anim.kind === "tear") store.enterTearFinish(packetFits?pagTear.begin(anim.doneAt, pack.seriesOf(anim.series),anim.tearDirection || 1):"fallback", pagTear.status().durationMs);
-    if (!packetFits && st.anim.finishMode === "pag") store.fallbackTearFinish();
-    if (st.anim.finishMode === "pag" && pagTear.status().mode !== "pag") store.fallbackTearFinish();
-    if (time - st.anim.doneAt >= st.anim.finishMs) store.enterRing();
+    // 一帧最多推进一次状态，不读刚写完的快照。尺寸不门控 PAG：舞台每帧
+    // 按 tearRect 对齐，窗口变化不回退；只有 PAG 运行时失效才回退。
+    if (anim.kind === "tear") {
+      store.enterTearFinish(pagTear.begin(anim.doneAt, pack.seriesOf(anim.series), anim.tearDirection || 1), pagTear.status().durationMs);
+    } else if (anim.finishMode === "pag" && pagTear.status().mode !== "pag") {
+      store.fallbackTearFinish();
+    } else if (time - anim.doneAt >= anim.finishMs) {
+      store.enterRing();
+    }
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
   } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {

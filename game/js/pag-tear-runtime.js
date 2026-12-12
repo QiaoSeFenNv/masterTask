@@ -128,8 +128,11 @@ function create(series) {
             control.matrix=layer.matrix();
           }finally{list.delete();}
         });
-        // SDK applies DPR itself. Keep tear at <=1.5x for sharper cards with 44% fewer pixels than 2x.
-        var dpr=Math.max(1,env.size().pixelRatio||1),scale=Math.min(1.5,dpr);
+        // SDK applies DPR itself. Compensate the larger pack display (up to
+        // DISPLAY_H/HEIGHT) so the scaled stage stays sharp; cap at 2x.
+        var dpr=Math.max(1,env.size().pixelRatio||1);
+        var displayScale=Math.max(1,(packetSurface.DISPLAY_H||packetSurface.HEIGHT)/packetSurface.HEIGHT);
+        var scale=Math.min(2,Math.min(1.5,dpr)*displayScale);
         resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
         resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
         if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');

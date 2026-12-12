@@ -15,6 +15,7 @@ var effects = require("./effects.js");
 var pagReveal = require("./pag-reveal.js");
 var pagTear = require("./pag-tear.js");
 var tearTemplate = require("./pag-tear-template.js");
+var tearStageLayout = require("./tear-stage-layout.js");
 var packetSurface = require("./packet-surface.js");
 var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
@@ -354,9 +355,13 @@ function renderTearFinish(vp, state, anim) {
   var top = layout.contentTop(vp);
   var s = pack.seriesOf(anim.series);
   var finish = animation.progress(anim.doneAt, anim.finishMs);
-  if (anim.finishMode === "pag" && pagTear.paint(draw.getCtx(), anim.doneAt, s,
-      {x:0,y:top,w:tearTemplate.width,h:tearTemplate.height,direction:anim.tearDirection || 1}, finish)) {
-    return {zones:[],contentH:layout.contentH(vp)};
+  if (anim.finishMode === "pag") {
+    // 每帧按当前卡包矩形对齐舞台，卡包放大或窗口变化都不跳变。
+    var rect = tearStageLayout.stageRect(pack.tearRect(top, vp), tearTemplate);
+    rect.direction = anim.tearDirection || 1;
+    if (pagTear.paint(draw.getCtx(), anim.doneAt, s, rect, finish)) {
+      return {zones:[],contentH:layout.contentH(vp)};
+    }
   }
   return renderTear(vp, state, anim);
 }

@@ -343,6 +343,7 @@ test("flipped card flies up and reveals from the centre, never the left edge", (
     "./pag-reveal.js": { paint: () => false },
     "./pag-tear.js": {},
     "./pag-tear-template.js": {},
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
     "./packet-surface.js": {},
     "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
     "./tear-flight.js": { plan: () => [] },
