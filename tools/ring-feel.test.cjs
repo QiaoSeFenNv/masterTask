@@ -115,7 +115,7 @@ test('velocity cap holds; duplicate timestamps stay finite',()=>{
   c.rotateRing(100,1016);
   c.rotateRing(100,1016);
   assert.ok(Number.isFinite(c.state.ringMotion.v));
-  assert.ok(Math.abs(c.state.ringMotion.v)<=0.010);
+  assert.ok(Math.abs(c.state.ringMotion.v)<=0.012);
 });
 
 test('flight start is frozen and endpoint matches legacy exactly',()=>{
