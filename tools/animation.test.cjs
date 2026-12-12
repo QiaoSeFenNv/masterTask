@@ -325,6 +325,7 @@ test("flipped card flies up and reveals from the centre, never the left edge", (
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
     translate(x, y) { translates.push({ x, y }); },
+    rotate() {},
     scale() {},
     beginPath() {},
     rect() {},

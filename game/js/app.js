@@ -190,6 +190,8 @@ function paint() {
     store.finishReveal();
   }
   var recoiling = store.tickTear(time);
+  // 触摸与惯性统一用 Date.now，避免 RAF 时间戳原点不同。
+  var ringMoving = store.tickRing(Date.now(), packview.ringMotionReduced());
   if (!todayCardActive(st)) todayCard.cancel();
   if (st.tab!=="calendar" && calendarCard.active()) calendarCard.release();
   syncPag();
@@ -267,7 +269,7 @@ function paint() {
     (todayCardActive(st) && todayCard.snapshot().busy) ||
     (st.selected && st.selected.id && view.sheetHolo.snapshot().busy) ||
     entryFrame.busy || starfield.isFading() || backdrop.isFading() ||
-    (packStage && (recoiling || packview.busy(st))) ||
+    (packStage && (recoiling || ringMoving || packview.busy(st))) ||
     (st.toast && time - st.toastAt < 2000)
   );
 }
@@ -318,6 +320,8 @@ function firstTouch(e) {
 }
 
 function onTouchStart(e) {
+  // 再次按下立即停环；点按按当前显示位置命中。
+  if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.
   var t = firstTouch(e);
   if (!t) return;
@@ -457,7 +461,7 @@ function onTouchMove(e) {
   if (ringDragging(store.state) && Math.abs(dx) > 6) {
     drag.turned = true;
     drag.moved = true;
-    store.rotateRing(p.x - (drag.prevX == null ? drag.startX : drag.prevX));
+    store.rotateRing(p.x - (drag.prevX == null ? drag.startX : drag.prevX), Date.now());
     drag.prevX = p.x;
     requestFrame();
     return;
@@ -492,6 +496,7 @@ function onTouchEnd(e) {
   packview.leave();
   if(drag.card && e && !e.canceled && !cardTouch(e,true)) return;
   if (e && e.canceled) {
+    store.stopRing(); // 取消触摸不视为甩动
     var wasTearing = tearDragging(store.state);
     if (drag.card) { drag.card.end(true); requestFrame(); }
     drag = null;
@@ -500,11 +505,21 @@ function onTouchEnd(e) {
   }
   var t = firstTouch(e);
   var wasDrag = drag.moved;
+  var wasTurned = drag.turned;
+  var wasRing = ringDragging(store.state);
   var point = t ? toDesign(t) : { x: drag.startX, y: drag.lastY };
   var tearing = tearDragging(store.state);
   var wasCard = drag.card;
   var wasFlipping = drag.flipping;
   drag = null;
+  if (wasRing) {
+    if (wasDrag && wasTurned && !wasCard && !wasFlipping && !tearing) {
+      store.releaseRing(Date.now(), packview.ringMotionReduced());
+    } else {
+      store.stopRing(); // 点按和其他手势不产生惯性
+    }
+    requestFrame();
+  }
   if (wasFlipping) { store.endFlipDrag(); requestFrame(); return; }
   if (wasCard) {
     if (cardController(store.state)===wasCard) wasCard.end(false, !wasDrag);

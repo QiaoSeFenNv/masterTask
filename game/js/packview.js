@@ -471,6 +471,10 @@ function packFlipOf(anim) {
   return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.PACK_FLIP_MS, "outCubic");
 }
 
+function ringMotionReduced() {
+  return packMotion.reduced();
+}
+
 function flipOf(state, roleId) {
   var at = (state.pickedAt || {})[roleId];
   if (!at) return 1;
@@ -537,10 +541,12 @@ function renderRing(vp, state, anim) {
     c.globalAlpha *= slot.alpha == null ? 1 : slot.alpha;
 
     if (on) {
-      // 正反两面都按同一透视宽度缩放，过中点才换卡面。
+      // 过中点才换面，翻开前仍只画卡背。
       var p = flipOf(state, role.id);
+      var side = Math.sin(p * Math.PI);
       var k = Math.max(0.015, Math.abs(Math.cos(p * Math.PI)));
-      var pop = 1 + Math.sin(p * Math.PI) * 0.06;
+      var reduced = packMotion.reduced();
+      var pop = reduced ? 1 : 1 + side * side * 0.035;
       c.save();
       c.scale(k, pop);
       if (p < 0.5) {
@@ -555,7 +561,36 @@ function renderRing(vp, state, anim) {
           taglineSize: 11,
         });
       }
+      if (!reduced && side > 0) {
+        // 侧对镜头时压暗，像有厚度的牌转过去；遮罩只盖当前卡片。
+        var left = -cw / 2, right = cw / 2, upper = -ch / 2, lower = ch / 2;
+        var radius = Math.min(14, cw / 2, ch / 2);
+        c.beginPath();
+        c.moveTo(left + radius, upper);
+        c.lineTo(right - radius, upper);
+        c.quadraticCurveTo(right, upper, right, upper + radius);
+        c.lineTo(right, lower - radius);
+        c.quadraticCurveTo(right, lower, right - radius, lower);
+        c.lineTo(left + radius, lower);
+        c.quadraticCurveTo(left, lower, left, lower - radius);
+        c.lineTo(left, upper + radius);
+        c.quadraticCurveTo(left, upper, left + radius, upper);
+        c.closePath();
+        c.fillStyle = "rgba(12,18,30," + (0.22 * side * side) + ")";
+        c.fill();
+      }
       c.restore();
+      if (!reduced) {
+        // 不随横向压缩变细，侧向保留一条克制的薄边。
+        c.save();
+        c.strokeStyle = "rgba(255,239,205," + (0.18 * Math.pow(side, 8)) + ")";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(0, -ch * pop * 0.43);
+        c.lineTo(0, ch * pop * 0.43);
+        c.stroke();
+        c.restore();
+      }
       effects.burst({ x: -cw / 2, y: -ch / 2, w: cw, h: ch },
         animation.progress(state.pickedAt[role.id] + pack.FLIP_MS / 2, 660),
         role.accent || theme.gold, slot.i + 1, 10);
@@ -601,6 +636,35 @@ function renderRing(vp, state, anim) {
   return { zones: zones, contentH: layout.contentH(vp), ring: list };
 }
 
+// TOP_POSE_BEGIN
+/** 飞起姿态：位置与尺寸共用 outCubic 进度，叠一条抬升弧线，终点精确。 */
+function topPose(start, dst, targetTop, at, time, reduced) {
+  if (time == null) time = now();
+  var p = Math.max(0, Math.min(1, (time - at) / pack.TOP_MS));
+  var u = 1 - Math.pow(1 - p, 3);
+  var endX = dst.x + dst.w / 2;
+  var endY = targetTop + dst.y + dst.h / 2;
+  var dx = endX - start.x;
+  var dy = endY - start.y;
+  // 目标在上方时限制弧高，保证 y 不越过落点再返回。
+  var height = reduced ? 0 : Math.min(28, Math.abs(dy) * 0.24);
+  var lift = 4 * u * (1 - u) * height;
+  var tilt = reduced ? 0 :
+    (dx < 0 ? -1 : dx > 0 ? 1 : 0) * 0.025 * Math.sin(Math.PI * u);
+  // 明确返回精确终值，避免 sin(π) 和插值舍入残差。
+  if (p >= 1) return { x: endX, y: endY, w: dst.w, h: dst.h, tilt: 0 };
+  var startW = start.w * start.scale * start.wscale;
+  var startH = start.h * start.scale;
+  return {
+    x: start.x + dx * u,
+    y: start.y + dy * u - lift,
+    w: startW + (dst.w - startW) * u,
+    h: startH + (dst.h - startH) * u,
+    tilt: tilt,
+  };
+}
+// TOP_POSE_END
+
 /** 单张飞起：翻开的牌飞到上方，随后自动确认。 */
 
 function renderTop(vp, state, anim) {
@@ -620,17 +684,17 @@ function renderTop(vp, state, anim) {
   draw.text("就是它了", W / 2, targetTop + 8, {
     size: 12, color: theme.muted, align: "center",
   });
+  var flightTime = now();
+  var reduced = packMotion.reduced();
   picked.forEach(function (role, i) {
     var dst = layout.pickCardRect(1);
     var start = from[role.id] || { x: W / 2, y: top + 220, w: dst.w, h: dst.h, scale: 0.8, wscale: 1 };
-    var x = animation.tween(start.x, dst.x + dst.w / 2, anim.at, pack.TOP_MS, "outBack");
-    var y = animation.tween(start.y, targetTop + dst.y + dst.h / 2, anim.at, pack.TOP_MS, "outBack");
-    var cw = animation.tween(start.w * start.scale * start.wscale, dst.w, anim.at, pack.TOP_MS, "outCubic");
-    var ch = animation.tween(start.h * start.scale, dst.h, anim.at, pack.TOP_MS, "outCubic");
+    var pose = topPose(start, dst, targetTop, anim.at, flightTime, reduced);
     c.save();
-    c.translate(x, y);
-    c.scale(cw / dst.w, ch / dst.h);
-    // 卡片已经在环上翻过，保持正面连续飞到揭晓起点。
+    c.translate(pose.x, pose.y);
+    c.rotate(pose.tilt);
+    c.scale(pose.w / dst.w, pose.h / dst.h);
+    // 卡片已经在环上翻过，保持正面连续飞到揭晓起点，终点与旧行为一致。
     cardFace(-dst.w / 2, -dst.h / 2, dst.w, dst.h, 12, role, {
       emojiSize: 30, nameSize: 15, taglineSize: 9,
     });
@@ -723,6 +787,8 @@ function busy(state) {
   if (anim.kind === "tearFinish") return now() - anim.doneAt < anim.finishMs;
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
   if (anim.kind === "ring") {
+    // 滑行中要出帧推进惯性；刚打开减弱动效时也要出帧让 store 清理残余速度。
+    if (state.ringMotion && state.ringMotion.sliding) return true;
     // 漂浮摇摆一直动，要连着出帧；不然浮动只在拖动/点选时才跳一格，看着又卡又僵。
     // 减弱动效下才停（翻面和点选的余波仍要出帧）。
     if (!packMotion.reduced()) return true;
@@ -789,6 +855,7 @@ module.exports = {
   hitRing: hitRing,
   pointOf: pointOf,
   spinOf: spinOf,
+  ringMotionReduced: ringMotionReduced,
   TEAR_SWIPE: pack.TEAR_SWIPE,
   TEAR_FINISH_MS: pack.TEAR_FINISH_MS,
   TOP_MS: pack.TOP_MS,

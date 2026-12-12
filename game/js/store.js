@@ -22,7 +22,8 @@ var state = {
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
   picked: [], // 已点开的 roleId，最多 3 个
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
-  ringSpin: 0, // 环的当前角度，由玩家左右拖动决定（毫弧度累加）
+  ringSpin: 0, // 环角度，单位为弧度
+  ringMotion: null, // 仅记录玩家拖动产生的速度
   slot: "", // 从这 3 张里选中的那张，落定用
   shifting: false, // 落定进行中
   canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
@@ -120,6 +121,7 @@ function loadToday() {
       state.canRedraw = Boolean(res.canRedraw);
       state.picked = [];
       state.pickedAt = {};
+      stopRing();
       state.ringSpin = 0;
       state.slot = "";
       state.anim = { kind: state.draw ? "" : "pack", at: animation.now() };
@@ -350,26 +352,137 @@ function enterRing() {
   if (state.anim.kind !== "tear" && state.anim.kind !== "tearFinish") return;
   if (!state.anim.doneAt) return; // 还没撕通，不许进去
   state.anim = { kind: "ring", at: animation.now(), series: state.anim.series };
+  stopRing();
   state.ringSpin = 0;
   emit();
 }
 
-/**
- * 玩家左右拖动环：按手指横向位移转角，并做缓存和边界夹取。
- * 整个环是一个「盘」，转一圈没关系，这里不取模 —— 大角度留着更顺，
- * 只在数值太大时回卷，免得浮点精度越来越差。
- */
-function rotateRing(dx) {
-  if (state.anim.kind !== "ring") return;
-  var next = (state.ringSpin || 0) + dx * 0.012;
+// RING_MOTION_BEGIN
+var RING_DRAG_K = 0.012;
+var RING_V_MAX = 0.010; // rad/ms
+var RING_V_STOP = 0.00006;
+var RING_SAMPLE_MS = 45;
+var RING_FRICTION_MS = 210;
+
+function addRingAngle(delta) {
+  var next = (state.ringSpin || 0) + delta;
   // 回到 [-2π, 2π]：等价角度，手感连续
   var TAU = Math.PI * 2;
   if (next > TAU || next < -TAU) next = next % TAU;
   state.ringSpin = next;
 }
 
+function stopRing() {
+  state.ringMotion = null;
+}
+
+/** 按下即接管：停在已显示的位置，不追补未显示的滑行。 */
+function beginRing(tms) {
+  stopRing();
+  if (!state.anim || state.anim.kind !== "ring") return;
+  if (tms == null) tms = Date.now();
+  state.ringMotion = {
+    v: 0,
+    sampleAt: tms,
+    lastAt: tms,
+    dragging: true,
+    sliding: false,
+  };
+}
+
+/** 玩家左右拖动环：位移直接跟手，速度按事件间隔平滑。 */
+function rotateRing(dx, tms) {
+  if (!state.anim || state.anim.kind !== "ring") return;
+  if (!isFinite(dx)) return;
+  if (tms == null) tms = Date.now();
+
+  var m = state.ringMotion;
+  if (!m || !m.dragging) {
+    beginRing(tms);
+    m = state.ringMotion;
+  }
+
+  var dt = Math.max(0, tms - m.sampleAt);
+  var delta = dx * RING_DRAG_K;
+  addRingAngle(delta);
+
+  // 极密事件限制分母，避免一个事件产生异常高速。
+  var raw = delta / Math.max(4, dt);
+  raw = Math.max(-RING_V_MAX, Math.min(RING_V_MAX, raw));
+  var mix = 1 - Math.exp(-dt / RING_SAMPLE_MS);
+  m.v += (raw - m.v) * mix;
+  m.sampleAt = tms;
+  m.lastAt = tms;
+}
+
+/** 松手前若停顿，削弱陈旧速度；超过 120ms 视为主动停住。 */
+function releaseRing(tms, reduced) {
+  var m = state.ringMotion;
+  if (!state.anim || state.anim.kind !== "ring" ||
+      !m || !m.dragging || reduced) {
+    stopRing();
+    return false;
+  }
+  if (tms == null) tms = Date.now();
+
+  var age = Math.max(0, tms - m.sampleAt);
+  m.v = age >= 120 ? 0 : m.v * Math.exp(-age / 80);
+  m.dragging = false;
+  m.lastAt = tms;
+
+  if (Math.abs(m.v) <= RING_V_STOP) {
+    stopRing();
+    return false;
+  }
+
+  m.sliding = true;
+  return true;
+}
+
+/** 指数摩擦的解析积分，帧间隔不影响总滑行距离。 */
+function tickRing(tms, reduced) {
+  if (!state.anim || state.anim.kind !== "ring") {
+    stopRing();
+    return false;
+  }
+
+  var m = state.ringMotion;
+  if (!m || !m.sliding) return false;
+  if (reduced) {
+    stopRing();
+    return false;
+  }
+  if (tms == null) tms = Date.now();
+
+  var dt = Math.max(0, tms - m.lastAt);
+  if (dt === 0) return true;
+
+  var speed = Math.abs(m.v);
+  if (speed <= RING_V_STOP) {
+    stopRing();
+    return false;
+  }
+
+  // 最后一帧只积分到停止阈值，避免长帧多滑一截。
+  var stopDt = RING_FRICTION_MS * Math.log(speed / RING_V_STOP);
+  var usedDt = Math.min(dt, stopDt);
+  var decay = Math.exp(-usedDt / RING_FRICTION_MS);
+  addRingAngle(m.v * RING_FRICTION_MS * (1 - decay));
+
+  m.v *= decay;
+  m.lastAt = tms;
+
+  if (dt >= stopDt) {
+    stopRing();
+    return false;
+  }
+  return true;
+}
+// RING_MOTION_END
+
 /** 环里点一张：翻开的这张就是本次抽取，失败后点它可重试 */
 function flipCard(roleId) {
+  stopRing(); // 翻牌即停环，残余速度不串到下一阶段
   if (state.anim.kind !== "ring") return;
   if (state.shifting || state.draw) return;
   if (!findOffer(roleId)) return;
@@ -410,6 +523,7 @@ function confirmPick() {
       state.offer = [];
       state.picked = [];
       state.pickedAt = {};
+      stopRing();
       state.ringSpin = 0;
       state.slot = "";
       state.anim = { kind: "reveal", at: animation.now(), series: series, slotIndex: slotIndex };
@@ -460,6 +574,7 @@ function redrawToday() {
       state.offer = [];
       state.picked = [];
       state.pickedAt = {};
+      stopRing();
       state.ringSpin = 0;
       state.slot = "";
       state.anim = { kind: "pack", at: animation.now(), series: "" };
@@ -723,6 +838,10 @@ module.exports = {
   fallbackTearFinish: fallbackTearFinish,
   enterRing: enterRing,
   rotateRing: rotateRing,
+  beginRing: beginRing,
+  releaseRing: releaseRing,
+  stopRing: stopRing,
+  tickRing: tickRing,
   flipCard: flipCard,
   flipPack: flipPack,
   beginFlipDrag: beginFlipDrag,
