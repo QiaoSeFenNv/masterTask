@@ -7,10 +7,56 @@ var roles=require('../data/roles.js').roles;
 var viewer=require('./today-card.js').create();
 var item=null,headerText='',from=null,at=0,closing=false,closeFrom=null,originHeight=0;
 var OPEN_MS=240,CLOSE_MS=200;
+var REDUCED_QUERY='(prefers-reduced-motion: reduce)';
+var reducedFn=null,reducedMql=null,reducedValid=false,reducedValue=false,reducedListening=false;
+function detachReduced() {
+  if(!reducedMql) return;
+  if(reducedListening) {
+    try {
+      if(typeof reducedMql.removeEventListener==='function') reducedMql.removeEventListener('change',invalidateReduced);
+      else if(typeof reducedMql.removeListener==='function') reducedMql.removeListener(invalidateReduced);
+    } catch(_) {}
+  }
+  reducedMql=null;
+  reducedListening=false;
+}
+function invalidateReduced() {
+  detachReduced();
+  reducedValid=false;
+}
 function reduced() {
-  if(typeof matchMedia!=='function') return false;
-  var mq=matchMedia('(prefers-reduced-motion: reduce)');
-  return Boolean(mq && mq.matches);
+  var fn=typeof matchMedia==='function'?matchMedia:null;
+  if(!fn) {
+    if(reducedFn || reducedMql || reducedValid) {
+      reducedFn=null;
+      invalidateReduced();
+      reducedValue=false;
+    }
+    return false;
+  }
+  if(fn!==reducedFn || !reducedValid) {
+    detachReduced();
+    reducedFn=fn;
+    try {
+      reducedMql=matchMedia(REDUCED_QUERY) || null;
+    } catch(_) {
+      reducedMql=null;
+    }
+    reducedValue=Boolean(reducedMql && reducedMql.matches);
+    reducedValid=true;
+    if(reducedMql) {
+      try {
+        if(typeof reducedMql.addEventListener==='function') {
+          reducedMql.addEventListener('change',invalidateReduced);
+          reducedListening=true;
+        } else if(typeof reducedMql.addListener==='function') {
+          reducedMql.addListener(invalidateReduced);
+          reducedListening=true;
+        }
+      } catch(_) {}
+    }
+  }
+  return reducedListening?reducedValue:Boolean(reducedMql && reducedMql.matches);
 }
 function blend(a,b,p) {return {x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p,w:a.w+(b.w-a.w)*p,h:a.h+(b.h-a.h)*p};}
 function sample(vp) {

@@ -55,6 +55,8 @@ test('Pouch has a clean straight outline and a gold seal line',()=>{
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.001).length,0);
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.999).length,0);
   assert.ok(path.some(op=>op[0]==='lineTo'&&op[2]===0));
+  // Clean 4-side rounded rect: one straight lineTo per edge, no collinear right-edge remnants.
+  assert.deepEqual(path.filter(op=>op[0]==='lineTo').map(op=>op.slice(1)),[[0,273],[134,278],[139,5],[5,0]]);
   // One clean 1px gold line at the inner edge of each seal, and no ridge lines.
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[4]===1).length,2);
 });

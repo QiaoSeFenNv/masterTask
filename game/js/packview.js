@@ -18,7 +18,13 @@ var tearStageLayout = require("./tear-stage-layout.js");
 var packetSurface = require("./packet-surface.js");
 var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
-var tearFlights = tearFlight.plan(9);
+var tearFlightsCache = Object.create(null);
+var EMPTY_FLIGHTS = [];
+function tearFlightsFor(count) {
+  var n = count > 0 ? count : 0;
+  if (!n) return EMPTY_FLIGHTS;
+  return tearFlightsCache[n] || (tearFlightsCache[n] = tearFlight.plan(n));
+}
 
 var W = layout.W;
 var PAD = layout.PAD;
@@ -209,9 +215,10 @@ function renderTear(vp, state, anim) {
 
   // Cards leave the mouth separately, then converge on the unchanged ring slots.
   if (fin > 0) {
+    var flights = tearFlightsFor(state && state.offer ? state.offer.length : 0);
     var localPacket = { x: packet.x, y: packet.y - top, w: packet.w, h: packet.h };
-    for (var fi = 0; fi < tearFlights.length; fi++) {
-      var frame = tearFlight.sample(tearFlights[fi], fin, localPacket);
+    for (var fi = 0; fi < flights.length; fi++) {
+      var frame = tearFlight.sample(flights[fi], fin, localPacket);
       if (frame.opacity <= 0) continue;
       c.save(); c.translate(frame.x, top + frame.y); c.rotate(frame.rotation * Math.PI / 180);
       c.scale(frame.scaleX, frame.scaleY); c.globalAlpha *= frame.opacity;
@@ -425,6 +432,14 @@ var PACK_THICKNESS_SAMPLES = (function () {
   for (var i = 0; i <= PACK_SIDE_N; i++) out[i] = packThickness((i / PACK_SIDE_N) * h);
   return out;
 })();
+var PACK_THICKNESS_NORM = PACK_THICKNESS_SAMPLES.map(function (t) { return t / 8; });
+var PACK_SIDE_STOPS = [
+  [0, "#56516F"],
+  [0.45, "#191B30"],
+  [0.76, "#777B97"],
+  [0.84, "#BCC6D9"],
+  [1, "#252743"],
+];
 /** 翻面时面片中心的水平偏移：让面片+侧边的整体轮廓居中，不横移（最大厚度 8 的一半）。 */
 function packFlipShift(rect, flipP) {
   var s = Math.sin(flipP * Math.PI);
@@ -439,43 +454,56 @@ function drawPackSide(c, rect, flipP) {
   if (s < 0.02) return;
   var k = Math.max(0.015, Math.abs(Math.cos(theta)));
   var scale = rect.w / packetSurface.WIDTH;
+  var maxW = 8 * s * scale;
+  if (!(maxW > 0)) return;
   var cx = rect.x + rect.w / 2;
   var front = flipP < 0.5;
   var shift = packFlipShift(rect, flipP);
   var faceHalf = (rect.w / 2) * k;
   var seamX = front ? (cx + shift - faceHalf) : (cx + shift + faceHalf);
-  var dir = front ? -1 : 1;
+  var leftX = front ? (seamX - maxW) : seamX;
   var N = PACK_SIDE_N, i, px, py;
-  var factor = dir * s * scale;
+  var local = typeof draw.getCtx === "function" && c === draw.getCtx() &&
+    typeof draw.gradient === "function" && typeof c.translate === "function" && typeof c.scale === "function";
   c.save();
-  c.beginPath();
-  for (i = 0; i <= N; i++) {
-    px = seamX + PACK_THICKNESS_SAMPLES[i] * factor;
-    py = rect.y + (i / N) * rect.h;
-    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
-  }
-  for (i = N; i >= 0; i--) {
-    py = rect.y + (i / N) * rect.h;
-    c.lineTo(seamX, py);
-  }
-  c.closePath();
-  var maxW = 8 * s * scale;
-  var grad = c.createLinearGradient(seamX, 0, seamX + dir * maxW, 0);
-  if (front) {
-    grad.addColorStop(0, "#252743");
-    grad.addColorStop(0.16, "#BCC6D9");
-    grad.addColorStop(0.24, "#777B97");
-    grad.addColorStop(0.55, "#191B30");
-    grad.addColorStop(1, "#56516F");
+  if (local) {
+    // 正反面屏幕空间从左到右都是同一条渐变，始终用正缩放 scale(maxW, 1) 避免负缩放 CTM。
+    c.translate(leftX, rect.y);
+    c.scale(maxW, 1);
+    c.beginPath();
+    for (i = 0; i <= N; i++) {
+      px = front ? (1 - PACK_THICKNESS_NORM[i]) : PACK_THICKNESS_NORM[i];
+      py = (i / N) * rect.h;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    var seamLocalX = front ? 1 : 0;
+    for (i = N; i >= 0; i--) {
+      py = (i / N) * rect.h;
+      c.lineTo(seamLocalX, py);
+    }
+    c.closePath();
+    c.fillStyle = draw.gradient(0, 0, 1, 0, PACK_SIDE_STOPS);
+    c.fill();
   } else {
-    grad.addColorStop(0, "#56516F");
-    grad.addColorStop(0.45, "#191B30");
-    grad.addColorStop(0.76, "#777B97");
-    grad.addColorStop(0.84, "#BCC6D9");
-    grad.addColorStop(1, "#252743");
+    var factor = (front ? -1 : 1) * s * scale;
+    c.beginPath();
+    for (i = 0; i <= N; i++) {
+      px = seamX + PACK_THICKNESS_SAMPLES[i] * factor;
+      py = rect.y + (i / N) * rect.h;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    for (i = N; i >= 0; i--) {
+      py = rect.y + (i / N) * rect.h;
+      c.lineTo(seamX, py);
+    }
+    c.closePath();
+    var grad = c.createLinearGradient(leftX, 0, leftX + maxW, 0);
+    for (i = 0; i < PACK_SIDE_STOPS.length; i++) {
+      grad.addColorStop(PACK_SIDE_STOPS[i][0], PACK_SIDE_STOPS[i][1]);
+    }
+    c.fillStyle = grad;
+    c.fill();
   }
-  c.fillStyle = grad;
-  c.fill();
   c.restore();
 }
 /** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */

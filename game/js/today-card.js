@@ -35,6 +35,57 @@ function shrinkCanvas(canvas) {
   if (!canvas) return;
   try { canvas.width = 1; canvas.height = 1; } catch (_) {}
 }
+var REDUCED_QUERY = '(prefers-reduced-motion: reduce)';
+var reducedFn = null, reducedMql = null, reducedValid = false, reducedValue = false, reducedListening = false;
+function detachReduced() {
+  if (!reducedMql) return;
+  if (reducedListening) {
+    try {
+      if (typeof reducedMql.removeEventListener === 'function') reducedMql.removeEventListener('change', invalidateReduced);
+      else if (typeof reducedMql.removeListener === 'function') reducedMql.removeListener(invalidateReduced);
+    } catch (_) {}
+  }
+  reducedMql = null;
+  reducedListening = false;
+}
+function invalidateReduced() {
+  detachReduced();
+  reducedValid = false;
+}
+function reducedMotion() {
+  var fn = typeof matchMedia === 'function' ? matchMedia : null;
+  if (!fn) {
+    if (reducedFn || reducedMql || reducedValid) {
+      reducedFn = null;
+      invalidateReduced();
+      reducedValue = false;
+    }
+    return false;
+  }
+  if (fn !== reducedFn || !reducedValid) {
+    detachReduced();
+    reducedFn = fn;
+    try {
+      reducedMql = matchMedia(REDUCED_QUERY) || null;
+    } catch (_) {
+      reducedMql = null;
+    }
+    reducedValue = Boolean(reducedMql && reducedMql.matches);
+    reducedValid = true;
+    if (reducedMql) {
+      try {
+        if (typeof reducedMql.addEventListener === 'function') {
+          reducedMql.addEventListener('change', invalidateReduced);
+          reducedListening = true;
+        } else if (typeof reducedMql.addListener === 'function') {
+          reducedMql.addListener(invalidateReduced);
+          reducedListening = true;
+        }
+      } catch (_) {}
+    }
+  }
+  return reducedListening ? reducedValue : Boolean(reducedMql && reducedMql.matches);
+}
 function createViewer(config) {
 var holo=config && config.holo ? holoCard.createHoloState() : null;
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
@@ -58,11 +109,6 @@ assets.onLoad(function () {
   }
 });
 
-function reducedMotion() {
-  if (typeof matchMedia !== 'function') return false;
-  var mq = matchMedia('(prefers-reduced-motion: reduce)');
-  return Boolean(mq && mq.matches);
-}
 function sync(state) {
   var next = state && state.draw && state.draw.role ? state.draw.date + ':' + state.draw.role.id + ':' + (state.draw.seed || '') : '';
   if (next !== key) {

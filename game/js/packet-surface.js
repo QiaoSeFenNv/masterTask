@@ -17,8 +17,6 @@ function paint(c,image,rect,series,options) {
     c.quadraticCurveTo(0,height,r,height);
     c.lineTo(width-r,height);
     c.quadraticCurveTo(width,height,width,height-r);
-    c.lineTo(width,52);
-    c.lineTo(width,41);
     c.lineTo(width,r);
     c.quadraticCurveTo(width,0,width-r,0);
     c.lineTo(r,0);
