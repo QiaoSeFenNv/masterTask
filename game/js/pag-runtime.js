@@ -2,7 +2,9 @@
 var env = require("./env.js");
 var draw = require("./draw.js");
 var cardface = require("./cardface.js");
+var assets = require("./assets.js");
 var template = require("./pag-template.js");
+var ROLE_WAIT_MS = 2500;
 var runtimePromise = null;
 var sdkPromise = null;
 var BASE64_TABLE = null;
@@ -105,6 +107,7 @@ function roleBitmap(role) {
 function destroy(resource) {
   if (!resource || resource.destroyed) return;
   resource.destroyed = true;
+  resource.portraitImage = null;
   var handles = [resource.view, resource.file, resource.image];
   for (var i = 0; i < handles.length; i++) {
     if (handles[i] && typeof handles[i].destroy === "function") {
@@ -122,10 +125,18 @@ function destroy(resource) {
     if (canvases[j]) { canvases[j].width = 1; canvases[j].height = 1; }
   }
 }
+function isStale(resource, role) {
+  if (!resource || !role || !role.id || typeof assets.peekRole !== "function") return false;
+  var current = assets.peekRole(role.id);
+  return Boolean(current && resource.portraitImage !== current);
+}
 function create(role) {
+  var portraitReady = role && role.id && typeof assets.waitRole === "function"
+    ? assets.waitRole(role.id, ROLE_WAIT_MS)
+    : Promise.resolve(null);
   return preload().then(function (runtime) {
     var sdk = runtime.sdk;
-    var resource = { view: null, file: null, image: null, canvas: null, glCanvas: null, bitmap: null, gl: null };
+    var resource = { view: null, file: null, image: null, canvas: null, glCanvas: null, bitmap: null, gl: null, portraitImage: null };
     return sdk.PAGFile.load(runtime.bytes).then(function (file) {
       resource.file = file;
       if (file.width() !== template.width || file.height() !== template.height ||
@@ -139,9 +150,12 @@ function create(role) {
           if (cardLayer.layerName() !== template.card.layerName) throw new Error("PAG card layer name mismatch");
         } finally { cardLayer.destroy(); }
       } finally { layers.delete(); }
+      return portraitReady;
+    }).then(function () {
+      resource.portraitImage = role && role.id && typeof assets.peekRole === "function" ? assets.peekRole(role.id) : null;
       resource.bitmap = roleBitmap(role);
       resource.image = sdk.PAGImage.fromSource(resource.bitmap);
-      file.replaceImage(template.card.imageIndex, resource.image);
+      resource.file.replaceImage(template.card.imageIndex, resource.image);
       // SDK 4.3.51 applies device DPR in PAGView.init. Bound the final GL buffer to 2x.
       var dpr = Math.max(1, env.size().pixelRatio || 1);
       var scale = Math.min(2, dpr);
@@ -151,7 +165,7 @@ function create(role) {
         depth: false, stencil: false, antialias: false,
       });
       if (!resource.gl) throw new Error("PAG WebGL context is unavailable");
-      return sdk.PAGView.init(file, resource.glCanvas, { firstFrame: false });
+      return sdk.PAGView.init(resource.file, resource.glCanvas, { firstFrame: false });
     }).then(function (view) {
       resource.view = view;
       resource.durationMs = template.durationMs;
@@ -193,6 +207,7 @@ module.exports = {
   preloadSdk: preloadSdk,
   decodeBase64: decodeBase64,
   makeCanvas: makeCanvas,
+  isStale: isStale,
   create: create,
   flush: flush,
   destroy: destroy,

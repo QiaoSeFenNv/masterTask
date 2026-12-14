@@ -50,7 +50,9 @@ function createController(adapter) {
   function prepare(role) {
     var nextKey = roleKey(role);
     if (!nextKey || !adapter.supported()) return Promise.resolve(false);
-    if (nextKey === key) return preparePromise || Promise.resolve(Boolean(resource));
+    var stale = !pending && resource && token === null &&
+      typeof adapter.isStale === "function" && adapter.isStale(resource, role);
+    if (nextKey === key && !stale) return preparePromise || Promise.resolve(Boolean(resource));
     var requested = ++revision;
     key = nextKey;
     pending = true;

@@ -103,6 +103,15 @@ const toasts = [];
 const vibrations = [];
 let drawRequests = 0;
 
+const mockWindowInfo = () => ({
+  windowWidth: 375,
+  windowHeight: 812,
+  screenWidth: 375,
+  screenHeight: 812,
+  pixelRatio: 2,
+  safeArea: { top: 44, bottom: 778 },
+});
+
 const fakeWx = {
   getStorageSync: (k) => (storage.has(k) ? storage.get(k) : ""),
   setStorageSync: (k, v) => storage.set(k, v),
@@ -110,14 +119,8 @@ const fakeWx = {
   login: ({ success }) => success({ code: "game_test_" + Date.now() }),
   createCanvas: () => fakeCanvas,
   createOffscreenCanvas: fakeOffscreen,
-  getSystemInfoSync: () => ({
-    windowWidth: 375,
-    windowHeight: 812,
-    screenWidth: 375,
-    screenHeight: 812,
-    pixelRatio: 2,
-    safeArea: { top: 44, bottom: 778 },
-  }),
+  getWindowInfo: mockWindowInfo,
+  getSystemInfoSync: mockWindowInfo,
   request({ url, method = "GET", data, header, success, fail }) {
     if (method === "POST" && new URL(url).pathname === "/api/draw") drawRequests++;
     fetch(url, {
@@ -168,88 +171,26 @@ const run = async () => {
   const vp = env.viewport();
   check("视口按 375 设计稿折算", vp.width === 375 && vp.height === 812, JSON.stringify(vp));
 
-  /* 0. 时段背景:三段边界 + 主题跟着换 + 渲染不崩 */
+  /* 0. 唯一明亮主题：渲染不崩且为浅底深字 */
   {
-    const dt = (h) => new Date(2026, 10, 20, h, 0, 0);
-    const ph = require(resolve(ROOT, "game/js/dayphase.js"));
-    check("5 点算夜晚", ph.phaseAt(dt(5)) === "night", ph.phaseAt(dt(5)));
-    check("6 点进入早上", ph.phaseAt(dt(6)) === "morning", ph.phaseAt(dt(6)));
-    check("11 点仍是早上", ph.phaseAt(dt(11)) === "morning", ph.phaseAt(dt(11)));
-    check("12 点进入中午", ph.phaseAt(dt(12)) === "midday", ph.phaseAt(dt(12)));
-    check("17 点仍是中午", ph.phaseAt(dt(17)) === "midday", ph.phaseAt(dt(17)));
-    check("18 点回到夜晚", ph.phaseAt(dt(18)) === "night", ph.phaseAt(dt(18)));
-
     const th = require(resolve(ROOT, "game/js/theme.js"));
-    const bgOf = {};
-    for (const p of ["night", "morning", "midday"]) {
-      th.apply(p);
-      bgOf[p] = th.bg;
-      ops.length = 0;
-      app.render();
-      check("「" + p + "」主题能渲染不抛错", ops.length > 0, "ops=" + ops.length);
-    }
-    check("三套底色互不相同", new Set(Object.values(bgOf)).size === 3, JSON.stringify(bgOf));
-
-    // 亮色主题必须是浅底深字，避免白底白字
-    th.apply("morning");
+    th.apply();
+    ops.length = 0;
+    app.render();
+    check("明亮主题能渲染不抛错", ops.length > 0, "ops=" + ops.length);
     const lum = (hex) => {
       const n = parseInt(hex.slice(1), 16);
       return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114;
     };
-    check("早上是浅底深字", lum(th.bg) > 200 && lum(th.text) < 80, th.bg + " / " + th.text);
-    th.apply("midday");
-    check("中午是浅底深字", lum(th.bg) > 200 && lum(th.text) < 80, th.bg + " / " + th.text);
-    th.apply("night");
-    check("晚上是深底浅字", lum(th.bg) < 60 && lum(th.text) > 200, th.bg + " / " + th.text);
+    check("明亮主题是浅底深字", lum(th.bg) > 200 && lum(th.text) < 80, th.bg + " / " + th.text);
   }
 
-  /* 0b. 背景模式：自动 ↔ 手动，循环顺序 + 记忆 + 按钮可点 */
+  /* 0b. 背景模式：固定明亮 */
   {
     const bgm = require(resolve(ROOT, "game/js/bg.js"));
-
-    bgm.setMode("auto");
-    check("默认回到自动模式", bgm.current() === "auto", bgm.current());
-
-    // 循环顺序：auto → morning → midday → night → auto
-    const seen = [];
-    for (let i = 0; i < 4; i++) {
-      bgm.cycle();
-      seen.push(bgm.current());
-    }
-    check(
-      "点一下按 晨雾→晴空→深空→自动 循环",
-      seen.join(",") === "morning,midday,night,auto",
-      seen.join(",")
-    );
-
-    // 手动模式下不看钟：钉死深空，主题就该是深空
-    bgm.setMode("night");
-    check("手动选深空后不看钟", bgm.resolve() === "night", bgm.resolve());
-    check("深空模式套用深色底", require(resolve(ROOT, "game/js/theme.js")).bg === "#070b16", "");
-
-    bgm.setMode("morning");
-    check("手动选晨雾后是浅色底", bgm.resolve() === "morning");
-
-    // 选择要落盘
-    bgm.cycle(); // morning → midday
-    check("切换后的模式存进了本地", storage.get("roles_bg_mode") === "midday", String(storage.get("roles_bg_mode")));
-
-    // 按钮文字
-    bgm.setMode("auto");
-    check("自动模式按钮显示当前时段", /^自动 · [晨午夜]$/.test(bgm.label()), bgm.label());
-    bgm.setMode("midday");
-    check("手动模式按钮显示那套名字", bgm.label() === "晴空", bgm.label());
-
-    // 点按钮真的能切
-    bgm.setMode("auto");
-    app.render();
-    const btn = layout.bgButtonRect(vp);
-    app.dispatch(btn.x + btn.w / 2, btn.y + btn.h / 2);
-    check("点右上角按钮切到下一套", bgm.current() === "morning", bgm.current());
-    check("切完按钮文字跟着变", bgm.label() === "晨雾", bgm.label());
-
-    // 收尾：回到自动，免得影响后面的断言
-    bgm.setMode("auto");
+    bgm.apply();
+    check("背景模式固定为明亮", bgm.current() === "light" && bgm.resolve() === "light", bgm.current());
+    check("背景标签为明亮", bgm.label() === "明亮", bgm.label());
   }
 
   /* 1. 首屏(loading)可渲染 */
@@ -795,13 +736,6 @@ const run = async () => {
   });
   check("卡牌操作不修改抽卡、任务或手记记录", JSON.stringify(store.state.draw)===records);
 
-  /* 6. 保留服务端任务接口的回归检查，不在卡牌上提供记录控件。 */
-  const task=store.state.draw.tasks[0], before=task.done;
-  await store.toggleTask(task.id);
-  check("任务接口仍可切换勾选", task.done===!before);
-  await store.toggleTask(task.id);
-  check("任务接口再调可还原", task.done===before);
-
   /* 7. tab 切换 */
   const tabs = view.tabbarRects(vp);
   app.dispatch(tabs[1].x + 10, tabs[1].y + 10);
@@ -902,50 +836,6 @@ const run = async () => {
   /* 10. 回今日 */
   app.dispatch(tabs[0].x + 10, tabs[0].y + 10);
   check("切回今日", store.state.tab === "today");
-
-  /* 11. 重新抽卡（测试环境的临时口子）：作废今天的卡，重新发一包 */
-  if (store.state.canRedraw) {
-    ops.length = 0;
-    app.render();
-
-    const tasksN = store.state.draw.tasks.length;
-    const rb = layout.redrawButtonRect(tasksN);
-    rb.y += layout.contentTop(vp) - store.state.scroll;
-
-    check("极简今日页不显示重新抽卡按钮", !ops.some((o) => o[0] === "fillText" && o[1] === "重新抽一次"), "");
-    const foot = layout.todayFootRect(tasksN);
-    check("按钮排在页脚下方", rb.y > layout.contentTop(vp) + foot.y + foot.h, rb.y + " vs " + (layout.contentTop(vp) + foot.y + foot.h));
-    check("按钮内容高度把按钮算进去了", layout.todayContentHWithRedraw(tasksN, true) > layout.todayContentH(tasksN), "");
-    check("不开重抽时高度不变", layout.todayContentHWithRedraw(tasksN, false) === layout.todayContentH(tasksN), "");
-
-    await store.redrawToday();
-    await sleep(1500);
-    check("重抽后回到未落定", !store.state.draw, "draw=" + Boolean(store.state.draw));
-    check("重抽后重新摊开十张", store.state.offer.length === 10, String(store.state.offer.length));
-    check("重抽后回到选卡包", store.stage() === "pack", store.stage());
-
-    // 再抽一次，确认可以反复抽
-    store.chooseSeries("deep");
-    store.enterTear();
-    store.swipeTear(require(resolve(ROOT, "game/js/pack.js")).TEAR_SWIPE * 2);
-    store.state.anim.doneAt = Date.now() - 2000;
-    app.render();
-    // Wait for the actual new extraction duration before selecting, without changing assertions.
-    app.render(store.state.anim.doneAt + store.state.anim.finishMs + 20);
-    const ids = store.state.offer.slice(0, 3).map((o) => o.id);
-    ids.forEach((id) => store.flipCard(id));
-    store.state.anim.at = Date.now() - 2000;
-    app.render();
-    store.selectSlot(ids[0]);
-    await store.confirmPick();
-    await sleep(400);
-    check("重抽后还能再落定一次", Boolean(store.state.draw), "draw=" + Boolean(store.state.draw));
-    check("重抽后落定的就是刚选的那张", store.state.draw && store.state.draw.role.id === ids[0], JSON.stringify(store.state.draw && store.state.draw.role.id));
-    app.render(store.state.anim.at + require(resolve(ROOT, "game/js/pack.js")).REVEAL_MS + 20);
-    check("丢帧后揭晓自动结束", store.stage() === "" && Boolean(store.state.draw));
-  } else {
-    check("生产环境不给重抽按钮", !store.state.canRedraw, "");
-  }
 
   const failed = results.filter((r) => !r.ok);
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " passed" + (failed.length ? ", " + failed.length + " failed" : "  ✅"));

@@ -159,3 +159,133 @@ test('WeChat errMsg survives the failure path for actionable SDK diagnostics',as
   assert.equal(controller.paint(ctx,{},role('a'),geometry,.5),false);
   await controller.release();
 });
+
+test('stale PAG bitmap rebuilds when portrait arrives before reveal, never mid-reveal',async()=>{
+  let stale=false;
+  const {controller,calls,ctx}=fixture({isStale:()=>stale});
+  // Inject isStale onto adapter via createController directly.
+  const customCalls={created:[],destroyed:[]};
+  const custom=createController({
+    supported:()=>true,
+    preload:()=>Promise.resolve(),
+    isStale:()=>stale,
+    create:input=>{customCalls.created.push(input.id);return Promise.resolve({id:input.id,canvas:{id:input.id},durationMs:1000,frameRate:60});},
+    flush:()=>Promise.resolve(),
+    destroy:r=>{if(r)customCalls.destroyed.push(r.id);},
+  });
+  await custom.prepare(role('a'));
+  assert.deepEqual(customCalls.created,['a']);
+  stale=true;
+  await custom.prepare(role('a'));
+  assert.deepEqual(customCalls.created,['a','a']);
+  assert.deepEqual(customCalls.destroyed,['a']);
+  stale=false;
+  await custom.prepare(role('a'));
+  assert.deepEqual(customCalls.created,['a','a']);
+  // Once reveal begins, a stale signal must not tear down the active reveal mid-flight.
+  assert.equal(custom.paint(ctx,{},role('a'),geometry,0),true);
+  stale=true;
+  await custom.prepare(role('a'));
+  assert.deepEqual(customCalls.created,['a','a']);
+  await custom.release();
+  await controller.release();
+  assert.deepEqual(calls.created,[]);
+});
+
+test('pag-runtime waits for target role portrait before baking roleBitmap and detects stale fallback',async()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const vm=require('node:vm');
+  function load(file,deps,globals={}) {
+    const context={
+      module:{exports:{}},Date,console,Promise,Uint8Array,ArrayBuffer,Math,Set,Map,
+      setTimeout,clearTimeout,
+      require:name=>{
+        if(!(name in deps)) throw new Error('unexpected require: '+name);
+        return deps[name];
+      },
+      ...globals,
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context,{filename:file});
+    return context.module.exports;
+  }
+  const requests=[];
+  const mockWx={
+    getFileSystemManager:()=>({}),
+    createImage:()=>{
+      const img={width:512,height:768};
+      Object.defineProperty(img,'src',{set(src){img.source=src;requests.push(img);}});
+      return img;
+    },
+    createOffscreenCanvas:({type,width,height})=>{
+      const c={width,height,type,getContext:kind=>kind==='webgl'
+        ? {getExtension:()=>({loseContext(){}})}
+        : {setTransform(){},clearRect(){},drawImage(){},globalCompositeOperation:'source-over'}};
+      return c;
+    },
+  };
+  const fakeEnv={getWx:()=>mockWx,size:()=>({width:375,height:812,pixelRatio:2})};
+  const assets=load('game/js/assets.js',{'./env.js':fakeEnv});
+
+  // preloadRole loads only the portrait without pulling bg-joy.
+  assert.equal(assets.preloadRole('shenhuo'),null);
+  assert.equal(requests.length,1);
+  assert.match(requests[0].source,/role-shenhuo\.jpg$/);
+  assert.equal(assets.peekRole('shenhuo'),null);
+
+  const paintedWith=[];
+  const fakeDraw={
+    getCanvas:()=>null,
+    withCanvas:(bitmap,fn)=>fn(bitmap.getContext('2d')),
+  };
+  const fakeCardface={
+    paint:(x,y,w,h,r,roleArg)=>{ paintedWith.push(assets.peekRole(roleArg.id)); },
+  };
+  const template=require('../game/js/pag-template.js');
+  const fakeSdk={
+    PAGFile:{
+      load:async()=>({
+        width:()=>template.width,height:()=>template.height,
+        duration:()=>template.durationMs*1000,frameRate:()=>template.frameRate,
+        numImages:()=>1,
+        getLayersByEditableIndex:()=>({size:()=>1,get:()=>({layerName:()=>template.card.layerName,destroy(){}}),delete(){}}),
+        replaceImage(){},destroy(){},
+      }),
+    },
+    PAGImage:{fromSource:bitmap=>({bitmap,destroy(){}})},
+    PAGView:{init:async()=>({setProgress(){},flush:async()=>true,destroy(){}})},
+  };
+  const runtime=load('game/js/pag-runtime.js',{
+    './env.js':fakeEnv,
+    './draw.js':fakeDraw,
+    './cardface.js':fakeCardface,
+    './assets.js':assets,
+    './pag-template.js':template,
+    '../vendor/pag/libpag.js':{PAGInit:async()=>fakeSdk},
+    '../data/reveal-pag.js':{encoding:'base64',data:'AAAA',byteLength:3},
+  },{WXWebAssembly:{instantiate(){}}});
+
+  const creating=runtime.create(role('shenhuo','沈火'));
+  await turn();
+  // Still waiting for portrait onload; roleBitmap must not bake the unloaded fallback yet.
+  assert.equal(paintedWith.length,0);
+  requests[0].onload();
+  const res=await creating;
+  assert.equal(paintedWith.length,1);
+  assert.equal(paintedWith[0],requests[0],'roleBitmap baked after real portrait loaded');
+  assert.equal(runtime.isStale(res,role('shenhuo','沈火')),false);
+  assert.equal(runtime.isStale({...res,portraitImage:null},role('shenhuo','沈火')),true);
+  runtime.destroy(res);
+
+  // Portrait error settles waitRole immediately without stalling the 620ms reveal window.
+  const failing=runtime.create(role('bailu','白露'));
+  await turn();
+  const bailuImg=requests.find(r=>/role-bailu\.jpg$/.test(r.source));
+  assert.ok(bailuImg);
+  bailuImg.onerror();
+  const resFail=await failing;
+  assert.equal(paintedWith.length,2);
+  assert.equal(paintedWith[1],null);
+  assert.equal(runtime.isStale(resFail,role('bailu','白露')),false);
+  runtime.destroy(resFail);
+});

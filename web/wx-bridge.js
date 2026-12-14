@@ -85,13 +85,17 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     };
     globalThis.WXWebAssembly = facade;
   }
+  function windowInfo() {
+    const width = surface.clientWidth, height = surface.clientHeight;
+    return {windowWidth: width, windowHeight: height, screenWidth: width, screenHeight: height,
+      pixelRatio: Math.max(1, Math.min(2, devicePixelRatio || 1)),
+      safeArea: {top: 16, bottom: height - 12}};
+  }
   globalThis.wx = {
     env: {USER_DATA_PATH: '/preview-cache'},
+    getWindowInfo: windowInfo,
     getSystemInfoSync() {
-      const width = surface.clientWidth, height = surface.clientHeight;
-      return {windowWidth: width, windowHeight: height, screenWidth: width, screenHeight: height,
-        pixelRatio: Math.max(1, Math.min(2, devicePixelRatio || 1)),
-        safeArea: {top: 16, bottom: height - 12}, platform: 'web', system: navigator.platform || 'Web'};
+      return {...windowInfo(), platform: 'web', system: navigator.platform || 'Web'};
     },
     getStorageSync(key) {
       try { return localStorage.getItem('roles.web.wx.' + key) || ''; } catch (_) { return transientStorage.get(key) || ''; }

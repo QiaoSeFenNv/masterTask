@@ -1,8 +1,7 @@
 /**
- * 开卡包过场：选系列 → 撕开 → 九张环形 → 点一张 → 飞起落定 → 揭晓。
+ * 开卡包过场：卡包展示 → 撕开 → 九张环形 → 翻一张 → 飞起落定 → 揭晓。
  *
- * 只画，不改状态。需要推进状态的地方（比如飞行结束进入可选），
- * 回调 store 的对应方法。
+ * 只画，不改状态。阶段推进（比如飞行结束自动确认落定）由 app 回调 store 的对应方法。
  */
 
 var draw = require("./draw.js");
@@ -99,7 +98,7 @@ function cardBack(x, y, w, h, r, series, alpha) {
 /** 卡面：角色立绘 + 渐变兜底 + 边框 */
 var cardFace = require("./cardface.js").paint;
 
-/* ---------------- 阶段一：选系列 ---------------- */
+/* ---------------- 阶段一：卡包展示 ---------------- */
 
 /** A shared packet surface for the picker and its movement into the tear stage. */
 function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
@@ -685,7 +684,7 @@ function topPose(start, dst, targetTop, at, time, reduced) {
 /** 单张飞起：翻开的牌飞到上方，随后自动确认。 */
 
 function renderTop(vp, state, anim) {
-  // 最后一张翻完之前继续画整个环，不能把等待时间画成一张静止的卡背。
+  // 翻面完成之前继续画整个环，不能把等待时间画成一张静止的卡背。
   if (now() < anim.at) return renderRing(vp, state, anim);
   var top = layout.contentTop(vp);
   var targetTop = layout.pickTop(vp);
@@ -721,7 +720,7 @@ function renderTop(vp, state, anim) {
   return { zones: [], contentH: layout.pickContentH(), done: animation.progress(anim.at, pack.TOP_MS) >= 1 };
 }
 
-/* ---------------- 阶段六：落定揭晓 ---------------- */
+/* ---------------- 阶段五：落定揭晓 ---------------- */
 
 function renderReveal(vp, state, anim) {
   var c = draw.getCtx();

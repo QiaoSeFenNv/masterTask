@@ -10,7 +10,8 @@ const roles = require('../game/data/roles.js').roles;
 
 function setup(images = true) {
   const requests = [], ops = [];
-  const wx = { getSystemInfoSync: () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2}) };
+  const win = () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2});
+  const wx = { getWindowInfo: win, getSystemInfoSync: win };
   if (images) wx.createImage = () => {
     const image = {width: 512, height: 768};
     Object.defineProperty(image, 'src', {set(src) { image.source = src; requests.push(image); }});

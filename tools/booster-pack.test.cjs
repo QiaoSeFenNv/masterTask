@@ -15,7 +15,8 @@ function context() {
   return {c,ops};
 }
 function setup(height) {
-  env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:0,bottom:height}})});
+  const win=()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:0,bottom:height}});
+  env.setWx({getWindowInfo:win,getSystemInfoSync:win});
   const result=context();draw.init({width:750,height:height*2,getContext:()=>result.c});
   return {...result,vp:env.viewport(),state:{status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'pack'},scroll:0}};
 }
@@ -113,7 +114,7 @@ test('The sealed booster and its tear instruction stay above navigation on a sma
 });
 
 test('Actual 320px browser safe-area metrics leave a readable gap beneath the sealed pack',()=>{
-  const height=543.75;env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:18.75,bottom:height-14.0625}})});
+  const height=543.75,win=()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:18.75,bottom:height-14.0625}});env.setWx({getWindowInfo:win,getSystemInfoSync:win});
   const {c,ops}=context();draw.init({width:750,height:height*2,getContext:()=>c});
   const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'tear',series:'joy',p:0}};
   require('../game/js/packview.js').render(vp,state);

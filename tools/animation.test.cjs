@@ -182,9 +182,6 @@ function storeWith(api, feedback = []) {
     "./pack.js": pack,
     "./animation.js": animation,
     "./sfx.js": { play: (name) => feedback.push(name) },
-    "./scratch.js": require("../game/js/scratch.js"),
-    "./env.js": {getWx: () => null},
-
   });
   Object.assign(store.state, {
     status: "ready", draw: null, offer: [{ id: "a" }, { id: "b" }, { id: "c" }],
@@ -410,4 +407,175 @@ test("particles stay bounded and light effects restore canvas opacity", () => {
   assert.equal(ctx.globalAlpha, 0.7);
   effects.burst(rect, 1, "#ffffff", 1);
   assert.equal(particles, effects.MAX_PARTICLES);
+});
+
+test("env.js prefers wx.getWindowInfo and falls back to wx.getSystemInfoSync", () => {
+  const envMod = loadModule("game/js/env.js", {}, { process });
+  // Default Node mock exposes both getWindowInfo and getSystemInfoSync.
+  const mockWx = envMod.getWx();
+  assert.equal(typeof mockWx.getWindowInfo, "function");
+  assert.equal(typeof mockWx.getSystemInfoSync, "function");
+
+  let winCalls = 0, sysCalls = 0;
+  envMod.setWx({
+    getWindowInfo: () => { winCalls++; return { windowWidth: 400, windowHeight: 800, pixelRatio: 3, safeArea: { top: 48, bottom: 766 } }; },
+    getSystemInfoSync: () => { sysCalls++; return { windowWidth: 320, windowHeight: 568, pixelRatio: 2, safeArea: { top: 20, bottom: 568 } }; },
+  });
+  let m = envMod.refreshMetrics();
+  assert.equal(winCalls, 1);
+  assert.equal(sysCalls, 0);
+  assert.deepEqual({ ...m }, { width: 400, height: 800, pixelRatio: 3, safeTop: 48, safeBottom: 34 });
+
+  // Missing getWindowInfo falls back to getSystemInfoSync.
+  envMod.setWx({
+    getSystemInfoSync: () => { sysCalls++; return { windowWidth: 320, windowHeight: 568, pixelRatio: 2, safeArea: { top: 20, bottom: 568 } }; },
+  });
+  m = envMod.refreshMetrics();
+  assert.equal(sysCalls, 1);
+  assert.deepEqual({ ...m }, { width: 320, height: 568, pixelRatio: 2, safeTop: 20, safeBottom: 0 });
+
+  // Throwing getWindowInfo falls back to getSystemInfoSync.
+  envMod.setWx({
+    getWindowInfo: () => { throw new Error("not supported"); },
+    getSystemInfoSync: () => { sysCalls++; return { windowWidth: 360, windowHeight: 640, pixelRatio: 2, safeArea: { top: 24, bottom: 640 } }; },
+  });
+  m = envMod.refreshMetrics();
+  assert.equal(sysCalls, 2);
+  assert.deepEqual({ ...m }, { width: 360, height: 640, pixelRatio: 2, safeTop: 24, safeBottom: 0 });
+});
+
+test("layout.sheetRect clamps ultra-short viewports without altering normal screens", () => {
+  const layout = require("../game/js/layout.js");
+  // Normal screens keep exact legacy geometry.
+  assert.deepEqual(layout.sheetRect({ width: 375, height: 812, safeTop: 44, safeBottom: 34 }), { x: 0, y: 238, w: 375, h: 520 });
+  assert.deepEqual(layout.sheetRect({ width: 375, height: 667, safeTop: 20, safeBottom: 0 }), { x: 0, y: 127, w: 375, h: 520 });
+  assert.deepEqual(layout.sheetRect({ width: 375, height: 540, safeTop: 0, safeBottom: 0 }), { x: 0, y: 0, w: 375, h: 520 });
+
+  // Short / ultra-short viewports clamp y >= safeTop >= 0 and keep close control inside viewport.
+  for (const vp of [
+    { width: 375, height: 539, safeTop: 0, safeBottom: 0 },
+    { width: 375, height: 480, safeTop: 0, safeBottom: 0 },
+    { width: 375, height: 460, safeTop: 20, safeBottom: 0 },
+    { width: 375, height: 500, safeTop: 44, safeBottom: 34 },
+    { width: 375, height: 543.75, safeTop: 18.75, safeBottom: 14.0625 },
+  ]) {
+    const r = layout.sheetRect(vp);
+    assert.ok(r.y >= 0, "y must not be negative for h=" + vp.height);
+    assert.ok(r.y >= vp.safeTop, "y must respect safeTop for h=" + vp.height);
+    assert.ok(r.h > 0, "height stays positive for h=" + vp.height);
+    assert.ok(r.y + r.h <= vp.height - vp.safeBottom - 20 + 1e-9, "bottom respects safeBottom margin for h=" + vp.height);
+  }
+});
+
+test("renderSheet caches static glass backdrop across card drag and flip frames", () => {
+  const layout = require("../game/js/layout.js");
+  const theme = require("../game/js/theme.js");
+  const holoCard = require("../game/js/holo-card.js");
+  let captures = 0, glassPaints = 0, cardDraws = 0, backdropTexts = 0;
+  const assetListeners = [];
+  function makeCtx(onDraw) {
+    return new Proxy({
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      measureText: (s) => ({ width: String(s).length * 6 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage: (...args) => onDraw("drawImage", args),
+      fillText: (...args) => onDraw("fillText", args),
+    }, { get(t, k) { return k in t ? t[k] : () => {}; } });
+  }
+  const offscreens = [];
+  const mainOps = [];
+  const mainCtx = makeCtx((op, args) => mainOps.push([op, args]));
+  const mainCanvas = { width: 750, height: 1624, getContext: () => mainCtx };
+  const fakeWx = {
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } }),
+    createOffscreenCanvas: ({ width, height }) => {
+      const ops = [];
+      const ctx = makeCtx((op, args) => {
+        ops.push([op, args]);
+        if (op === "fillText") backdropTexts++;
+      });
+      const cv = { width, height, ops, getContext: () => ctx };
+      offscreens.push(cv);
+      return cv;
+    },
+  };
+  const fakeEnv = {
+    DESIGN_WIDTH: 375,
+    getWx: () => fakeWx,
+    size: () => ({ width: 375, height: 812, pixelRatio: 2, safeTop: 44, safeBottom: 34 }),
+    scale: () => 1,
+    viewport: () => ({ width: 375, height: 812, safeTop: 44, safeBottom: 34 }),
+  };
+  const drawMod = loadModule("game/js/draw.js", { "./env.js": fakeEnv }, { WeakMap, Map, Array });
+  drawMod.init(mainCanvas);
+  const fakeCardface = { paint: () => { cardDraws++; } };
+  const fakeGlass = {
+    capture: () => { captures++; return true; },
+    paint: () => { glassPaints++; return true; },
+  };
+  const renderMod = loadModule("game/js/render.js", {
+    "./draw.js": drawMod,
+    "./layout.js": layout,
+    "./animation.js": animation,
+    "./theme.js": theme,
+    "./env.js": fakeEnv,
+    "./today-card.js": {},
+    "./cardface.js": fakeCardface,
+    "./holo-card.js": holoCard,
+    "./role-art.js": {},
+    "./assets.js": { onLoad: (fn) => assetListeners.push(fn), role: () => null },
+    "./glass.js": fakeGlass,
+  }, { Math, JSON, Array, Object, String });
+
+  const vp = fakeEnv.viewport();
+  const sel = { id: "shenhuo", name: "沈火", tagline: "火候到了", intro: "介绍文案", times: 2, gradient: ["#111", "#222"] };
+  const cardRect = layout.sheetCardRect(vp);
+  const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
+
+  // Frame 1: builds static glass backdrop once.
+  const z1 = animation.withTime(1000, () => renderMod.renderSheet(vp, { selected: sel }));
+  assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-close"]);
+  assert.equal(captures, 1);
+  assert.equal(glassPaints, 1);
+  const initialBackdropTexts = backdropTexts;
+  assert.ok(initialBackdropTexts > 0);
+
+  // Dragging across multiple frames must NOT recapture glass or repaint static backdrop.
+  assert.equal(renderMod.sheetHolo.begin(cx, cy), true);
+  for (let i = 1; i <= 5; i++) {
+    renderMod.sheetHolo.move(cx + i * 10, cy + i * 8);
+    animation.withTime(1000 + i * 16, () => renderMod.renderSheet(vp, { selected: sel }));
+  }
+  assert.equal(captures, 1, "dragging holo card must not call glass.capture()");
+  assert.equal(glassPaints, 1, "dragging holo card must not repaint static glass");
+  assert.equal(backdropTexts, initialBackdropTexts, "dragging holo card must not repaint static text");
+  assert.ok(renderMod.sheetHolo.snapshot().nx > 0);
+
+  // Flipping to back across animation frames must NOT recapture glass either.
+  animation.withTime(1200, () => {
+    renderMod.sheetHolo.end(false, false);
+    renderMod.sheetHolo.begin(cx, cy);
+    renderMod.sheetHolo.end(false, true);
+  });
+  for (const t of [1300, 1410, 1620]) {
+    animation.withTime(t, () => renderMod.renderSheet(vp, { selected: sel }));
+  }
+  assert.equal(captures, 1, "flipping card must not call glass.capture()");
+  assert.equal(glassPaints, 1, "flipping card must not repaint static glass");
+  assert.equal(renderMod.sheetHolo.snapshot().back, true);
+
+  // Asset load invalidates static cache cleanly and recaptures once.
+  assetListeners.forEach((fn) => fn());
+  animation.withTime(1700, () => renderMod.renderSheet(vp, { selected: sel }));
+  assert.equal(captures, 2);
+  assert.equal(glassPaints, 2);
+
+  // Switching selected role recaptures once.
+  animation.withTime(1800, () => renderMod.renderSheet(vp, { selected: { ...sel, id: "bailu", name: "白露" } }));
+  assert.equal(captures, 3);
+  assert.equal(glassPaints, 3);
+  assert.equal(renderMod.sheetHolo.snapshot().back, false);
+  assert.ok(cardDraws >= 1);
 });

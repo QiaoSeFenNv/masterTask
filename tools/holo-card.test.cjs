@@ -6,7 +6,8 @@ const animation=require('../game/js/animation.js');
 const env=require('../game/js/env.js'),draw=require('../game/js/draw.js');
 const roles=require('../game/data/roles.js').roles;
 function setup() {
-  env.setWx({getSystemInfoSync:()=>({windowWidth:375,windowHeight:812,pixelRatio:2,safeArea:{top:44,bottom:778}})});
+  const win=()=>({windowWidth:375,windowHeight:812,pixelRatio:2,safeArea:{top:44,bottom:778}});
+  env.setWx({getWindowInfo:win,getSystemInfoSync:win});
   env.refreshMetrics();
   const stack=[],ops=[];
   const ctx=new Proxy({globalAlpha:1,save(){stack.push(this.globalAlpha);},restore(){this.globalAlpha=stack.pop()??1;},

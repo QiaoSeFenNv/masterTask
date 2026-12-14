@@ -8,16 +8,12 @@ var layout = require("./layout.js");
 var pack = require("./pack.js");
 var sfx = require("./sfx.js");
 var animation = require("./animation.js");
-var scratch = require("./scratch.js");
-var env = require("./env.js");
-var SCRATCH_KEY = "roles.scratch.v1";
 
 var state = {
   tab: "today", // today | calendar | collection
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
   error: "",
   date: "",
-  scratch: null, // today-only content cover; persisted by draw seed
   draw: null, // normalized by layout.normalizeDraw，落定后才有
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
   picked: [], // 已点开的 roleId，最多 1 个
@@ -26,12 +22,8 @@ var state = {
   ringMotion: null, // 仅记录玩家拖动产生的速度
   slot: "", // 本次翻开待落定的 roleId
   shifting: false, // 落定进行中
-  canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
-  anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(单张飞起) | reveal(揭晓)
+  anim: { kind: "", at: 0, series: "" }, // 过场：pack(卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(单张飞起) | reveal(揭晓)
   stats: { streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] },
-  shuffling: false,
-  noteDraft: "",
-  noteEditing: false,
   toast: "",
   toastAt: 0,
   calendar: { year: 0, month: 0, cells: [], streak: 0, loading: true, error: "" },
@@ -82,36 +74,7 @@ function resetToast() {
 
 /* ---------------- 今日 ---------------- */
 
-function saveScratch() {
-  if (!state.scratch) return;
-  try { env.getWx().setStorageSync(SCRATCH_KEY, JSON.stringify(scratch.snapshot(state.scratch))); } catch (e) { /* best-effort local progress */ }
-}
-function prepareScratch(raw) {
-  state.scratch = null;
-  if (!raw || !state.draw) return;
-  // The server seed also isolates different users and same-role development redraws.
-  var key = [raw.date, raw.role.id, raw.seed || (raw.tasks || []).map(function (t) {return t.id;}).join(",")].join(":");
-  var saved;
-  try { saved = env.getWx().getStorageSync(SCRATCH_KEY); } catch (e) { /* local storage may be unavailable */ }
-  if (typeof saved === "string") { try { saved = JSON.parse(saved); } catch (e) { saved = null; } }
-  state.scratch = scratch.restore(key, saved);
-  if ((raw.checkins || []).some(function (c) { return c.done || c.note; })) {
-    state.scratch.complete = true; state.scratch.progress = 1;
-  }
-}
-function scratchPending() { return Boolean(state.draw && state.scratch && !state.scratch.complete); }
-function scratchStroke(from, to) {
-  if (state.status !== "ready" || state.tab !== "today" || state.anim.kind === "reveal" || !scratchPending()) return false;
-  var changed = scratch.add(state.scratch, from, to);
-  if (changed) {
-    if (state.scratch.complete) saveScratch();
-    emit();
-  }
-  return changed;
-}
-
 function loadToday() {
-  saveScratch();
   var reqId = ++todayReqId;
   state.status = "loading";
   state.error = "";
@@ -127,16 +90,13 @@ function loadToday() {
       }
       state.date = res.date;
       state.draw = layout.normalizeDraw(res.drawn ? res.draw : null);
-      prepareScratch(res.drawn ? res.draw : null);
       state.offer = state.draw ? [] : res.offer || [];
-      state.canRedraw = Boolean(res.canRedraw);
       state.picked = [];
       state.pickedAt = {};
       stopRing();
       state.ringSpin = 0;
       state.slot = "";
       state.anim = { kind: state.draw ? "" : "pack", at: animation.now(), series: "" };
-      state.noteDraft = state.draw ? state.draw.noteDraft : "";
       state.status = "ready";
       emit();
       return loadStats();
@@ -201,7 +161,7 @@ function findOffer(roleId) {
   return null;
 }
 
-/** 选一个系列的卡包，先放大移动，再等待玩家撕开 */
+/** 打开卡包：先放大移动到撕包位，再等待玩家撕开 */
 function chooseSeries(seriesId) {
   if (state.anim.kind !== "pack") return;
   var s = pack.seriesOf(seriesId);
@@ -538,7 +498,6 @@ function confirmPick() {
       collectionDirty = true;
       state.date = d.date;
       state.draw = layout.normalizeDraw(d);
-      prepareScratch(d);
       state.offer = [];
       state.picked = [];
       state.pickedAt = {};
@@ -547,7 +506,6 @@ function confirmPick() {
       state.slot = "";
       state.anim = { kind: "reveal", at: animation.now(), series: series, slotIndex: slotIndex };
       state.scroll = 0;
-      state.noteDraft = state.draw.noteDraft;
       state.shifting = false;
       sfx.play("settle");
       emit();
@@ -558,55 +516,6 @@ function confirmPick() {
       if (state.anim.kind === "top") {
         state.anim = { kind: "ring", at: animation.now(), series: series };
       }
-      emit();
-      toast(msgOf(err));
-      throw err;
-    });
-}
-
-/** 保留旧名:老调用点直接拨到「落定」 */
-function drawToday() {
-  return confirmPick();
-}
-
-/**
- * 重新抽卡（测试专用）：作废今天已落定的卡，重新开一包。
- * 服务端只在开发环境放开；这里额外做一层本地自检，省一次无谓的请求。
- */
-function redrawToday() {
-  if (!state.canRedraw) {
-    toast("重新抽卡只在测试环境开放");
-    return Promise.resolve(false);
-  }
-  if (state.shifting) return Promise.resolve(false);
-  state.shifting = true;
-  emit();
-  return api
-    .post("/api/draw/redraw", {})
-    .then(function () {
-      invalidateStats();
-      calendarDirty = true;
-      collectionDirty = true;
-      state.shifting = false;
-      // 服务端已经作废今天的卡；回到空态再拉一次，就会重新发一包牌
-      state.draw = null;
-      state.scratch = null;
-      try { env.getWx().removeStorageSync(SCRATCH_KEY); } catch (e) { /* local storage unavailable */ }
-      state.offer = [];
-      state.picked = [];
-      state.pickedAt = {};
-      stopRing();
-      state.ringSpin = 0;
-      state.slot = "";
-      state.anim = { kind: "pack", at: animation.now(), series: "" };
-      emit();
-      return loadToday().then(function () {
-        toast("换了一包新的");
-        return true;
-      });
-    })
-    .catch(function (err) {
-      state.shifting = false;
       emit();
       toast(msgOf(err));
       throw err;
@@ -625,82 +534,6 @@ function stage() {
   if (state.draw && state.anim.kind === "reveal") return "reveal";
   if (state.draw) return "";
   return state.anim.kind || "pack";
-}
-
-function toggleTask(taskId) {
-  if (!state.draw) return;
-  var t = null;
-  for (var i = 0; i < state.draw.tasks.length; i++) {
-    if (state.draw.tasks[i].id === taskId) t = state.draw.tasks[i];
-  }
-  if (!t) return;
-
-  var was = t.done;
-  t.done = !was;
-  state.draw.doneCount = state.draw.tasks.filter(function (x) {
-    return x.done;
-  }).length;
-  emit();
-
-  api
-    .patch("/api/checkin", {
-      date: state.draw.date,
-      taskId: t.id,
-      done: t.done,
-      note: t.note || "",
-    })
-    .then(function () {
-      invalidateStats();
-      if (t.done && state.draw.doneCount === state.draw.tasks.length) {
-        toast("今日任务全部完成");
-      }
-    })
-    .catch(function (err) {
-      t.done = was;
-      state.draw.doneCount = state.draw.tasks.filter(function (x) {
-        return x.done;
-      }).length;
-      emit();
-      toast(msgOf(err));
-    });
-}
-
-function setNoteDraft(text) {
-  state.noteDraft = String(text || "").slice(0, 200);
-  emit();
-}
-
-function saveNote() {
-  if (!state.draw) return Promise.resolve();
-  var tasks = state.draw.tasks;
-  var target = null;
-  for (var i = 0; i < tasks.length; i++) {
-    if (tasks[i].done) {
-      target = tasks[i];
-      break;
-    }
-  }
-  if (!target) target = tasks[0];
-  if (!target) return Promise.resolve();
-
-  var text = state.noteDraft.trim();
-  return api
-    .patch("/api/checkin", {
-      date: state.draw.date,
-      taskId: target.id,
-      done: target.done,
-      note: text,
-    })
-    .then(function () {
-      invalidateStats();
-      target.note = text;
-      state.noteEditing = false;
-      emit();
-      toast("已保存");
-    })
-    .catch(function (err) {
-      toast(msgOf(err));
-    });
 }
 
 /* ---------------- 日历 ---------------- */
@@ -822,7 +655,6 @@ function loadCollection() {
 
 function setTab(tab) {
   if (state.tab === tab) return;
-  saveScratch();
   state.tab = tab;
   state.selected = null;
   state.scroll = 0;
@@ -859,12 +691,7 @@ module.exports = {
   toast: toast,
   resetToast: resetToast,
   loadToday: loadToday,
-  scratchPending: scratchPending,
-  scratchStroke: scratchStroke,
-  saveScratch: saveScratch,
   loadStats: loadStats,
-  drawToday: drawToday,
-  redrawToday: redrawToday,
   chooseSeries: chooseSeries,
   enterTear: enterTear,
   swipeTear: swipeTear,
@@ -889,9 +716,6 @@ module.exports = {
   stage: stage,
   finishReveal: finishReveal,
   confirmPick: confirmPick,
-  toggleTask: toggleTask,
-  setNoteDraft: setNoteDraft,
-  saveNote: saveNote,
   loadCalendar: loadCalendar,
   loadCollection: loadCollection,
   setTab: setTab,

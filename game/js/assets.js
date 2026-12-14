@@ -17,6 +17,7 @@ var BASE = "assets/";
 var table = {};
 var pendingCount = 0;
 var listeners = [];
+var waiters = {};
 var kicked = false;
 
 var PACK_IDS = ["joy"];
@@ -29,7 +30,6 @@ PACK_IDS.forEach(function (id) {
   FILES["pack:" + id] = "pack-" + id + ".jpg";
   FILES["bg:" + id] = "bg-" + id + ".jpg";
 });
-FILES["bg:change"] = "bg-change.jpg";
 FILES["bg:light"] = "bg-light.jpg";
 
 FILES["foil:shared"] = "packet-foil-deep.png";
@@ -65,6 +65,19 @@ function notify() {
   }
 }
 
+function settle(key) {
+  var list = waiters[key];
+  if (!list) return;
+  delete waiters[key];
+  for (var i = 0; i < list.length; i++) {
+    try {
+      list[i]();
+    } catch (e) {
+      /* 单个等待方异常不阻塞其他回调 */
+    }
+  }
+}
+
 function load(key, file) {
   if (table[key]) return;
   var w = env.getWx();
@@ -88,12 +101,14 @@ function load(key, file) {
     pendingCount--;
     entry.img = img;
     entry.state = "ok";
+    settle(key);
     notify();
   };
   img.onerror = function () {
     if (entry.state !== "loading") return;
     pendingCount--;
     entry.state = "fail";
+    settle(key);
   };
   img.src = BASE + file;
 }
@@ -104,7 +119,7 @@ function preload() {
   kicked = true;
   // Match backdrop's phase mapping, including the active light theme.
   var phase = require("./theme.js").phase;
-  var currentBg = { light: "light", night: "change", morning: "joy", midday: "joy" }[phase] || "light";
+  var currentBg = { light: "light", morning: "joy", midday: "joy" }[phase] || "light";
   Object.keys(FILES).forEach(function (k) {
     if (k.indexOf("pack:") === 0 || k === "bg:" + currentBg) load(k, FILES[k]);
   });
@@ -148,6 +163,55 @@ function role(roleId) {
   if (FILES[key]) load(key, FILES[key]);
   var scene = Object.prototype.hasOwnProperty.call(ROLE_SCENES, roleId) ? ROLE_SCENES[roleId] : null;
   return get(key) || (scene ? bg(scene) : null);
+}
+
+/** Return the loaded role portrait only (no scenery fallback, no side effects). */
+function peekRole(roleId) {
+  if (!roleId) return null;
+  return get("role:" + roleId);
+}
+
+/** Start loading a target role portrait without triggering the scenery fallback image. */
+function preloadRole(roleId) {
+  if (!roleId) return null;
+  var key = "role:" + roleId;
+  if (FILES[key]) load(key, FILES[key]);
+  return get(key);
+}
+
+/** Wait for a target role portrait to finish loading (or fail/timeout) before baking bitmaps. */
+function waitRole(roleId, timeoutMs) {
+  if (!roleId) return Promise.resolve(null);
+  var key = "role:" + roleId;
+  if (!FILES[key]) return Promise.resolve(null);
+  load(key, FILES[key]);
+  var entry = table[key];
+  if (!entry || entry.state !== "loading") return Promise.resolve(get(key));
+  return new Promise(function (resolve) {
+    var done = false;
+    var timer = null;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (timer != null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      var list = waiters[key];
+      if (list) {
+        var idx = list.indexOf(finish);
+        if (idx >= 0) list.splice(idx, 1);
+        if (!list.length) delete waiters[key];
+      }
+      resolve(get(key));
+    }
+    if (!waiters[key]) waiters[key] = [];
+    waiters[key].push(finish);
+    if (timeoutMs > 0) {
+      timer = setTimeout(finish, timeoutMs);
+      if (timer && typeof timer.unref === "function") timer.unref();
+    }
+  });
 }
 
 /** 图片到齐 / 有新的到了就回调一次，用来触发重绘 */
@@ -222,6 +286,9 @@ module.exports = {
   foil: foil,
   bg: bg,
   role: role,
+  peekRole: peekRole,
+  preloadRole: preloadRole,
+  waitRole: waitRole,
   onLoad: onLoad,
   pending: pending,
   FILES: FILES

@@ -82,9 +82,12 @@ const wxMock = {
   },
   getStorageSync(){ return ""; },
   setStorageSync(){},
-  getSystemInfoSync(){
+  getWindowInfo(){
     return { windowWidth: ${W}, windowHeight: ${H}, screenWidth: ${W}, screenHeight: ${H},
              pixelRatio: 1, safeArea: { top: 44, bottom: ${H - 34} } };
+  },
+  getSystemInfoSync(){
+    return this.getWindowInfo();
   },
   createOffscreenCanvas(){ return document.createElement("canvas"); },
   showToast(){}, vibrateShort(){},
@@ -184,7 +187,7 @@ page.on("console", (m) => {
 page.on("pageerror", (e) => console.log("[pageerror]", String(e).slice(0, 300)));
 
 await page.goto(`http://127.0.0.1:${port}/__preview.html`);
-const order = ["js/env.js", "js/dayphase.js", "js/theme.js", "js/layout.js", "js/pack.js", "js/draw.js", "js/assets.js", "js/backdrop.js", "js/starfield.js", "js/packview.js"];
+const order = ["js/env.js", "js/theme.js", "js/layout.js", "js/pack.js", "js/draw.js", "js/assets.js", "js/backdrop.js", "js/starfield.js", "js/packview.js"];
 const res = await page.evaluate(([o, s, ph]) => window.__run(o, s, ph), [order, STAGE, PHASE]);
 console.log("render ->", JSON.stringify(res));
 

@@ -102,19 +102,6 @@ function renderTabbar(vp, active) {
   return rects;
 }
 
-/* ---------------- 圆角矩形内的文本 ---------------- */
-
-function labelInRect(rect, text, opts) {
-  var o = opts || {};
-  draw.text(text, rect.x + (o.padX == null ? 14 : o.padX), rect.y + rect.h / 2 + (o.dy || 4), {
-    size: o.size || 13,
-    color: o.color || theme.muted,
-    align: o.align || "left",
-    weight: o.weight,
-    serif: o.serif,
-  });
-}
-
 /* ---------------- 今日 ---------------- */
 
 function renderToday(vp, state) {
@@ -159,7 +146,7 @@ function renderToday(vp, state) {
 }
 
 
-/** 兜底:候选没拿到(老服务端/接口异常)时给一个重新加载入口 */
+/** 兜底:今日待抽牌组没拿到(老服务端/接口异常)时给一个重新加载入口 */
 function renderIdle(vp, state) {
   var zones = [];
   var top = layout.contentTop(vp);
@@ -591,11 +578,18 @@ var sheetHoloController = {
 var sheetCache = null;
 assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; sheetFace = null; sheetBack = null; });
 
-/** Cache the transparent overlay, not the page underneath it. */
+function clearSheetCache() {
+  if (sheetCache && sheetCache.img) {
+    try { sheetCache.img.width = 1; sheetCache.img.height = 1; } catch (e) {}
+  }
+  sheetCache = null;
+}
+
+/** Cache the static scrim/glass/text backdrop separately from the interactive card layer. */
 function renderSheet(vp, state) {
   if (!state.selected) {
     if (sheetCache || sheetRoleKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw) {
-      sheetCache = null;
+      clearSheetCache();
       sheetRoleKey = "";
       sheetCardRectLast = null;
       sheetHoloController.reset();
@@ -612,14 +606,13 @@ function renderSheet(vp, state) {
   if (sel.id) holoCard.update(sheetHolo, now, true, sheetReducedMotion());
   var main = draw.getCanvas(), c = draw.getCtx();
   if (!main || !main.width || !main.height) return paintSheet(vp, state);
-  var holoPose = sel.id ? [Math.round(sheetHolo.nx * 100) / 100, Math.round(sheetHolo.ny * 100) / 100,
-    Math.round(sheetHolo.holoOpacity * 100) / 100, Math.round(sheetHolo.holoAngle * 100) / 100] : [0, 0, 0, 0];
-  var flipPose = sel.id ? [Math.round(sheetYaw * 100) / 100, Math.cos(sheetYaw) < 0 ? 1 : 0] : [0, 0];
   var key = JSON.stringify([state.selected, vp.width, vp.height, vp.safeTop, vp.safeBottom,
     state.scroll || 0, state.sheetScroll || 0, theme.phase, theme.sheetFill, theme.scrim,
+    theme.glassTintSheet, theme.glassHairline,
     theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
-    theme.gold, theme.packTop, theme.packBottom, holoPose, flipPose]);
+    theme.gold, theme.packTop, theme.packBottom]);
   if (!sheetCache || sheetCache.owner !== main || sheetCache.width !== main.width || sheetCache.height !== main.height) {
+    clearSheetCache();
     try {
       var api = env.getWx();
       var off = api && typeof api.createOffscreenCanvas === "function" &&
@@ -630,21 +623,26 @@ function renderSheet(vp, state) {
   }
   if (sheetCache.key !== key) {
     // Snapshot the live page (background + content + tab bar) before the
-    // sheet renders offscreen; the sheet glass samples this capture.
+    // static sheet layer renders offscreen; interactive card frames reuse it.
     glass.capture();
     sheetCache.zones = draw.withCanvas(sheetCache.img, function (offCtx) {
       offCtx.setTransform(1,0,0,1,0,0);offCtx.clearRect(0,0,main.width,main.height);
       offCtx.setTransform(main.width/env.DESIGN_WIDTH,0,0,main.width/env.DESIGN_WIDTH,0,0);
-      return paintSheet(vp, state);
+      return paintSheetBackdrop(vp, state);
     });
     sheetCache.key = key;
   }
   try { c.drawImage(sheetCache.img,0,0,W,vp.height); }
-  catch (e) { sheetCache = null; return paintSheet(vp, state); }
+  catch (e) { clearSheetCache(); return paintSheet(vp, state); }
+  if (sel.id) {
+    var cardZone = paintSheetCard(vp, sel);
+    return [cardZone].concat(sheetCache.zones);
+  }
+  sheetCardRectLast = null;
   return sheetCache.zones;
 }
 
-function paintSheet(vp, state) {
+function paintSheetBackdrop(vp, state) {
   var sel = state.selected;
   if (!sel) return [];
   var zones = [];
@@ -670,39 +668,14 @@ function paintSheet(vp, state) {
 
   if (sel.id) {
     var card = layout.sheetCardRect(vp);
-    sheetCardRectLast = card;
-    var back = Math.cos(sheetYaw) < 0;
-    var squash = Math.abs(Math.cos(sheetYaw));
-    var side = back ? sheetBackCanvas(sel) : sheetFaceCanvas(sel);
-    var drawn = false;
-    if (side) {
-      var img = side;
-      if (!back) {
-        try { img = sheetMaterial.surface(side, sheetHolo); } catch (e) { img = null; }
-      }
-      if (img) {
-        sheetDrawSquashed(c, card, squash, function (x, y) { c.drawImage(img, x, y, card.w, card.h); });
-        drawn = true;
-      }
-    }
-    if (!drawn) {
-      sheetDrawSquashed(c, card, squash, function (x, y) {
-        if (back) sheetPaintBack(x, y, sel);
-        else cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
-      });
-    }
-    zones.push({ id: "sheet-card", rect: card, radius: card.r });
     draw.text(sel.tagline || "", W / 2, card.y + card.h + 26, {
       size: 12, color: theme.muted, align: "center",
     });
-    draw.text("共 " + sel.taskCount + " 条角色任务", W / 2, card.y + card.h + 50, {
-      size: 11, color: theme.body, align: "center",
-    });
-    draw.text("累计抽到 " + sel.times + " 次", W / 2, card.y + card.h + 69, {
+    draw.text("累计抽到 " + sel.times + " 次", W / 2, card.y + card.h + 50, {
       size: 11, color: theme.muted, align: "center",
     });
-    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 94, W - PAD * 2, 19, {
-      size: 12.5, color: theme.body, maxLines: 2,
+    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 76, W - PAD * 2, 19, {
+      size: 12.5, color: theme.body, maxLines: 3,
     });
   } else {
     draw.text(sel.emoji || "", sheet.x + PAD, sheet.y + 56, { size: 30 });
@@ -717,19 +690,20 @@ function paintSheet(vp, state) {
       color: theme.muted,
     });
 
-    draw.wrapText(sel.intro || "", sheet.x + PAD, sheet.y + 100, sheet.w - PAD * 2, 19, {
+    var introLines = draw.wrapText(sel.intro || "", sheet.x + PAD, sheet.y + 100, sheet.w - PAD * 2, 19, {
       size: 12.5,
       color: theme.body,
       maxLines: 5,
     });
+    var metaY = introLines ? sheet.y + 100 + introLines * 19 + 12 : sheet.y + 100;
 
-    if (sel.taskCount) {
-      draw.text("共 " + sel.taskCount + " 条任务 · 被抽到 " + sel.times + " 次", sheet.x + PAD, sheet.y + 176, {
+    if (typeof sel.times === "number") {
+      draw.text("累计抽到 " + sel.times + " 次", sheet.x + PAD, metaY, {
         size: 11,
         color: theme.faint,
       });
     } else if (sel.roleId) {
-      draw.text("这一天的角色", sheet.x + PAD, sheet.y + 100, {
+      draw.text("这一天的角色", sheet.x + PAD, metaY, {
         size: 12,
         color: theme.muted,
       });
@@ -744,6 +718,42 @@ function paintSheet(vp, state) {
     align: "center",
   });
   zones.push({ id: "sheet-close", rect: close, radius: close.r });
+  return zones;
+}
+
+function paintSheetCard(vp, sel) {
+  var card = layout.sheetCardRect(vp);
+  sheetCardRectLast = card;
+  var c = draw.getCtx();
+  var back = Math.cos(sheetYaw) < 0;
+  var squash = Math.abs(Math.cos(sheetYaw));
+  var side = back ? sheetBackCanvas(sel) : sheetFaceCanvas(sel);
+  var drawn = false;
+  if (side) {
+    var img = side;
+    if (!back) {
+      try { img = sheetMaterial.surface(side, sheetHolo); } catch (e) { img = null; }
+    }
+    if (img) {
+      sheetDrawSquashed(c, card, squash, function (x, y) { c.drawImage(img, x, y, card.w, card.h); });
+      drawn = true;
+    }
+  }
+  if (!drawn) {
+    sheetDrawSquashed(c, card, squash, function (x, y) {
+      if (back) sheetPaintBack(x, y, sel);
+      else cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+    });
+  }
+  return { id: "sheet-card", rect: card, radius: card.r };
+}
+
+function paintSheet(vp, state) {
+  var sel = state.selected;
+  if (!sel) return [];
+  var zones = paintSheetBackdrop(vp, state);
+  if (sel.id) return [paintSheetCard(vp, sel)].concat(zones);
+  sheetCardRectLast = null;
   return zones;
 }
 
@@ -794,7 +804,6 @@ module.exports = {
   fill: fill,
   stroke: stroke,
   gradientFill: gradientFill,
-  labelInRect: labelInRect,
   TABS: TABS,
   WEEK: WEEK,
 };

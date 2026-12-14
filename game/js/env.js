@@ -23,13 +23,24 @@ function isNode() {
   return Boolean(process.versions.node);
 }
 
-function detectMetrics(w) {
-  var info;
-  try {
-    info = w.getSystemInfoSync();
-  } catch (e) {
-    return metrics;
+function readWindowInfo(w) {
+  if (!w) return null;
+  if (typeof w.getWindowInfo === "function") {
+    try {
+      var win = w.getWindowInfo();
+      if (win) return win;
+    } catch (e) {}
   }
+  if (typeof w.getSystemInfoSync === "function") {
+    try {
+      return w.getSystemInfoSync();
+    } catch (e) {}
+  }
+  return null;
+}
+
+function detectMetrics(w) {
+  var info = readWindowInfo(w);
   if (!info) return metrics;
   var rawHeight = info.windowHeight || info.screenHeight;
   var rawWidth = info.windowWidth || info.screenWidth;
@@ -54,6 +65,19 @@ function detectMetrics(w) {
 
 function makeMockWx() {
   var storage = {};
+  function mockWindowInfo() {
+    return {
+      windowWidth: metrics.width,
+      windowHeight: metrics.height,
+      screenWidth: metrics.width,
+      screenHeight: metrics.height,
+      pixelRatio: metrics.pixelRatio,
+      safeArea: {
+        top: metrics.safeTop,
+        bottom: metrics.height - metrics.safeBottom,
+      },
+    };
+  }
   return {
     getStorageSync: function (k) {
       return k in storage ? storage[k] : "";
@@ -87,19 +111,8 @@ function makeMockWx() {
           opts.fail({ errMsg: String(e) });
         });
     },
-    getSystemInfoSync: function () {
-      return {
-        windowWidth: metrics.width,
-        windowHeight: metrics.height,
-        screenWidth: metrics.width,
-        screenHeight: metrics.height,
-        pixelRatio: metrics.pixelRatio,
-        safeArea: {
-          top: metrics.safeTop,
-          bottom: metrics.height - metrics.safeBottom,
-        },
-      };
-    },
+    getWindowInfo: mockWindowInfo,
+    getSystemInfoSync: mockWindowInfo,
     createCanvas: function () {
       return null;
     },

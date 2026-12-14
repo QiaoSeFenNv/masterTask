@@ -13,7 +13,6 @@ var LIGHT = {
   bgTop: "#ffffff",
   bgMid: "#f7f7f9",
   bgBottom: "#f2f2f7",
-  bgSoft: "#f7f7f9",
 
   text: "#1c1c1e",
   body: "#3c3c43",
@@ -22,13 +21,9 @@ var LIGHT = {
   faint: "#aeaeb2",
 
   gold: "#007aff",
-  goldDeep: "#0051d5",
-  purple: "#5856d6",
-  onGold: "#ffffff",
 
   line: "rgba(0,0,0,0.08)",
   frame: "rgba(0,0,0,0.12)",
-  softFill: "rgba(0,0,0,0.04)",
   softBorder: "rgba(0,0,0,0.08)",
 
   navFill: "rgba(255,255,255,0.75)",

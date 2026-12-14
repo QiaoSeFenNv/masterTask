@@ -15,7 +15,6 @@ var packview = require("./packview.js");
 var bg = require("./bg.js");
 var backdrop = require("./backdrop.js");
 var glass = require("./glass.js");
-var theme = require("./theme.js");
 var assets = require("./assets.js");
 var animation = require("./animation.js");
 var pack = require("./pack.js");
@@ -29,8 +28,6 @@ var canvas = null;
 var zones = [];
 var drag = null;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
-var openedKeyboard = false;
-var boundKeyboardWx = null;
 var TAB_TITLES = { today: "今日角色", calendar: "日历", collection: "角色图鉴" };
 var ENTRY_MS = 220;
 var entryKey = "";
@@ -82,12 +79,20 @@ function syncPag() {
   var kind = (st.anim || {}).kind;
   syncTearPag(st, kind);
   if (st.tab !== "today" || st.status !== "ready") { pagReveal.release(); return; }
-  if (kind === "reveal" && st.draw) { pagReveal.prepare(st.draw.role); return; }
+  if (kind === "reveal" && st.draw) {
+    if (st.draw.role && st.draw.role.id && typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
+    pagReveal.prepare(st.draw.role);
+    return;
+  }
   if (!st.draw) {
     pagReveal.preload();
     if (kind === "top") {
       for (var i = 0; i < st.offer.length; i++) {
-        if (st.offer[i].id === st.slot) { pagReveal.prepare(st.offer[i]); break; }
+        if (st.offer[i].id === st.slot) {
+          if (typeof assets.preloadRole === "function") assets.preloadRole(st.offer[i].id);
+          pagReveal.prepare(st.offer[i]);
+          break;
+        }
       }
       return;
     }
@@ -590,22 +595,8 @@ function dispatch(x, y) {
       return;
     }
   }
-  if (z.id === "task") {
-    if (!st.shuffling) store.toggleTask(z.taskId);
-    return;
-  }
-  if (z.id === "note") {
-    openKeyboard();
-    return;
-  }
   if (z.id === "retry") {
     store.loadToday();
-    return;
-  }
-  if (z.id === "redraw") {
-    if (!st.shifting) {
-      store.redrawToday().catch(function () {});
-    }
     return;
   }
   if (z.id === "prev-month") {
@@ -644,82 +635,6 @@ function dispatch(x, y) {
   if (z.id === "sheet-close") {
     store.closeSelected();
     return;
-  }
-}
-
-/* ---------------- 键盘(手记输入) ---------------- */
-
-/**
- * 手记输入:调微信自带的输入弹窗(带系统键盘),不用自己在 canvas 里糊输入框。
- * showModal 的 editable 从基础库 2.17.1 起支持;更老的版本退回 showKeyboard。
- */
-function openKeyboard() {
-  var w = env.getWx();
-  if (!w) return;
-
-  if (typeof w.showModal === "function") {
-    w.showModal({
-      title: "今日手记",
-      editable: true,
-      placeholderText: "记一句今天最想记住的话",
-      content: store.state.noteDraft || "",
-      confirmText: "保存",
-      cancelText: "取消",
-      success: function (res) {
-        if (!res.confirm) return;
-        var text = String(res.content || "").slice(0, 200);
-        store.setNoteDraft(text);
-        store.saveNote();
-      },
-      fail: function () {
-        fallbackKeyboard(w);
-      },
-    });
-    return;
-  }
-  fallbackKeyboard(w);
-}
-
-function fallbackKeyboard(w) {
-  if (typeof w.showKeyboard !== "function") {
-    store.toast("手记需要在手机或模拟器里输入");
-    return;
-  }
-  if (openedKeyboard) return;
-  openedKeyboard = true;
-
-  w.showKeyboard({
-    defaultValue: store.state.noteDraft || "",
-    maxLength: 200,
-    multiple: false,
-    confirmType: "done",
-    success: function () {},
-    fail: function () {
-      openedKeyboard = false;
-    },
-  });
-
-  if (boundKeyboardWx !== w) {
-    boundKeyboardWx = w;
-    if (typeof w.onKeyboardInput === "function") {
-      w.onKeyboardInput(function (res) {
-        store.setNoteDraft(res.value);
-      });
-    }
-    if (typeof w.onKeyboardConfirm === "function") {
-      w.onKeyboardConfirm(function (res) {
-        store.setNoteDraft(res.value);
-        store.saveNote();
-        openedKeyboard = false;
-        if (typeof w.hideKeyboard === "function") w.hideKeyboard({});
-      });
-    }
-    if (typeof w.onKeyboardComplete === "function") {
-      w.onKeyboardComplete(function () {
-        store.saveNote();
-        openedKeyboard = false;
-      });
-    }
   }
 }
 
@@ -785,5 +700,4 @@ module.exports = {
   onTouchStart: onTouchStart,
   onTouchMove: onTouchMove,
   onTouchEnd: onTouchEnd,
-  openKeyboard: openKeyboard,
 };

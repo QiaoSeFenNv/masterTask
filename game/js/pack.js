@@ -32,11 +32,11 @@ function seriesOf(id) {
 
 /* ---------------- 时序 ---------------- */
 
-var OPEN_MS = 480; // 选中的卡包放大移动到撕包位置
+var OPEN_MS = 480; // 卡包放大移动到撕包位置
 var TEAR_SWIPE = 150; // 把包口整条划开要横向拖多远（设计稿单位，约等于包宽）
 var TEAR_FINISH_MS = 480; // 撕通之后，上半条飘走的时长
-var TOP_MS = 620; // 翻开的卡飞到候选位的时长
-var FLIP_MS = 420; // 候选翻开
+var TOP_MS = 620; // 翻开的卡飞到中央揭晓起点的时长
+var FLIP_MS = 420; // 圆环中单张卡翻开
 var PACK_FLIP_MS = 340; // 卡包翻面：硬挺的箔袋，翻得干脆，不拉伸不弹
 var REVEAL_MS = 1000; // 落定后的聚焦揭晓
 var REVEAL_FOCUS_MS = 380; // 聚焦完成后可点击继续

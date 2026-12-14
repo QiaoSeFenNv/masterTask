@@ -29,10 +29,12 @@ function setupBrowser(options) {
   const ctx=main.getContext('2d');
   const nativeDraw=ctx.drawImage.bind(ctx);
   ctx.drawImage=(source,...args)=>{if(source && (source.previewType==='webgl'||source.isPAGFrame))preview.pagPaints++;return nativeDraw(source,...args);};
+  const windowInfo=()=>({windowWidth:375,windowHeight:812,screenWidth:375,screenHeight:812,pixelRatio:options.dpr||2,safeArea:{top:44,bottom:778}});
   window.wx={
     env:{USER_DATA_PATH:'/preview-cache'},
     getStorageSync:key=>storage.get(key)||'',setStorageSync:(key,value)=>storage.set(key,value),removeStorageSync:key=>storage.delete(key),
-    getSystemInfoSync:()=>({windowWidth:375,windowHeight:812,screenWidth:375,screenHeight:812,pixelRatio:options.dpr||2,safeArea:{top:44,bottom:778},platform:'devtools',system:'Windows'}),
+    getWindowInfo:windowInfo,
+    getSystemInfoSync:()=>({...windowInfo(),platform:'devtools',system:'Windows'}),
     createCanvas:()=>{if(!mainCreated){mainCreated=true;return main;}return new OffscreenCanvas(1,1);},
     createOffscreenCanvas:settings=>{const canvas=new OffscreenCanvas(settings.width||1,settings.height||1);canvas.isOffscreenCanvas=true;canvas.previewType=settings.type||'2d';preview.canvases.push(canvas);return canvas;},
     createImage:()=>new Image(),
@@ -317,14 +319,14 @@ async function main() {
     assert.equal(await normal.page.evaluate(()=>preview.store.state.draw.role.id),'wanderer');
     assert.ok(await normal.page.evaluate(()=>preview.canvases.filter(c=>c.previewType==='webgl').every(c=>c.width===1&&c.height===1)));
     results.push({case:'PAG reveal, early-tap guard, skip, saved draw and cleanup',role:chosen.id,screenshot:firstImage});
-    await normal.page.evaluate(()=>preview.store.redrawToday());
+    await normal.page.evaluate(()=>preview.store.loadToday());
     chosen=await selectRole(normal.page,2);assert.equal(chosen.ready,true);assert.equal(chosen.id,'apprentice');
     const next=await frame(normal.page,450);const secondImage=await screenshot(normal.page,'reveal-apprentice');
     assert.equal(next.status.mode,'pag');assert.notEqual(next.hash,middle.hash,'replacement role changes artwork');
     await frame(normal.page,1001);assert.equal(await normal.page.evaluate(()=>preview.store.stage()),'');
     await normal.page.evaluate(()=>preview.pag.settled());assert.equal(await normal.page.evaluate(()=>preview.pag.status().ready),false);
     results.push({case:'Reusable template replaces role artwork; auto-finish keeps result',role:chosen.id,screenshot:secondImage});
-    await normal.page.evaluate(()=>preview.store.redrawToday());await selectRole(normal.page,0);await frame(normal.page,200);
+    await normal.page.evaluate(()=>preview.store.loadToday());await selectRole(normal.page,0);await frame(normal.page,200);
     const hidden=await normal.page.evaluate(async()=>{preview.hide();const before=preview.flushes;preview.pag.seek(.8);await preview.pag.settled();return {before,after:preview.flushes,pendingFrames:preview.frames.size};});
     assert.equal(hidden.before,hidden.after);assert.equal(hidden.pendingFrames,0);
     await normal.page.evaluate(()=>preview.show());await frame(normal.page,2000);await normal.page.evaluate(()=>preview.pag.settled());
