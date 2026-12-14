@@ -20,11 +20,11 @@ var state = {
   scratch: null, // today-only content cover; persisted by draw seed
   draw: null, // normalized by layout.normalizeDraw，落定后才有
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
-  picked: [], // 已点开的 roleId，最多 3 个
+  picked: [], // 已点开的 roleId，最多 1 个
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
   ringSpin: 0, // 环角度，单位为弧度
   ringMotion: null, // 仅记录玩家拖动产生的速度
-  slot: "", // 从这 3 张里选中的那张，落定用
+  slot: "", // 本次翻开待落定的 roleId
   shifting: false, // 落定进行中
   canRedraw: false, // 服务端是否允许重新抽卡（测试环境才有）
   anim: { kind: "", at: 0, series: "" }, // 过场：pack(选卡包) | opening(就位) | tear(撕开) | tearFinish(完成) | ring(环形) | top(单张飞起) | reveal(揭晓)
@@ -46,6 +46,11 @@ var STATS_TTL_MS = 10000;
 var statsUpdatedAt = null;
 var statsRequest = null;
 var statsVersion = 0;
+var todayReqId = 0;
+var calendarReqId = 0;
+var collectionReqId = 0;
+var calendarDirty = false;
+var collectionDirty = false;
 
 function subscribe(fn) {
   listeners.push(fn);
@@ -107,13 +112,19 @@ function scratchStroke(from, to) {
 
 function loadToday() {
   saveScratch();
+  var reqId = ++todayReqId;
   state.status = "loading";
   state.error = "";
   emit();
   return api
     .get("/api/draw/today")
     .then(function (res) {
-      if (state.date && state.date !== res.date) invalidateStats();
+      if (reqId !== todayReqId) return;
+      if (state.date && state.date !== res.date) {
+        invalidateStats();
+        calendarDirty = true;
+        collectionDirty = true;
+      }
       state.date = res.date;
       state.draw = layout.normalizeDraw(res.drawn ? res.draw : null);
       prepareScratch(res.drawn ? res.draw : null);
@@ -124,13 +135,14 @@ function loadToday() {
       stopRing();
       state.ringSpin = 0;
       state.slot = "";
-      state.anim = { kind: state.draw ? "" : "pack", at: animation.now() };
+      state.anim = { kind: state.draw ? "" : "pack", at: animation.now(), series: "" };
       state.noteDraft = state.draw ? state.draw.noteDraft : "";
       state.status = "ready";
       emit();
       return loadStats();
     })
     .catch(function (err) {
+      if (reqId !== todayReqId) return;
       state.status = "error";
       state.error = msgOf(err);
       emit();
@@ -145,8 +157,10 @@ function invalidateStats() {
 
 /** Share fresh stats and in-flight requests between today and collection. */
 function fetchStats() {
-  var age = Date.now() - statsUpdatedAt;
-  if (statsUpdatedAt !== null && age >= 0 && age < STATS_TTL_MS) return Promise.resolve(state.stats);
+  if (statsUpdatedAt !== null) {
+    var age = Date.now() - statsUpdatedAt;
+    if (age >= 0 && age < STATS_TTL_MS) return Promise.resolve(state.stats);
+  }
   if (statsRequest) return statsRequest;
   var version = statsVersion;
   var request = api.get("/api/stats")
@@ -209,8 +223,8 @@ function enterTear() {
  */
 function swipeTear(dx,direction) {
   var a = state.anim;
-  if (!a || a.kind !== "tear" || a.doneAt) return;
-  if ((a.p || 0) === 0 && (a.flipTo || 0) !== 0) { a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0; } // 撕开只撕正面，翻面先回正面
+  if (!a || a.kind !== "tear" || a.doneAt || !isFinite(dx)) return;
+  if ((a.p || 0) === 0 && (a.flipAt || a.flipTo || a.flipFrom)) { a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0; } // 撕开只撕正面，翻面先回正面
   a.recoilAt = 0; // 手又动了，取消回弹
   a.p = pack.clamp01((a.p || 0) + dx / pack.TEAR_SWIPE);
   // 左划向左倾斜，其余划动保持原来的拉扯倾角，幅度与回正时长不变。
@@ -231,7 +245,7 @@ function swipeTear(dx,direction) {
 /** 整包倾斜独立于撕口进度；手势只改变角度，不改变撕开的距离。 */
 function tiltTear(degrees) {
   var a = state.anim;
-  if (!a || a.kind !== "tear" || a.doneAt) return;
+  if (!a || a.kind !== "tear" || a.doneAt || !isFinite(degrees)) return;
   a.tiltAt = 0;
   a.tilt = Math.max(-8, Math.min(8, degrees));
   emit();
@@ -251,9 +265,12 @@ function releaseTear() {
   var a = state.anim;
   if (!a || a.kind !== "tear" || a.doneAt) return;
   var p = a.p || 0;
-  a.recoilFrom = p;
-  a.recoilTo = Math.max(0, p - 0.25);
-  a.recoilAt = animation.now() || 1;
+  if (p <= 0 && !a.tilt) return;
+  if (p > 0) {
+    a.recoilFrom = p;
+    a.recoilTo = Math.max(0, p - 0.25);
+    a.recoilAt = animation.now() || 1;
+  }
   returnTearTilt(a);
   emit();
 }
@@ -517,6 +534,8 @@ function confirmPick() {
     .post("/api/draw", { roleId: target })
     .then(function (d) {
       invalidateStats();
+      calendarDirty = true;
+      collectionDirty = true;
       state.date = d.date;
       state.draw = layout.normalizeDraw(d);
       prepareScratch(d);
@@ -566,6 +585,8 @@ function redrawToday() {
     .post("/api/draw/redraw", {})
     .then(function () {
       invalidateStats();
+      calendarDirty = true;
+      collectionDirty = true;
       state.shifting = false;
       // 服务端已经作废今天的卡；回到空态再拉一次，就会重新发一包牌
       state.draw = null;
@@ -685,6 +706,7 @@ function saveNote() {
 /* ---------------- 日历 ---------------- */
 
 function loadCalendar(year, month) {
+  var reqId = ++calendarReqId;
   var first = new Date(year, month - 1, 1);
   var last = new Date(year, month, 0);
   function d2(n) {
@@ -693,6 +715,8 @@ function loadCalendar(year, month) {
   var from = first.getFullYear() + "-" + d2(first.getMonth() + 1) + "-01";
   var to = last.getFullYear() + "-" + d2(last.getMonth() + 1) + "-" + d2(last.getDate());
 
+  state.calendar.year = year;
+  state.calendar.month = month;
   state.calendar.loading = true;
   state.calendar.error = "";
   emit();
@@ -700,6 +724,8 @@ function loadCalendar(year, month) {
   return api
     .get("/api/calendar?from=" + from + "&to=" + to)
     .then(function (res) {
+      if (reqId !== calendarReqId) return;
+      calendarDirty = false;
       state.calendar = {
         year: year,
         month: month,
@@ -711,6 +737,7 @@ function loadCalendar(year, month) {
       emit();
     })
     .catch(function (err) {
+      if (reqId !== calendarReqId) return;
       state.calendar.loading = false;
       state.calendar.error = msgOf(err);
       emit();
@@ -726,11 +753,11 @@ function buildCells(year, month, entries, today) {
   var daysInMonth = new Date(year, month, 0).getDate();
   var firstWeekday = new Date(year, month - 1, 1).getDay(); // 0=周日
   var lead = (firstWeekday + 6) % 7; // 周一为一周起点
+  var mm = month < 10 ? "0" + month : String(month);
 
   var cells = [];
   for (var i = 0; i < lead; i++) cells.push({ type: "blank" });
   for (var d = 1; d <= daysInMonth; d++) {
-    var mm = month < 10 ? "0" + month : String(month);
     var dd = d < 10 ? "0" + d : String(d);
     var date = year + "-" + mm + "-" + dd;
     cells.push({
@@ -749,6 +776,7 @@ function buildCells(year, month, entries, today) {
 /* ---------------- 图鉴 ---------------- */
 
 function loadCollection() {
+  var reqId = ++collectionReqId;
   state.collection.loading = true;
   state.collection.error = "";
   emit();
@@ -756,6 +784,8 @@ function loadCollection() {
   var roles = require("../data/roles.js");
   return fetchStats()
     .then(function (s) {
+      if (reqId !== collectionReqId) return;
+      collectionDirty = false;
       var map = {};
       (s.collected || []).forEach(function (c) {
         map[c.roleId] = c.times;
@@ -772,7 +802,7 @@ function loadCollection() {
             intro: r.intro,
             gradient: r.gradient,
             accent: r.accent,
-            taskCount: r.tasks.length,
+            taskCount: (r.tasks || []).length,
             times: map[r.id] || 0,
             owned: Boolean(map[r.id]),
           };
@@ -781,6 +811,7 @@ function loadCollection() {
       emit();
     })
     .catch(function (err) {
+      if (reqId !== collectionReqId) return;
       state.collection.loading = false;
       state.collection.error = msgOf(err);
       emit();
@@ -796,11 +827,17 @@ function setTab(tab) {
   state.selected = null;
   state.scroll = 0;
   emit();
-  if (tab === "calendar" && state.calendar.year === 0) {
-    var now = new Date();
-    loadCalendar(now.getFullYear(), now.getMonth() + 1);
+  if (tab === "calendar" && (state.calendar.year === 0 || state.calendar.error || calendarDirty)) {
+    var y = state.calendar.year;
+    var m = state.calendar.month;
+    if (!y || !m) {
+      var now = new Date();
+      y = now.getFullYear();
+      m = now.getMonth() + 1;
+    }
+    loadCalendar(y, m);
   }
-  if (tab === "collection" && state.collection.cards.length === 0) {
+  if (tab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
     loadCollection();
   }
 }

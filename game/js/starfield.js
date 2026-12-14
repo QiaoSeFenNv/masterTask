@@ -6,7 +6,7 @@
  * 云团用固定种子生成，坐标存 0..1 比例：
  * 每次启动、每个屏幕尺寸看到的都一样，不会自己跳动。
  *
- * 星空和背景图合成为离屏快照；主画布每帧只 blit 一次。
+ * 底色、淡云和背景图合成为离屏快照；主画布每帧只 blit 一次。
  */
 
 var draw = require("./draw.js");
@@ -14,36 +14,15 @@ var theme = require("./theme.js");
 var env = require("./env.js");
 var animation = require("./animation.js");
 
-var DESIGN_W = 375;
+var DESIGN_W = env.DESIGN_WIDTH;
 var FADE_MS = 1200;
 
-/* ---------------- 确定性随机 ---------------- */
-
-function xorshift(seed0) {
-  var seed = seed0 >>> 0 || 1;
-  return function () {
-    seed ^= (seed << 13) >>> 0;
-    seed >>>= 0;
-    seed ^= seed >>> 17;
-    seed ^= (seed << 5) >>> 0;
-    seed >>>= 0;
-    return (seed % 65536) / 65536;
-  };
-}
-
-function buildDots(count, seed, make) {
-  var rnd = xorshift(seed);
-  var list = [];
-  for (var i = 0; i < count; i++) list.push(make(rnd));
-  return list;
-}
-
-/* ---------------- 各时段用的点缀 ---------------- */
+/* ---------------- 浅色淡云点缀 ---------------- */
 
 var LIGHT_CLOUDS = [
-  { xr: 0.16, yr: 0.14, r: 0.66, color: "rgba(148,163,184,0.05)" },
-  { xr: 0.84, yr: 0.6, r: 0.72, color: "rgba(0,122,255,0.035)" },
-  { xr: 0.4, yr: 0.9, r: 0.56, color: "rgba(148,163,184,0.04)" },
+  { xr: 0.16, yr: 0.14, r: 0.66, stops: [[0, "rgba(148,163,184,0.05)"], [1, "rgba(0,0,0,0)"]] },
+  { xr: 0.84, yr: 0.6, r: 0.72, stops: [[0, "rgba(0,122,255,0.035)"], [1, "rgba(0,0,0,0)"]] },
+  { xr: 0.4, yr: 0.9, r: 0.56, stops: [[0, "rgba(148,163,184,0.04)"], [1, "rgba(0,0,0,0)"]] },
 ];
 
 /* ---------------- 画法 ---------------- */
@@ -55,11 +34,8 @@ function cloudsOf(ctx, list, w, h) {
     var cx = cl.xr * w;
     var cy = cl.yr * h;
     var rad = cl.r * Math.max(w, h * 0.7);
-    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    g.addColorStop(0, cl.color);
-    g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.save();
-    ctx.fillStyle = g;
+    ctx.fillStyle = draw.radialGradient(cx, cy, 0, cx, cy, rad, cl.stops);
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
@@ -78,6 +54,12 @@ var fading = null; // Frozen, background-only composite; never snapshots the cle
 var current = "";
 var base = null;
 var scene = null;
+
+function releaseIfUnused(img) {
+  if (!img) return;
+  if ((base && base.img === img) || (scene && scene.img === img) || (fading && fading.img === img)) return;
+  try { img.width = 1; img.height = 1; } catch (e) {}
+}
 
 function surface(canvas) {
   if (!canvas || !canvas.width || !canvas.height) return null;
@@ -98,10 +80,16 @@ function paint(vp) {
   var canvas = draw.getCanvas();
   var w = vp.width || DESIGN_W, h = vp.height;
   var want = activePhase();
-  var key = JSON.stringify([want, w, h, canvas && canvas.width, canvas && canvas.height,
-    theme.bg, theme.bgTop, theme.bgMid, theme.bgBottom]);
-  if (base && base.key === key && base.owner === canvas) return base.img;
-  var resized = base && (base.owner !== canvas || base.width !== canvas.width || base.height !== canvas.height || base.w !== w || base.h !== h);
+  var cw = canvas && canvas.width, ch = canvas && canvas.height;
+  if (base && base.owner === canvas && base.phase === want && base.w === w && base.h === h &&
+      base.width === cw && base.height === ch && base.bg === theme.bg &&
+      base.bgTop === theme.bgTop && base.bgMid === theme.bgMid && base.bgBottom === theme.bgBottom) {
+    return base.img;
+  }
+  var oldBase = base && base.img;
+  var oldScene = scene && scene.img;
+  var oldFade = fading && fading.img;
+  var resized = base && (base.owner !== canvas || base.width !== cw || base.height !== ch || base.w !== w || base.h !== h);
   if (resized) { fading = null; scene = null; }
   if (current && current !== want) {
     var old = scene ? scene.img : base && base.img;
@@ -116,8 +104,14 @@ function paint(vp) {
       c.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
       paintLight(c, w, h);
     });
-    base = { key: key, img: off, owner: canvas, width: canvas.width, height: canvas.height, w: w, h: h };
+    base = {
+      phase: want, img: off, owner: canvas, width: cw, height: ch, w: w, h: h,
+      bg: theme.bg, bgTop: theme.bgTop, bgMid: theme.bgMid, bgBottom: theme.bgBottom,
+    };
   }
+  releaseIfUnused(oldFade);
+  releaseIfUnused(oldScene);
+  releaseIfUnused(oldBase);
   return off;
 }
 
@@ -129,18 +123,22 @@ function paintFade(c, w, h) {
   c.restore();
 }
 
-/** Combine stars, wallpaper and transient fades offscreen; one main-canvas blit even during fades. */
+/** Combine base, wallpaper and transient fades offscreen; one main-canvas blit even during fades. */
 function compose(vp, layer) {
   paint(vp);
   var canvas = draw.getCanvas(), c = draw.getCtx();
   var w = vp.width || DESIGN_W, h = vp.height;
   var image = layer && layer.image, alpha = layer && layer.alpha || 0;
   var layerKey = layer && layer.key || "";
-  if (fading && animation.progress(fading.start, FADE_MS) >= 1) fading = null;
+  if (fading && animation.progress(fading.start, FADE_MS) >= 1) {
+    var doneFade = fading.img;
+    fading = null;
+    releaseIfUnused(doneFade);
+  }
   if (!base) {
     // Old runtimes without offscreen canvases retain the complete, uncached background.
     paintLight(c, w, h);
-    draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+    if (image && alpha > 0) draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
     paintFade(c, w, h);
     return Boolean(image);
   }
@@ -150,7 +148,9 @@ function compose(vp, layer) {
   }
   if (!scene) {
     c.drawImage(base.img, 0, 0, w, h);
-    return draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+    var drawn = image && alpha > 0 ? draw.image(image, 0, 0, w, h, 0, alpha, "stretch") : Boolean(image);
+    paintFade(c, w, h);
+    return drawn;
   }
   if (scene.base !== base.img || scene.image !== image || scene.alpha !== alpha ||
       scene.key !== layerKey || scene.fade || fading) {
@@ -159,7 +159,7 @@ function compose(vp, layer) {
       offCtx.clearRect(0, 0, canvas.width, canvas.height);
       offCtx.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
       offCtx.drawImage(base.img, 0, 0, w, h);
-      draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+      if (image && alpha > 0) draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
       paintFade(offCtx, w, h);
     });
     scene.base = base.img; scene.image = image; scene.alpha = alpha;
@@ -171,7 +171,13 @@ function compose(vp, layer) {
 
 function forcePhase() {
   theme.apply();
+  var oldFade = fading && fading.img;
+  var oldScene = scene && scene.img;
+  var oldBase = base && base.img;
   current = ""; fading = null; base = null; scene = null;
+  releaseIfUnused(oldFade);
+  releaseIfUnused(oldScene);
+  releaseIfUnused(oldBase);
 }
 
 function isFading() {

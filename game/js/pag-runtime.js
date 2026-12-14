@@ -4,6 +4,34 @@ var draw = require("./draw.js");
 var cardface = require("./cardface.js");
 var template = require("./pag-template.js");
 var runtimePromise = null;
+var sdkPromise = null;
+var BASE64_TABLE = null;
+
+function base64Table() {
+  if (BASE64_TABLE) return BASE64_TABLE;
+  var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var table = new Uint8Array(128);
+  for (var i = 0; i < alphabet.length; i++) table[alphabet.charCodeAt(i)] = i;
+  BASE64_TABLE = table;
+  return table;
+}
+function decodeBase64(w, text) {
+  if (w && typeof w.base64ToArrayBuffer === "function") return w.base64ToArrayBuffer(text);
+  var table = base64Table();
+  var len = text.length;
+  var padding = len >= 2 && text.charCodeAt(len - 2) === 61 ? 2 : len >= 1 && text.charCodeAt(len - 1) === 61 ? 1 : 0;
+  var bytes = new Uint8Array((len * 3) / 4 - padding);
+  var at = 0;
+  for (var i = 0; i < len; i += 4) {
+    var c0 = text.charCodeAt(i), c1 = text.charCodeAt(i + 1), c2 = text.charCodeAt(i + 2), c3 = text.charCodeAt(i + 3);
+    var value = ((c0 < 128 ? table[c0] : 0) << 18) | ((c1 < 128 ? table[c1] : 0) << 12) |
+      ((c2 === 61 || c2 >= 128 ? 0 : table[c2]) << 6) | (c3 === 61 || c3 >= 128 ? 0 : table[c3]);
+    if (at < bytes.length) bytes[at++] = (value >> 16) & 255;
+    if (at < bytes.length) bytes[at++] = (value >> 8) & 255;
+    if (at < bytes.length) bytes[at++] = value & 255;
+  }
+  return bytes.buffer;
+}
 
 function supported() {
   var w = env.getWx();
@@ -17,50 +45,41 @@ function readTemplate(w) {
   return Promise.resolve().then(function () {
     var packaged = require("../data/reveal-pag.js");
     if (!packaged || packaged.encoding !== "base64" || typeof packaged.data !== "string") throw new Error("PAG binary module is invalid");
-    var text = packaged.data;
-    var buffer;
-    if (typeof w.base64ToArrayBuffer === "function") buffer = w.base64ToArrayBuffer(text);
-    else {
-      var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-      var padding = text.slice(-2) === "==" ? 2 : text.slice(-1) === "=" ? 1 : 0;
-      var bytes = new Uint8Array(text.length * 3 / 4 - padding);
-      var at = 0;
-      for (var i = 0; i < text.length; i += 4) {
-        var value = (alphabet.indexOf(text.charAt(i)) << 18) | (alphabet.indexOf(text.charAt(i + 1)) << 12) |
-          ((text.charAt(i + 2) === "=" ? 0 : alphabet.indexOf(text.charAt(i + 2))) << 6) |
-          (text.charAt(i + 3) === "=" ? 0 : alphabet.indexOf(text.charAt(i + 3)));
-        if (at < bytes.length) bytes[at++] = (value >> 16) & 255;
-        if (at < bytes.length) bytes[at++] = (value >> 8) & 255;
-        if (at < bytes.length) bytes[at++] = value & 255;
-      }
-      buffer = bytes.buffer;
-    }
+    var buffer = decodeBase64(w, packaged.data);
     if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== packaged.byteLength) throw new Error("PAG binary length mismatch");
     return buffer;
   });
+}
+function preloadSdk() {
+  if (sdkPromise) return sdkPromise;
+  if (!supported()) return Promise.reject(new Error("PAG runtime is unavailable"));
+  sdkPromise = Promise.resolve().then(function () {
+    return require("../vendor/pag/libpag.js").PAGInit({
+      locateFile: function () { return "/vendor/pag/libpag.wasm.br"; },
+    });
+  });
+  return sdkPromise;
 }
 function preload() {
   if (runtimePromise) return runtimePromise;
   if (!supported()) return Promise.reject(new Error("PAG runtime is unavailable"));
   var w = env.getWx();
   runtimePromise = Promise.all([
-    require("../vendor/pag/libpag.js").PAGInit({
-      locateFile: function () { return "/vendor/pag/libpag.wasm.br"; },
-    }),
+    preloadSdk(),
     readTemplate(w),
   ]).then(function (values) { return { sdk: values[0], bytes: values[1] }; });
   return runtimePromise;
 }
-function makeCanvas(type, width, height) {
+function makeCanvas(type, width, height, label) {
   var w = env.getWx();
   var canvas;
-  if (typeof w.createOffscreenCanvas === "function") {
+  if (w && typeof w.createOffscreenCanvas === "function") {
     try { canvas = w.createOffscreenCanvas({ type: type, width: width, height: height }); } catch (e) {}
   }
-  if (!canvas && typeof w.createCanvas === "function") canvas = w.createCanvas();
-  if (!canvas) throw new Error("No secondary canvas for PAG");
-  canvas.width = width;
-  canvas.height = height;
+  if (!canvas && w && typeof w.createCanvas === "function") canvas = w.createCanvas();
+  if (!canvas || canvas === draw.getCanvas()) throw new Error("No secondary canvas for " + (label || "PAG"));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   return canvas;
 }
 function roleBitmap(role) {
@@ -68,14 +87,19 @@ function roleBitmap(role) {
   var width = template.card.width;
   var height = template.card.height;
   var bitmap = makeCanvas("2d", Math.round(width * ratio), Math.round(height * ratio));
-  draw.withCanvas(bitmap, function (ctx) {
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    cardface.paint(1, 1, width - 2, height - 2, template.card.radius, role, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11,
-      border: role.accent || "#e8d7ae", borderWidth: 2,
+  try {
+    draw.withCanvas(bitmap, function (ctx) {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      cardface.paint(1, 1, width - 2, height - 2, template.card.radius, role, {
+        border: role.accent || "#e8d7ae", borderWidth: 2,
+      });
     });
-  });
+  } catch (error) {
+    bitmap.width = 1;
+    bitmap.height = 1;
+    throw error;
+  }
   return bitmap;
 }
 function destroy(resource) {
@@ -121,7 +145,7 @@ function create(role) {
       // SDK 4.3.51 applies device DPR in PAGView.init. Bound the final GL buffer to 2x.
       var dpr = Math.max(1, env.size().pixelRatio || 1);
       var scale = Math.min(2, dpr);
-      resource.glCanvas = makeCanvas("webgl", Math.round(template.width * scale / dpr), Math.round(template.height * scale / dpr));
+      resource.glCanvas = makeCanvas("webgl", Math.max(1, Math.round(template.width * scale / dpr)), Math.max(1, Math.round(template.height * scale / dpr)));
       resource.gl = resource.glCanvas.getContext("webgl", {
         alpha: true, premultipliedAlpha: true,
         depth: false, stencil: false, antialias: false,
@@ -152,6 +176,7 @@ function copyFrame(resource) {
   // No delayed GL readback or screenshot API: preserve only the already-flushed 2D bitmap.
   var c = resource.renderCtx, op = c.globalCompositeOperation;
   c.globalCompositeOperation = "copy";
+  if (c.globalCompositeOperation !== "copy") c.clearRect(0, 0, resource.canvas.width, resource.canvas.height);
   try { c.drawImage(resource.glCanvas, 0, 0); }
   finally { c.globalCompositeOperation = op; }
 }
@@ -162,4 +187,13 @@ function flush(resource, progress) {
     return result;
   });
 }
-module.exports = { supported: supported, preload: preload, create: create, flush: flush, destroy: destroy };
+module.exports = {
+  supported: supported,
+  preload: preload,
+  preloadSdk: preloadSdk,
+  decodeBase64: decodeBase64,
+  makeCanvas: makeCanvas,
+  create: create,
+  flush: flush,
+  destroy: destroy,
+};

@@ -119,7 +119,6 @@ function labelInRect(rect, text, opts) {
 
 function renderToday(vp, state) {
   var top = layout.contentTop(vp);
-  var scroll = state.scroll;
 
   if (state.status === "loading") {
     draw.text("正在查看今天…", W / 2, top + 40, {
@@ -141,14 +140,22 @@ function renderToday(vp, state) {
       color: theme.faint,
       align: "center",
     });
-    return [];
+    draw.text("点击重试", W / 2, top + 82, {
+      size: 12,
+      color: theme.gold,
+      align: "center",
+    });
+    return {
+      zones: [{ id: "retry", rect: { x: PAD, y: top + 10, w: layout.innerW(), h: 86 } }],
+      contentH: layout.contentH(vp),
+    };
   }
 
   if (!state.draw) {
     if (state.offer && state.offer.length) return []; // 开卡包过场由 packview 画
     return renderIdle(vp, state);
   }
-  return renderDrawn(vp, state, top - scroll);
+  return renderDrawn(vp, state);
 }
 
 
@@ -223,18 +230,24 @@ function renderCalendar(vp, state) {
   draw.text(cal.year+' 年 '+cal.month+' 月',W/2,navY+25,
     {size:18,weight:'600',serif:true,color:theme.text,align:'center'});
   var cellW=layout.innerW()/layout.CAL_COLS;
-  WEEK.forEach(function(day,i) {
-    draw.text(day,PAD+i*cellW+cellW/2,top+61,{size:11,color:theme.muted,align:'center'});
-  });
+  for(var wi=0;wi<WEEK.length;wi++) {
+    draw.text(WEEK[wi],PAD+wi*cellW+cellW/2,top+61,{size:11,color:theme.muted,align:'center'});
+  }
+  var scroll=state.scroll || 0;
   var gridTop=top+layout.calendarGridTop()-4;
   var gridBottom=layout.contentBottom(vp)-32;
+  var hasCards=false;
   draw.clipRect(0,gridTop,W,Math.max(0,gridBottom-gridTop));
-  cal.cells.forEach(function(cell,i) {
-    if(cell.type!=='day') return;
-    var r=layout.calendarCellRect(i);r.y+=top-(state.scroll || 0);
+  for(var i=0;i<cal.cells.length;i++) {
+    var cell=cal.cells[i];
+    if(cell.type!=='day') continue;
+    if(cell.entry) hasCards=true;
+    var r=layout.calendarCellRect(i);r.y+=top-scroll;
+    // Skip offscreen cells before decoding role portraits or issuing clipped draws.
+    if(r.y+r.h+2<=gridTop || r.y-2>=gridBottom) continue;
     if(cell.entry) {
       cardface.paint(r.x,r.y,r.w,r.h,r.r,
-        {name:cell.entry.roleName,emoji:cell.entry.emoji,gradient:cell.entry.gradient},
+        {id:cell.entry.roleId,name:cell.entry.roleName,emoji:cell.entry.emoji,gradient:cell.entry.gradient},
         {emojiSize:14,nameSize:7,tagline:false,border:'rgba(230,218,187,.32)',borderWidth:.65});
       // A quiet date corner, kept separate from the face artwork and role name.
       fill({x:r.x+2,y:r.y+2,w:14,h:12,r:3},'rgba(12,17,25,.40)',3);
@@ -251,9 +264,8 @@ function renderCalendar(vp, state) {
       zones.push({id:'day',date:cell.date,entry:cell.entry,sourceRect:r,
         rect:{x:r.x,y:Math.max(r.y,gridTop),w:r.w,h:Math.min(r.y+r.h,gridBottom)-Math.max(r.y,gridTop)}});
     }
-  });
+  }
   draw.restore();
-  var hasCards=cal.cells.some(function(cell){return Boolean(cell.entry);});
   draw.text(hasCards?'点开一张，回看那天的角色':'每一天，都有新的可能',W/2,layout.contentBottom(vp)-9,
     {size:11,color:theme.bodyBright,align:'center'});
   return {zones:zones,contentH:layout.calendarContentH(Math.ceil(cal.cells.length/7))};
@@ -266,18 +278,22 @@ function renderCollection(vp, state) {
   var col = state.collection;
   var top = layout.contentTop(vp);
 
-  if (col.loading) {
-    draw.text("正在整理图鉴…", W / 2, top + 60, {
+  if (col.loading || col.error) {
+    draw.text(col.error ? "图鉴加载失败，点击重试" : "正在整理图鉴…", W / 2, top + 60, {
       size: 14,
-      color: theme.muted,
+      color: col.error ? theme.bodyBright : theme.muted,
       align: "center",
     });
+    if (col.error) {
+      zones.push({ id: "retry-collection", rect: { x: PAD, y: top + 30, w: layout.innerW(), h: 70 } });
+    }
     return { zones: zones, contentH: layout.contentH(vp) };
   }
 
-  var owned = col.cards.filter(function (c) {
-    return c.owned;
-  }).length;
+  var owned = 0;
+  for (var k = 0; k < col.cards.length; k++) {
+    if (col.cards[k].owned) owned++;
+  }
 
   draw.text("已解锁 " + owned + " / " + col.cards.length, PAD, top + 14, {
     size: 12,
@@ -292,15 +308,17 @@ function renderCollection(vp, state) {
   }
 
   // Keep the summary fixed while the grid follows the scroll position.
+  var scroll = state.scroll || 0;
   var listTop = top + 42;
   var listBottom = top + layout.contentH(vp);
   draw.clipRect(0, listTop, W, listBottom - listTop);
-  col.cards.forEach(function (card, i) {
-    var b = layout.collectionCardRect(i);
-    var r = { x: b.x, y: top + b.y - (state.scroll || 0), w: b.w, h: b.h, r: b.r };
+  for (var i = 0; i < col.cards.length; i++) {
+    var card = col.cards[i];
+    var r = layout.collectionCardRect(i);
+    r.y += top - scroll;
 
     // Do not decode offscreen/locked portraits; scroll clipping also bounds hit zones.
-    if (r.y + r.h <= listTop || r.y >= listBottom) return;
+    if (r.y + r.h <= listTop || r.y >= listBottom) continue;
     if (card.owned) {
       roleArt.paint(r, card);
     } else {
@@ -324,7 +342,7 @@ function renderCollection(vp, state) {
     if (hitBottom > hitTop) {
       zones.push({ id: "card", card: card, rect: { x: r.x, y: hitTop, w: r.w, h: hitBottom - hitTop }, radius: r.r });
     }
-  });
+  }
   draw.restore();
 
   return { zones: zones, contentH: layout.collectionContentH(col.cards.length) + 40 };
@@ -383,15 +401,31 @@ function sheetFaceCanvas(role) {
 /** Wrap text like the today card's copyLines, keeping closing punctuation with its word. */
 function sheetCopyLines(text, width, size) {
   var lines = [], line = "";
-  Array.from(text).forEach(function (ch) {
-    if (ch === "\n") { lines.push(line); line = ""; return; }
-    if (line && draw.measure(line + ch, size) > width) {
-      if (/[，。、；：！？）》】」』]/.test(ch)) {
-        var chars = Array.from(line), last = chars.pop();
-        lines.push(chars.join("")); line = last + ch;
-      } else { lines.push(line); line = ch; }
-    } else line += ch;
-  });
+  var c = draw.getCtx();
+  c.save();
+  try {
+    c.font = draw.font(size);
+    var glyphs = Array.from(text);
+    for (var i = 0; i < glyphs.length; i++) {
+      var ch = glyphs[i];
+      if (ch === "\n") { lines.push(line); line = ""; continue; }
+      if (line && c.measureText(line + ch).width > width) {
+        if (/[，。、；：！？）》】」』]/.test(ch)) {
+          var chars = Array.from(line);
+          if (chars.length > 1) {
+            var last = chars.pop();
+            lines.push(chars.join(""));
+            line = last + ch;
+          } else {
+            lines.push(line);
+            line = ch;
+          }
+        } else { lines.push(line); line = ch; }
+      } else line += ch;
+    }
+  } finally {
+    c.restore();
+  }
   if (line) lines.push(line);
   return lines;
 }
@@ -407,16 +441,21 @@ function sheetPaintBack(x, y, role) {
   draw.strokeRoundRect(10, 10, w - 20, h - 20, 12, "rgba(92,71,38,.17)", 0.7);
   draw.text("角色描述", w / 2, 32, {size: 10, color: "#80735f", align: "center"});
   draw.text(role.name || "", w / 2, 74, {size: 22, weight: "600", serif: true, color: "#302c28", align: "center"});
-  sheetCopyLines(role.tagline || "", w - 44, 10).slice(0, 2).forEach(function (line, i) {
-    draw.text(line, w / 2, 96 + i * 15, {size: 10, color: "#77654d", align: "center"});
-  });
+  var tagLines = sheetCopyLines(role.tagline || "", w - 44, 10);
+  for (var ti = 0; ti < tagLines.length && ti < 2; ti++) {
+    draw.text(tagLines[ti], w / 2, 96 + ti * 15, {size: 10, color: "#77654d", align: "center"});
+  }
   draw.fillRect(w / 2 - 14, 128, 28, 1, "rgba(114,88,49,.35)");
   var text = role.intro || role.tagline || "";
   var size = 11;
-  while (size > 8 && sheetCopyLines(text, w - 44, size).length * size * 1.65 > 118) size -= 0.5;
-  sheetCopyLines(text, w - 44, size).forEach(function (line, i) {
-    draw.text(line, 22, 148 + i * size * 1.65, {size: size, color: "#403a32"});
-  });
+  var bodyLines = sheetCopyLines(text, w - 44, size);
+  while (size > 8 && bodyLines.length * size * 1.65 > 118) {
+    size -= 0.5;
+    bodyLines = sheetCopyLines(text, w - 44, size);
+  }
+  for (var bi = 0; bi < bodyLines.length; bi++) {
+    draw.text(bodyLines[bi], 22, 148 + bi * size * 1.65, {size: size, color: "#403a32"});
+  }
   draw.text("每日角色", w / 2, h - 18, {size: 8, color: "#918471", align: "center"});
   c.restore();
 }
@@ -543,8 +582,9 @@ var sheetHoloController = {
     sheetGesture = null;
     holoCard.reset(sheetHolo);
     sheetMaterial.release();
-    sheetFace = null;
-    sheetYaw = 0; sheetMotion = null; sheetBack = null;
+    sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
+    sheetYaw = 0; sheetMotion = null;
+    sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0;
   },
 };
 
@@ -554,21 +594,24 @@ assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; sheetFace = nul
 /** Cache the transparent overlay, not the page underneath it. */
 function renderSheet(vp, state) {
   if (!state.selected) {
-    sheetCache = null;
-    sheetYaw = 0; sheetMotion = null; sheetRoleKey = "";
+    if (sheetCache || sheetRoleKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw) {
+      sheetCache = null;
+      sheetRoleKey = "";
+      sheetCardRectLast = null;
+      sheetHoloController.reset();
+    }
     return [];
   }
   var sel = state.selected;
   if (sel.id && sel.id !== sheetRoleKey) {
+    sheetHoloController.reset();
     sheetRoleKey = sel.id;
-    holoCard.reset(sheetHolo);
-    sheetMaterial.release();
-    sheetFace = null;
-    sheetYaw = 0; sheetMotion = null; sheetBack = null;
   }
-  sheetSample(animation.now());
-  if (sel.id) holoCard.update(sheetHolo, animation.now(), true, sheetReducedMotion());
+  var now = animation.now();
+  sheetSample(now);
+  if (sel.id) holoCard.update(sheetHolo, now, true, sheetReducedMotion());
   var main = draw.getCanvas(), c = draw.getCtx();
+  if (!main || !main.width || !main.height) return paintSheet(vp, state);
   var holoPose = sel.id ? [Math.round(sheetHolo.nx * 100) / 100, Math.round(sheetHolo.ny * 100) / 100,
     Math.round(sheetHolo.holoOpacity * 100) / 100, Math.round(sheetHolo.holoAngle * 100) / 100] : [0, 0, 0, 0];
   var flipPose = sel.id ? [Math.round(sheetYaw * 100) / 100, Math.cos(sheetYaw) < 0 ? 1 : 0] : [0, 0];
@@ -576,7 +619,6 @@ function renderSheet(vp, state) {
     state.scroll || 0, state.sheetScroll || 0, theme.phase, theme.sheetFill, theme.scrim,
     theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
     theme.gold, theme.packTop, theme.packBottom, holoPose, flipPose]);
-  if (!main || !main.width || !main.height) return paintSheet(vp, state);
   if (!sheetCache || sheetCache.owner !== main || sheetCache.width !== main.width || sheetCache.height !== main.height) {
     try {
       var api = env.getWx();
@@ -727,7 +769,7 @@ function renderToast(vp, state) {
   // Liquid glass pill; falls back to the flat fill when unavailable.
   if (!glass.paint(r.x, r.y, r.w, r.h, r.r, { tint: "rgba(28,28,30,0.72)", hairline: "rgba(255,255,255,0.25)", shadowH: 8, shadowAlpha: 0.25 })) {
     fill(r, theme.toastFill, r.r);
-    stroke(r, theme.frame, 1);
+    stroke(r, theme.frame, r.r, 1);
   }
   draw.text(state.toast, r.x + r.w / 2, r.y + 23, {
     size: 12.5,

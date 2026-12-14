@@ -1,7 +1,14 @@
 /** Serialized, versioned tear completion. The animation.js clock owns playback. */
 var template=require('./pag-tear-template.js');
-function seriesKey(series){return series?JSON.stringify([series.id,series.accent,series.top,series.mid,series.bottom]):'';}
-function message(failure){return String(failure && (failure.errMsg||failure.message)||failure);}
+function keyPart(value){return value==null?'\x01':String(value);}
+function seriesKey(series){
+  return series?keyPart(series.id)+'\x00'+keyPart(series.accent)+'\x00'+keyPart(series.top)+'\x00'+keyPart(series.mid)+'\x00'+keyPart(series.bottom):'';
+}
+function message(failure){
+  if(failure && (failure.errMsg||failure.message))return String(failure.errMsg||failure.message);
+  if(failure && typeof failure==='object'){try{return JSON.stringify(failure);}catch(e){}}
+  return String(failure);
+}
 function createController(adapter) {
   var revision=0,key='',resource=null,pending=false,preparePromise=null,preloadPromise=null;
   var tail=Promise.resolve(),token=null,mode='fallback',paused=false,flushing=false,renderedFrame=0,error='';
@@ -41,7 +48,7 @@ function createController(adapter) {
     enqueue(function(){adapter.destroy(active);});notify();
   }
   function seek(progress){
-    if(mode!=='pag'||paused||flushing||!resource)return;
+    if(mode!=='pag'||paused||flushing||!resource||typeof progress!=='number'||!isFinite(progress))return;
     var active=resource,requested=revision,frames=Math.max(1,Math.round(active.durationMs*active.frameRate/1000));
     var frame=Math.min(frames-1,Math.max(0,Math.floor(progress*frames)));
     if(frame===renderedFrame && (active.direction||1)===renderedDirection)return;flushing=true;

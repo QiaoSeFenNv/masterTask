@@ -91,22 +91,35 @@ function roundPath(c,x,y,w,h,r,reverse) {
   c.closePath();
 }
 function clip(c,x,y,w,h,r) {c.beginPath();roundPath(c,x,y,w,h,r);c.clip();}
+var HUE_STOPS=[[255,104,147],[255,179,105],[244,232,149],[127,225,188],
+  [115,201,241],[150,152,238],[207,158,237],[255,104,147]];
 function hue(h) {
-  var stops=[[255,104,147],[255,179,105],[244,232,149],[127,225,188],
-    [115,201,241],[150,152,238],[207,158,237],[255,104,147]];
-  var p=h*(stops.length-1),i=Math.min(stops.length-2,Math.floor(p)),t=p-i;
-  return 'rgb('+stops[i].map(function(n,j){return Math.round(n+(stops[i+1][j]-n)*t);}).join(',')+')';
+  var p=h*(HUE_STOPS.length-1),i=Math.min(HUE_STOPS.length-2,Math.floor(p)),t=p-i;
+  var a=HUE_STOPS[i],b=HUE_STOPS[i+1];
+  return 'rgb('+Math.round(a[0]+(b[0]-a[0])*t)+','+
+    Math.round(a[1]+(b[1]-a[1])*t)+','+Math.round(a[2]+(b[2]-a[2])*t)+')';
+}
+function shrinkCanvas(target) {
+  if (target) {target.width=1;target.height=1;}
 }
 function createRenderer(options) {
   var o=options||{},w=o.width||280,h=o.height||420,border=o.borderWidth||BORDER_WIDTH;
-  var radius=o.radius||CORNER_RADIUS,cache=null,cacheKey='',failed=false,composedKey='',source=null;
+  var radius=o.radius||CORNER_RADIUS,cache=null,cacheDpr=0,failed=false,source=null;
+  var hasComposed=false,lastNx=0,lastNy=0,lastAngle=0,lastOpacity=0,lastQuality='',lastFrozenAngle=0;
+  function disposeCache() {
+    if (!cache) return;
+    shrinkCanvas(cache.film);shrinkCanvas(cache.glare);shrinkCanvas(cache.sweep);
+    shrinkCanvas(cache.rim);shrinkCanvas(cache.output);
+    cache=null;
+  }
   function canvas(width,height) {
     var wx=env.getWx(),target;
     if (o.createCanvas) target=o.createCanvas(width,height);
-    else if (typeof wx.createOffscreenCanvas==='function') target=wx.createOffscreenCanvas({type:'2d',width:width,height:height});
-    else if (typeof wx.createCanvas==='function') target=wx.createCanvas();
+    else if (wx && typeof wx.createOffscreenCanvas==='function') target=wx.createOffscreenCanvas({type:'2d',width:width,height:height});
+    else if (wx && typeof wx.createCanvas==='function') target=wx.createCanvas();
     if (!target || target===draw.getCanvas()) throw new Error('No secondary Canvas');
-    target.width=width;target.height=height;
+    if (target.width!==width) target.width=width;
+    if (target.height!==height) target.height=height;
     if (!target.getContext('2d')) throw new Error('No secondary 2D context');
     return target;
   }
@@ -122,27 +135,32 @@ function createRenderer(options) {
     return 'source-over';
   }
   function prepare(dpr) {
-    var next=String(dpr);
-    if (next===cacheKey) return cache;
-    cacheKey=next;cache=null;failed=false;source=null;composedKey='';
+    if (dpr===cacheDpr) return cache;
+    disposeCache();
+    cacheDpr=dpr;failed=false;source=null;hasComposed=false;
+    var allocated=[];
     try {
       // A diagonal-sized square covers all card corners at every rotation angle.
       var size=Math.ceil(Math.sqrt(w*w+h*h)*dpr)+4;
-      var film=canvas(size,size),fc=film.getContext('2d'),half=size/2;
+      var film=canvas(size,size);allocated.push(film);
+      var fc=film.getContext('2d'),half=size/2;
       for(var i=0;i<128;i++) {
         var a=i/128*TAU,b=(i+1.15)/128*TAU;
         fc.beginPath();fc.moveTo(half,half);fc.arc(half,half,size,a,b);fc.closePath();
         fc.fillStyle=hue(i/128);fc.fill();
       }
-      var glare=canvas(Math.ceil(h*dpr),Math.ceil(h*dpr)),gc=glare.getContext('2d'),gh=glare.width/2;
+      var glare=canvas(Math.ceil(h*dpr),Math.ceil(h*dpr));allocated.push(glare);
+      var gc=glare.getContext('2d'),gh=glare.width/2;
       var radial=gc.createRadialGradient(gh,gh,0,gh,gh,gh);
       radial.addColorStop(0,'rgba(255,255,255,.85)');radial.addColorStop(.28,'rgba(255,255,255,.23)');
       radial.addColorStop(1,'rgba(255,255,255,0)');gc.fillStyle=radial;gc.fillRect(0,0,glare.width,glare.height);
-      var sweep=canvas(Math.ceil(w*.32*dpr),Math.ceil(h*2*dpr)),sc=sweep.getContext('2d');
+      var sweep=canvas(Math.ceil(w*.32*dpr),Math.ceil(h*2*dpr));allocated.push(sweep);
+      var sc=sweep.getContext('2d');
       var band=sc.createLinearGradient(0,0,sweep.width,0);
       band.addColorStop(0,'rgba(255,255,255,0)');band.addColorStop(.5,'rgba(255,255,255,.55)');
       band.addColorStop(1,'rgba(255,255,255,0)');sc.fillStyle=band;sc.fillRect(0,0,sweep.width,sweep.height);
-      var rim=canvas(Math.ceil(w*dpr),Math.ceil(h*dpr)),rc=rim.getContext('2d');
+      var rim=canvas(Math.ceil(w*dpr),Math.ceil(h*dpr));allocated.push(rim);
+      var rc=rim.getContext('2d');
       rc.scale(dpr,dpr);
       var metal=rc.createLinearGradient(0,0,w,h);
       metal.addColorStop(0,'#f4f6f8');metal.addColorStop(.23,'#c0c6ce');metal.addColorStop(.47,'#9aa3ad');
@@ -153,19 +171,23 @@ function createRenderer(options) {
       rc.strokeStyle='rgba(255,255,255,.78)';rc.lineWidth=.8;rc.stroke();
       rc.beginPath();roundPath(rc,border+.5,border+.5,w-2*border-1,h-2*border-1,radius-border);
       rc.strokeStyle='rgba(255,255,255,.45)';rc.lineWidth=.7;rc.stroke();
-      var output=canvas(rim.width,rim.height);
-      cache={film:film,glare:glare,sweep:sweep,rim:rim,output:output,dpr:dpr,
-        mode:blendMode(output.getContext('2d'))};
+      var output=canvas(rim.width,rim.height);allocated.push(output);
+      var outCtx=output.getContext('2d');
+      cache={film:film,glare:glare,sweep:sweep,rim:rim,output:output,ctx:outCtx,dpr:dpr,
+        filmW:film.width/dpr,filmH:film.height/dpr,mode:blendMode(outCtx)};
       return cache;
-    } catch (_) {failed=true;return null;}
+    } catch (_) {
+      for (var j=0;j<allocated.length;j++) shrinkCanvas(allocated[j]);
+      failed=true;return null;
+    }
   }
   function surface(image,s) {
     if (!image) return image;
     var dpr=Math.max(1,Math.min(1.5,env.size().pixelRatio||1)),res=prepare(dpr);
     if (!res || failed) return image;
-    var key=[s.nx,s.ny,s.holoAngle,s.holoOpacity,s.quality,s.frozenAngle].join(':');
-    if (image===source && key===composedKey) return res.output;
-    var c=res.output.getContext('2d'),saved=0;c.save();saved++;
+    if (image===source && hasComposed && s.nx===lastNx && s.ny===lastNy && s.holoAngle===lastAngle &&
+        s.holoOpacity===lastOpacity && s.quality===lastQuality && s.frozenAngle===lastFrozenAngle) return res.output;
+    var c=res.ctx,saved=0;c.save();saved++;
     try {
       c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
       c.clearRect(0,0,res.output.width,res.output.height);c.scale(dpr,dpr);
@@ -173,22 +195,26 @@ function createRenderer(options) {
       // L0: untouched artwork and typography, already cached by the viewer.
       c.drawImage(image,0,0,w,h);
       var mag=s.holoOpacity/.55,angle=s.quality==='reduced'?s.frozenAngle:s.holoAngle;
-      // L1: faint film; no idle animation or temporal sweep. Low-quality freezes hue rotation.
+      var filmW=res.filmW,filmH=res.filmH,sourceOver=res.mode==='source-over';
+      // L1 & L2 share the same inner rounded clip (mag>.002 implies holoOpacity>.0011>.001).
       if (s.holoOpacity>.001) {
         c.save();saved++;clip(c,border,border,w-2*border,h-2*border,radius-border);
-        c.globalCompositeOperation=res.mode;c.globalAlpha=s.holoOpacity*(res.mode==='source-over' ? .10 : .62);
+        c.globalCompositeOperation=res.mode;
+        // L1: faint film; no idle animation or temporal sweep. Low-quality freezes hue rotation.
+        c.save();saved++;
+        c.globalAlpha=s.holoOpacity*(sourceOver ? .10 : .62);
         c.translate(w/2,h/2);c.rotate(angle);
-        c.drawImage(res.film,-res.film.width/dpr/2,-res.film.height/dpr/2,res.film.width/dpr,res.film.height/dpr);
+        c.drawImage(res.film,-filmW/2,-filmH/2,filmW,filmH);
         c.restore();saved--;
-      }
-      // L2: both light stamps follow the smoothed pose in local card coordinates.
-      if (mag>.002) {
-        c.save();saved++;clip(c,border,border,w-2*border,h-2*border,radius-border);
-        c.globalCompositeOperation=res.mode;c.globalAlpha=mag*(res.mode==='source-over' ? .12 : .42);
-        c.drawImage(res.glare,s.glareX*w-h*.5,s.glareY*h-h*.5,h,h);
-        c.translate(w/2+s.nx*w*.38,h/2+s.ny*h*.10);c.rotate((-22+s.tiltY*.7-s.tiltX*.25)*PI/180);
-        c.globalAlpha=mag*(res.mode==='source-over' ? .07 : .30);
-        c.drawImage(res.sweep,-w*.16,-h,w*.32,h*2);c.restore();saved--;
+        // L2: both light stamps follow the smoothed pose in local card coordinates.
+        if (mag>.002) {
+          c.globalAlpha=mag*(sourceOver ? .12 : .42);
+          c.drawImage(res.glare,s.glareX*w-h*.5,s.glareY*h-h*.5,h,h);
+          c.translate(w/2+s.nx*w*.38,h/2+s.ny*h*.10);c.rotate((-22+s.tiltY*.7-s.tiltX*.25)*PI/180);
+          c.globalAlpha=mag*(sourceOver ? .07 : .30);
+          c.drawImage(res.sweep,-w*.16,-h,w*.32,h*2);
+        }
+        c.restore();saved--;
       }
       // L3: silver dominates at rest. Opposite winding clips a ring without evenodd/mask support.
       c.drawImage(res.rim,0,0,w,h);
@@ -196,13 +222,16 @@ function createRenderer(options) {
       roundPath(c,border,border,w-2*border,h-2*border,radius-border,true);c.clip();
       c.globalCompositeOperation='source-over';c.globalAlpha=.24+mag*.72;
       c.translate(w/2,h/2);c.rotate(angle);
-      c.drawImage(res.film,-res.film.width/dpr/2,-res.film.height/dpr/2,res.film.width/dpr,res.film.height/dpr);
-      c.restore();saved--;source=image;composedKey=key;
+      c.drawImage(res.film,-filmW/2,-filmH/2,filmW,filmH);
+      c.restore();saved--;
+      source=image;hasComposed=true;
+      lastNx=s.nx;lastNy=s.ny;lastAngle=s.holoAngle;lastOpacity=s.holoOpacity;
+      lastQuality=s.quality;lastFrozenAngle=s.frozenAngle;
       return res.output;
     } catch (_) {failed=true;return image;}
     finally {while(saved>0) {c.restore();saved--;}}
   }
-  function releaseCache() {cache=null;cacheKey='';composedKey='';source=null;failed=false;}
+  function releaseCache() {disposeCache();cacheDpr=0;hasComposed=false;source=null;failed=false;}
   return {surface:surface,release:releaseCache};
 }
 module.exports={createHoloState:createHoloState,setTarget:setTarget,release:release,update:update,busy:busy,

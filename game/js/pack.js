@@ -8,6 +8,7 @@
  */
 
 var animation = require("./animation.js");
+var layout = require("./layout.js");
 var packetSurface = require("./packet-surface.js");
 
 var SERIES = [
@@ -34,7 +35,7 @@ function seriesOf(id) {
 var OPEN_MS = 480; // 选中的卡包放大移动到撕包位置
 var TEAR_SWIPE = 150; // 把包口整条划开要横向拖多远（设计稿单位，约等于包宽）
 var TEAR_FINISH_MS = 480; // 撕通之后，上半条飘走的时长
-var TOP_MS = 620; // 三张飞到候选位的时长
+var TOP_MS = 620; // 翻开的卡飞到候选位的时长
 var FLIP_MS = 420; // 候选翻开
 var PACK_FLIP_MS = 340; // 卡包翻面：硬挺的箔袋，翻得干脆，不拉伸不弹
 var REVEAL_MS = 1000; // 落定后的聚焦揭晓
@@ -70,14 +71,22 @@ var RING = {
  * 只在左右两侧露出一角，一眼才只有一张是完整的。
  * 卡片一律正立（rot 恒为 0），矩形不会被转成歪斜的菱形。
  */
+function compareDepth(p, q) {
+  return p.depth - q.depth;
+}
+
 function ring(n, spin, top, tms) {
+  if (!n || n <= 0) return [];
   var t = tms == null ? animation.now() : tms;
+  var tPhase = t / 680;
+  var baseSpin = spin || 0;
+  var cy = top + RING.cyOff;
   var stepA = (Math.PI * 2) / n; // 每张牌占的角度
   var kNear = RING.camK / (RING.camK - 1); // 正前方那张的透视放大率
   var out = [];
 
   for (var i = 0; i < n; i++) {
-    var a = i * stepA + (spin || 0);
+    var a = i * stepA + baseSpin;
     var sa = Math.sin(a);
     var ca = Math.cos(a); // 1 = 正前方，-1 = 正后方
 
@@ -91,13 +100,13 @@ function ring(n, spin, top, tms) {
     // 漂浮：一圈刚好一个波，相位按环的角度步进（stepA），波峰依次经过每张牌，
     // 看着就是一波一波有序地传过去；之前用 1.9 错开，相位绕一圈对不上，忽上忽下像乱抖。
     var front = (ca + 1) / 2; // 0 = 最后面，1 = 正前方
-    var bob = Math.sin(t / 680 + i * stepA) * RING.bob * (0.35 + 0.65 * front);
+    var bob = Math.sin(tPhase + i * stepA) * RING.bob * (0.35 + 0.65 * front);
 
     out.push({
       i: i,
       a: a,
       x: RING.cx + sa * RING.rx,
-      y: top + RING.cyOff + ca * RING.ry + bob,
+      y: cy + ca * RING.ry + bob,
       scale: scale,
       wscale: wscale,
       alpha: 0.52 + 0.48 * front,
@@ -110,9 +119,7 @@ function ring(n, spin, top, tms) {
   }
 
   // 远的先画，正前方那张最后画、盖在最上面
-  out.sort(function (p, q) {
-    return p.depth - q.depth;
-  });
+  out.sort(compareDepth);
   return out;
 }
 
@@ -120,10 +127,16 @@ function ring(n, spin, top, tms) {
 function hitCard(card, px, py) {
   var dx = px - card.x;
   var dy = py - card.y;
-  var c = Math.cos(-card.rot);
-  var s = Math.sin(-card.rot);
-  var lx = dx * c - dy * s;
-  var ly = dx * s + dy * c;
+  var lx, ly;
+  if (card.rot === 0) {
+    lx = dx;
+    ly = dy;
+  } else {
+    var c = Math.cos(-card.rot);
+    var s = Math.sin(-card.rot);
+    lx = dx * c - dy * s;
+    ly = dx * s + dy * c;
+  }
   var ws = card.wscale == null ? 1 : card.wscale;
   return Math.abs(lx) <= (card.w * card.scale * ws) / 2 && Math.abs(ly) <= (card.h * card.scale) / 2;
 }
@@ -136,7 +149,7 @@ var easeOut = animation.easing.outCubic;
 var easeBack = animation.easing.outBack;
 
 function tearRect(top, vp) {
-  var h=vp?Math.min(packetSurface.DISPLAY_H||packetSurface.HEIGHT,Math.max(64,require("./layout.js").contentH(vp)-80)):packetSurface.HEIGHT;
+  var h=vp?Math.min(packetSurface.DISPLAY_H||packetSurface.HEIGHT,Math.max(64,layout.contentH(vp)-80)):packetSurface.HEIGHT;
   var w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
   return {x:187.5-w/2,y:top+48,w:w,h:h};
 }

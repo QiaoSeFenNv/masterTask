@@ -10,23 +10,64 @@ var assets = require('./assets.js');
 var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
+var EMPTY_OPTS = {};
+var SHADOW_STOPS = [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']];
+var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
+var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
+var CORNER_ARC = (function () {
+  var list = [];
+  for (var corner = 0; corner < 4; corner++) {
+    var sx = (corner === 0 || corner === 3) ? -1 : 1;
+    var sy = corner < 2 ? -1 : 1;
+    for (var step = 0; step <= 4; step++) {
+      var a = (corner * 90 + 180 + step * 22.5) * PI / 180;
+      list.push({sx: sx, sy: sy, cos: Math.cos(a), sin: Math.sin(a)});
+    }
+  }
+  return list;
+})();
+function makePoints(n) {
+  var list = new Array(n);
+  for (var i = 0; i < n; i++) list[i] = {x: 0, y: 0};
+  return list;
+}
+function shrinkCanvas(canvas) {
+  if (!canvas) return;
+  try { canvas.width = 1; canvas.height = 1; } catch (_) {}
+}
 function createViewer(config) {
 var holo=config && config.holo ? holoCard.createHoloState() : null;
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
-var textures = [null, null], ratio = 0, bounds = null;
+var textures = [null, null], frontImage = null, ratio = 0, bounds = null;
+var cornerBuf = makePoints(4), outlineBuf = makePoints(20), rearBuf = makePoints(20), gridBuf = makePoints(35);
+function releaseTexture(index) {
+  if (textures[index]) {
+    shrinkCanvas(textures[index]);
+    textures[index] = null;
+  }
+  if (index === 0) frontImage = null;
+}
+function releaseTextures() {
+  releaseTexture(0);
+  releaseTexture(1);
+}
 assets.onLoad(function () {
-  textures = [null, null];
+  if (textures[0] && (!role || !role.id || assets.role(role.id) !== frontImage)) {
+    releaseTexture(0);
+  }
 });
 
 function reducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof matchMedia !== 'function') return false;
+  var mq = matchMedia('(prefers-reduced-motion: reduce)');
+  return Boolean(mq && mq.matches);
 }
 function sync(state) {
-  var next = state.draw ? state.draw.date + ':' + state.draw.role.id + ':' + (state.draw.seed || '') : '';
+  var next = state && state.draw && state.draw.role ? state.draw.date + ':' + state.draw.role.id + ':' + (state.draw.seed || '') : '';
   if (next !== key) {
-    key = next; role = state.draw && state.draw.role;
-    yaw = 0; pitch = 0; gesture = null; motion = null; textures = [null, null]; ratio = 0;
+    key = next; role = state && state.draw && state.draw.role || null;
+    yaw = 0; pitch = 0; gesture = null; motion = null; releaseTextures(); ratio = 0;
     if(holo) {holoCard.reset(holo);material.release();}
   }
 }
@@ -57,7 +98,7 @@ function move(x, y) {
     if(!follow(x,y)) {gesture.exited=true;holoCard.release(holo);}
     return;
   }
-  if (!gesture || !bounds) return;
+  if (!gesture || !bounds || !bounds.w || !bounds.h) return;
   yaw = gesture.yaw + (x - gesture.x) / bounds.w * PI;
   pitch = Math.max(-PI / 3, Math.min(PI / 3, gesture.pitch - (y - gesture.y) / bounds.h * 2));
 }
@@ -83,7 +124,7 @@ function cancel() {
 }
 function reset() {
   key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;
-  textures=[null,null];ratio=0;bounds=null;holoEnabled=false;
+  releaseTextures();ratio=0;bounds=null;holoEnabled=false;
   if(holo) {holoCard.reset(holo);material.release();}
 }
 function snapshot() {
@@ -98,20 +139,19 @@ function rect(vp) {
   var w = h * TW / TH;
   return {x:(layout.W-w)/2, y:layout.contentTop(vp)+(layout.contentH(vp)-h-44)/2, w:w, h:h};
 }
-function pose() {
-  return {yaw:yaw+(holoEnabled?holo.tiltY*PI/180:0),pitch:pitch+(holoEnabled?holo.tiltX*PI/180:0)};
-}
 // Invert the same planar perspective used for drawing, not the inflated axis-aligned hit zone.
 function localPoint(x,y) {
   if(!bounds) return null;
-  var r=bounds,p=pose(),cy=Math.cos(p.yaw),sy=Math.sin(p.yaw),cx=Math.cos(p.pitch),sx=Math.sin(p.pitch);
-  var px=x-r.x-r.w/2,py=y-r.y-r.h/2,z=Math.cos(yaw)<0?-1:1,d=900;
+  var r=bounds;
+  var pYaw=yaw+(holoEnabled?holo.tiltY*PI/180:0),pPitch=pitch+(holoEnabled?holo.tiltX*PI/180:0);
+  var cy=Math.cos(pYaw),sy=Math.sin(pYaw),cx=Math.cos(pPitch),sx=Math.sin(pPitch);
+  var front=Math.cos(yaw)>=0,px=x-r.x-r.w/2,py=y-r.y-r.h/2,z=front?1:-1,d=900;
   var a=d*cy-px*cx*sy,b=px*sx,c=d*sx*sy-py*cx*sy,e=d*cx+py*sx;
   var u=px*(d-cx*cy*z)-d*sy*z,v=py*(d-cx*cy*z)+d*sx*cy*z,det=a*e-b*c;
   if(Math.abs(det)<.0001) return null;
   var lx=(u*e-b*v)/det,ly=(a*v-u*c)/det;
   if(!isFinite(lx) || !isFinite(ly) || Math.abs(lx)>r.w/2 || Math.abs(ly)>r.h/2) return null;
-  return {nx:(Math.cos(yaw)<0?-lx:lx)/(r.w/2),ny:ly/(r.h/2)};
+  return {nx:(front?lx:-lx)/(r.w/2),ny:ly/(r.h/2)};
 }
 function follow(x,y) {
   var p=localPoint(x,y);
@@ -124,30 +164,32 @@ function hover(x,y) {
   return p?holoCard.setTarget(holo,p.nx,p.ny):holoCard.release(holo);
 }
 function leave() {return holoEnabled && !gesture ? holoCard.release(holo) : false;}
-function project(x, y, z, r) {
-  var p=pose(),cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cx = Math.cos(p.pitch), sx = Math.sin(p.pitch);
+function projectWith(x, y, z, midX, midY, cy, sy, cx, sx, out) {
   var px = x * cy + z * sy;
   var zz = -x * sy + z * cy;
   var py = y * cx - zz * sx;
   zz = y * sx + zz * cx;
   var k = 900 / (900 - zz);
-  return {x:r.x+r.w/2+px*k, y:r.y+r.h/2+py*k};
+  out.x = midX + px * k;
+  out.y = midY + py * k;
 }
-function corners(r, z) {
-  return [project(-r.w/2,-r.h/2,z,r),project(r.w/2,-r.h/2,z,r),
-    project(r.w/2,r.h/2,z,r),project(-r.w/2,r.h/2,z,r)];
+function fillCorners(r, z, midX, midY, cy, sy, cx, sx) {
+  var hw = r.w / 2, hh = r.h / 2;
+  projectWith(-hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[0]);
+  projectWith(hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[1]);
+  projectWith(hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[2]);
+  projectWith(-hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[3]);
+  return cornerBuf;
 }
-function silhouette(r,z) {
-  var points=[],radius=18*r.w/TW;
-  for(var corner=0;corner<4;corner++) {
-    var cx=(corner===0 || corner===3)?-r.w/2+radius:r.w/2-radius;
-    var cy=corner<2?-r.h/2+radius:r.h/2-radius;
-    for(var step=0;step<=4;step++) {
-      var a=(corner*90+180+step*22.5)*PI/180;
-      points.push(project(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius,z,r));
-    }
+function fillSilhouette(r, z, midX, midY, cy, sy, cx, sx, buf) {
+  var radius = 18 * r.w / TW;
+  var dx = r.w / 2 - radius, dy = r.h / 2 - radius;
+  for (var i = 0; i < 20; i++) {
+    var pt = CORNER_ARC[i];
+    projectWith(pt.sx * dx + pt.cos * radius, pt.sy * dy + pt.sin * radius,
+      z, midX, midY, cy, sy, cx, sx, buf[i]);
   }
-  return points;
+  return buf;
 }
 function path(c, points) {
   c.beginPath(); c.moveTo(points[0].x,points[0].y);
@@ -156,16 +198,28 @@ function path(c, points) {
 }
 function copyLines(text,width,size) {
   var lines=[],line='';
-  Array.from(text).forEach(function(ch) {
-    if(ch==='\n') {lines.push(line);line='';return;}
-    if(line && draw.measure(line+ch,size)>width) {
-      // Keep Chinese closing punctuation with a word, rather than alone on a new line.
-      if(/[，。、；：！？）》】」』]/.test(ch)) {
-        var chars=Array.from(line),last=chars.pop();
-        lines.push(chars.join(''));line=last+ch;
-      } else {lines.push(line);line=ch;}
-    } else line+=ch;
-  });
+  var c=draw.getCtx();
+  c.save();
+  try {
+    c.font=draw.font(size);
+    var glyphs=Array.from(String(text || ''));
+    for(var i=0;i<glyphs.length;i++) {
+      var ch=glyphs[i];
+      if(ch==='\n') {lines.push(line);line='';continue;}
+      if(line && c.measureText(line+ch).width>width) {
+        // Keep Chinese closing punctuation with a word, rather than alone on a new line.
+        if(/[，。、；：！？）》】」』]/.test(ch)) {
+          var chars=Array.from(line);
+          if(chars.length>1) {
+            var last=chars.pop();
+            lines.push(chars.join(''));line=last+ch;
+          } else {lines.push(line);line=ch;}
+        } else {lines.push(line);line=ch;}
+      } else line+=ch;
+    }
+  } finally {
+    c.restore();
+  }
   if(line) lines.push(line);
   return lines;
 }
@@ -237,90 +291,123 @@ function paintFace(back) {
     // Fit every role's description, including longer copy, without ellipsis.
     var text = role.intro || role.tagline || '';
     var size = 15;
-    while(size>10 && copyLines(text,TW-62,size).length*size*1.65>166) size-=.5;
-    copyLines(text,TW-62,size).forEach(function(line,i) {
-      draw.text(line,31,207+i*size*1.65,{size:size,color:'#403a32'});
-    });
+    var bodyLines = copyLines(text,TW-62,size);
+    while(size>10 && bodyLines.length*size*1.65>166) {
+      size-=.5;
+      bodyLines = copyLines(text,TW-62,size);
+    }
+    for(var bi=0;bi<bodyLines.length;bi++) {
+      draw.text(bodyLines[bi],31,207+bi*size*1.65,{size:size,color:'#403a32'});
+    }
     draw.text('每日角色',TW/2,TH-28,{size:10,color:'#918471',align:'center'});
   }
 }
 function surface(back) {
-  var dpr = Math.min(1.5,env.size().pixelRatio || 1);
-  if (ratio !== dpr) {ratio=dpr;textures=[null,null];}
+  var dpr = Math.max(1,Math.min(1.5,env.size().pixelRatio || 1));
+  if (ratio !== dpr) {ratio=dpr;releaseTextures();}
   var index = back ? 1 : 0;
   if (textures[index]) return textures[index];
-  var w = env.getWx(), canvas;
+  var w = env.getWx(), canvas = null;
+  var cw = Math.ceil(TW*dpr), ch = Math.ceil(TH*dpr);
   try {
     if (w && typeof w.createOffscreenCanvas === 'function') {
-      canvas = w.createOffscreenCanvas({type:'2d',width:Math.ceil(TW*dpr),height:Math.ceil(TH*dpr)});
+      canvas = w.createOffscreenCanvas({type:'2d',width:cw,height:ch});
     } else if (w && typeof w.createCanvas === 'function') {
       canvas = w.createCanvas();
     }
     if (!canvas || canvas === draw.getCanvas()) return null;
-    canvas.width=Math.ceil(TW*dpr);canvas.height=Math.ceil(TH*dpr);
+    if (canvas.width !== cw) canvas.width=cw;
+    if (canvas.height !== ch) canvas.height=ch;
     draw.withCanvas(canvas,function(c) {
       c.setTransform(dpr,0,0,dpr,0,0); paintFace(back);
     });
     textures[index]=canvas;
+    if (!back) frontImage = role && role.id ? assets.role(role.id) : null;
     return canvas;
-  } catch (_) { return null; }
+  } catch (_) {
+    shrinkCanvas(canvas);
+    return null;
+  }
 }
 /** Fixed gradient ramps move/rotate with the light; tilt only changes their opacity. */
 function paintLight(c,r) {
-  var white=Math.abs(Math.sin(yaw))*.13,black=Math.abs(Math.sin(pitch))*.16;
+  var sinYaw=Math.sin(yaw);
+  var white=Math.abs(sinYaw)*.13,black=Math.abs(Math.sin(pitch))*.16;
   if (!white && !black) return;
-  var dx=r.w*(1+.3*Math.sin(yaw)),dy=r.h,length=Math.sqrt(dx*dx+dy*dy);
+  var dx=r.w*(1+.3*sinYaw),dy=r.h,length=Math.sqrt(dx*dx+dy*dy);
   var span=Math.max(r.w,r.h)*4,alpha=c.globalAlpha;
   c.save();c.beginPath();c.rect(r.x-r.w,r.y-r.h,r.w*3,r.h*3);c.clip();
-  c.translate(r.x-r.w*.3*Math.sin(yaw),r.y);c.rotate(Math.atan2(dy,dx));c.scale(length,1);
+  c.translate(r.x-r.w*.3*sinYaw,r.y);c.rotate(Math.atan2(dy,dx));c.scale(length,1);
   if (white) {
     c.globalAlpha=alpha*white;
-    c.fillStyle=draw.gradient(0,0,1,0,[[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
+    c.fillStyle=draw.gradient(0,0,1,0,LIGHT_WHITE_STOPS);
     c.fillRect(-span/length,-span,span*2/length,span*2);
   }
   if (black) {
     c.globalAlpha=alpha*black;
-    c.fillStyle=draw.gradient(0,0,1,0,[[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']]);
+    c.fillStyle=draw.gradient(0,0,1,0,LIGHT_BLACK_STOPS);
     c.fillRect(-span/length,-span,span*2/length,span*2);
   }
   c.restore();
 }
 /** Affine triangles of a small mesh approximate a projective texture without WebGL. */
-function triangle(c, image, a,b,d, u,v,w) {
-  var det=(v.x-u.x)*(w.y-u.y)-(w.x-u.x)*(v.y-u.y);
+function triangle(c, image, a,b,d, ux,uy,vx,vy,wx,wy) {
+  var det=(vx-ux)*(wy-uy)-(wx-ux)*(vy-uy);
   if (Math.abs(det)<.0001) return;
-  var ax=((b.x-a.x)*(w.y-u.y)-(d.x-a.x)*(v.y-u.y))/det;
-  var ay=((b.y-a.y)*(w.y-u.y)-(d.y-a.y)*(v.y-u.y))/det;
-  var bx=((d.x-a.x)*(v.x-u.x)-(b.x-a.x)*(w.x-u.x))/det;
-  var by=((d.y-a.y)*(v.x-u.x)-(b.y-a.y)*(w.x-u.x))/det;
-  c.save();
+  var ax=((b.x-a.x)*(wy-uy)-(d.x-a.x)*(vy-uy))/det;
+  var ay=((b.y-a.y)*(wy-uy)-(d.y-a.y)*(vy-uy))/det;
+  var bx=((d.x-a.x)*(vx-ux)-(b.x-a.x)*(wx-ux))/det;
+  var by=((d.y-a.y)*(vx-ux)-(b.y-a.y)*(wx-ux))/det;
   // Overlap subpixel clip edges; the outer card silhouette clips the mesh as a whole.
   var mx=(a.x+b.x+d.x)/3, my=(a.y+b.y+d.y)/3;
-  var points=[a,b,d].map(function(p) {var dx=p.x-mx,dy=p.y-my,l=Math.sqrt(dx*dx+dy*dy)||1;
-    return {x:p.x+dx/l*2,y:p.y+dy/l*2};});
-  path(c,points); c.clip();
-  c.transform(ax,ay,bx,by,a.x-ax*u.x-bx*u.y,a.y-ay*u.x-by*u.y);
+  var adx=a.x-mx, ady=a.y-my, al=Math.sqrt(adx*adx+ady*ady)||1;
+  var bdx=b.x-mx, bdy=b.y-my, bl=Math.sqrt(bdx*bdx+bdy*bdy)||1;
+  var ddx=d.x-mx, ddy=d.y-my, dl=Math.sqrt(ddx*ddx+ddy*ddy)||1;
+  c.save();
+  c.beginPath();
+  c.moveTo(a.x+adx/al*2,a.y+ady/al*2);
+  c.lineTo(b.x+bdx/bl*2,b.y+bdy/bl*2);
+  c.lineTo(d.x+ddx/dl*2,d.y+ddy/dl*2);
+  c.closePath();
+  c.clip();
+  c.transform(ax,ay,bx,by,a.x-ax*ux-bx*uy,a.y-ay*ux-by*uy);
   c.drawImage(image,0,0); c.restore();
 }
-function render(vp,state,options) {
-  var options=options || {};
-  sync(state); sample(animation.now());
+function render(vp,state,opts) {
+  var options=opts || EMPTY_OPTS;
+  var now=animation.now();
+  sync(state); sample(now);
   holoEnabled=Boolean(holo && options.holoEnabled!==false && !(state.anim && state.anim.kind==='reveal'));
-  if(holo) holoCard.update(holo,animation.now(),holoEnabled,reducedMotion());
+  if(holo) holoCard.update(holo,now,holoEnabled,reducedMotion());
   if (!role) return {zones:[],contentH:layout.contentH(vp)};
   var r=options.rect || rect(vp); bounds=r;
-  var back=Math.cos(yaw)<0,p=pose();
-  var points=corners(r,back?-1:1),outline=silhouette(r,back?-1:1),rear=silhouette(r,back?1:-1);
+  var back=Math.cos(yaw)<0;
+  var pYaw=yaw+(holoEnabled?holo.tiltY*PI/180:0),pPitch=pitch+(holoEnabled?holo.tiltX*PI/180:0);
+  var cy=Math.cos(pYaw),sy=Math.sin(pYaw),cx=Math.cos(pPitch),sx=Math.sin(pPitch);
+  var midX=r.x+r.w/2,midY=r.y+r.h/2,frontZ=back?-1:1;
+  var points=fillCorners(r,frontZ,midX,midY,cy,sy,cx,sx);
+  var outline=fillSilhouette(r,frontZ,midX,midY,cy,sy,cx,sx,outlineBuf);
+  var tilted=Math.abs(sy)>.005 || Math.abs(pPitch)>.005;
   var c=draw.getCtx();
-  c.save();c.translate(r.x+r.w/2,r.y+r.h+14);c.scale(1,.12);
-  var shadow=draw.radialGradient(0,0,0,0,0,r.w*.72,
-    [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']]);
-  c.fillStyle=shadow;c.fillRect(-r.w*.72,-r.w*.72,r.w*1.44,r.w*1.44);c.restore();
+  var shadowRad=r.w*.72;
+  if (shadowRad > 0) {
+    c.save();c.translate(midX,r.y+r.h+14);c.scale(shadowRad,shadowRad*.12);
+    c.fillStyle=draw.radialGradient(0,0,0,0,0,1,SHADOW_STOPS);
+    c.fillRect(-1,-1,2,2);c.restore();
+  }
   c.save();
-  if(Math.abs(Math.sin(p.yaw))>.005 || Math.abs(p.pitch)>.005) {
+  if(tilted) {
+    var rear=fillSilhouette(r,-frontZ,midX,midY,cy,sy,cx,sx,rearBuf);
+    var sideLight=holoEnabled?'#d7dee7':'#dacda9',sideDark=holoEnabled?'#8995a4':'#928062';
     for(var side=0;side<outline.length;side++) {
-      var j=(side+1)%outline.length;path(c,[rear[side],rear[j],outline[j],outline[side]]);
-      c.fillStyle=holoEnabled?(side<10?'#d7dee7':'#8995a4'):(side<10?'#dacda9':'#928062');c.fill();
+      var j=(side+1)%outline.length;
+      c.beginPath();
+      c.moveTo(rear[side].x,rear[side].y);
+      c.lineTo(rear[j].x,rear[j].y);
+      c.lineTo(outline[j].x,outline[j].y);
+      c.lineTo(outline[side].x,outline[side].y);
+      c.closePath();
+      c.fillStyle=side<10?sideLight:sideDark;c.fill();
     }
   }
   var image=surface(back);
@@ -329,41 +416,47 @@ function render(vp,state,options) {
   if (image && typeof c.transform === 'function') {
     // Rounded corners are projected with the face, including at steep angles.
     path(c,outline);c.clip();
-    if (Math.abs(Math.sin(p.yaw))<.0001 && Math.abs(p.pitch)<.0001) {
+    if (Math.abs(sy)<.0001 && Math.abs(pPitch)<.0001) {
       c.drawImage(image,r.x,r.y,r.w,r.h);
     } else {
       var reducedMesh=showingHolo && holo.quality==='reduced';
-      var nx=reducedMesh?2:4,ny=reducedMesh?3:6,grid=[];
+      var nx=reducedMesh?2:4,ny=reducedMesh?3:6,idx=0;
       for (var gy=0;gy<=ny;gy++) for (var gx=0;gx<=nx;gx++) {
-        grid.push(project((back?1-gx/nx:gx/nx)*r.w-r.w/2,gy/ny*r.h-r.h/2,back?-1:1,r));
+        projectWith((back?1-gx/nx:gx/nx)*r.w-r.w/2,gy/ny*r.h-r.h/2,frontZ,midX,midY,cy,sy,cx,sx,gridBuf[idx++]);
       }
-      for (var iy=0;iy<ny;iy++) for (var ix=0;ix<nx;ix++) {
-        var n=iy*(nx+1)+ix;
-        var a=grid[n],b=grid[n+1],d=grid[n+nx+1],e=grid[n+nx+2];
-        var u={x:ix/nx*image.width,y:iy/ny*image.height},v={x:(ix+1)/nx*image.width,y:u.y};
-        var w={x:u.x,y:(iy+1)/ny*image.height},z={x:v.x,y:w.y};
-        triangle(c,image,a,b,d,u,v,w);triangle(c,image,b,e,d,v,z,w);
+      var iw=image.width,ih=image.height;
+      for (var iy=0;iy<ny;iy++) {
+        var v0=iy/ny*ih,v1=(iy+1)/ny*ih;
+        for (var ix=0;ix<nx;ix++) {
+          var n=iy*(nx+1)+ix;
+          var a=gridBuf[n],b=gridBuf[n+1],d=gridBuf[n+nx+1],e=gridBuf[n+nx+2];
+          var u0=ix/nx*iw,u1=(ix+1)/nx*iw;
+          triangle(c,image,a,b,d,u0,v0,u1,v0,u0,v1);
+          triangle(c,image,b,e,d,u1,v0,u1,v1,u0,v1);
+        }
       }
     }
     if(!showingHolo) {
-    paintLight(c,r);
+      paintLight(c,r);
     }
   } else {
     // Old Canvas implementations still show both sides and a compressed flip.
-    c.translate(r.x+r.w/2,r.y+r.h/2);c.scale(Math.max(.012,Math.abs(Math.cos(p.yaw)))*r.w/TW,Math.cos(p.pitch)*r.h/TH);
+    c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(cy))*r.w/TW,cx*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back);
     if(holoEnabled && !back) draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
   }
   c.restore();
   if(options.hint!==false) draw.text(holo?'按住晃动看反光 · 轻点翻面':'拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
-  var minX=Math.min.apply(null,points.map(function(p){return p.x}));
-  var minY=Math.min.apply(null,points.map(function(p){return p.y}));
-  var maxX=Math.max.apply(null,points.map(function(p){return p.x}));
-  var maxY=Math.max.apply(null,points.map(function(p){return p.y}));
+  var minX=points[0].x,maxX=minX,minY=points[0].y,maxY=minY;
+  for(var pi=1;pi<4;pi++) {
+    var px=points[pi].x,py=points[pi].y;
+    if(px<minX) minX=px; else if(px>maxX) maxX=px;
+    if(py<minY) minY=py; else if(py>maxY) maxY=py;
+  }
   return {zones:[{id:options.zoneId || 'today-card',rect:{x:minX-10,y:minY-10,w:maxX-minX+20,h:maxY-minY+20}}],
     contentH:layout.contentH(vp)};
 }
-return {render:render,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,TURN_MS:TURN_MS};
+return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,TURN_MS:TURN_MS};
 
 }
 module.exports=createViewer({holo:true});

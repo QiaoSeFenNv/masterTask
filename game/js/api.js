@@ -24,7 +24,7 @@ function getToken() {
   if (token !== null) return token;
   try {
     token = wx().getStorageSync(TOKEN_KEY) || "";
-  } catch {
+  } catch (e) {
     token = "";
   }
   return token;
@@ -35,7 +35,7 @@ function saveToken(next) {
   try {
     if (token) wx().setStorageSync(TOKEN_KEY, token);
     else wx().removeStorageSync(TOKEN_KEY);
-  } catch {
+  } catch (e) {
     /* 存储不可用不影响本次会话 */
   }
 }
@@ -51,11 +51,12 @@ function rawRequest(method, path, data, authToken) {
       data: data || {},
       header,
       success(res) {
-        const body = res.data || {};
-        if (res.statusCode === 200 && body.ok) resolve(body.data);
+        const status = res && res.statusCode;
+        const body = (res && typeof res.data === "object" && res.data) || {};
+        if (status === 200 && body.ok) resolve(body.data);
         else
           reject({
-            status: res.statusCode,
+            status: status,
             code: body.error && body.error.code,
             message: (body.error && body.error.message) || "请求失败",
           });
@@ -71,10 +72,16 @@ function wxLoginCode() {
   return new Promise((resolve, reject) => {
     wx().login({
       success(r) {
-        if (r.code) resolve(r.code);
+        if (r && r.code) resolve(r.code);
         else reject({ status: 0, code: "NO_CODE", message: "wx.login 未返回 code" });
       },
-      fail: reject,
+      fail(err) {
+        reject({
+          status: 0,
+          code: "LOGIN_FAIL",
+          message: (err && (err.errMsg || err.message)) || "微信登录失败",
+        });
+      },
     });
   });
 }
@@ -84,6 +91,9 @@ function login() {
   loginPromise = wxLoginCode()
     .then((code) => rawRequest("POST", "/api/auth/login", { code }, ""))
     .then((data) => {
+      if (!data || !data.token) {
+        throw { status: 0, code: "NO_TOKEN", message: "登录未返回令牌" };
+      }
       saveToken(data.token);
       return data.token;
     })
@@ -101,13 +111,25 @@ function login() {
 }
 
 function request(method, path, data) {
-  const start = getToken() ? Promise.resolve(getToken()) : login();
+  const existing = getToken();
+  const start = existing ? Promise.resolve(existing) : login();
+  let usedToken = "";
   return start
-    .then((current) => rawRequest(method, path, data, current))
+    .then((current) => {
+      usedToken = current;
+      return rawRequest(method, path, data, current);
+    })
     .catch((err) => {
       if (err && err.status === 401) {
-        saveToken("");
-        return login().then((fresh) => rawRequest(method, path, data, fresh));
+        const latest = getToken();
+        let relogin;
+        if (latest && latest !== usedToken) {
+          relogin = Promise.resolve(latest);
+        } else {
+          if (latest === usedToken) saveToken("");
+          relogin = login();
+        }
+        return relogin.then((fresh) => rawRequest(method, path, data, fresh));
       }
       throw err;
     });

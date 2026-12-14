@@ -1,6 +1,6 @@
 /** Slender foil pouch shared by selection, touch tearing and editable PAG textures. */
 var WIDTH=139, HEIGHT=278, SEAM=46.5; // Tear seam below the upper seal.
-// Max on-screen pack height: the sealed pack shows up to 200x400 (the
+// Max on-screen pack height: the sealed pack shows up to 210x420 (the
 // surface stays 139x278, which is also the baked PAG tear size).
 var DISPLAY_H=420;
 // Self-contained: the builders serialize this painter into a browser canvas.
@@ -37,38 +37,12 @@ function paint(c,image,rect,series,options) {
     c.fillStyle=top?'rgba(202,165,127,.95)':'rgba(202,165,127,.85)';
     c.fillRect(0,top?y+h-1:y,width,1);
   }
-  function sun(cx,cy,r) {
-    // Small gold sun: a filled disc with eight short rays.
-    c.save();
-    c.fillStyle='rgba(232,196,106,.95)';
-    c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();
-    c.strokeStyle='rgba(232,196,106,.9)';c.lineWidth=1;
-    for(var i=0;i<8;i++){var a=i*Math.PI/4;
-      c.beginPath();
-      c.moveTo(cx+Math.cos(a)*(r+1.5),cy+Math.sin(a)*(r+1.5));
-      c.lineTo(cx+Math.cos(a)*(r+5),cy+Math.sin(a)*(r+5));
-      c.stroke();}
-    c.restore();
-  }
   function star4(cx,cy,r) {
     // Four-pointed gold star: two thin diamonds crossed.
     c.beginPath();
     c.moveTo(cx,cy-r);c.lineTo(cx+r*.28,cy-r*.28);c.lineTo(cx+r,cy);
     c.lineTo(cx+r*.28,cy+r*.28);c.lineTo(cx,cy+r);c.lineTo(cx-r*.28,cy+r*.28);
     c.lineTo(cx-r,cy);c.lineTo(cx-r*.28,cy-r*.28);c.closePath();c.fill();
-  }
-  function motif(y,r,colour) {
-    c.save();c.fillStyle=colour;
-    for(var i=0;i<7;i++)star4(width*(i+.5)/7,y,r);
-    c.restore();
-  }
-  function crescent(cx,cy,r) {
-    // Silver disc with a plate-coloured offset disc forming the crescent.
-    c.save();c.fillStyle='rgba(200,200,220,.95)';
-    c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();
-    c.fillStyle='#1a1030';
-    c.beginPath();c.arc(cx+r*.45,cy-r*.25,r*.9,0,Math.PI*2);c.fill();
-    c.restore();
   }
   function plate() {
     // Unified peanut seal: cy=264.1, radius=10, edges=254.1–274.1; bottom band=250.2–278.
@@ -132,7 +106,7 @@ function paint(c,image,rect,series,options) {
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
     c.fillStyle=gradient(0,height*.68,0,height*.94,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.60)']]);c.fillRect(0,height*.68,width,height*.26);}
-  material(); // Thin translucent pink/cream bands with a small golden peanut seal.
+  material(); // Translucent indigo seal bands, pouch shading and golden peanut seal.
   // No text on the pack: the single RPG cover carries the design; keep only the sheen.
   if(!options.materialOnly){
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
@@ -156,19 +130,41 @@ function interior(c, rect, series, opacity) {
   c.strokeStyle = 'rgba(255,255,255,.44)'; c.lineWidth = .65; c.stroke();
   c.restore();
 }
+var envMod=null,assetsMod=null;
+var EMPTY_OPTS={},DEFAULT_POSE={rx:0,ry:0,mx:.5,my:.5,glow:0};
+var lightCaches=typeof WeakMap==='function'?new WeakMap():null;
+function lightGradient(c,glow){
+  if(!lightCaches)return null;
+  var cache=lightCaches.get(c);
+  if(!cache){cache={rest:null,glow:-1,active:null};lightCaches.set(c,cache);}
+  if(glow===0){
+    if(!cache.rest){
+      var rg=c.createRadialGradient(0,0,0,0,0,1);
+      rg.addColorStop(0,'rgba(255,255,255,.10)');rg.addColorStop(.52,'rgba(255,255,255,.03)');rg.addColorStop(1,'rgba(255,255,255,0)');
+      cache.rest=rg;
+    }
+    return cache.rest;
+  }
+  if(cache.glow===glow&&cache.active)return cache.active;
+  var ag=c.createRadialGradient(0,0,0,0,0,1);
+  ag.addColorStop(0,'rgba(255,255,255,'+(.10+glow*.22)+')');ag.addColorStop(.52,'rgba(255,255,255,'+(.03+glow*.06)+')');ag.addColorStop(1,'rgba(255,255,255,0)');
+  cache.glow=glow;cache.active=ag;
+  return ag;
+}
 function bitmap(width, height) {
   var canvas = null;
   try {
-    var w = require('./env.js').getWx();
+    var w = (envMod || (envMod = require('./env.js'))).getWx();
+    if (!w) return null;
     if (typeof w.createOffscreenCanvas === 'function') canvas = w.createOffscreenCanvas({type:'2d', width:width, height:height});
-    else if (typeof w.createCanvas === 'function') { canvas = w.createCanvas(); canvas.width = width; canvas.height = height; }
+    else if (typeof w.createCanvas === 'function') { canvas = w.createCanvas(); if (canvas) { canvas.width = width; canvas.height = height; } }
   } catch (error) { return null; }
   return canvas && typeof canvas.getContext === 'function' ? canvas : null;
 }
 // Cache printing and material; movement only changes the pose and a faint white light.
 var surfaceCache={},backCache={},shadowCanvas=null;
 function draw(c,image,rect,series,options){
-  options=options||{};var pose=options.pose||{rx:0,ry:0,mx:.5,my:.5,glow:0};
+  options=options||EMPTY_OPTS;var pose=options.pose||DEFAULT_POSE;
   if(options.shadow!==false){
     if(!shadowCanvas){var shadow=bitmap(400,660),sc=shadow&&shadow.getContext('2d');
       if(sc&&typeof sc.setTransform==='function'){sc.setTransform(2,0,0,2,61,30);paint(sc,null,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadowOnly:true});shadowCanvas=shadow;}}
@@ -177,17 +173,28 @@ function draw(c,image,rect,series,options){
     else paint(c,null,{x:rect.x+shx,y:rect.y+shy,w:rect.w,h:rect.h},series,{shadowOnly:true});
   }
   if(options.shadowOnly)return;
-  var foil=options.foil||require('./assets.js').foil(series.id),cache=options.back?backCache:surfaceCache,entry=cache[series.id];
-  if(!entry||entry.image!==image||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
-    if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false,back:options.back});entry={image:image,foil:foil,canvas:canvas};cache[series.id]=entry;}}
-  c.save();var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0,bend=soft?1-Math.min(.06,Math.abs(pose.ry)*.002):1;
-  c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);
-  if(entry&&entry.image===image&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
-  else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false,back:options.back});
+  var back=Boolean(options.back);
+  var foil=back?null:(options.foil||(assetsMod||(assetsMod=require('./assets.js'))).foil(series.id));
+  var imgKey=back?null:image;
+  var cache=back?backCache:surfaceCache,entry=cache[series.id];
+  if(!entry||entry.image!==imgKey||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
+    if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false,back:back});entry={image:imgKey,foil:foil,canvas:canvas};cache[series.id]=entry;}}
+  c.save();var soft=options.softTilt!==false&&!pose.reduced,rx=soft?pose.rx*Math.PI/180:0,ry=soft?pose.ry*Math.PI/180:0;
+  if(rx!==0||ry!==0){var cx=rect.x+rect.w/2,cy=rect.y+rect.h/2,bend=1-Math.min(.06,Math.abs(pose.ry)*.002);
+    c.translate(cx,cy);c.transform(Math.cos(ry)*bend,Math.sin(rx)*Math.sin(ry),0,Math.cos(rx),0,0);c.translate(-cx,-cy);}
+  if(entry&&entry.image===imgKey&&entry.foil===foil)c.drawImage(entry.canvas,rect.x,rect.y,rect.w,rect.h);
+  else paint(c,image,rect,series,{shadow:false,foil:foil,sheen:false,back:back});
   // An inset light mask cannot fill the bag's rounded edge.
-  c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
-  var radius=Math.min(rect.w*.46,rect.h*.24),lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
-  var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
-  light.addColorStop(0,'rgba(255,255,255,'+(.10+pose.glow*.22)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.03+pose.glow*.06)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);c.restore();c.restore();
+  var radius=Math.min(rect.w*.46,rect.h*.24);
+  if(radius>0){
+    c.save();c.beginPath();c.rect(rect.x+rect.w*.035,rect.y+rect.h*.018,rect.w*.93,rect.h*.964);c.clip();
+    var lx=rect.x+rect.w*(.08+pose.mx*.84),ly=rect.y+rect.h*(.08+pose.my*.84);
+    var unitLight=typeof c.scale==='function'?lightGradient(c,pose.glow):null;
+    if(unitLight){c.translate(lx,ly);c.scale(radius,radius);c.fillStyle=unitLight;c.fillRect(-1,-1,2,2);}
+    else{var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
+      light.addColorStop(0,'rgba(255,255,255,'+(.10+pose.glow*.22)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.03+pose.glow*.06)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);}
+    c.restore();
+  }
+  c.restore();
 }
 module.exports={paint:paint,draw:draw,interior:interior,WIDTH:WIDTH,HEIGHT:HEIGHT,SEAM:SEAM,DISPLAY_H:DISPLAY_H};

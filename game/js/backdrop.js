@@ -1,13 +1,9 @@
 /**
- * 整页氛围底：把生成的那三张背景图淡铺满整个画布。
+ * 整页氛围底：把浅色水彩背景图淡铺满整个画布。
  *
- * 之前（packview.seriesAura）只在卡包后面垫了一块矩形，
- * 于是画面上下割裂、图片只占上半屏、下面全是硬边。
- *
- * 现在改成：
  * - 铺满整屏，四边不留缝；
  * - 固定 alpha（平时 0.5，过场钉住 0.5），图只当一层淡淡的纸纹，不改变主题色相；
- * - 过场里钉住玩家挑中的那个系列（pin），出了过场再放开（unpin），回到按时段走。
+ * - 明亮主题下恒用 light，pin()/unpin() 保留接口兼容。
  *
  * 生成图都是正方形，cover 到竖屏会把主体挤到一边，
  * 所以这里用 stretch 铺满。图本身的暗角已经烘进像素里，
@@ -16,7 +12,6 @@
 
 var starfield = require("./starfield.js");
 var assets = require("./assets.js");
-var theme = require("./theme.js");
 var animation = require("./animation.js");
 
 /** 只有一个主题（明亮）：背景图固定用 light（浅色水彩），alpha 适中 */
@@ -25,9 +20,10 @@ var ALPHA = 0.5;
 var PINNED_ALPHA = 0.5;
 var FADE_MS = 900;
 
-var pinned = ""; // 过场里钉住的系列，空 = 按时段
+var pinned = ""; // 过场里钉住的系列
 var lastKey = "";
 var fadeAt = 0;
+var layer = { image: null, alpha: 0, key: "" };
 
 function seriesFor() {
   // 明亮主题下氛围图恒为浅色；过场钉住的系列也不改底色。
@@ -65,7 +61,11 @@ function paint(vp) {
 
   var a = baseAlpha() * fadeFactor();
   // Commit after pin/unpin, rather than drawing the wallpaper over a separate starfield blit.
-  return starfield.compose(vp, { image: img, alpha: a, key: series + ":" + pinned });
+  // Key by resolved series (not pinned), since starfield.compose also checks image & alpha.
+  layer.image = img;
+  layer.alpha = a;
+  layer.key = series;
+  return starfield.compose(vp, layer);
 }
 
 /** 过场里钉住某个系列的外景 */

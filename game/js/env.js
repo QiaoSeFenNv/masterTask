@@ -30,19 +30,23 @@ function detectMetrics(w) {
   } catch (e) {
     return metrics;
   }
-  var height = info.windowHeight || info.screenHeight || 812;
-  var width = info.windowWidth || info.screenWidth || DESIGN_WIDTH;
+  if (!info) return metrics;
+  var rawHeight = info.windowHeight || info.screenHeight;
+  var rawWidth = info.windowWidth || info.screenWidth;
+  var height = typeof rawHeight === "number" && isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 812;
+  var width = typeof rawWidth === "number" && isFinite(rawWidth) && rawWidth > 0 ? rawWidth : DESIGN_WIDTH;
+  var dpr = typeof info.pixelRatio === "number" && isFinite(info.pixelRatio) && info.pixelRatio > 0 ? info.pixelRatio : 2;
   var safeTop = 44;
   var safeBottom = 34;
   var safe = info.safeArea;
   if (safe) {
-    safeTop = safe.top || 0;
-    safeBottom = Math.max(0, height - safe.bottom);
+    safeTop = typeof safe.top === "number" && isFinite(safe.top) ? Math.max(0, safe.top) : 0;
+    safeBottom = typeof safe.bottom === "number" && isFinite(safe.bottom) ? Math.max(0, height - safe.bottom) : 0;
   }
   return {
     width: width,
     height: height,
-    pixelRatio: info.pixelRatio || 2,
+    pixelRatio: dpr,
     safeTop: safeTop,
     safeBottom: safeBottom,
   };
@@ -150,13 +154,20 @@ function viewport() {
   };
 }
 
+function cancelGlobalFrame(id) {
+  cancelAnimationFrame(id);
+}
+
+function cancelTimerFrame(id) {
+  clearTimeout(id);
+}
+
 /** 小游戏用全局 RAF；浏览器 canvas 预览与 Node 测试有独立回退。 */
 function requestFrame(callback, canvas) {
   if (typeof requestAnimationFrame === "function") {
     return {
       id: requestAnimationFrame(callback),
-      cancel: typeof cancelAnimationFrame === "function"
-        ? function (id) { cancelAnimationFrame(id); } : null,
+      cancel: typeof cancelAnimationFrame === "function" ? cancelGlobalFrame : null,
     };
   }
   if (canvas && typeof canvas.requestAnimationFrame === "function") {
@@ -169,7 +180,7 @@ function requestFrame(callback, canvas) {
   var id = setTimeout(function () { callback(Date.now()); }, 16);
   // Node 冒烟测试不应该被等待中的画帧定时器阻止退出。
   if (id && typeof id.unref === "function") id.unref();
-  return { id: id, cancel: function (timerId) { clearTimeout(timerId); } };
+  return { id: id, cancel: cancelTimerFrame };
 }
 
 function cancelFrame(ticket) {

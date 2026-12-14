@@ -16,7 +16,7 @@
  *     the honest Canvas 2D stand-in).
  *   - tint: a white wash (light glass: 85% white) so text stays legible.
  *   - rim shine: a soft white gradient from the top edge.
- *   - hairline: a 1px white line at ~45% on the rim.
+ *   - hairline: a 1px dark line at ~8% on the rim.
  *   - shadow: a soft dark band above the panel, separating it from content.
  *
  * Usage (render loop, after background + content, before the panels):
@@ -45,10 +45,35 @@ var HAIRLINE = "rgba(0,0,0,0.08)"; // 1px dark hairline on light glass
 var SHADOW_H = 14; // soft shadow band above the panel, design units
 var SHADOW_ALPHA = 0.30;
 
+var EMPTY_OPTS = {};
+var shadowStopsCache = {};
+var shadowStopsCount = 0;
+var shineStopsCache = {};
+var shineStopsCount = 0;
+
 var bg = null; // shared low-res capture of the main canvas
-var bgMainW = 0;
-var bgMainH = 0;
+var bgCtx = null;
 var bgValid = false;
+
+function shadowStops(sa) {
+  var key = String(sa);
+  if (!shadowStopsCache[key]) {
+    if (shadowStopsCount >= 32) { shadowStopsCache = {}; shadowStopsCount = 0; }
+    shadowStopsCache[key] = [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0," + sa + ")"]];
+    shadowStopsCount++;
+  }
+  return shadowStopsCache[key];
+}
+
+function shineStops(shine) {
+  var key = String(shine);
+  if (!shineStopsCache[key]) {
+    if (shineStopsCount >= 32) { shineStopsCache = {}; shineStopsCount = 0; }
+    shineStopsCache[key] = [[0, "rgba(255,255,255," + shine + ")"], [1, "rgba(255,255,255,0)"]];
+    shineStopsCount++;
+  }
+  return shineStopsCache[key];
+}
 
 function makeOffscreen(w, h) {
   try {
@@ -83,15 +108,20 @@ function capture() {
   var h = Math.max(2, Math.round(main.height * SCALE));
   try {
     if (!bg || bg.width !== w || bg.height !== h) {
+      if (bg) {
+        try { bg.width = 1; bg.height = 1; } catch (e0) {}
+      }
       bg = makeOffscreen(w, h);
-      if (!bg) return false;
+      bgCtx = bg ? bg.getContext("2d") : null;
+      if (!bg || !bgCtx) {
+        bg = null;
+        bgCtx = null;
+        return false;
+      }
     }
-    var bctx = bg.getContext("2d");
-    bctx.setTransform(1, 0, 0, 1, 0, 0);
-    bctx.clearRect(0, 0, w, h);
-    bctx.drawImage(main, 0, 0, main.width, main.height, 0, 0, w, h);
-    bgMainW = main.width;
-    bgMainH = main.height;
+    bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+    bgCtx.clearRect(0, 0, w, h);
+    bgCtx.drawImage(main, 0, 0, main.width, main.height, 0, 0, w, h);
     bgValid = true;
     return true;
   } catch (e) {
@@ -106,7 +136,8 @@ function capture() {
  * shadowAlpha. Returns false when glass is unavailable (caller draws flat).
  */
 function paint(x, y, w, h, r, opts) {
-  opts = opts || {};
+  opts = opts || EMPTY_OPTS;
+  if (!(w > 0 && h > 0)) return false;
   var main;
   var c;
   try {
@@ -121,26 +152,11 @@ function paint(x, y, w, h, r, opts) {
     var s = main.width / env.DESIGN_WIDTH;
     if (!s || !isFinite(s)) return false;
 
-    // Soft shadow band above the panel, separating it from the content.
-    if (opts.shadow !== false) {
-      var sh = opts.shadowH == null ? SHADOW_H : opts.shadowH;
-      var sa = opts.shadowAlpha == null ? SHADOW_ALPHA : opts.shadowAlpha;
-      if (sh > 0 && sa > 0) {
-        var sg = c.createLinearGradient(0, y - sh, 0, y);
-        sg.addColorStop(0, "rgba(0,0,0,0)");
-        sg.addColorStop(1, "rgba(0,0,0," + sa + ")");
-        c.fillStyle = sg;
-        c.fillRect(x, y - sh, w, sh);
-      }
-    }
-
-    // Clip to the panel, then lay the frosted backdrop inside it.
-    draw.clipRoundRect(x, y, w, h, r);
-    clipped = true;
-
-    // Rim lens: sample a touch smaller than the panel, stretch to fill.
+    // Rim lens: compute sample bounds before painting anything so out-of-bounds
+    // returns cleanly without leaving an orphaned shadow band above the fallback.
     var bs = SCALE * s; // design unit -> captured-bg pixel
     var mag = opts.magnify == null ? MAGNIFY : opts.magnify;
+    if (!(mag > 0)) mag = MAGNIFY;
     var cx = (x + w / 2) * bs;
     var cy = (y + h / 2) * bs;
     var sw = (w * bs) / mag;
@@ -157,11 +173,22 @@ function paint(x, y, w, h, r, opts) {
     }
     if (sx + sw > bg.width) sw = bg.width - sx;
     if (sy + sh2 > bg.height) sh2 = bg.height - sy;
-    if (sw <= 0 || sh2 <= 0) {
-      draw.restore();
-      clipped = false;
-      return false;
+    if (sw <= 0 || sh2 <= 0) return false;
+
+    // Soft shadow band above the panel, separating it from the content.
+    if (opts.shadow !== false) {
+      var sh = opts.shadowH == null ? SHADOW_H : opts.shadowH;
+      var sa = opts.shadowAlpha == null ? SHADOW_ALPHA : opts.shadowAlpha;
+      if (sh > 0 && sa > 0) {
+        c.fillStyle = draw.gradient(0, y - sh, 0, y, shadowStops(sa));
+        c.fillRect(x, y - sh, w, sh);
+      }
     }
+
+    // Clip to the panel, then lay the frosted backdrop inside it.
+    draw.clipRoundRect(x, y, w, h, r);
+    clipped = true;
+
     c.drawImage(bg, sx, sy, sw, sh2, x, y, w, h);
 
     // Tint so text stays legible over any backdrop.
@@ -171,10 +198,7 @@ function paint(x, y, w, h, r, opts) {
     // Rim shine: light from the top edge, fading halfway down.
     var shine = opts.shine == null ? SHINE_TOP : opts.shine;
     if (shine > 0) {
-      var g = c.createLinearGradient(0, y, 0, y + h * 0.5);
-      g.addColorStop(0, "rgba(255,255,255," + shine + ")");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      c.fillStyle = g;
+      c.fillStyle = draw.gradient(0, y, 0, y + h * 0.5, shineStops(shine));
       c.fillRect(x, y, w, h * 0.5);
     }
 

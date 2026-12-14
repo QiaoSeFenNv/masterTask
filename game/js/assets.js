@@ -15,6 +15,7 @@ var BASE = "assets/";
 
 /** id -> { img, state }  state: "idle" | "loading" | "ok" | "fail" */
 var table = {};
+var pendingCount = 0;
 var listeners = [];
 var kicked = false;
 
@@ -71,21 +72,27 @@ function load(key, file) {
 
   var entry = { img: null, state: "loading" };
   table[key] = entry;
+  pendingCount++;
 
   var img;
   try {
     img = w.createImage();
   } catch (e) {
     entry.state = "fail";
+    pendingCount--;
     return;
   }
 
   img.onload = function () {
+    if (entry.state !== "loading") return;
+    pendingCount--;
     entry.img = img;
     entry.state = "ok";
     notify();
   };
   img.onerror = function () {
+    if (entry.state !== "loading") return;
+    pendingCount--;
     entry.state = "fail";
   };
   img.src = BASE + file;
@@ -95,9 +102,9 @@ function load(key, file) {
 function preload() {
   if (kicked) return;
   kicked = true;
-  // Match backdrop's phase mapping, including the restored manual theme.
+  // Match backdrop's phase mapping, including the active light theme.
   var phase = require("./theme.js").phase;
-  var currentBg = { night: "change", morning: "joy", midday: "joy" }[phase] || "joy";
+  var currentBg = { light: "light", night: "change", morning: "joy", midday: "joy" }[phase] || "light";
   Object.keys(FILES).forEach(function (k) {
     if (k.indexOf("pack:") === 0 || k === "bg:" + currentBg) load(k, FILES[k]);
   });
@@ -139,21 +146,18 @@ function bg(seriesId) {
 function role(roleId) {
   var key = "role:" + roleId;
   if (FILES[key]) load(key, FILES[key]);
-  return get(key) || (ROLE_SCENES[roleId] ? bg(ROLE_SCENES[roleId]) : null);
+  var scene = Object.prototype.hasOwnProperty.call(ROLE_SCENES, roleId) ? ROLE_SCENES[roleId] : null;
+  return get(key) || (scene ? bg(scene) : null);
 }
 
 /** 图片到齐 / 有新的到了就回调一次，用来触发重绘 */
 function onLoad(cb) {
-  if (typeof cb === "function") listeners.push(cb);
+  if (typeof cb === "function" && listeners.indexOf(cb) < 0) listeners.push(cb);
 }
 
 /** 还有没有在路上的（调试 / 测试用） */
 function pending() {
-  var n = 0;
-  Object.keys(table).forEach(function (k) {
-    if (table[k].state === "loading") n++;
-  });
-  return n;
+  return pendingCount;
 }
 
 /** Three cached short sounds; loading does not start playback. */
@@ -172,8 +176,9 @@ function sound(name) {
     audio.loop = false;
     audio.volume = 0.18;
     audio.obeyMuteSwitch = true;
-    if (typeof audio.onCanplay === "function") audio.onCanplay(function () { entry.state = "ok"; });
+    if (typeof audio.onCanplay === "function") audio.onCanplay(function () { if (entry.state === "loading") entry.state = "ok"; });
     if (typeof audio.onError === "function") audio.onError(function () {
+      if (entry.state === "fail") return;
       entry.state = "fail";
       entry.audio = null;
       try { audio.destroy(); } catch (e) { /* Already unavailable. */ }
@@ -196,7 +201,10 @@ function stopSounds() {
 }
 function releaseSounds() {
   Object.keys(sounds).forEach(function (name) {
-    var audio = sounds[name].audio;
+    var entry = sounds[name];
+    var audio = entry.audio;
+    entry.state = "fail";
+    entry.audio = null;
     if (audio) { try { audio.destroy(); } catch (e) { /* Optional sound. */ } }
   });
   sounds = {};

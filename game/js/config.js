@@ -14,7 +14,8 @@ function baseUrl() {
   try {
     var w = env.getWx();
     if (w && typeof w.getAccountInfoSync === 'function') {
-      var version = w.getAccountInfoSync().miniProgram.envVersion;
+      var info = w.getAccountInfoSync();
+      var version = info && info.miniProgram && info.miniProgram.envVersion;
       if ((version === 'trial' || version === 'release') && PROD_BASE_URL) {
         return PROD_BASE_URL;
       }

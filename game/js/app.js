@@ -30,7 +30,8 @@ var zones = [];
 var drag = null;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
 var openedKeyboard = false;
-var lastPhase = "";
+var boundKeyboardWx = null;
+var TAB_TITLES = { today: "今日角色", calendar: "日历", collection: "角色图鉴" };
 var ENTRY_MS = 220;
 var entryKey = "";
 var entryAt = 0;
@@ -40,13 +41,6 @@ var frameLoop = animation.createLoop({
   cancel: env.cancelFrame,
   render: render,
 });
-
-/**
- * 只有一个主题（深空），无需同步；启动时 bg.apply() 已铺好。
- */
-function syncPhase() {
-  return false;
-}
 
 function setCanvas(c) {
   canvas = c;
@@ -92,11 +86,8 @@ function syncPag() {
   if (!st.draw) {
     pagReveal.preload();
     if (kind === "top") {
-      var roles = store.state.offer.filter(function (role) {
-        return role.id === st.slot;
-      }).slice(0, 1);
-      for (var i = 0; i < roles.length; i++) {
-        if (roles[i].id === st.slot) { pagReveal.prepare(roles[i]); break; }
+      for (var i = 0; i < st.offer.length; i++) {
+        if (st.offer[i].id === st.slot) { pagReveal.prepare(st.offer[i]); break; }
       }
       return;
     }
@@ -197,12 +188,9 @@ function paint() {
   syncPag();
 
   draw.clear();
-  syncPhase();
   starfield.paint(v);
 
-  var titles = { today: "今日角色", calendar: "日历", collection: "角色图鉴" };
-
-  // 开卡包过场是全屏的，有它就不画标题和换背景按钮
+  // 开卡包过场是全屏的，有它就不画标题
   var packStage = st.tab === "today" && st.status === "ready" ? store.stage() : "";
   sampleEntry(v, st, packStage, time);
   // 生成的外景整页淡铺：过场里跟着玩家挑的系列，平时按时段
@@ -211,14 +199,13 @@ function paint() {
   backdrop.paint(v);
 
   if (!packStage || packStage === "reveal") {
-    var subs = {
-      today: st.draw ? layout.monthDay(st.draw.date) : "",
-      calendar: "",
-      collection: st.collection.loading
-        ? ""
-        : "已解锁 " + countOwned(st) + " / " + st.collection.cards.length,
-    };
-    view.header(v, titles[st.tab] || "", subs[st.tab] || "");
+    var sub = "";
+    if (st.tab === "today") {
+      sub = st.draw ? layout.monthDay(st.draw.date) : "";
+    } else if (st.tab === "collection" && !st.collection.loading && !st.collection.error) {
+      sub = "已解锁 " + countOwned(st) + " / " + st.collection.cards.length;
+    }
+    view.header(v, TAB_TITLES[st.tab] || "", sub);
   }
 
   // 揭晓淡出时露出的今日卡牌仍限制在内容区，不能穿过底部导航。
@@ -237,16 +224,19 @@ function paint() {
   if (st.scroll > st.scrollMax) st.scroll = st.scrollMax;
 
   glass.capture(); // snapshot for the tab bar / toast glass
-  view.renderTabbar(v, st.tab);
+  var tabRects = view.renderTabbar(v, st.tab);
   view.renderToast(v, st);
 
-  var tabZones = view.tabbarRects(v).map(function (t) {
-    return { id: "tab", tab: t.id, rect: t };
-  });
-  // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → tabbar → 换背景 → 弹层
+  var tabZones = [];
+  for (var ti = 0; ti < tabRects.length; ti++) {
+    tabZones.push({ id: "tab", tab: tabRects[ti].id, rect: tabRects[ti] });
+  }
+  // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → tabbar → 弹层
   zones = list.concat(tabZones);
   if (st.selected) {
     zones = zones.concat(view.renderSheet(v, st));
+  } else {
+    view.renderSheet(v, st);
   }
 
   if (st.tab==='calendar' && calendarCard.active()) {
@@ -327,9 +317,10 @@ function onTouchStart(e) {
   if (!t) return;
   sfx.unlock();
   var p = toDesign(t);
+  var vp = env.viewport();
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
-  packview.hover(env.viewport(),store.state,localPack.x,localPack.y);
-  var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(env.viewport()),env.viewport()) : null;
+  packview.hover(vp,store.state,localPack.x,localPack.y);
+  var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(vp),vp) : null;
   var packetPoint = entryPoint(p.x, p.y, "tear");
   function inPacket(point) {
     return packet && point.x >= packet.x - 12 && point.x <= packet.x + packet.w + 12 &&
@@ -350,12 +341,12 @@ function onTouchStart(e) {
     scroll: store.state.scroll,
     moved: false,
     turned: false,
-    tilting: Boolean(tilting),
     flipPack: flipPack,
     flipping: false,
-    tilt: tilting ? store.state.anim.tilt || 0 : 0,
   };
-  if (tilting) store.tiltTear(drag.tilt);
+  if (tilting && (store.state.anim.tilt || store.state.anim.tiltAt)) {
+    store.tiltTear(store.state.anim.tilt || 0);
+  }
   var zone = topZoneAt(p.x, p.y);
   var controller=cardController(store.state);
   if(controller && zone && (zone.id==='today-card' || zone.id==='calendar-card' || zone.id==='sheet-card')) {
@@ -393,16 +384,14 @@ function cardTouch(e, ending) {
 }
 function onMouseMove(e) {
   if(drag) return;
-  var packPoint=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
-  var localPack=entryPoint(packPoint.x,packPoint.y,(store.state.anim||{}).kind);
+  var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
+  var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
   if(store.state.selected && store.state.selected.id) {
-    var sp=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
-    if(view.sheetHolo.hover(sp.x,sp.y)) requestFrame();
+    if(view.sheetHolo.hover(p.x,p.y)) requestFrame();
     return;
   }
   if(!todayCardActive(store.state)) return;
-  var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var local=entryPoint(p.x,p.y,'');
   if(todayCard.hover(local.x,local.y)) requestFrame();
 }
@@ -458,7 +447,7 @@ function onTouchMove(e) {
   }
 
   // 转盘：横向为主就别拿去滚动页面
-  if (ringDragging(store.state) && Math.abs(dx) > 6) {
+  if (ringDragging(store.state) && (drag.turned || Math.abs(dx) > 6)) {
     drag.turned = true;
     drag.moved = true;
     store.rotateRing(p.x - (drag.prevX == null ? drag.startX : drag.prevX), Date.now());
@@ -498,8 +487,10 @@ function onTouchEnd(e) {
   if (e && e.canceled) {
     store.stopRing(); // 取消触摸不视为甩动
     var wasTearing = tearDragging(store.state);
+    var wasFlippingCancel = drag.flipping;
     if (drag.card) { drag.card.end(true); requestFrame(); }
     drag = null;
+    if (wasFlippingCancel) { store.endFlipDrag(); requestFrame(); }
     if (wasTearing) { store.releaseTear(); requestFrame(); }
     return;
   }
@@ -507,7 +498,7 @@ function onTouchEnd(e) {
   var wasDrag = drag.moved;
   var wasTurned = drag.turned;
   var wasRing = ringDragging(store.state);
-  var point = t ? toDesign(t) : { x: drag.startX, y: drag.lastY };
+  var point = t ? toDesign(t) : { x: drag.lastX, y: drag.lastY };
   var tearing = tearDragging(store.state);
   var wasCard = drag.card;
   var wasFlipping = drag.flipping;
@@ -527,7 +518,7 @@ function onTouchEnd(e) {
     requestFrame();
     return;
   }
-  if (tearing) {
+  if (tearing && wasDrag) {
     // 松手：撕到哪儿算哪儿，弹回去一点点，不用从头再划
     store.releaseTear();
     requestFrame();
@@ -536,13 +527,19 @@ function onTouchEnd(e) {
   if (wasDrag) return;
   // 点卡包不再翻面：翻面改成横着划（跟着手指走，过半松手就翻过去）。
   // 选包页点一下还是选包；撕包页双击还是直接拆包。
-  var animKind = (store.state.anim || {}).kind;
-  if (animKind === "tear" && !store.state.anim.doneAt) {
+  if (tearing) {
     var vp = env.viewport(), top = layout.contentTop(vp), pr = pack.tearRect(top, vp);
     if (point.x >= pr.x - 12 && point.x <= pr.x + pr.w + 12 && point.y >= pr.y && point.y <= pr.y + pr.h) {
       var nowMs = animation.now(), gap = nowMs - lastPackTapAt;
       lastPackTapAt = nowMs;
-      if (gap > 0 && gap < 250) { store.openPack(); requestFrame(); }
+      if (gap > 0 && gap < 250) {
+        lastPackTapAt = 0;
+        store.openPack();
+        requestFrame();
+      } else if (store.state.anim.tilt && !store.state.anim.tiltAt) {
+        store.releaseTear();
+        requestFrame();
+      }
       return;
     }
   }
@@ -629,6 +626,10 @@ function dispatch(x, y) {
     store.loadCalendar(st.calendar.year,st.calendar.month);
     return;
   }
+  if (z.id === "retry-collection") {
+    store.loadCollection();
+    return;
+  }
   if (z.id === 'day') {
     if(z.entry) {
       calendarCard.open(z,env.viewport());
@@ -698,24 +699,27 @@ function fallbackKeyboard(w) {
     },
   });
 
-  if (typeof w.onKeyboardInput === "function") {
-    w.onKeyboardInput(function (res) {
-      store.setNoteDraft(res.value);
-    });
-  }
-  if (typeof w.onKeyboardConfirm === "function") {
-    w.onKeyboardConfirm(function (res) {
-      store.setNoteDraft(res.value);
-      store.saveNote();
-      openedKeyboard = false;
-      if (typeof w.hideKeyboard === "function") w.hideKeyboard({});
-    });
-  }
-  if (typeof w.onKeyboardComplete === "function") {
-    w.onKeyboardComplete(function () {
-      store.saveNote();
-      openedKeyboard = false;
-    });
+  if (boundKeyboardWx !== w) {
+    boundKeyboardWx = w;
+    if (typeof w.onKeyboardInput === "function") {
+      w.onKeyboardInput(function (res) {
+        store.setNoteDraft(res.value);
+      });
+    }
+    if (typeof w.onKeyboardConfirm === "function") {
+      w.onKeyboardConfirm(function (res) {
+        store.setNoteDraft(res.value);
+        store.saveNote();
+        openedKeyboard = false;
+        if (typeof w.hideKeyboard === "function") w.hideKeyboard({});
+      });
+    }
+    if (typeof w.onKeyboardComplete === "function") {
+      w.onKeyboardComplete(function () {
+        store.saveNote();
+        openedKeyboard = false;
+      });
+    }
   }
 }
 
@@ -725,7 +729,7 @@ function boot() {
   packview.resetMotion();
   var w = env.getWx();
   env.refreshMetrics();
-  bg.apply(); // 恢复上次选的背景模式；默认深空
+  bg.apply(); // 启动时应用唯一主题（明亮）
 
   // 生成的图（卡包外表 + 卡包背景）开始加载；到了就重画一帧
   assets.onLoad(requestFrame);
@@ -736,7 +740,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { packview.leave(); todayCard.cancel(); calendarCard.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { packview.leave(); todayCard.cancel(); calendarCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {

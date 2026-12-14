@@ -1,8 +1,14 @@
 /** Serialized PAG reveal lifecycle. The app's RAF clock is the only playback driver. */
 var template = require("./pag-template.js");
+function keyPart(value) {
+  return value == null ? "\x01" : String(value);
+}
 function roleKey(role) {
   if (!role) return "";
-  return JSON.stringify([role.id, role.name, role.emoji, role.tagline, role.gradient, role.accent]);
+  var grad = role.gradient;
+  var gradKey = Array.isArray(grad) ? grad.join("\x02") : keyPart(grad);
+  return keyPart(role.id) + "\x00" + keyPart(role.name) + "\x00" + keyPart(role.emoji) +
+    "\x00" + keyPart(role.tagline) + "\x00" + gradKey + "\x00" + keyPart(role.accent);
 }
 function failureMessage(failure) {
   if (failure && (failure.errMsg || failure.message)) return String(failure.errMsg || failure.message);
@@ -76,8 +82,16 @@ function createController(adapter) {
     }
     return mode;
   }
+  function fail(active, failure) {
+    ++revision;
+    error = failureMessage(failure);
+    mode = "fallback";
+    resource = null;
+    enqueue(function () { adapter.destroy(active); });
+    notify();
+  }
   function seek(progress) {
-    if (mode !== "pag" || paused || flushing || !resource) return;
+    if (mode !== "pag" || paused || flushing || !resource || typeof progress !== "number" || !isFinite(progress)) return;
     var active = resource;
     var requested = revision;
     var frames = Math.max(1, Math.round(active.durationMs * active.frameRate / 1000));
@@ -104,20 +118,20 @@ function createController(adapter) {
   }
   function paint(ctx, nextToken, role, geometry, progress) {
     if (begin(nextToken, role) !== "pag" || !resource) return false;
+    var active = resource;
     seek(progress);
     var scale = geometry.h / template.card.height;
     try {
-      ctx.drawImage(resource.canvas, geometry.x - template.card.x * scale, geometry.y - template.card.y * scale,
+      ctx.drawImage(active.canvas, geometry.x - template.card.x * scale, geometry.y - template.card.y * scale,
         template.width * scale, template.height * scale);
       return true;
     } catch (failure) {
-      error = failureMessage(failure);
-      release();
+      fail(active, failure);
       return false;
     }
   }
   function release() {
-    if (!key && !resource && !pending && !token) return tail;
+    if (!key && !resource && !pending && token === null) return tail;
     ++revision;
     key = "";
     pending = false;

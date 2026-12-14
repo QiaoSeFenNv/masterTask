@@ -57,7 +57,7 @@ function tween(from, to, at, duration, curve, time) {
 
 /** render(time) 返回是否还需要下一帧。request/cancel 由 env 提供。 */
 function createLoop(options) {
-  var clock = options.now || function () { return Date.now(); };
+  var clock = options.now || Date.now;
   var pending = null;
   var hidden = false;
   var generation = 0;
@@ -65,10 +65,8 @@ function createLoop(options) {
   var lastStamp = null;
   var lastTime = 0;
 
-  function request() {
-    if (hidden || pending != null) return;
-    var token = generation;
-    pending = options.request(function (stamp) {
+  function makeHandler(token) {
+    return function (stamp) {
       // 没有 cancelAnimationFrame 的环境也不能让过期回调启动第二条循环。
       if (token !== generation || hidden) return;
       pending = null;
@@ -85,12 +83,20 @@ function createLoop(options) {
       time = Math.max(lastTime, time);
       lastTime = time;
       if (options.render(time)) request();
-    });
+    };
+  }
+
+  var handler = makeHandler(generation);
+
+  function request() {
+    if (hidden || pending != null) return;
+    pending = options.request(handler);
   }
 
   function pause() {
     hidden = true;
     generation++;
+    handler = makeHandler(generation);
     if (pending != null && options.cancel) options.cancel(pending);
     pending = null;
   }

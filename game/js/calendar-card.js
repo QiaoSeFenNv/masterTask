@@ -5,9 +5,13 @@ var theme=require('./theme.js');
 var animation=require('./animation.js');
 var roles=require('../data/roles.js').roles;
 var viewer=require('./today-card.js').create();
-var item=null,from=null,at=0,closing=false,closeFrom=null,originHeight=0;
+var item=null,headerText='',from=null,at=0,closing=false,closeFrom=null,originHeight=0;
 var OPEN_MS=240,CLOSE_MS=200;
-function reduced() {return typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function reduced() {
+  if(typeof matchMedia!=='function') return false;
+  var mq=matchMedia('(prefers-reduced-motion: reduce)');
+  return Boolean(mq && mq.matches);
+}
 function blend(a,b,p) {return {x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p,w:a.w+(b.w-a.w)*p,h:a.h+(b.h-a.h)*p};}
 function sample(vp) {
   if(!item) return null;
@@ -23,21 +27,23 @@ function targetSource(vp) {
   return {x:from.x,y:Math.max(layout.contentTop(vp)+76,Math.min(from.y,layout.contentBottom(vp)-from.h-32)),w:from.w,h:from.h};
 }
 function open(zone,vp) {
-  if(!zone.entry || item) return;
+  if(!zone || !zone.entry || item) return;
   var entry=zone.entry;
   var role=roles.find(function(role){return role.id===entry.roleId;}) ||
     {id:entry.roleId || entry.roleName,name:entry.roleName,emoji:entry.emoji,gradient:entry.gradient,
       tagline:'',intro:'这一天的角色。'};
   item={draw:{date:zone.date,role:role}};
+  headerText=String(zone.date || '').replace(/-/g,' / ')+' · '+layout.weekdayZh(zone.date);
   from=Object.assign({},zone.sourceRect || zone.rect);
-  at=animation.now();closing=false;closeFrom=null;originHeight=vp.height;viewer.cancel();
-  viewer.render(vp,item,{rect:from,hint:false,zoneId:'calendar-card'});
+  at=animation.now();closing=false;closeFrom=null;originHeight=vp.height;
+  viewer.cancel();
+  viewer.sync(item);
 }
 function close(vp) {
   if(!item || closing) return;
   closeFrom=sample(vp).rect;closing=true;at=animation.now();viewer.cancel();
 }
-function release() {item=null;closing=false;closeFrom=null;viewer.reset();}
+function release() {item=null;headerText='';closing=false;closeFrom=null;viewer.reset();}
 function active() {return Boolean(item);}
 function interactive() {return item && !closing;}
 function busy(vp) {return Boolean(item && (sample(vp).busy || viewer.snapshot().busy));}
@@ -47,10 +53,11 @@ function render(vp) {
   var pose=sample(vp);
   if(closing && !pose.busy) {release();return [];}
   var c=draw.getCtx();
+  var bottom=layout.contentBottom(vp);
   c.save();c.globalAlpha*=pose.opacity;
   // Hide the calendar title and statistics while the focused card owns the view.
-  c.fillStyle=theme.sheetFill;c.fillRect(0,0,layout.W,layout.contentBottom(vp));
-  draw.text(item.draw.date.replace(/-/g,' / ')+' · '+layout.weekdayZh(item.draw.date),layout.W/2,vp.safeTop+40,
+  c.fillStyle=theme.sheetFill;c.fillRect(0,0,layout.W,bottom);
+  draw.text(headerText,layout.W/2,vp.safeTop+40,
     {size:14,color:theme.bodyBright,align:'center'});
   var closeRect={x:layout.W-layout.PAD-40,y:vp.safeTop+16,w:40,h:40};
   draw.text('×',closeRect.x+20,closeRect.y+27,{size:26,color:theme.bodyBright,align:'center'});
@@ -63,8 +70,12 @@ function render(vp) {
     draw.text('拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
     c.restore();
   }
-  return [{id:'calendar-card-dismiss',rect:{x:0,y:0,w:layout.W,h:layout.contentBottom(vp)}}]
-    .concat(closing?[]:zones).concat([{id:'calendar-card-close',rect:closeRect}]);
+  var out=[{id:'calendar-card-dismiss',rect:{x:0,y:0,w:layout.W,h:bottom}}];
+  if(!closing) {
+    for(var i=0;i<zones.length;i++) out.push(zones[i]);
+  }
+  out.push({id:'calendar-card-close',rect:closeRect});
+  return out;
 }
 function begin(x,y) {if(interactive())viewer.begin(x,y);}
 function move(x,y) {if(interactive())viewer.move(x,y);}

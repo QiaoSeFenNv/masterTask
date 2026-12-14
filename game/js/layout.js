@@ -35,11 +35,12 @@ function innerW() {
   return W - PAD * 2;
 }
 
+var WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
 function weekdayZh(dateStr) {
-  var names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   var p = String(dateStr || "").split("-");
   if (p.length !== 3) return "";
-  return names[new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()] || "";
+  return WEEKDAY_NAMES[new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()] || "";
 }
 
 function monthDay(dateStr) {
@@ -74,6 +75,7 @@ function normalizeDraw(draw) {
   });
   return {
     date: draw.date,
+    seed: draw.seed || "",
     role: draw.role,
     tasks: tasks,
     doneCount: done,
@@ -99,7 +101,10 @@ function todayCardRect() {
 function todayScratchRect() {
   return { x: PAD, y: FACE_H + 56, w: cardW(), h: 340, r: 16 };
 }
-function todayScratchContentH() { return todayScratchRect().y + todayScratchRect().h + 76; }
+function todayScratchContentH() {
+  var r = todayScratchRect();
+  return r.y + r.h + 76;
+}
 function todayIntroRect() { return {x:PAD, y:FACE_H + 24, w:cardW(), h:86, r:14}; }
 
 function todayTaskRect(i) {
@@ -123,7 +128,8 @@ function todayFootRect(taskCount) {
 }
 
 function todayContentH(taskCount) {
-  return todayFootRect(taskCount).y + todayFootRect(taskCount).h + 18;
+  var f = todayFootRect(taskCount);
+  return f.y + f.h + 18;
 }
 
 /**

@@ -23,7 +23,7 @@ function phaseAt(now) {
 
 function phase(now) {
   var t = now ? now.getTime() : Date.now();
-  if (cached && t - checkedAt < CHECK_MS) return cached;
+  if (cached && t >= checkedAt && t - checkedAt < CHECK_MS) return cached;
   cached = phaseAt(now);
   checkedAt = t;
   return cached;

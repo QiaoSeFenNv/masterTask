@@ -41,10 +41,6 @@ function fillRound(x, y, w, h, r, color) {
   c.fill();
 }
 
-function strokeRound(x, y, w, h, r, color, lw) {
-  draw.strokeRoundRect(x, y, w, h, r, color, lw || 1);
-}
-
 /** 取出翻开的那张角色（state 里只有 id） */
 function pickedRolesOf(state) {
   var out = [];
@@ -74,7 +70,7 @@ function cardBack(x, y, w, h, r, series, alpha) {
   var iw = img ? img.width || img.naturalWidth || 0 : 0;
   var ih = img ? img.height || img.naturalHeight || 0 : 0;
   var fit = "cover";
-  if (iw > 0 && ih > 0) {
+  if (iw > 0 && ih > 0 && h > 0) {
     var want = w / h;
     var have = iw / ih;
     if (want / have < 0.85 || want / have > 1.18) fit = "stretch";
@@ -97,12 +93,10 @@ function cardBack(x, y, w, h, r, series, alpha) {
     c.fill();
   }
 
-  c.globalAlpha = a;
-
   c.restore();
 }
 
-/** 卡面：角色自己的渐变 + emoji + 名字 */
+/** 卡面：角色立绘 + 渐变兜底 + 边框 */
 var cardFace = require("./cardface.js").paint;
 
 /* ---------------- 阶段一：选系列 ---------------- */
@@ -124,8 +118,10 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
   }
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
-  draw.text(s.name,cx,rect.y+rect.h+22,{size:15,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
-  draw.text(s.desc,cx,rect.y+rect.h+41,{size:9.5,color:theme.bodyBright,align:"center",alpha:alpha});
+  if (alpha > 0) {
+    draw.text(s.name,cx,rect.y+rect.h+22,{size:15,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
+    draw.text(s.desc,cx,rect.y+rect.h+41,{size:9.5,color:theme.bodyBright,align:"center",alpha:alpha});
+  }
   c.restore();
 }
 function seriesRect(vp, index, at) {
@@ -179,11 +175,17 @@ function renderOpening(vp, state, anim) {
  * 所以这里改成：已经撕下来的那一条**整条抬起来**跟着手指走，
  * 撕通之后再飘走 —— 全程只有一个平移，没有任何旋转。
  */
+var tearGlowStopsCache = {};
+function tearGlowStops(color) {
+  return tearGlowStopsCache[color] || (tearGlowStopsCache[color] = [[0, color], [1, "rgba(0,0,0,0)"]]);
+}
+
 function renderTear(vp, state, anim) {
   var zones = [];
   var top = layout.contentTop(vp);
   var p = pack.clamp01(anim.p || 0); // 撕口走过包口全长的比例
   var fin = anim.doneAt ? pack.clamp01((now() - anim.doneAt) / (anim.finishMs || pack.TEAR_FINISH_MS)) : 0;
+  var paperP = anim.doneAt ? animation.progress(anim.doneAt, pack.TEAR_FINISH_MS) : 0;
   var s = pack.seriesOf(anim.series);
   var c = draw.getCtx();
   var opacity = c.globalAlpha;
@@ -208,37 +210,44 @@ function renderTear(vp, state, anim) {
 
   // Cards leave the mouth separately, then converge on the unchanged ring slots.
   if (fin > 0) {
-    tearFlights.forEach(function(flight) {
-      var frame = tearFlight.sample(flight,fin,{x:packet.x,y:packet.y-top,w:packet.w,h:packet.h});
-      if (frame.opacity <= 0) return;
-      c.save(); c.translate(frame.x,top+frame.y); c.rotate(frame.rotation*Math.PI/180);
-      c.scale(frame.scaleX,frame.scaleY); c.globalAlpha *= frame.opacity;
-      cardBack(-46,-69,92,138,9,s,1); c.restore();
-    });
-  }
-
-  if (fin > 0) {
+    var localPacket = { x: packet.x, y: packet.y - top, w: packet.w, h: packet.h };
+    for (var fi = 0; fi < tearFlights.length; fi++) {
+      var frame = tearFlight.sample(tearFlights[fi], fin, localPacket);
+      if (frame.opacity <= 0) continue;
+      c.save(); c.translate(frame.x, top + frame.y); c.rotate(frame.rotation * Math.PI / 180);
+      c.scale(frame.scaleX, frame.scaleY); c.globalAlpha *= frame.opacity;
+      cardBack(-46, -69, 92, 138, 9, s, 1); c.restore();
+    }
     var mouth = {x:x0,y:seamY-6,w:cw,h:12};
-    var paper = animation.progress(anim.doneAt,pack.TEAR_FINISH_MS);
-    effects.halo(mouth, s.accent, Math.sin(paper*Math.PI)*0.10);
-    effects.burst(mouth, paper, s.accent, seed, 6);
+    effects.halo(mouth, s.accent, Math.sin(paperP * Math.PI) * 0.10);
+    effects.burst(mouth, paperP, s.accent, seed, 6);
   }
 
   /* 撕口后面那团光：外景已经整页铺好了（见 backdrop.js），这里只补系列色 */
   if (typeof c.createRadialGradient === "function") {
     var gx = x0 + cw * (direction > 0 ? 0.5*p : 1-0.5*p);
-    var g = c.createRadialGradient(gx, seamY, 0, gx, seamY, 140 + p * 70);
-    g.addColorStop(0, s.accent);
-    g.addColorStop(1, "rgba(0,0,0,0)");
+    var rad = 140 + p * 70;
     c.save();
     c.globalAlpha = opacity * (0.02 + p * 0.06) * exit.opacity;
-    c.fillStyle = g;
-    c.fillRect(0, top - 40, W, 440);
+    if (typeof draw.radialGradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
+      c.translate(gx, seamY);
+      c.scale(rad, rad);
+      c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops(s.accent));
+      c.fillRect(-gx / rad, (top - 40 - seamY) / rad, W / rad, 440 / rad);
+    } else {
+      var g = c.createRadialGradient(gx, seamY, 0, gx, seamY, rad);
+      g.addColorStop(0, s.accent);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = g;
+      c.fillRect(0, top - 40, W, 440);
+    }
     c.restore();
   }
 
   /** 有生成图就贴图，没有就退回渐变；还没撕时可以 3D 翻面看背面封条 */
   var flipP = packFlipOf(anim);
+  var pose = packMotion.sample(s.id);
+  var bodyOpts = {shadow:false,pose:pose,softTilt:false};
   function body(img) {
     if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
       var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
@@ -248,12 +257,12 @@ function renderTear(vp, state, anim) {
       c.translate(cx + shift, y0 + ch / 2);
       c.scale(k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
       c.translate(-(cx + shift), -(y0 + ch / 2));
-      packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false,back:back});
+      packetSurface.draw(c,img,packet,s,{shadow:false,pose:pose,softTilt:false,back:back});
       c.restore();
       drawPackSide(c, packet, flipP);
       return;
     }
-    packetSurface.draw(c,img,packet,s,{shadow:false,pose:packMotion.sample(s.id),softTilt:false});
+    packetSurface.draw(c,img,packet,s,bodyOpts);
   }
 
   var img = assets.pack(s.id);
@@ -319,7 +328,6 @@ function renderTear(vp, state, anim) {
   /* --- 已经撕下来的那一条：整条抬起来，跟着手指往右上方走 --- */
   if (p > 0) {
     var dx = (6 + p * 22) * direction; // 与横向拉扯方向一致，纸条不旋转
-    var paperP = anim.doneAt ? animation.progress(anim.doneAt,pack.TEAR_FINISH_MS) : 0;
     var dy = -4 - p * 16 - paperP * 90; // 往上飘
     var a = opacity * (1 - paperP) * (1 - p * 0.05);
 
@@ -338,14 +346,15 @@ function renderTear(vp, state, anim) {
   }
 
 
-  var hint =
-    fin > 0 ? "撕开了" : p <= 0.01 ? "划动卡包，撕开包装" : p < 1 ? "继续划开…" : "撕开了";
-  draw.text(hint, W / 2, Math.min(y0 + ch + 32, layout.contentBottom(vp) - 14), {
-    size: 12,
-    color: theme.bodyBright,
-    align: "center",
-    alpha: fin > 0 ? 0 : opacity * exit.opacity,
-  });
+  if (fin <= 0) {
+    var hint = p <= 0.01 ? "划动卡包，撕开包装" : p < 1 ? "继续划开…" : "撕开了";
+    draw.text(hint, W / 2, Math.min(y0 + ch + 32, layout.contentBottom(vp) - 14), {
+      size: 12,
+      color: theme.bodyBright,
+      align: "center",
+      alpha: opacity * exit.opacity,
+    });
+  }
 
   return { zones: zones, contentH: layout.contentH(vp) };
 }
@@ -366,7 +375,7 @@ function renderTearFinish(vp, state, anim) {
   return renderTear(vp, state, anim);
 }
 
-/* ---------------- 阶段三：环形十张 ---------------- */
+/* ---------------- 阶段三：环形九张 ---------------- */
 
 /**
  * 环的角度完全由玩家拖动决定（state.ringSpin），不自动转。
@@ -388,10 +397,13 @@ function ringOf(state, top, time) {
   var reduced = packMotion.reduced();
   // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）。
   var list = pack.ring(state.offer.length, spinOf(state), top, elapsed);
-  list.forEach(function (slot) {
-    var rest = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
-    if (reduced) { slot.y = rest; slot.bob = 0; }
-  });
+  if (reduced) {
+    for (var i = 0; i < list.length; i++) {
+      var slot = list[i];
+      slot.y = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
+      slot.bob = 0;
+    }
+  }
   return list;
 }
 
@@ -400,13 +412,20 @@ function ringOf(state, top, time) {
     最大总厚度 8，封口 0.9（各长 12），肩部 20 内展开到装卡区 6，中心鼓到 8。
     不是椭圆、不是等厚矩形：封口是直的窄段，肩部明确展开，主体 6->8 约 33% 变化。 */
 function packThickness(y) {
-  function S(u) { return u * u * (3 - 2 * u); }
+  var u;
   if (y <= 12) return 0.9;
-  if (y < 32) return 0.9 + 5.1 * S((y - 12) / 20);
+  if (y < 32) { u = (y - 12) / 20; return 0.9 + 5.1 * u * u * (3 - 2 * u); }
   if (y <= 246) { var sn = Math.sin(Math.PI * (y - 32) / 214); return 6 + 2 * sn * sn; }
-  if (y < 266) return 0.9 + 5.1 * S((266 - y) / 20);
+  if (y < 266) { u = (266 - y) / 20; return 0.9 + 5.1 * u * u * (3 - 2 * u); }
   return 0.9;
 }
+var PACK_SIDE_N = 36;
+var PACK_THICKNESS_SAMPLES = (function () {
+  var out = new Array(PACK_SIDE_N + 1);
+  var h = packetSurface.HEIGHT || 278;
+  for (var i = 0; i <= PACK_SIDE_N; i++) out[i] = packThickness((i / PACK_SIDE_N) * h);
+  return out;
+})();
 /** 翻面时面片中心的水平偏移：让面片+侧边的整体轮廓居中，不横移（最大厚度 8 的一半）。 */
 function packFlipShift(rect, flipP) {
   var s = Math.sin(flipP * Math.PI);
@@ -427,19 +446,17 @@ function drawPackSide(c, rect, flipP) {
   var faceHalf = (rect.w / 2) * k;
   var seamX = front ? (cx + shift - faceHalf) : (cx + shift + faceHalf);
   var dir = front ? -1 : 1;
-  var N = 36, i, y, w, px, py;
+  var N = PACK_SIDE_N, i, px, py;
+  var factor = dir * s * scale;
   c.save();
   c.beginPath();
   for (i = 0; i <= N; i++) {
-    y = (i / N) * packetSurface.HEIGHT;
-    w = packThickness(y) * s * scale;
-    px = seamX + dir * w;
-    py = rect.y + (y / packetSurface.HEIGHT) * rect.h;
+    px = seamX + PACK_THICKNESS_SAMPLES[i] * factor;
+    py = rect.y + (i / N) * rect.h;
     if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
   }
   for (i = N; i >= 0; i--) {
-    y = (i / N) * packetSurface.HEIGHT;
-    py = rect.y + (y / packetSurface.HEIGHT) * rect.h;
+    py = rect.y + (i / N) * rect.h;
     c.lineTo(seamX, py);
   }
   c.closePath();
@@ -481,19 +498,15 @@ function flipOf(state, roleId) {
   return animation.tween(0, 1, at, pack.FLIP_MS, "inOutCubic");
 }
 
-/** 正在翻面吗（需要连续出帧） */
-function anyFlipping(state) {
-  var at = state.pickedAt || {};
-  for (var id in at) {
-    if (now() - at[id] < (pack.FLIP_MS || 420)) return true;
-  }
-  return false;
-}
+var CARD_SHADOW_STOPS = [
+  [0, "rgba(0,0,0,0.34)"], [0.30, "rgba(0,0,0,0.16)"],
+  [0.65, "rgba(0,0,0,0.05)"], [1, "rgba(0,0,0,0)"],
+];
 
 /** 卡底的柔和接触阴影：侧转时收窄，远处更淡，始终保持扁椭圆。 */
-function cardShadow(slot, w, h) {
+function cardShadow(slot, w, h, shadow) {
   var c = draw.getCtx();
-  if (typeof c.createRadialGradient !== "function") return;
+  if (!shadow) return;
   var rx = w * slot.wscale * 0.46;
   var ry = Math.min(10 * slot.scale, rx * 0.24);
   if (rx <= 0 || ry <= 0) return;
@@ -503,10 +516,6 @@ function cardShadow(slot, w, h) {
   c.globalAlpha *= (0.10 + pack.clamp01(slot.depth) * 0.22) * (1 - lift * 0.4);
   c.translate(slot.x, slot.y + h / 2);
   c.scale(rx, ry);
-  var shadow = draw.radialGradient(0, 0, 0, 0, 0, 1, [
-    [0, "rgba(0,0,0,0.34)"], [0.30, "rgba(0,0,0,0.16)"],
-    [0.65, "rgba(0,0,0,0.05)"], [1, "rgba(0,0,0,0)"],
-  ]);
   c.fillStyle = shadow;
   c.fillRect(-1, -1, 2, 2);
   c.restore();
@@ -518,6 +527,11 @@ function renderRing(vp, state, anim) {
   var s = pack.seriesOf(anim.series);
   var list = ringOf(state, top);
   var c = draw.getCtx();
+  var reduced = packMotion.reduced();
+  var picked = state.picked || [];
+  var shadowGrad = typeof c.createRadialGradient === "function" && typeof draw.radialGradient === "function"
+    ? draw.radialGradient(0, 0, 0, 0, 0, 1, CARD_SHADOW_STOPS)
+    : null;
 
   draw.text("左右拖动转一圈，点一张", W / 2, top + 8, {
     size: 12,
@@ -525,14 +539,15 @@ function renderRing(vp, state, anim) {
     align: "center",
   });
 
-  list.forEach(function (slot) {
+  for (var idx = 0; idx < list.length; idx++) {
+    var slot = list[idx];
     var role = state.offer[slot.i];
-    if (!role) return;
-    var on = state.picked.indexOf(role.id) >= 0;
+    if (!role) continue;
+    var on = picked.indexOf(role.id) >= 0;
     var cw = slot.w * slot.scale * slot.wscale;
     var ch = slot.h * slot.scale;
 
-    cardShadow(slot, slot.w * slot.scale, ch);
+    cardShadow(slot, slot.w * slot.scale, ch, shadowGrad);
 
     // 卡一律正立，不跟着环歪着摆 —— 长方形就该是长方形。
     // 「转过去」靠横向压扁（wscale）表现，不用真旋转。
@@ -545,7 +560,6 @@ function renderRing(vp, state, anim) {
       var p = flipOf(state, role.id);
       var side = Math.sin(p * Math.PI);
       var k = Math.max(0.015, Math.abs(Math.cos(p * Math.PI)));
-      var reduced = packMotion.reduced();
       var pop = reduced ? 1 : 1 + side * side * 0.035;
       c.save();
       c.scale(k, pop);
@@ -561,7 +575,7 @@ function renderRing(vp, state, anim) {
           taglineSize: 11,
         });
       }
-      if (!reduced && side > 0) {
+      if (!reduced && side > 1e-4) {
         // 侧对镜头时压暗，像有厚度的牌转过去；遮罩只盖当前卡片。
         var left = -cw / 2, right = cw / 2, upper = -ch / 2, lower = ch / 2;
         var radius = Math.min(14, cw / 2, ch / 2);
@@ -580,7 +594,7 @@ function renderRing(vp, state, anim) {
         c.fill();
       }
       c.restore();
-      if (!reduced) {
+      if (!reduced && side > 0.05) {
         // 不随横向压缩变细，侧向保留一条克制的薄边。
         c.save();
         c.strokeStyle = "rgba(255,239,205," + (0.18 * Math.pow(side, 8)) + ")";
@@ -591,15 +605,18 @@ function renderRing(vp, state, anim) {
         c.stroke();
         c.restore();
       }
-      effects.burst({ x: -cw / 2, y: -ch / 2, w: cw, h: ch },
-        animation.progress(state.pickedAt[role.id] + pack.FLIP_MS / 2, 660),
-        role.accent || theme.gold, slot.i + 1, 10);
+      var pickedAt = state.pickedAt && state.pickedAt[role.id];
+      if (pickedAt) {
+        effects.burst({ x: -cw / 2, y: -ch / 2, w: cw, h: ch },
+          animation.progress(pickedAt + pack.FLIP_MS / 2, 660),
+          role.accent || theme.gold, slot.i + 1, 10);
+      }
     } else {
       cardBack(-cw / 2, -ch / 2, cw, ch, 14, s, 1);
     }
     c.restore();
 
-  });
+  }
 
   // 拖动提示：环下方一对箭头，暗示「可以左右拨」。
   // 要排在正前方那张的下边缘之外 —— 那张牌的最低点比环心低 ry + cardH/2。
@@ -677,17 +694,18 @@ function renderTop(vp, state, anim) {
   // 冻结起飞位置，飞行过程中不再跟随环的漂浮重新算起点。
   var list = ringOf(state, top, anim.at);
   var from = {};
-  list.forEach(function (slot) {
-    var role = state.offer[slot.i];
-    if (role) from[role.id] = slot;
-  });
+  for (var li = 0; li < list.length; li++) {
+    var slotRole = state.offer[list[li].i];
+    if (slotRole) from[slotRole.id] = list[li];
+  }
   draw.text("就是它了", W / 2, targetTop + 8, {
     size: 12, color: theme.muted, align: "center",
   });
   var flightTime = now();
   var reduced = packMotion.reduced();
-  picked.forEach(function (role, i) {
-    var dst = layout.pickCardRect(1);
+  var dst = layout.pickCardRect(1);
+  for (var pi = 0; pi < picked.length; pi++) {
+    var role = picked[pi];
     var start = from[role.id] || { x: W / 2, y: top + 220, w: dst.w, h: dst.h, scale: 0.8, wscale: 1 };
     var pose = topPose(start, dst, targetTop, anim.at, flightTime, reduced);
     c.save();
@@ -699,7 +717,7 @@ function renderTop(vp, state, anim) {
       emojiSize: 30, nameSize: 15, taglineSize: 9,
     });
     c.restore();
-  });
+  }
   return { zones: [], contentH: layout.pickContentH(), done: animation.progress(anim.at, pack.TOP_MS) >= 1 };
 }
 
@@ -792,10 +810,11 @@ function busy(state) {
     // 漂浮摇摆一直动，要连着出帧；不然浮动只在拖动/点选时才跳一格，看着又卡又僵。
     // 减弱动效下才停（翻面和点选的余波仍要出帧）。
     if (!packMotion.reduced()) return true;
-    if (anyFlipping(state)) return true;
     var pickedAt = state.pickedAt || {};
+    var t = now();
+    var flipEnd = Math.max(pack.FLIP_MS, pack.FLIP_MS / 2 + 660);
     for (var id in pickedAt) {
-      if (now() - pickedAt[id] < pack.FLIP_MS / 2 + 660) return true;
+      if (t - pickedAt[id] < flipEnd) return true;
     }
     return false;
   }
@@ -807,15 +826,14 @@ function busy(state) {
 /** 环形里点中了哪张（没有就返回空） */
 function hitRing(vp, state, x, y) {
   var anim = state.anim || {};
-  if (anim.kind !== "ring") return "";
+  if (anim.kind !== "ring" || !state.offer || !state.offer.length) return "";
   var top = layout.contentTop(vp);
   var list = ringOf(state, top);
-  // 命中按绘制顺序的逆序找（近的优先）
+  // 命中按绘制顺序的逆序找（近的优先）；不跳过已翻开的牌，确认失败回到环上后可点它重试。
   for (var i = list.length - 1; i >= 0; i--) {
     var slot = list[i];
     var role = state.offer[slot.i];
     if (!role) continue;
-    if (state.picked.indexOf(role.id) >= 0) continue;
     var cw = slot.w * slot.scale;
     var ch = slot.h * slot.scale;
     if (pack.hitCard({ x: slot.x, y: slot.y, rot: 0, w: cw, h: ch, scale: 1, wscale: slot.wscale }, x, y)) {
@@ -827,6 +845,7 @@ function hitRing(vp, state, x, y) {
 
 /** 某张牌现在在屏幕上的中心点（测试和小游戏里都用得上） */
 function pointOf(vp, state, roleId) {
+  if (!state.offer || !state.offer.length) return null;
   var top = layout.contentTop(vp);
   var list = ringOf(state, top);
   for (var i = 0; i < list.length; i++) {

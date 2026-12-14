@@ -10,32 +10,20 @@ var runtimePromise=null;
 function readTemplate(w) {
   var packaged=require('../data/tear-pag.js');
   if(!packaged || packaged.encoding!=='base64' || typeof packaged.data!=='string')throw new Error('PAG tear binary module is invalid');
-  var text=packaged.data,buffer;
-  if(typeof w.base64ToArrayBuffer==='function')buffer=w.base64ToArrayBuffer(text);
-  else {
-    var alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',padding=text.slice(-2)==='=='?2:text.slice(-1)==='='?1:0;
-    var bytes=new Uint8Array(text.length*3/4-padding),at=0;
-    for(var i=0;i<text.length;i+=4){
-      var value=(alphabet.indexOf(text.charAt(i))<<18)|(alphabet.indexOf(text.charAt(i+1))<<12)|
-        ((text.charAt(i+2)==='='?0:alphabet.indexOf(text.charAt(i+2)))<<6)|(text.charAt(i+3)==='='?0:alphabet.indexOf(text.charAt(i+3)));
-      if(at<bytes.length)bytes[at++]=(value>>16)&255;if(at<bytes.length)bytes[at++]=(value>>8)&255;if(at<bytes.length)bytes[at++]=value&255;
-    }buffer=bytes.buffer;
-  }
+  var buffer=shared.decodeBase64(w,packaged.data);
   if(!(buffer instanceof ArrayBuffer) || buffer.byteLength!==packaged.byteLength)throw new Error('PAG tear binary length mismatch');
   return buffer;
 }
 function preload() {
   if(runtimePromise)return runtimePromise;
   if(!shared.supported())return Promise.reject(new Error('PAG runtime is unavailable'));
-  runtimePromise=Promise.all([shared.preload(),Promise.resolve().then(function(){return readTemplate(env.getWx());})])
-    .then(function(values){return {sdk:values[0].sdk,bytes:values[1]};});
+  var sdk=typeof shared.preloadSdk==='function'?shared.preloadSdk():shared.preload().then(function(r){return r.sdk;});
+  runtimePromise=Promise.all([sdk,Promise.resolve().then(function(){return readTemplate(env.getWx());})])
+    .then(function(values){return {sdk:values[0],bytes:values[1]};});
   return runtimePromise;
 }
 function makeCanvas(type,width,height) {
-  var w=env.getWx(),canvas;
-  if(typeof w.createOffscreenCanvas==='function'){try{canvas=w.createOffscreenCanvas({type:type,width:width,height:height});}catch(e){}}
-  if(!canvas && typeof w.createCanvas==='function')canvas=w.createCanvas();
-  if(!canvas)throw new Error('No secondary canvas for PAG tear');canvas.width=width;canvas.height=height;return canvas;
+  return shared.makeCanvas(type,width,height,'PAG tear');
 }
 function destroy(resource) {
   if(!resource || resource.destroyed)return;resource.destroyed=true;
@@ -66,7 +54,9 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   var artwork=assets.pack(series.id),foil=assets.foil(series.id),packet=template.packet,cardBack=assets.cardBack();
   var packetBitmap=makeCanvas('2d',Math.round(packet.width*ratio),Math.round(packet.height*ratio));
   resource.bitmaps.push(packetBitmap);
-  var packetCtx=packetBitmap.getContext('2d');packetCtx.setTransform(ratio,0,0,ratio,0,0);
+  var packetCtx=packetBitmap.getContext('2d');
+  if(!packetCtx)throw new Error('PAG tear packet 2D context is unavailable');
+  packetCtx.setTransform(ratio,0,0,ratio,0,0);
   packetSurface.paint(packetCtx,artwork,{x:0,y:0,w:packet.width,h:packet.height},series,{shadow:false,foil:foil});
   var slots=template.textures.map(function(texture){return {
     texture:texture,width:Math.round(texture.width*ratio),height:Math.round(texture.height*ratio),x:0,y:0,
@@ -79,6 +69,7 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   });
   var atlas=makeCanvas('2d',atlasWidth,y+rowHeight);resource.bitmaps.push(atlas);
   var c=atlas.getContext('2d');
+  if(!c)throw new Error('PAG tear atlas 2D context is unavailable');
   slots.forEach(function(slot){
     var texture=slot.texture;
     c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
@@ -90,9 +81,14 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   var data=c.getImageData(0,0,atlas.width,atlas.height).data;
   slots.forEach(function(slot){
     var rowBytes=slot.width*4,pixels=new Uint8Array(rowBytes*slot.height);
-    for(var row=0;row<slot.height;row++){
-      var offset=((slot.y+row)*atlas.width+slot.x)*4;
-      pixels.set(data.subarray(offset,offset+rowBytes),row*rowBytes);
+    if(slot.x===0 && slot.width===atlas.width){
+      var start=slot.y*rowBytes;
+      pixels.set(data.subarray(start,start+pixels.length));
+    }else{
+      for(var row=0;row<slot.height;row++){
+        var offset=((slot.y+row)*atlas.width+slot.x)*4;
+        pixels.set(data.subarray(offset,offset+rowBytes),row*rowBytes);
+      }
     }
     var image=sdk.PAGImage.fromPixels(pixels,slot.width,slot.height,pixelTypes.ColorType.RGBA_8888,pixelTypes.AlphaType.Unpremultiplied);
     resource.images.push(image);file.replaceImage(slot.texture.imageIndex,image);
@@ -100,23 +96,36 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   // These CPU surfaces are preparation-only, not retained for the lifetime of the PAG view.
   resource.bitmaps.forEach(function(bitmap){bitmap.width=1;bitmap.height=1;});resource.bitmaps=[];
 }
+var artworkWaiters=[];
+var artworkListenerBound=false;
+function onArtworkLoad(){
+  for(var i=artworkWaiters.length-1;i>=0;i--)artworkWaiters[i]();
+}
 function waitForArtwork(series) {
   var artwork=assets.pack(series.id),cardBack=assets.cardBack();
   if (artwork && cardBack) return Promise.resolve();
+  if(!artworkListenerBound){artworkListenerBound=true;assets.onLoad(onArtworkLoad);}
   return new Promise(function(resolve) {
-    var done=false;
-    var finish=function(){ if(!done){ done=true; resolve(); } };
-    assets.onLoad(function(){
-      if (assets.pack(series.id) && assets.cardBack()) finish();
-    });
-    setTimeout(finish, 2500);
+    var done=false,timer=null;
+    function finish(){
+      if(done)return;
+      done=true;
+      if(timer!=null){clearTimeout(timer);timer=null;}
+      var idx=artworkWaiters.indexOf(check);
+      if(idx>=0)artworkWaiters.splice(idx,1);
+      resolve();
+    }
+    function check(){if(assets.pack(series.id) && assets.cardBack())finish();}
+    artworkWaiters.push(check);
+    timer=setTimeout(finish, 2500);
+    if(timer && typeof timer.unref==='function')timer.unref();
   });
 }
 function create(series) {
   return preload().then(function(runtime){
     var sdk=runtime.sdk,ratio=Math.max(1,Math.min(2,env.size().pixelRatio||1));
     var pixelTypes=require("../vendor/pag/libpag.js").types;
-    var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],poseControls:[],direction:1};
+    var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],poseControls:[],poseDirty:false,direction:1};
     return sdk.PAGFile.load(runtime.bytes).then(function(file){
       resource.file=file;checkFile(file);
       return waitForArtwork(series).then(function(){
@@ -159,27 +168,36 @@ function create(series) {
     }).catch(function(error){destroy(resource);throw error;});
   });
 }
-function out(value){value=Math.max(0,Math.min(1,value));return 1-Math.pow(1-value,3);}
+function out(value){value=value<0?0:value>1?1:value;var k=1-value;return 1-k*k*k;}
 function setDirection(resource,progress,direction){
+  var controls=resource.poseControls;
+  if(!controls||!controls.length)return;
+  if(direction!==-1){
+    if(!resource.poseDirty)return;
+    for(var r=0;r<controls.length;r++){controls[r].matrix.reset();controls[r].layer.setMatrix(controls[r].matrix);}
+    resource.poseDirty=false;
+    return;
+  }
+  resource.poseDirty=true;
   var p=template.packet,cx=p.x+p.width/2,cy=p.y+p.height/2,seam=p.y+p.seam;
   var exit=flight.packet(progress),base=p.tiltDegrees*(1-out(progress*template.durationMs/p.returnMs));
-  (resource.poseControls||[]).forEach(function(control){
-    var m=control.matrix;m.reset();
-    if(direction===-1){
-      if(control.index<=2)m.setTranslate(-2*(28+32*out(progress*template.durationMs/480/.85)),0);
-      else if(control.index===5)m.setRotate(-2*base,cx,cy+exit.drop);
-      else if(control.index===4){
-        var offset=cy-seam,sx=Math.sin(base*Math.PI/180)*offset;
-        var mx=cx+sx,my=cy-Math.cos(base*Math.PI/180)*offset+exit.drop;
-        m.setRotate(-2*base,mx,my);m.postTranslate(-2*sx,0);
-      }
+  var stripTx=-2*(28+32*out(progress*template.durationMs/480/.85));
+  for(var i=0;i<controls.length;i++){
+    var control=controls[i],m=control.matrix;m.reset();
+    if(control.index<=2)m.setTranslate(stripTx,0);
+    else if(control.index===5)m.setRotate(-2*base,cx,cy+exit.drop);
+    else if(control.index===4){
+      var offset=cy-seam,rad=base*Math.PI/180,sx=Math.sin(rad)*offset;
+      var mx=cx+sx,my=cy-Math.cos(rad)*offset+exit.drop;
+      m.setRotate(-2*base,mx,my);m.postTranslate(-2*sx,0);
     }
     control.layer.setMatrix(m);
-  });
+  }
 }
 function copyFrame(resource){
   // Consume the GL frame in the flush microtask, before the non-preserved buffer is discarded.
   var c=resource.renderCtx,op=c.globalCompositeOperation;c.globalCompositeOperation="copy";
+  if(c.globalCompositeOperation!=="copy")c.clearRect(0,0,resource.renderCanvas.width,resource.renderCanvas.height);
   try{c.drawImage(resource.canvas,0,0);}finally{c.globalCompositeOperation=op;}
 }
 function flush(resource,progress,direction){
