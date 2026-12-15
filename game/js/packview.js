@@ -179,6 +179,56 @@ function tearGlowStops(color) {
   return tearGlowStopsCache[color] || (tearGlowStopsCache[color] = [[0, color], [1, "rgba(0,0,0,0)"]]);
 }
 
+var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
+var TEAR_FLASH_MS = 420; // 撕开瞬间闪光时长（300-500ms）
+var tearSeamScratch = { x: 0, y: 0, w: 0 };
+var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false };
+var tearFlashOptsScratch = { scale: 1, reduced: false };
+
+/** 在卡包撕口坐标系内叠画发光蓝线与撕开闪光，供 Canvas 回退与 PAG 两条路径共用。 */
+function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, direction, doneAt, reduced) {
+  var lineAlpha = 0;
+  var showTip = false;
+  var flashP = 0;
+  if (doneAt) {
+    var elapsed = Math.max(0, now() - doneAt);
+    if (elapsed < TEAR_LINE_TAIL_MS) {
+      lineAlpha = 1 - animation.easing.outCubic(elapsed / TEAR_LINE_TAIL_MS);
+    }
+    flashP = animation.progress(doneAt, TEAR_FLASH_MS);
+  } else if (p > 0.005) {
+    lineAlpha = 1;
+    showTip = p < 1;
+  }
+  if (!(lineAlpha > 0.005) && !(flashP > 0 && flashP < 1)) return;
+
+  var cy = packet.y + packet.h / 2;
+  var seamScale = packet.w / (packetSurface.WIDTH || 139);
+  tearSeamScratch.x = packet.x;
+  tearSeamScratch.y = seamY;
+  tearSeamScratch.w = packet.w;
+
+  c.save();
+  c.translate(cx, cy + drop);
+  if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
+  if (scale !== 1) c.scale(scale, scale);
+  c.translate(-cx, -cy);
+
+  if (lineAlpha > 0.005 && typeof effects.tearLine === "function") {
+    tearLineOptsScratch.alpha = lineAlpha;
+    tearLineOptsScratch.scale = seamScale;
+    tearLineOptsScratch.reduced = reduced;
+    tearLineOptsScratch.showTip = showTip;
+    effects.tearLine(tearSeamScratch, doneAt ? 1 : p, direction, tearLineOptsScratch);
+  }
+  if (flashP > 0 && flashP < 1 && typeof effects.tearFlash === "function") {
+    tearFlashOptsScratch.scale = seamScale;
+    tearFlashOptsScratch.reduced = reduced;
+    effects.tearFlash(tearSeamScratch, flashP, tearFlashOptsScratch);
+  }
+  c.restore();
+}
+
 function renderTear(vp, state, anim) {
   var zones = [];
   var top = layout.contentTop(vp);
@@ -300,20 +350,6 @@ function renderTear(vp, state, anim) {
 
   }
 
-  /* --- 留在包上的那侧撕口：一条发亮的横线 --- */
-  if (p > 0.02) {
-    var edgeA = Math.cos(((p - 0.02) / 0.98) * Math.PI * 0.5); // 越接近撕通越淡
-    c.save();
-    c.globalAlpha = opacity * Math.max(0.12, edgeA) * 0.34;
-    c.strokeStyle = s.accent;
-    c.lineWidth = 1.4;
-    c.beginPath();
-    c.moveTo(tornLeft,seamY);
-    c.lineTo(tornRight,seamY);
-    c.stroke();
-    c.restore();
-  }
-
   c.restore();
 
   /* --- 已经撕下来的那一条：整条抬起来，跟着手指往右上方走 --- */
@@ -336,6 +372,13 @@ function renderTear(vp, state, anim) {
     c.restore();
   }
 
+  /* --- 沿撕口的发光蓝线（划动中延伸增强）与撕开瞬间闪光 --- */
+  if (p > 0.005 || anim.doneAt) {
+    c.save();
+    c.globalAlpha = opacity * exit.opacity;
+    paintTearSeamEffects(c, packet, seamY, cx, exit.drop, exit.scale, anim.tilt || 0, p, direction, anim.doneAt, packMotion.reduced());
+    c.restore();
+  }
 
   if (fin <= 0) {
     var hint = p <= 0.01 ? "划动卡包，撕开包装" : p < 1 ? "继续划开…" : "撕开了";
@@ -357,9 +400,24 @@ function renderTearFinish(vp, state, anim) {
   var finish = animation.progress(anim.doneAt, anim.finishMs);
   if (anim.finishMode === "pag") {
     // 每帧按当前卡包矩形对齐舞台，卡包放大或窗口变化都不跳变。
-    var rect = tearStageLayout.stageRect(pack.tearRect(top, vp), tearTemplate);
+    var packet = pack.tearRect(top, vp);
+    var rect = tearStageLayout.stageRect(packet, tearTemplate);
     rect.direction = anim.tearDirection || 1;
-    if (pagTear.paint(draw.getCtx(), anim.doneAt, s, rect, finish)) {
+    var c = draw.getCtx();
+    if (pagTear.paint(c, anim.doneAt, s, rect, finish)) {
+      // PAG 烘焙动画之上叠画与撕口几何及回正时序对齐的蓝线余辉和闪光。
+      var seamY = packet.y + (packetSurface.SEAM || 46.5) * packet.h / (packetSurface.HEIGHT || 278);
+      var exit = tearFlight.packet(finish);
+      var templatePacket = tearTemplate.packet;
+      var stageScale = templatePacket && templatePacket.height ? packet.h / templatePacket.height : 1;
+      var dir = rect.direction === -1 ? -1 : 1;
+      var returnMs = (templatePacket && templatePacket.returnMs) || 260;
+      var tiltDeg = ((templatePacket && templatePacket.tiltDegrees) || 0) *
+        (1 - animation.easing.outCubic(pack.clamp01(finish * (tearTemplate.durationMs || anim.finishMs || 2200) / returnMs))) * dir;
+      c.save();
+      c.globalAlpha *= exit.opacity;
+      paintTearSeamEffects(c, packet, seamY, packet.x + packet.w / 2, exit.drop * stageScale, exit.scale, tiltDeg, 1, dir, anim.doneAt, packMotion.reduced());
+      c.restore();
       return {zones:[],contentH:layout.contentH(vp)};
     }
   }

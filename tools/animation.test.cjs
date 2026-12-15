@@ -579,3 +579,202 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
   assert.equal(renderMod.sheetHolo.snapshot().back, false);
   assert.ok(cardDraws >= 1);
 });
+
+test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and respect reduced motion", () => {
+  const draw = require("../game/js/draw.js");
+  const effects = require("../game/js/effects.js");
+  let radialCreated = 0;
+  const strokes = [];
+  const fills = [];
+  const arcs = [];
+  const saved = [];
+  let pathPoints = [];
+  const ctx = {
+    globalAlpha: 0.85,
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    shadowBlur: 0,
+    save() { saved.push({ a: this.globalAlpha, cap: this.lineCap, lw: this.lineWidth, ss: this.strokeStyle, fs: this.fillStyle }); },
+    restore() {
+      const s = saved.pop();
+      this.globalAlpha = s.a; this.lineCap = s.cap; this.lineWidth = s.lw; this.strokeStyle = s.ss; this.fillStyle = s.fs;
+    },
+    translate() {},
+    scale() {},
+    beginPath() { pathPoints = []; },
+    moveTo(x, y) { pathPoints.push([x, y]); },
+    lineTo(x, y) { pathPoints.push([x, y]); },
+    closePath() {},
+    stroke() { strokes.push({ style: this.strokeStyle, lw: this.lineWidth, alpha: this.globalAlpha, pts: pathPoints.slice() }); },
+    fill() { fills.push({ style: this.fillStyle, alpha: this.globalAlpha, pts: pathPoints.slice() }); },
+    fillRect() {},
+    arc(x, y, r) { assert.ok(Number.isFinite(x) && Number.isFinite(y) && r > 0); arcs.push([x, y, r]); },
+    createRadialGradient() { radialCreated++; return { addColorStop() {} }; },
+  };
+  draw.init({ width: 750, height: 1624, getContext: () => ctx });
+  const seam = { x: 82.5, y: 190, w: 210 };
+
+  // Sealed pack (p = 0) draws nothing.
+  effects.tearLine(seam, 0, 1);
+  assert.equal(strokes.length, 0);
+  assert.equal(ctx.globalAlpha, 0.85);
+
+  // Left-to-right swipe at p = 0.5 extends from seam.x to seam.x + seam.w * 0.5 with #007AFF glow and no shadowBlur.
+  effects.tearLine(seam, 0.5, 1, { showTip: true });
+  assert.ok(strokes.length >= 4);
+  assert.ok(strokes.some((s) => s.style === "#007AFF"));
+  assert.equal(ctx.shadowBlur, 0);
+  for (const st of strokes) {
+    assert.deepEqual(st.pts, [[82.5, 190], [187.5, 190]]);
+  }
+  assert.equal(ctx.globalAlpha, 0.85);
+
+  // Right-to-left swipe at p = 0.4 extends from right edge inward.
+  strokes.length = 0;
+  effects.tearLine(seam, 0.4, -1, { showTip: true });
+  for (const st of strokes) {
+    assert.ok(Math.abs(st.pts[0][0] - (82.5 + 210 * 0.6)) < 1e-9);
+    assert.ok(Math.abs(st.pts[1][0] - (82.5 + 210)) < 1e-9);
+  }
+  // Repeated frames reuse the cached unit tip radial gradient (zero per-frame gradient allocation).
+  for (let i = 1; i <= 10; i++) effects.tearLine(seam, i / 10, 1, { showTip: i < 10 });
+  assert.equal(radialCreated, 1);
+
+  // tearFlash: silent outside (0, 1), draws starburst + sparks + cached radial gradients inside (0, 1).
+  strokes.length = 0; fills.length = 0; arcs.length = 0;
+  effects.tearFlash(seam, 0);
+  effects.tearFlash(seam, 1);
+  assert.equal(strokes.length, 0);
+  assert.equal(fills.length, 0);
+  assert.equal(arcs.length, 0);
+
+  for (const p of [0.1, 0.2, 0.45, 0.75, 0.92]) effects.tearFlash(seam, p);
+  assert.ok(strokes.length > 0);
+  assert.ok(fills.length > 0);
+  assert.ok(arcs.length > 0);
+  assert.equal(ctx.globalAlpha, 0.85);
+  // Only 2 additional cached unit radial gradients (halo + flare) across all flash frames.
+  assert.equal(radialCreated, 3);
+
+  // Reduced motion skips starburst/ring/sparks and stops early.
+  strokes.length = 0; fills.length = 0; arcs.length = 0;
+  effects.tearFlash(seam, 0.2, { reduced: true });
+  effects.tearFlash(seam, 0.6, { reduced: true });
+  assert.equal(strokes.length, 0);
+  assert.equal(fills.length, 0);
+  assert.equal(arcs.length, 0);
+  assert.equal(ctx.globalAlpha, 0.85);
+});
+
+test("packview renders tear blue line and completion flash on both PAG and Canvas fallback paths", () => {
+  const layout = require("../game/js/layout.js");
+  const tearTemplate = require("../game/js/pag-tear-template.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+  const events = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 1,
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate() {},
+    rotate() {},
+    scale() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    clip() {},
+    rect() {},
+    fillRect() {},
+    stroke() {},
+    fill() {},
+  };
+  const noop = () => {};
+  let pagPaintResult = true;
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop },
+    "./theme.js": { bodyBright: "#000" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null, cardBack: () => null },
+    "./animation.js": animation,
+    "./effects.js": {
+      halo: noop,
+      sweep: noop,
+      burst: noop,
+      tearLine: (seam, p, dir, opts) => events.push({ kind: "line", seam: { ...seam }, p, dir, alpha: opts.alpha, showTip: opts.showTip }),
+      tearFlash: (seam, p, opts) => events.push({ kind: "flash", seam: { ...seam }, p, reduced: opts.reduced }),
+    },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": { paint: () => { events.push({ kind: "pag" }); return pagPaintResult; } },
+    "./pag-tear-template.js": tearTemplate,
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: noop,
+      interior: noop,
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": tearFlight,
+    "./cardface.js": { paint: noop },
+  });
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const top = layout.contentTop(vp);
+  const expectedPacket = pack.tearRect(top, vp);
+  const expectedSeamY = expectedPacket.y + packetSurface.SEAM * expectedPacket.h / packetSurface.HEIGHT;
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
+
+  // 1. Sealed pack (p = 0): no blue line or flash.
+  events.length = 0;
+  animation.withTime(BASE, () => packview.render(vp, { offer, anim: { kind: "tear", series: "joy", p: 0, doneAt: 0 } }));
+  assert.equal(events.length, 0);
+
+  // 2. Interactive swipe (p = 0.6): blue line aligned to tearRect seam, no flash yet.
+  events.length = 0;
+  animation.withTime(BASE + 100, () => packview.render(vp, { offer, anim: { kind: "tear", series: "joy", p: 0.6, doneAt: 0, tearDirection: 1, tilt: 4.8 } }));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "line");
+  assert.equal(events[0].p, 0.6);
+  assert.equal(events[0].showTip, true);
+  assert.ok(Math.abs(events[0].seam.x - expectedPacket.x) < 1e-9);
+  assert.ok(Math.abs(events[0].seam.w - expectedPacket.w) < 1e-9);
+  assert.ok(Math.abs(events[0].seam.y - expectedSeamY) < 1e-9);
+
+  // 3. PAG tearFinish path: overlay draws AFTER pagTear.paint, aligned to seam, then clears after 420ms.
+  pagPaintResult = true;
+  events.length = 0;
+  const pagState = { offer, anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 200, finishMode: "pag", finishMs: 2200, tearDirection: -1 } };
+  animation.withTime(BASE + 280, () => packview.render(vp, pagState));
+  assert.deepEqual(events.map((e) => e.kind), ["pag", "line", "flash"]);
+  assert.equal(events[1].dir, -1);
+  assert.ok(events[1].alpha > 0 && events[1].alpha < 1);
+  assert.ok(events[2].p > 0 && events[2].p < 1);
+  assert.ok(Math.abs(events[2].seam.y - expectedSeamY) < 1e-9);
+
+  events.length = 0;
+  animation.withTime(BASE + 200 + 450, () => packview.render(vp, pagState));
+  assert.deepEqual(events.map((e) => e.kind), ["pag"]);
+
+  // 4. Canvas fallback tearFinish path: draws both blue line tail and completion flash, then clears after 420ms.
+  events.length = 0;
+  const fbState = { offer, anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 200, finishMode: "fallback", finishMs: 2200, tearDirection: 1 } };
+  animation.withTime(BASE + 280, () => packview.render(vp, fbState));
+  assert.deepEqual(events.map((e) => e.kind), ["line", "flash"]);
+  assert.ok(Math.abs(events[1].seam.y - expectedSeamY) < 1e-9);
+
+  events.length = 0;
+  animation.withTime(BASE + 200 + 450, () => packview.render(vp, fbState));
+  assert.equal(events.length, 0);
+
+  // Redline constants unchanged.
+  assert.equal(pack.TEAR_SWIPE, 150);
+  assert.equal(pack.OPEN_MS, 480);
+  assert.equal(pack.TEAR_FINISH_MS, 480);
+  assert.equal(pack.REVEAL_MS, 1000);
+});
