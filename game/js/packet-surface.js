@@ -24,15 +24,39 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Indigo seal bands matched to the adventurer cover: top uses the cover's
-    // top-band indigos, bottom uses the cover's bottom-band near-blacks;
-    // foil edge line is the castle gold. 8% top (0–22.24), 10% bottom (250.2–278).
+    // Flat heat-crimped indigo foil seal bands aligned with the side profile:
+    // 8% top (0–22.24), 10% bottom (250.2–278), with fine vertical crimp ribs,
+    // soft diagonal foil glint, inner press groove and a clean 1px gold seal edge.
     var h=height*(top?.08:.10),y=top?0:height-h;
     var stops=top
-      ?[[0,'rgba(74,72,124,.75)'],[.35,'rgba(133,135,167,.75)'],[.5,'rgba(74,72,124,.75)'],[1,'rgba(45,42,86,.75)']]
-      :[[0,'rgba(37,34,47,.75)'],[.35,'rgba(59,56,82,.75)'],[.5,'rgba(37,34,47,.75)'],[1,'rgba(16,14,17,.75)']];
+      ?[[0,'rgba(92,90,144,.92)'],[.12,'rgba(68,66,118,.90)'],[.58,'rgba(56,54,102,.91)'],[.86,'rgba(40,38,76,.93)'],[1,'rgba(32,30,64,.95)']]
+      :[[0,'rgba(42,39,62,.94)'],[.14,'rgba(48,45,70,.92)'],[.55,'rgba(32,30,48,.93)'],[.90,'rgba(20,18,30,.95)'],[1,'rgba(14,12,20,.97)']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
-    c.fillStyle=top?'rgba(202,165,127,.95)':'rgba(202,165,127,.85)';
+    // Fine vertical heat-crimp embossing (batched into two paths, zero 1px-high fillRects).
+    var cy0=top?y+2.2:y+3.6,ch=h-5.8,x;
+    c.beginPath();
+    for(x=2.5;x<width-2.5;x+=3.5)c.rect(x,cy0,1.1,ch);
+    c.fillStyle=top?'rgba(10,8,24,.18)':'rgba(4,3,10,.20)';c.fill();
+    c.beginPath();
+    for(x=3.6;x<width-2.5;x+=3.5)c.rect(x,cy0,1.0,ch);
+    c.fillStyle=top?'rgba(222,226,252,.085)':'rgba(184,186,218,.065)';c.fill();
+    // Diagonal satin reflection across the flat crimp flange.
+    c.beginPath();c.rect(0,y,width,h);
+    c.fillStyle=gradient(0,y,width*.72,y+h*2.4,top
+      ?[[0,'rgba(255,255,255,0)'],[.24,'rgba(232,236,255,.15)'],[.38,'rgba(255,255,255,.03)'],[.58,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]
+      :[[0,'rgba(255,255,255,0)'],[.46,'rgba(255,255,255,0)'],[.64,'rgba(218,222,248,.09)'],[.80,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
+    c.fill();
+    // Side edge falloff on the seal band to match the pouch wrap.
+    c.beginPath();c.rect(0,y,width,h);
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.28)'],[.07,'rgba(6,5,14,.06)'],[.15,'rgba(6,5,14,0)'],[.85,'rgba(6,5,14,0)'],[.93,'rgba(6,5,14,.06)'],[1,'rgba(6,5,14,.28)']]);
+    c.fill();
+    // Outer cut-edge bevel and inner heat-press recess groove.
+    c.beginPath();c.rect(0,top?0:height-1.4,width,1.4);
+    c.fillStyle=top?'rgba(232,236,255,.22)':'rgba(4,3,10,.45)';c.fill();
+    c.beginPath();c.rect(0,top?y+h-2.4:y+1,width,1.4);
+    c.fillStyle=top?'rgba(12,10,26,.42)':'rgba(8,6,16,.44)';c.fill();
+    // Clean 1px castle-gold foil line at the inner edge of each seal.
+    c.fillStyle=top?'rgba(216,180,136,.95)':'rgba(210,174,130,.88)';
     c.fillRect(0,top?y+h-1:y,width,1);
   }
   function star4(cx,cy,r) {
@@ -43,68 +67,137 @@ function paint(c,image,rect,series,options) {
     c.lineTo(cx-r,cy);c.lineTo(cx-r*.28,cy-r*.28);c.closePath();c.fill();
   }
   function plate() {
-    // Unified peanut seal: cy=264.1, radius=10, edges=254.1–274.1; bottom band=250.2–278.
-    var cx=width/2,cy=height-height*.05,r=10;
-    c.save();c.fillStyle='#2a1e08';
-    c.strokeStyle='rgba(216,178,90,.9)';c.lineWidth=1;
+    // Embossed gold peanut medallion seated inside the bottom crimp band (250.2–278).
+    var cx=width/2,cy=height-height*.05,r=8.6,s=r/10;
+    c.save();
+    c.fillStyle='rgba(4,3,10,.38)';
+    c.beginPath();c.arc(cx,cy+1.1,r+.5,0,Math.PI*2);c.fill();
+    var bg=c.createRadialGradient(cx-r*.28,cy-r*.32,0,cx,cy,r*1.1);
+    bg.addColorStop(0,'#423012');bg.addColorStop(.55,'#2a1e09');bg.addColorStop(1,'#181004');
+    c.fillStyle=bg;
+    c.strokeStyle='rgba(224,188,108,.92)';c.lineWidth=1;
     c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
-    // Two larger golden lobes (r=3.6 and r=4.0), pinched sides and a thicker curved waist suggest a peanut.
-    c.fillStyle='rgba(232,196,106,.95)';
+    c.strokeStyle='rgba(250,232,182,.26)';c.lineWidth=.6;
+    c.beginPath();c.arc(cx,cy,r-1.5,0,Math.PI*2);c.stroke();
+    // Two golden lobes with pinched curved waist.
+    c.fillStyle=gradient(cx-4*s,cy-7*s,cx+4*s,cy+7*s,[[0,'#f4d993'],[.5,'#e3bc62'],[1,'#b58632']]);
     var diagonal=Math.SQRT1_2;
     c.beginPath();
-    c.moveTo(cx+3.6*diagonal,cy-3+3.6*diagonal);
-    c.quadraticCurveTo(cx+1.4,cy+.2,cx+4*diagonal,cy+3-4*diagonal);
-    c.arc(cx,cy+3,4,-Math.PI/4,Math.PI*1.25);
-    c.quadraticCurveTo(cx-1.4,cy+.2,cx-3.6*diagonal,cy-3+3.6*diagonal);
-    c.arc(cx,cy-3,3.6,Math.PI*.75,Math.PI*2.25);
+    c.moveTo(cx+3.6*s*diagonal,cy-3*s+3.6*s*diagonal);
+    c.quadraticCurveTo(cx+1.4*s,cy+.2*s,cx+4*s*diagonal,cy+3*s-4*s*diagonal);
+    c.arc(cx,cy+3*s,4*s,-Math.PI/4,Math.PI*1.25);
+    c.quadraticCurveTo(cx-1.4*s,cy+.2*s,cx-3.6*s*diagonal,cy-3*s+3.6*s*diagonal);
+    c.arc(cx,cy-3*s,3.6*s,Math.PI*.75,Math.PI*2.25);
     c.closePath();c.fill();
-    c.strokeStyle='rgba(130,86,30,.9)';c.lineWidth=1.2;
+    c.strokeStyle='rgba(116,74,24,.9)';c.lineWidth=1.1;
     c.beginPath();
-    c.moveTo(cx-1.8,cy+.1);
-    c.quadraticCurveTo(cx,cy+1.2,cx+1.8,cy+.1);
+    c.moveTo(cx-1.8*s,cy+.1*s);
+    c.quadraticCurveTo(cx,cy+1.2*s,cx+1.8*s,cy+.1*s);
     c.stroke();
     c.restore();
   }
+  function pouchRim() {
+    // Delicate inner edge bevel so the foil outline reads crisp and finished.
+    c.save();face();
+    c.strokeStyle=gradient(0,0,0,height,[[0,'rgba(234,236,255,.18)'],[.5,'rgba(220,224,250,.08)'],[1,'rgba(196,200,228,.05)']]);
+    c.lineWidth=1.2;c.stroke();c.restore();
+  }
   function material() {
-    // Soft side falloff: the inflated pouch curves away at the edges.
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(0,0,0,.30)'],[.08,'rgba(0,0,0,.08)'],[.2,'rgba(0,0,0,0)'],[.8,'rgba(0,0,0,0)'],[.92,'rgba(0,0,0,.08)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,0,width,height);
-    // The air-filled bulge: one big soft highlight, centred a little above the middle.
-    var belly=c.createRadialGradient(width*.5,height*.42,0,width*.5,height*.42,height*.62);belly.addColorStop(0,'rgba(255,255,255,.20)');belly.addColorStop(.6,'rgba(255,255,255,.05)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
-    // Soft shadow under the top seal and over the bottom seal: the pouch puffs out between them.
-    c.fillStyle=gradient(0,height*.08,0,height*.13,[[0,'rgba(0,0,0,.30)'],[1,'rgba(0,0,0,0)']]);c.fillRect(0,height*.08,width,height*.05);
-    c.fillStyle=gradient(0,height*.90,0,height*.95,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.26)']]);c.fillRect(0,height*.90,width,height*.05);
-    // Side curvature, no dashed lines.
-    for(var side=0;side<2;side++){c.save();if(side){c.translate(width,0);c.scale(-1,1);}var sw=width*.05;
-      c.fillStyle=gradient(0,0,sw,0,[[0,'rgba(0,0,0,.30)'],[.5,'rgba(255,255,255,.10)'],[1,'rgba(0,0,0,.30)']]);c.fillRect(0,height*.08,sw,height*.84);c.restore();}
-    // One broad soft vertical sheen, not hard diagonal streaks.
-    c.fillStyle=gradient(width*.30,0,width*.56,0,[[0,'rgba(255,255,255,0)'],[.5,'rgba(255,255,255,.06)'],[1,'rgba(255,255,255,0)']]);c.fillRect(width*.30,0,width*.26,height);
-    seal(true);seal(false);plate();
+    var topH=height*.08,botY=height*.90,bodyH=botY-topH;
+    // Continuous cylindrical side roll-off with soft inset foil specular rims (no harsh inner gutter).
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.38)'],[.032,'rgba(10,9,20,.14)'],[.068,'rgba(255,255,255,.11)'],[.13,'rgba(255,255,255,0)'],[.87,'rgba(255,255,255,0)'],[.932,'rgba(255,255,255,.11)'],[.968,'rgba(10,9,20,.14)'],[1,'rgba(6,5,14,.38)']]);c.fillRect(0,0,width,height);
+    // The air-filled bulge: one soft highlight centred slightly above mid-body.
+    var belly=c.createRadialGradient(width*.48,height*.40,0,width*.48,height*.40,height*.56);belly.addColorStop(0,'rgba(255,255,255,.16)');belly.addColorStop(.55,'rgba(255,255,255,.04)');belly.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=belly;c.fillRect(0,0,width,height);
+    // Broad diagonal satin foil sheen across the inflated pouch body.
+    c.fillStyle=gradient(0,topH,width,topH+bodyH*.68,[[0,'rgba(255,255,255,0)'],[.22,'rgba(255,255,255,0)'],[.35,'rgba(235,240,255,.10)'],[.45,'rgba(255,255,255,.035)'],[.58,'rgba(255,255,255,0)'],[.78,'rgba(235,240,255,.055)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
+    // Pouch-inflation creases: tight contact shadow + soft elliptical shoulder catch-light where body meets flat seals.
+    c.fillStyle=gradient(0,topH,0,topH+13,[[0,'rgba(6,5,16,.34)'],[.32,'rgba(6,5,16,.10)'],[1,'rgba(6,5,16,0)']]);c.fillRect(0,topH,width,13);
+    c.save();c.translate(width*.5,topH+11.5);c.scale(width*.48,7.5);
+    var topGlow=c.createRadialGradient(0,0,0,0,0,1);topGlow.addColorStop(0,'rgba(244,246,255,.11)');topGlow.addColorStop(.65,'rgba(244,246,255,.04)');topGlow.addColorStop(1,'rgba(244,246,255,0)');
+    c.fillStyle=topGlow;c.fillRect(-1,-1,2,2);c.restore();
+    c.fillStyle=gradient(0,botY-13,0,botY,[[0,'rgba(6,5,16,0)'],[.68,'rgba(6,5,16,.10)'],[1,'rgba(6,5,16,.36)']]);c.fillRect(0,botY-13,width,13);
+    c.save();c.translate(width*.5,botY-14);c.scale(width*.46,6.5);
+    var botGlow=c.createRadialGradient(0,0,0,0,0,1);botGlow.addColorStop(0,'rgba(244,246,255,.065)');botGlow.addColorStop(.65,'rgba(244,246,255,.02)');botGlow.addColorStop(1,'rgba(244,246,255,0)');
+    c.fillStyle=botGlow;c.fillRect(-1,-1,2,2);c.restore();
+    seal(true);seal(false);plate();pouchRim();
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
   if(options.shadowOnly){c.restore();return;}c.save();face();c.clip();
   if(options.back){
-    // 背面：深靛底 + 一道横过撕口的纸封条（封条）+ 中央蜡封。
-    c.fillStyle=gradient(0,0,width,height,[[0,'#2d2a56'],[.5,'#1e1c38'],[1,'#100e11']]);c.fillRect(0,0,width,height);
-    c.fillStyle='rgba(255,255,255,0.03)';
-    for(var i=0;i<7;i++)c.fillRect(width*(i+.5)/7-.5,0,1,height);
-    c.fillStyle=gradient(0,height*.90,0,height,[[0,'rgba(16,14,17,0)'],[1,'rgba(16,14,17,.75)']]);c.fillRect(0,height*.90,width,height*.10);
+    // 背面：与正面同结构的深靛箔包（上下热压封口 + 背面竖向折边中缝 + 秩序几何背框 + 弧面奶油封条 + 浮雕金蜡封）。
+    var topH=height*.08,botY=height*.90,bodyH=botY-topH,cx=width/2;
+    c.fillStyle=gradient(0,0,width,height,[[0,'#2b2852'],[.46,'#1e1c3b'],[.82,'#141226'],[1,'#100e17']]);c.fillRect(0,0,width,height);
+    // Subtle center-back folded foil fin seam (characteristic real booster pack back construction).
+    c.fillStyle=gradient(cx-5.5,0,cx+8.5,0,[[0,'rgba(6,5,16,0)'],[.10,'rgba(6,5,16,.20)'],[.26,'rgba(220,224,250,.035)'],[.44,'rgba(226,230,255,.075)'],[.50,'rgba(6,5,16,.26)'],[.76,'rgba(6,5,16,.09)'],[1,'rgba(6,5,16,0)']]);
+    c.fillRect(cx-5.5,topH,14,bodyH);
+    c.beginPath();c.rect(cx+.4,topH,.8,bodyH);c.fillStyle='rgba(224,228,255,.085)';c.fill();
+    // Orderly low-contrast geometric back-panel frame and bottom spec-rhythm bars (no text).
+    c.save();
+    c.strokeStyle='rgba(206,174,128,.14)';c.lineWidth=.8;
+    c.strokeRect(12.5,66.5,width-25,167);
+    c.strokeStyle='rgba(206,174,128,.08)';c.lineWidth=.6;
+    c.strokeRect(15.5,69.5,width-31,161);
+    // Centered subtle embossed diamond motif on the lower back panel.
+    var my=142,mr=16;
+    c.strokeStyle='rgba(206,174,128,.16)';c.lineWidth=.8;
+    c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
+    c.beginPath();c.moveTo(cx,my-mr*.64);c.lineTo(cx+mr*.46,my);c.lineTo(cx,my+mr*.64);c.lineTo(cx-mr*.46,my);c.closePath();c.stroke();
+    c.fillStyle='rgba(206,174,128,.18)';star4(cx,my,4.6);
+    c.beginPath();c.moveTo(26,my);c.lineTo(cx-mr*.92,my);c.moveTo(cx+mr*.92,my);c.lineTo(width-26,my);c.stroke();
+    // Orderly packaging rhythm dividers & micro-bars near the lower frame edge (non-text structural order).
+    c.fillStyle='rgba(206,174,128,.14)';
+    c.beginPath();
+    c.rect(22,202,width-44,.7);
+    c.rect(22,208,38,1.8);c.rect(22,213,52,1.2);c.rect(22,217.5,30,1.2);
+    var bx;
+    for(bx=88;bx<116;bx+=3.2)c.rect(bx,207.5,(bx*3)%5<2?1.8:.9,11.5);
+    c.fill();
+    c.restore();
+    // Pouch 3D curvature shading + soft diagonal sheen + shoulder creases (matching front volume).
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.42)'],[.035,'rgba(10,9,20,.16)'],[.075,'rgba(220,224,255,.09)'],[.14,'rgba(255,255,255,0)'],[.86,'rgba(255,255,255,0)'],[.925,'rgba(220,224,255,.09)'],[.965,'rgba(10,9,20,.16)'],[1,'rgba(6,5,14,.42)']]);c.fillRect(0,0,width,height);
+    c.fillStyle=gradient(0,topH,width,topH+bodyH*.72,[[0,'rgba(255,255,255,0)'],[.24,'rgba(255,255,255,0)'],[.38,'rgba(220,226,255,.07)'],[.50,'rgba(255,255,255,0)'],[.76,'rgba(220,226,255,.04)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
+    c.fillStyle=gradient(0,topH,0,topH+13,[[0,'rgba(6,5,16,.38)'],[.35,'rgba(6,5,16,.12)'],[1,'rgba(6,5,16,0)']]);c.fillRect(0,topH,width,13);
+    c.fillStyle=gradient(0,botY-14,0,botY,[[0,'rgba(6,5,16,0)'],[.65,'rgba(6,5,16,.12)'],[1,'rgba(6,5,16,.40)']]);c.fillRect(0,botY-14,width,14);
+    // Matching top and bottom heat-crimped foil seals.
+    seal(true);seal(false);
+    // Cream parchment seal strip across the tear seam (y≈36, h≈20.85), curved to hug the pouch.
     var bandH=height*.075,bandY=height*.167-bandH/2;
-    c.fillStyle='rgba(0,0,0,0.35)';c.fillRect(0,bandY+2,width,bandH);
-    c.fillStyle=gradient(0,bandY,0,bandY+bandH,[[0,'#f2ead8'],[.5,'#e8dcc8'],[1,'#d8c9a8']]);c.fillRect(0,bandY,width,bandH);
-    c.fillStyle='rgba(202,165,127,.9)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
-    var sealR=bandH*.62,sealX=width/2,sealY=bandY+bandH/2;
-    c.save();c.fillStyle='#c9a86a';c.beginPath();c.arc(sealX,sealY,sealR,0,Math.PI*2);c.fill();
-    c.strokeStyle='rgba(120,80,20,.55)';c.lineWidth=1;c.beginPath();c.arc(sealX,sealY,sealR-1.5,0,Math.PI*2);c.stroke();
-    c.fillStyle='rgba(90,60,10,.8)';star4(sealX,sealY,sealR*.42);c.restore();
-    c.fillStyle='rgba(0,0,0,0.18)';c.beginPath();c.moveTo(0,bandY);c.lineTo(6,bandY+bandH/2);c.lineTo(0,bandY+bandH);c.closePath();c.fill();
+    c.fillStyle=gradient(0,bandY+bandH,0,bandY+bandH+4.5,[[0,'rgba(4,3,12,.42)'],[1,'rgba(4,3,12,0)']]);c.fillRect(0,bandY+bandH,width,4.5);
+    c.fillStyle=gradient(0,bandY-2.2,0,bandY,[[0,'rgba(4,3,12,0)'],[1,'rgba(4,3,12,.22)']]);c.fillRect(0,bandY-2.2,width,2.2);
+    c.fillStyle=gradient(0,bandY,0,bandY+bandH,[[0,'#f5efe0'],[.5,'#ebe0cb'],[1,'#dacba9']]);c.fillRect(0,bandY,width,bandH);
+    // Cylindrical wrap shading across the cream strip so it bends naturally into the edges.
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(22,16,28,.34)'],[.07,'rgba(22,16,28,.08)'],[.16,'rgba(255,255,255,.06)'],[.5,'rgba(255,255,255,.08)'],[.84,'rgba(255,255,255,.06)'],[.93,'rgba(22,16,28,.08)'],[1,'rgba(22,16,28,.34)']]);c.fillRect(0,bandY,width,bandH);
+    c.fillStyle='rgba(202,165,127,.92)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
+    c.beginPath();c.rect(0,bandY+2.4,width,.6);c.rect(0,bandY+bandH-3.0,width,.6);c.fillStyle='rgba(176,138,88,.40)';c.fill();
+    // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
+    var notchY=bandY+bandH/2;
+    c.fillStyle='rgba(44,32,20,.30)';
+    c.beginPath();c.moveTo(0,notchY-1.4);c.lineTo(2.6,notchY);c.lineTo(0,notchY+1.4);c.closePath();c.fill();
+    c.beginPath();c.moveTo(width,notchY-1.4);c.lineTo(width-2.6,notchY);c.lineTo(width,notchY+1.4);c.closePath();c.fill();
+    // Embossed 3D gold wax seal centered on the cream band.
+    var sealR=bandH*.56,sealX=cx,sealY=notchY;
+    c.save();
+    c.fillStyle='rgba(24,14,4,.34)';c.beginPath();c.arc(sealX+.6,sealY+1.5,sealR+.6,0,Math.PI*2);c.fill();
+    var wax=c.createRadialGradient(sealX-sealR*.32,sealY-sealR*.36,sealR*.08,sealX,sealY,sealR*1.08);
+    wax.addColorStop(0,'#eed59a');wax.addColorStop(.48,'#cfa85e');wax.addColorStop(.84,'#a87f39');wax.addColorStop(1,'#845d22');
+    c.fillStyle=wax;c.beginPath();c.arc(sealX,sealY,sealR,0,Math.PI*2);c.fill();
+    var dish=c.createRadialGradient(sealX+sealR*.22,sealY+sealR*.24,0,sealX,sealY,sealR*.82);
+    dish.addColorStop(0,'#d8b66f');dish.addColorStop(.68,'#b68d43');dish.addColorStop(1,'#946b29');
+    c.fillStyle=dish;c.beginPath();c.arc(sealX,sealY,sealR-2.2,0,Math.PI*2);c.fill();
+    c.strokeStyle='rgba(252,236,192,.38)';c.lineWidth=.75;c.beginPath();c.arc(sealX,sealY,sealR-.7,0,Math.PI*2);c.stroke();
+    c.strokeStyle='rgba(104,68,18,.58)';c.lineWidth=.9;c.beginPath();c.arc(sealX,sealY,sealR-2.2,0,Math.PI*2);c.stroke();
+    c.fillStyle='rgba(248,228,176,.35)';star4(sealX-.35,sealY-.35,sealR*.42);
+    c.fillStyle='rgba(88,56,14,.84)';star4(sealX,sealY,sealR*.42);
+    c.restore();
+    pouchRim();
     c.restore();c.restore();return;
   }
   if(!options.materialOnly){c.fillStyle=gradient(0,0,width,height,[[0,series.top],[.48,series.mid],[1,series.bottom]]);c.fillRect(0,0,width,height);
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
-    c.fillStyle=gradient(0,height*.68,0,height*.94,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.60)']]);c.fillRect(0,height*.68,width,height*.26);}
-  material(); // Translucent indigo seal bands, pouch shading and golden peanut seal.
+    c.fillStyle=gradient(0,height*.74,0,height*.90,[[0,'rgba(12,10,20,0)'],[1,'rgba(12,10,20,.26)']]);c.fillRect(0,height*.74,width,height*.16);}
+  material(); // Heat-crimped indigo seal bands, pouch shading and embossed gold peanut seal.
   // No text on the pack: the single RPG cover carries the design; keep only the sheen.
   if(!options.materialOnly){
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
