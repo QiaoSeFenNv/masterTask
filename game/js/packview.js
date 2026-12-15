@@ -110,17 +110,11 @@ var cardFace = require("./cardface.js").paint;
 function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
+  var pose = packMotion.sample(s.id);
   if (flipP !== 0) {
-    var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
-    var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
-    var shift = packFlipShift(rect, flipP);
-    c.save();
-    c.translate(cx + shift, cy); c.scale(k, 1); c.translate(-(cx + shift), -cy); // 只转不拉伸
-    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id),back:flipP >= 0.5});
-    c.restore();
-    drawPackSide(c, rect, flipP);
+    paintFlippedPacket(c, assets.pack(s.id), rect, s, flipP, {pose: pose});
   } else {
-    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:packMotion.sample(s.id)});
+    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:pose});
   }
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
   if (alpha > 0) {
@@ -256,16 +250,7 @@ function renderTear(vp, state, anim) {
   var bodyOpts = {shadow:false,pose:pose,softTilt:false};
   function body(img) {
     if (p <= 0 && (flipP !== 0 || (anim.flipTo || 0) !== 0)) {
-      var k = Math.max(0.015, Math.abs(Math.cos(flipP * Math.PI)));
-      var back = flipP >= 0.5;
-      var shift = packFlipShift(packet, flipP);
-      c.save();
-      c.translate(cx + shift, y0 + ch / 2);
-      c.scale(k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
-      c.translate(-(cx + shift), -(y0 + ch / 2));
-      packetSurface.draw(c,img,packet,s,{shadow:false,pose:pose,softTilt:false,back:back});
-      c.restore();
-      drawPackSide(c, packet, flipP);
+      paintFlippedPacket(c, img, packet, s, flipP, bodyOpts);
       return;
     }
     packetSurface.draw(c,img,packet,s,bodyOpts);
@@ -414,95 +399,235 @@ function ringOf(state, top, time) {
 }
 
 /** 某张已点开的牌翻面进度 0..1 */
-/** 卡包厚度分布 t(y)：薄封口 + 短肩部 + 宽缓装卡区（设计面 139x278，y 为设计高度）。
-    最大总厚度 8，封口 0.9（各长 12），肩部 20 内展开到装卡区 6，中心鼓到 8。
-    不是椭圆、不是等厚矩形：封口是直的窄段，肩部明确展开，主体 6->8 约 33% 变化。 */
+/** 卡包厚度分布 t(y)：对齐 packet-surface.js 的上下封口压边（上 0~22.24、下 250.2~278）与撕口（46.5）。
+    最大总厚度 8，上下封口平压 0.9（上 0~21、下 250~278），肩部 24/23 单位内以 smoothstep 展开到装卡区 6，
+    装卡区 45~227（182 单位，贴合 2:3 角色卡高度）缓鼓至 8，90° 时呈对称薄封口+鼓卡腹轮廓。 */
+var PACK_T_SEAL = 0.9;
+var PACK_T_CARD = 6.0;
+var PACK_T_MAX = 8.0;
+var PACK_CORNER_R = 5; // 与 packet-surface.js face() 圆角一致
 function packThickness(y) {
   var u;
-  if (y <= 12) return 0.9;
-  if (y < 32) { u = (y - 12) / 20; return 0.9 + 5.1 * u * u * (3 - 2 * u); }
-  if (y <= 246) { var sn = Math.sin(Math.PI * (y - 32) / 214); return 6 + 2 * sn * sn; }
-  if (y < 266) { u = (266 - y) / 20; return 0.9 + 5.1 * u * u * (3 - 2 * u); }
-  return 0.9;
+  if (y <= 21) return PACK_T_SEAL;
+  if (y < 45) { u = (y - 21) / 24; return PACK_T_SEAL + (PACK_T_CARD - PACK_T_SEAL) * u * u * (3 - 2 * u); }
+  if (y <= 227) { var sn = Math.sin(Math.PI * (y - 45) / 182); return PACK_T_CARD + (PACK_T_MAX - PACK_T_CARD) * sn * sn; }
+  if (y < 250) { u = (250 - y) / 23; return PACK_T_SEAL + (PACK_T_CARD - PACK_T_SEAL) * u * u * (3 - 2 * u); }
+  return PACK_T_SEAL;
 }
-var PACK_SIDE_N = 36;
-var PACK_THICKNESS_SAMPLES = (function () {
-  var out = new Array(PACK_SIDE_N + 1);
-  var h = packetSurface.HEIGHT || 278;
-  for (var i = 0; i <= PACK_SIDE_N; i++) out[i] = packThickness((i / PACK_SIDE_N) * h);
-  return out;
-})();
-var PACK_THICKNESS_NORM = PACK_THICKNESS_SAMPLES.map(function (t) { return t / 8; });
-var PACK_SIDE_STOPS = [
-  [0, "#56516F"],
-  [0.45, "#191B30"],
-  [0.76, "#777B97"],
-  [0.84, "#BCC6D9"],
-  [1, "#252743"],
+/** 与 packet-surface.js 二次贝塞尔圆角一致的水平内缩量，消除倾斜角顶底尖刺。 */
+function packCornerInset(y, h) {
+  var r = PACK_CORNER_R, t;
+  if (y < r) { t = 1 - Math.sqrt(Math.max(0, y) / r); return r * t * t; }
+  if (y > h - r) { t = 1 - Math.sqrt(Math.max(0, h - y) / r); return r * t * t; }
+  return 0;
+}
+// 非均匀采样：精确命中圆角、封口金线、双肩部 S 曲线与卡腹顶点，兼顾平滑与轻量。
+var PACK_SIDE_YS = [
+  0, 1, 2.5, 5, 13, 21,
+  24, 27, 30, 33, 36, 39, 42, 45,
+  58, 71, 84, 97, 110, 123, 136, 149, 162, 175, 188, 201, 214, 227,
+  230, 233, 236, 239, 242, 245, 248, 250,
+  262, 273, 275.5, 277, 278,
 ];
-/** 翻面时面片中心的水平偏移：让面片+侧边的整体轮廓居中，不横移（最大厚度 8 的一半）。 */
-function packFlipShift(rect, flipP) {
-  var s = Math.sin(flipP * Math.PI);
-  return (flipP < 0.5 ? 1 : -1) * 4 * s * (rect.w / packetSurface.WIDTH);
-}
-/** 翻面时卡包的侧边（厚度）：正交投影下贴在面片一侧，宽度 = t(y)*sinθ。
-    正面朝外侧边在左，背面朝外侧边在右，90° 时侧边居中满厚度。
-    有色金属折面：背面边缘色 -> 暗折面 -> 窄冷反光 -> 正面边缘色，不是灰条。 */
-function drawPackSide(c, rect, flipP) {
+var PACK_THICKNESS_SAMPLES = PACK_SIDE_YS.map(packThickness);
+var PACK_THICKNESS_NORM = PACK_THICKNESS_SAMPLES.map(function (t) { return t / PACK_T_MAX; });
+var PACK_CORNER_INSETS = PACK_SIDE_YS.map(function (y) {
+  return packCornerInset(y, packetSurface.HEIGHT || 278);
+});
+// 对称金属箔基底：两端贴合正反面深靛边缘色，内侧暗折面衬托中脊金属感；90° 封口落于中脊区，正反衔接无跳变。
+var PACK_SIDE_BASE_STOPS = [
+  [0.00, "#242240"],
+  [0.18, "#464468"],
+  [0.34, "#1A1B32"],
+  [0.50, "#595B7E"],
+  [0.66, "#1C1E36"],
+  [0.82, "#48466C"],
+  [1.00, "#252544"],
+];
+// 随视角平滑滑动的冷银紫金属高光（单位渐变，零每帧分配）。
+var PACK_SIDE_SPEC_STOPS = [
+  [0.00, "rgba(216,224,242,0)"],
+  [0.32, "rgba(188,198,224,0.34)"],
+  [0.50, "rgba(232,238,250,0.82)"],
+  [0.68, "rgba(188,198,224,0.34)"],
+  [1.00, "rgba(216,224,242,0)"],
+];
+// 纵向明暗：顶部微提亮匹配上封口靛蓝，y=0.08 处微压暗呼应封口折痕，底部压暗融入正反面 #100e11 暗底。
+var PACK_SIDE_VERT_STOPS = [
+  [0.00, "rgba(180,188,220,0.12)"],
+  [0.08, "rgba(10,10,22,0.14)"],
+  [0.14, "rgba(255,255,255,0.04)"],
+  [0.42, "rgba(255,255,255,0.08)"],
+  [0.68, "rgba(12,10,20,0)"],
+  [0.88, "rgba(12,10,18,0.34)"],
+  [1.00, "rgba(10,8,14,0.54)"],
+];
+/** 计算翻面时的刚性正交投影几何：
+    侧边始终以 sideMid 对称展开 ±t(y)*sinθ/2，封口处与面片齐平无缝；
+    整体轮廓（侧边外缘至面片远缘）在 0°→90°→180° 全程精确居中于 cx，90° 时零跳变。 */
+function packFlipMetrics(rect, flipP) {
   var theta = flipP * Math.PI;
   var s = Math.sin(theta);
-  if (s < 0.02) return;
-  var k = Math.max(0.015, Math.abs(Math.cos(theta)));
-  var scale = rect.w / packetSurface.WIDTH;
-  var maxW = 8 * s * scale;
-  if (!(maxW > 0)) return;
-  var cx = rect.x + rect.w / 2;
+  var cosT = Math.cos(theta);
+  var k = Math.abs(cosT);
   var front = flipP < 0.5;
-  var shift = packFlipShift(rect, flipP);
-  var faceHalf = (rect.w / 2) * k;
-  var seamX = front ? (cx + shift - faceHalf) : (cx + shift + faceHalf);
-  var leftX = front ? (seamX - maxW) : seamX;
-  var N = PACK_SIDE_N, i, px, py;
+  var sgn = front ? 1 : -1;
+  var scale = rect.w / packetSurface.WIDTH;
+  var hMax = 0.5 * PACK_T_MAX * scale;
+  var hSeal = 0.5 * PACK_T_SEAL * scale;
+  var halfFace = (rect.w / 2) * k;
+  var d = (hMax - hSeal) * 0.5 * s;
+  var sideMidOffset = -sgn * Math.max(0, halfFace - d);
+  var faceShift = sideMidOffset + sgn * (halfFace + hSeal * s);
+  return {
+    theta: theta,
+    s: s,
+    cosT: cosT,
+    k: k,
+    front: front,
+    sgn: sgn,
+    scale: scale,
+    hMax: hMax,
+    hSeal: hSeal,
+    halfFace: halfFace,
+    sideMidOffset: sideMidOffset,
+    faceShift: faceShift,
+  };
+}
+/** 翻面时面片中心的水平偏移：让面片+侧边的整体轮廓居中不漂移。 */
+function packFlipShift(rect, flipP) {
+  return packFlipMetrics(rect, flipP).faceShift;
+}
+/** 翻面时的刚性卡包绘制（选包页与撕包页共用）：先画面片，再画对称剖面侧边。 */
+function paintFlippedPacket(c, img, rect, series, flipP, baseOpts) {
+  var m = packFlipMetrics(rect, flipP);
+  var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+  // 极近 90° 时面片宽度趋近 0，不再强钳 0.015 把薄封口撑宽。
+  if (m.k >= 0.003) {
+    var pose = baseOpts.pose;
+    // 选包页按压拖翻时 hover softTilt 会横向压缩并斜切面片，造成与竖直侧边错位；
+    // 翻起初段平滑衰减 rx/ry 到 0，静止（0°/180°）时完整保留 hover 倾斜。
+    if (pose && baseOpts.softTilt !== false && m.s > 0 && (pose.rx || pose.ry)) {
+      var tiltDamp = 1 - Math.min(1, m.s * 8);
+      pose = { rx: pose.rx * tiltDamp, ry: pose.ry * tiltDamp, mx: pose.mx, my: pose.my, glow: pose.glow, reduced: pose.reduced };
+    }
+    var opts = {
+      shadow: baseOpts.shadow,
+      pose: pose,
+      softTilt: baseOpts.softTilt,
+      back: !m.front,
+    };
+    c.save();
+    // 目标中心 (cx + faceShift, cy)，按 k 刚性压扁，再以原中心 (-cx, -cy) 对齐，避免 shift 被误缩为 (1-k)*shift。
+    c.translate(cx + m.faceShift, cy);
+    c.scale(m.k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
+    c.translate(-cx, -cy);
+    packetSurface.draw(c, img, rect, series, opts);
+    c.restore();
+  }
+  drawPackSide(c, rect, flipP, m);
+}
+/** 翻面时卡包的侧边（厚度）：对称剖面 ±t(y)*sinθ/2，90° 居中且过中点零跳变。
+    三层金属着色：对称靛紫箔基底 + 随角滑动冷银高光 + 纵向明暗衔接顶底。 */
+function drawPackSide(c, rect, flipP, m) {
+  m = m || packFlipMetrics(rect, flipP);
+  var s = m.s;
+  if (s < 0.01) return;
+  var maxW = 2 * m.hMax * s;
+  if (!(maxW > 0.12)) return;
+  var cx = rect.x + rect.w / 2;
+  var sideMid = cx + m.sideMidOffset;
+  var leftX = sideMid - m.hMax * s;
+  // 仅在薄封口/肩部下端（与面片重叠不足处）向面片内微压 ≤0.35 设计单位，消除抗锯齿接缝透底；
+  // 装卡区本身已自然覆叠于面片边缘、90° 时 halfFace=0，均自动归零，不偏移轮廓中线。
+  var seamTuck = Math.min(0.35 * m.scale, m.halfFace) * s;
+  var cornerFactor = m.sgn * m.scale * m.k;
+  var ys = PACK_SIDE_YS, norms = PACK_THICKNESS_NORM, insets = PACK_CORNER_INSETS;
+  var n = ys.length, i, halfN, ci, px, py, tuck;
+  var hRatio = rect.h / (packetSurface.HEIGHT || 278);
+  var sealNorm = PACK_T_SEAL / PACK_T_MAX;
+  var specCenter = 0.5 + 0.24 * m.cosT;
+  var specWidth = 0.38;
   var local = typeof draw.getCtx === "function" && c === draw.getCtx() &&
     typeof draw.gradient === "function" && typeof c.translate === "function" && typeof c.scale === "function";
   c.save();
   if (local) {
-    // 正反面屏幕空间从左到右都是同一条渐变，始终用正缩放 scale(maxW, 1) 避免负缩放 CTM。
+    // 始终使用正缩放 scale(maxW, 1) 避免负缩放 CTM，全部渐变复用单位缓存。
+    var invMaxW = 1 / maxW;
+    var seamTuckLocal = seamTuck * invMaxW;
+    var cornerLocal = cornerFactor * invMaxW;
     c.translate(leftX, rect.y);
     c.scale(maxW, 1);
     c.beginPath();
-    for (i = 0; i <= N; i++) {
-      px = front ? (1 - PACK_THICKNESS_NORM[i]) : PACK_THICKNESS_NORM[i];
-      py = (i / N) * rect.h;
+    for (i = 0; i < n; i++) {
+      halfN = 0.5 * norms[i];
+      ci = insets[i] * cornerLocal;
+      tuck = m.front ? 0 : Math.max(0, seamTuckLocal - 0.5 * (norms[i] - sealNorm));
+      px = 0.5 + ci - halfN - tuck;
+      py = ys[i] * hRatio;
       if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
     }
-    var seamLocalX = front ? 1 : 0;
-    for (i = N; i >= 0; i--) {
-      py = (i / N) * rect.h;
-      c.lineTo(seamLocalX, py);
+    for (i = n - 1; i >= 0; i--) {
+      halfN = 0.5 * norms[i];
+      ci = insets[i] * cornerLocal;
+      tuck = m.front ? Math.max(0, seamTuckLocal - 0.5 * (norms[i] - sealNorm)) : 0;
+      px = 0.5 + ci + halfN + tuck;
+      py = ys[i] * hRatio;
+      c.lineTo(px, py);
     }
     c.closePath();
-    c.fillStyle = draw.gradient(0, 0, 1, 0, PACK_SIDE_STOPS);
+    c.fillStyle = draw.gradient(0, 0, 1, 0, PACK_SIDE_BASE_STOPS);
     c.fill();
+    c.clip();
+    c.save();
+    c.translate(specCenter - specWidth * 0.5, 0);
+    c.scale(specWidth, 1);
+    c.fillStyle = draw.gradient(0, 0, 1, 0, PACK_SIDE_SPEC_STOPS);
+    c.fillRect(0, 0, 1, rect.h);
+    c.restore();
+    var maxCornerLocal = PACK_CORNER_R * Math.abs(cornerLocal);
+    var minLocalX = -seamTuckLocal - maxCornerLocal - 0.1;
+    var spanLocalX = 1 + 2 * seamTuckLocal + 2 * maxCornerLocal + 0.2;
+    c.scale(1, rect.h);
+    c.fillStyle = draw.gradient(0, 0, 0, 1, PACK_SIDE_VERT_STOPS);
+    c.fillRect(minLocalX, 0, spanLocalX, 1);
   } else {
-    var factor = (front ? -1 : 1) * s * scale;
+    var halfScale = 0.5 * s * m.scale;
     c.beginPath();
-    for (i = 0; i <= N; i++) {
-      px = seamX + PACK_THICKNESS_SAMPLES[i] * factor;
-      py = rect.y + (i / N) * rect.h;
+    for (i = 0; i < n; i++) {
+      tuck = m.front ? 0 : Math.max(0, seamTuck - (PACK_THICKNESS_SAMPLES[i] - PACK_T_SEAL) * halfScale);
+      px = sideMid + insets[i] * cornerFactor - PACK_THICKNESS_SAMPLES[i] * halfScale - tuck;
+      py = rect.y + ys[i] * hRatio;
       if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
     }
-    for (i = N; i >= 0; i--) {
-      py = rect.y + (i / N) * rect.h;
-      c.lineTo(seamX, py);
+    for (i = n - 1; i >= 0; i--) {
+      tuck = m.front ? Math.max(0, seamTuck - (PACK_THICKNESS_SAMPLES[i] - PACK_T_SEAL) * halfScale) : 0;
+      px = sideMid + insets[i] * cornerFactor + PACK_THICKNESS_SAMPLES[i] * halfScale + tuck;
+      py = rect.y + ys[i] * hRatio;
+      c.lineTo(px, py);
     }
     c.closePath();
     var grad = c.createLinearGradient(leftX, 0, leftX + maxW, 0);
-    for (i = 0; i < PACK_SIDE_STOPS.length; i++) {
-      grad.addColorStop(PACK_SIDE_STOPS[i][0], PACK_SIDE_STOPS[i][1]);
+    for (i = 0; i < PACK_SIDE_BASE_STOPS.length; i++) {
+      grad.addColorStop(PACK_SIDE_BASE_STOPS[i][0], PACK_SIDE_BASE_STOPS[i][1]);
     }
     c.fillStyle = grad;
     c.fill();
+    c.clip();
+    var specX0 = leftX + (specCenter - specWidth * 0.5) * maxW;
+    var specGrad = c.createLinearGradient(specX0, 0, specX0 + specWidth * maxW, 0);
+    for (i = 0; i < PACK_SIDE_SPEC_STOPS.length; i++) {
+      specGrad.addColorStop(PACK_SIDE_SPEC_STOPS[i][0], PACK_SIDE_SPEC_STOPS[i][1]);
+    }
+    c.fillStyle = specGrad;
+    c.fillRect(specX0, rect.y, specWidth * maxW, rect.h);
+    var vertGrad = c.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+    for (i = 0; i < PACK_SIDE_VERT_STOPS.length; i++) {
+      vertGrad.addColorStop(PACK_SIDE_VERT_STOPS[i][0], PACK_SIDE_VERT_STOPS[i][1]);
+    }
+    var padX = PACK_CORNER_R * Math.abs(cornerFactor) + seamTuck + 1;
+    c.fillStyle = vertGrad;
+    c.fillRect(leftX - padX, rect.y, maxW + 2 * padX, rect.h);
   }
   c.restore();
 }
