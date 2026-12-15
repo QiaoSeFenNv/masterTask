@@ -345,6 +345,7 @@ test("flipped card flies up and reveals from the centre, never the left edge", (
     "./packet-surface.js": {},
     "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
     "./tear-flight.js": { plan: () => [] },
+    "./role-lines.js": require("../game/js/role-lines.js"),
     "./cardface.js": { paint: noop },
   });
   // Real layout vp shape: { width, height, safeTop, safeBottom }.
@@ -744,6 +745,7 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
     },
     "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
     "./tear-flight.js": tearFlight,
+    "./role-lines.js": require("../game/js/role-lines.js"),
     "./cardface.js": { paint: noop },
   });
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
@@ -894,6 +896,7 @@ test("opening zooms pack toward user and flips smoothly back to front when click
     },
     "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
     "./tear-flight.js": { plan: () => [] },
+    "./role-lines.js": require("../game/js/role-lines.js"),
     "./cardface.js": { paint: noop },
   });
 
@@ -978,6 +981,7 @@ test("selected card flies monotonically to center while enlarging, fades others,
     "./packet-surface.js": {},
     "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
     "./tear-flight.js": { plan: () => [] },
+    "./role-lines.js": require("../game/js/role-lines.js"),
     "./cardface.js": { paint: noop },
   });
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
@@ -999,8 +1003,8 @@ test("selected card flies monotonically to center while enlarging, fades others,
   translates.length = 0; scales.length = 0; texts.length = 0;
   animation.withTime(topAt + 120, () => packview.render(vp, topState));
   assert.equal(translates.length, 9, "other 8 cards fade out gradually during early flight");
-  const labelMid = texts.find((t) => t.str === "就是它了");
-  assert.ok(labelMid && labelMid.alpha > 0 && labelMid.alpha < 1, "就是它了 fades in smoothly");
+  const labelMid = texts.find((t) => t.str === "就这张了");
+  assert.ok(labelMid && labelMid.alpha > 0 && labelMid.alpha < 1, "就这张了 fades in smoothly");
 
   // Monotonic enlargement from ring front card (140x210) -> top end -> reveal end (180x270), with continuous center y.
   const targetH = Math.min(270, layout.contentH(vp) * 0.58);
@@ -1046,3 +1050,141 @@ test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
   assert.equal(store.state.anim.tilt, 0);
   assert.equal(store.state.anim.tiltAt, 0);
 });
+
+test("all 9 roles have client-side reveal and today lines without touching shared/roles.json", () => {
+  const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
+  const roleLines = require("../game/js/role-lines.js");
+  assert.equal(shared.roles.length, 9);
+  for (const role of shared.roles) {
+    const reveal = roleLines.revealOf(role);
+    const today = roleLines.todayOf(role);
+    assert.ok(reveal && reveal.length >= 10, `missing reveal line for ${role.id}`);
+    assert.ok(today && today.length >= 10, `missing today line for ${role.id}`);
+    assert.equal(roleLines.revealOf(role.id), reveal);
+    assert.equal(roleLines.todayOf(role.id), today);
+  }
+  assert.equal(roleLines.revealOf("unknown"), "");
+  assert.equal(roleLines.todayOf(null), "");
+});
+
+test("packet-surface paint stays self-contained, uncropped horizontally, and carries front/back editorial copy", () => {
+  const surface = require("../game/js/packet-surface.js");
+  function makeCtx() {
+    const ops = [], stack = [];
+    const c = new Proxy({
+      globalAlpha: 1,
+      save() { stack.push(this.globalAlpha); },
+      restore() { this.globalAlpha = stack.pop() ?? 1; },
+      createLinearGradient: (...args) => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: (s) => ({ width: String(s).length * 6 }),
+    }, { get: (o, key) => (key in o ? o[key] : (...args) => ops.push([key, ...args])) });
+    return { c, ops };
+  }
+  const isolated = vm.runInNewContext("(" + surface.paint.toString() + ")");
+  // Front with 2:3 cover artwork: preserves full horizontal width and aspect ratio without cropping side motifs.
+  const front = makeCtx();
+  const image = { width: 512, height: 768 };
+  isolated(front.c, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
+  assert.equal(front.c.globalAlpha, 1);
+  const drawOp = front.ops.find((op) => op[0] === "drawImage");
+  assert.ok(drawOp);
+  const [, , sx, sy, sw, sh, dx, dy, dw, dh] = drawOp;
+  assert.equal(sx, 0);
+  assert.equal(sy, 0);
+  assert.equal(sw, 512);
+  assert.equal(sh, 768);
+  assert.equal(dx, 0);
+  assert.equal(dw, 139);
+  assert.ok(Math.abs(sw / sh - dw / dh) < 1e-9);
+  assert.ok(dy >= 0 && dy <= 278 * 0.08);
+  const frontTexts = front.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
+  assert.ok(frontTexts.includes("每日角色"));
+  assert.ok(frontTexts.includes("今天先不当自己了"));
+  assert.ok(frontTexts.includes("第一弹 · 9 张角色卡"));
+  assert.ok(frontTexts.includes("随机抽 1 张 · 当天有效"));
+  // Clean 1px gold seal lines count stays 2.
+  assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[4] === 1).length, 2);
+
+  // materialOnly stays text-free.
+  const mat = makeCtx();
+  isolated(mat.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, materialOnly: true, sheen: false });
+  assert.equal(mat.ops.filter((op) => op[0] === "fillText").length, 0);
+
+  // Back paints cream seal strip, wax seal, and real editorial copy instead of wireframe placeholders.
+  const back = makeCtx();
+  isolated(back.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, back: true });
+  assert.equal(back.c.globalAlpha, 1);
+  assert.ok(back.ops.some((op) => op[0] === "fillRect" && op[3] === 139 && Math.abs(op[2] - 36) < 1 && Math.abs(op[4] - 20.85) < 0.5));
+  assert.ok(back.ops.some((op) => op[0] === "arc"));
+  const backTexts = back.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
+  assert.ok(backTexts.includes("每日角色"));
+  assert.ok(backTexts.includes("今天先不当自己了"));
+  assert.ok(backTexts.includes("一共 9 个人，今天借一个过"));
+  assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
+  assert.ok(backTexts.includes("第一弹") && backTexts.includes("9 张角色卡"));
+});
+
+test("reveal stage and today card render role lines and fill the lower half of the card back cleanly", () => {
+  const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
+  const roleLines = require("../game/js/role-lines.js");
+  const layout = require("../game/js/layout.js");
+  const draw = require("../game/js/draw.js");
+  const env = require("../game/js/env.js");
+  const win = () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } });
+  env.setWx({ getWindowInfo: win, getSystemInfoSync: win });
+  const textOps = [];
+  const stack = [];
+  const ctx = new Proxy({
+    globalAlpha: 1,
+    save() { stack.push(this.globalAlpha); },
+    restore() { this.globalAlpha = stack.pop() ?? 1; },
+    measureText: (s) => ({ width: Array.from(String(s)).length * 10 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillText: (...args) => textOps.push(args),
+  }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  draw.init({ width: 750, height: 1624, getContext: () => ctx });
+  const vp = env.viewport();
+
+  // Check packview reveal renders new copy + role reveal quote.
+  const packview = require("../game/js/packview.js");
+  const shenhuo = shared.roles[0];
+  textOps.length = 0;
+  animation.withTime(BASE + pack.REVEAL_FOCUS_MS + 10, () => {
+    packview.render(vp, { offer: [], draw: { role: shenhuo }, anim: { kind: "reveal", at: BASE, series: "joy" } });
+  });
+  const revealStrs = textOps.map((op) => op[0]);
+  assert.ok(revealStrs.includes("今天你是沈火"));
+  assert.ok(revealStrs.includes("点一下，开始今天"));
+  assert.ok(revealStrs.join("").includes(roleLines.revealOf(shenhuo)));
+
+  // Check today-card front and back for all 9 roles.
+  const todayCard = require("../game/js/today-card.js");
+  for (const role of shared.roles) {
+    todayCard.reset();
+    const state = { status: "ready", tab: "today", draw: { date: "2026-12-15", seed: role.id, role, tasks: [] }, anim: { kind: "" } };
+    textOps.length = 0;
+    animation.withTime(BASE, () => todayCard.render(vp, state));
+    const frontStrs = textOps.map((op) => op[0]);
+    assert.ok(frontStrs.includes("按住划划看反光 · 点一下翻面"), `missing front hint for ${role.id}`);
+    assert.ok(frontStrs.join("").includes(roleLines.todayOf(role)), `missing front today line for ${role.id}`);
+
+    // Flip to back: back card renders 今天这位 + 今天可以试试 + today line in lower half + 点一下翻回正面.
+    animation.withTime(BASE, () => todayCard.flip());
+    textOps.length = 0;
+    animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state));
+    const backStrs = textOps.map((op) => op[0]);
+    assert.ok(backStrs.includes("今天这位"), `missing back header for ${role.id}`);
+    assert.ok(backStrs.includes("今天可以试试"), `missing lower note header for ${role.id}`);
+    assert.ok(backStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
+    assert.ok(backStrs.join("").includes(roleLines.todayOf(role)), `missing back today line for ${role.id}`);
+    // Lower card-back content sits cleanly above footer 每日角色 (y = 396) and fills y > 260.
+    const footerOp = textOps.find((op) => op[0] === "每日角色");
+    const noteHeaderOp = textOps.find((op) => op[0] === "今天可以试试");
+    assert.ok(footerOp && noteHeaderOp);
+    assert.ok(noteHeaderOp[2] > 240 && noteHeaderOp[2] < footerOp[2] - 40, `note box out of bounds for ${role.id}: ${noteHeaderOp[2]}`);
+  }
+  todayCard.reset();
+});
+

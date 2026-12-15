@@ -18,6 +18,7 @@ var tearStageLayout = require("./tear-stage-layout.js");
 var packetSurface = require("./packet-surface.js");
 var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
+var roleLines = require("./role-lines.js");
 var tearFlightsCache = Object.create(null);
 var EMPTY_FLIGHTS = [];
 function tearFlightsFor(count) {
@@ -140,7 +141,7 @@ function renderSeriesPick(vp, state, options) {
   var opacity = (options.opacity == null ? 1 : options.opacity) * draw.getCtx().globalAlpha;
   var at = options.at == null ? now() : options.at;
   draw.text("今天的卡包", W/2, top+6, {size:15,weight:"600",color:theme.text,align:"center",alpha:opacity});
-  draw.text("撕开看今天是谁", W/2, top+28, {size:11,color:theme.muted,align:"center",alpha:opacity});
+  draw.text("点一下拿起来，看看今天轮到谁", W/2, top+28, {size:11,color:theme.muted,align:"center",alpha:opacity});
   pack.SERIES.forEach(function(s,i) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
@@ -433,7 +434,7 @@ function renderTear(vp, state, anim, skipCards) {
   }
 
   if (fin <= 0) {
-    var hint = p <= 0.01 ? "划动卡包，撕开包装" : p < 1 ? "继续划开…" : "撕开了";
+    var hint = p <= 0.01 ? "划一下，把包撕开" : p < 1 ? "再划一点…" : "开了";
     draw.text(hint, W / 2, Math.min(y0 + ch + 32, layout.contentBottom(vp) - 14), {
       size: 12,
       color: theme.bodyBright,
@@ -1072,7 +1073,7 @@ function renderRing(vp, state, anim) {
     ? draw.radialGradient(0, 0, 0, 0, 0, 1, CARD_SHADOW_STOPS)
     : null;
 
-  draw.text("左右拖动转一圈，点一张", W / 2, top + 8, {
+  draw.text("左右拨一拨，看中哪张点哪张", W / 2, top + 8, {
     size: 12,
     color: theme.bodyBright,
     align: "center",
@@ -1282,13 +1283,13 @@ function renderTop(vp, state, anim) {
     }
   }
 
-  // 「就是它了」随卡牌升起渐入，临近落定淡出，顺滑交接揭晓页标题。
+  // 「就这张了」随卡牌升起渐入，临近落定淡出，顺滑交接揭晓页标题。
   var labelIn = animation.tween(0, 1, anim.at + 40, 180, "outCubic", flightTime);
   var labelOut = animation.tween(1, 0, anim.at + pack.TOP_MS - 140, 140, "inOutCubic", flightTime);
   var labelAlpha = labelIn * labelOut;
   if (labelAlpha > 0.01) {
     var labelY = Math.max(top + 14, target.cy - target.h / 2 - 22);
-    draw.text("就是它了", W / 2, labelY, {
+    draw.text("就这张了", W / 2, labelY, {
       size: 12, color: theme.muted, align: "center", alpha: labelAlpha,
     });
   }
@@ -1320,6 +1321,44 @@ function renderTop(vp, state, anim) {
 }
 
 /* ---------------- 阶段五：落定揭晓 ---------------- */
+
+function splitCenteredLines(text, maxW, size, maxLines) {
+  var str = String(text || "");
+  if (!str) return [];
+  var measure = typeof draw.measure === "function"
+    ? function (s) { return draw.measure(s, size); }
+    : function (s) { return Array.from(s).length * size; };
+  var glyphs = Array.from(str);
+  var lines = [];
+  var line = "";
+  for (var i = 0; i < glyphs.length; i++) {
+    var ch = glyphs[i];
+    if (ch === "\n") { lines.push(line); line = ""; continue; }
+    if (line && measure(line + ch) > maxW) {
+      if (/[，。、；：！？）》】」』]/.test(ch)) {
+        var chars = Array.from(line);
+        if (chars.length > 1) {
+          var last = chars.pop();
+          lines.push(chars.join(""));
+          line = last + ch;
+        } else {
+          lines.push(line);
+          line = ch;
+        }
+      } else {
+        lines.push(line);
+        line = ch;
+      }
+    } else {
+      line += ch;
+    }
+  }
+  if (line) lines.push(line);
+  if (maxLines && lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+  }
+  return lines;
+}
 
 function renderReveal(vp, state, anim) {
   var c = draw.getCtx();
@@ -1359,11 +1398,29 @@ function renderReveal(vp, state, anim) {
     effects.sweep(rect, animation.progress(anim.at + 220, 500));
     effects.burst(rect, animation.progress(anim.at + 100, 820), accent, (role.id || "").length + 1);
   }
-  draw.text("今天，成为" + role.name, W / 2, top + available * 0.77, {
+  var cardBottom = y + height / 2;
+  var titleY = Math.max(cardBottom + 26, top + available * 0.73);
+  draw.text("今天你是" + role.name, W / 2, titleY, {
     size: 17, weight: "600", serif: true, color: theme.text, align: "center",
     alpha: fade * titleIn,
   });
-  draw.text("点击继续", W / 2, top + available * 0.85, {
+  var revealQuote = roleLines.revealOf(role);
+  var quoteBottom = titleY;
+  if (revealQuote) {
+    var quoteIn = animation.tween(0, 1, anim.at + 70, 220, "outCubic");
+    var qSize = 12;
+    var qLines = splitCenteredLines(revealQuote, W - PAD * 2 - 12, qSize, 2);
+    var qStartY = titleY + 23;
+    for (var qi = 0; qi < qLines.length; qi++) {
+      draw.text(qLines[qi], W / 2, qStartY + qi * 17, {
+        size: qSize, color: theme.body, align: "center",
+        alpha: fade * quoteIn,
+      });
+    }
+    quoteBottom = qStartY + (qLines.length - 1) * 17;
+  }
+  var continueY = Math.min(top + available - 14, Math.max(quoteBottom + 22, top + available * 0.89));
+  draw.text("点一下，开始今天", W / 2, continueY, {
     size: 11, color: theme.muted, align: "center",
     alpha: fade * animation.tween(0, 1, anim.at + pack.REVEAL_FOCUS_MS, 180),
   });

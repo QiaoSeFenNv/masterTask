@@ -76,7 +76,7 @@ test('First frame is a complete gradient card, without the old emoji artwork', (
   assert.equal(art.paint(rect, card('shenhuo')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['沈火', '抽到 2 次']);
+  assert.deepEqual(text, ['沈火', '当过 2 天']);
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
   const {art, assets, requests, ops} = setup(); assets.role('shenhuo'); requests[0].onload();
@@ -97,7 +97,7 @@ test('Locked and offscreen roles never request or reveal their portraits', () =>
   const first = list.shift(); first.owned = true; list.push(first);
   view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
   assert.equal(requests.length, 0);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '未解锁'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '还没抽到'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '沈火'));
 });
 test('2:3 grid scrolls through the last row with hit zones clipped to content', () => {
@@ -117,11 +117,11 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const {view, assets, requests, ops} = setup(); assets.role('shenhuo'); requests[0].onload();
   const zones = view.renderSheet(env.viewport(), {selected: card('shenhuo')});
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '累计抽到 2 次'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天'));
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭').every(op => op[3] < close.rect.y));
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来').every(op => op[3] < close.rect.y));
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {

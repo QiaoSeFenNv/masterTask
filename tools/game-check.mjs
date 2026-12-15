@@ -697,7 +697,7 @@ const run = async () => {
   ops.length = 0;
   app.render();
   const drawnTexts = ops.filter((o) => o[0] === "fillText").map((o) => o[1]);
-  check("今日页绘制卡牌与操作提示", ops.some(o=>o[0]==='drawImage') && drawnTexts.includes('拖动旋转 · 轻点翻面'));
+  check("今日页绘制卡牌与操作提示", ops.some(o=>o[0]==='drawImage') && (drawnTexts.includes('按住划划看反光 · 点一下翻面') || drawnTexts.includes('划着转转 · 点一下翻面')));
   check("任务条数 3-4", store.state.draw.tasks.length >= 3 && store.state.draw.tasks.length <= 4, String(store.state.draw.tasks.length));
   const todayZones = view.renderToday(vp,store.state).zones;
   check("今日页仅有卡牌命中区", todayZones.length===1 && todayZones[0].id==='today-card');
@@ -782,7 +782,7 @@ const run = async () => {
   });
   clock.withTime(calendarAt+historyCard.OPEN_MS+todayCard.TURN_MS+2,()=>{
     ops.length=0;app.render(calendarAt+historyCard.OPEN_MS+todayCard.TURN_MS+2);
-    check('历史卡背面显示角色描述而非任务记录',historyCard.snapshot().back && ops.some(o=>o[0]==='fillText' && o[1]==='角色描述'));
+    check('历史卡背面显示角色描述而非任务记录',historyCard.snapshot().back && ops.some(o=>o[0]==='fillText' && o[1]==='人物小记'));
     const close=historyCard.render(vp).find(z=>z.id==='calendar-card-close').rect;
     app.dispatch(close.x+close.w/2,close.y+close.h/2);
     check('关闭启动缩回动画',historyCard.snapshot().closing && historyCard.busy(vp));

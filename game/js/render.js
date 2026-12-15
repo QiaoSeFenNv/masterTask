@@ -108,7 +108,7 @@ function renderToday(vp, state) {
   var top = layout.contentTop(vp);
 
   if (state.status === "loading") {
-    draw.text("正在查看今天…", W / 2, top + 40, {
+    draw.text("等一下，翻翻今天的包…", W / 2, top + 40, {
       size: 14,
       color: theme.muted,
       align: "center",
@@ -117,7 +117,7 @@ function renderToday(vp, state) {
   }
 
   if (state.status === "error") {
-    draw.text("加载失败", W / 2, top + 30, {
+    draw.text("没刷出来", W / 2, top + 30, {
       size: 15,
       color: theme.body,
       align: "center",
@@ -127,7 +127,7 @@ function renderToday(vp, state) {
       color: theme.faint,
       align: "center",
     });
-    draw.text("点击重试", W / 2, top + 82, {
+    draw.text("再试一次", W / 2, top + 82, {
       size: 12,
       color: theme.gold,
       align: "center",
@@ -169,7 +169,7 @@ function renderIdle(vp, state) {
     serif: true,
   });
   draw.fillRect(pack.x + pack.w / 2 - 40, pack.y + pack.h - 74, 80, 1, theme.idleRule);
-  draw.text("今天的牌还没到", pack.x + pack.w / 2, pack.y + pack.h - 34, {
+  draw.text("今天的包还没送过来", pack.x + pack.w / 2, pack.y + pack.h - 34, {
     size: 12,
     color: theme.muted,
     align: "center",
@@ -179,7 +179,7 @@ function renderIdle(vp, state) {
   btn.y = top + 348;
   fill(btn, theme.idleBtn, btn.r);
   stroke(btn, theme.frame, btn.r, 1);
-  draw.text("重新加载", btn.x + btn.w / 2, btn.y + btn.h / 2 + 5, {
+  draw.text("再刷一下", btn.x + btn.w / 2, btn.y + btn.h / 2 + 5, {
     size: 15,
     weight: "600",
     color: theme.gold,
@@ -203,7 +203,7 @@ var WEEK = ["一", "二", "三", "四", "五", "六", "日"];
 function renderCalendar(vp, state) {
   var zones=[],cal=state.calendar,top=layout.contentTop(vp);
   if(cal.loading || cal.error) {
-    draw.text(cal.error?'日历加载失败':'正在翻日历…',W/2,top+60,
+    draw.text(cal.error?'日历没刷出来，点这儿重试':'正在翻日历…',W/2,top+60,
       {size:14,color:theme.bodyBright,align:'center'});
     if(cal.error) zones.push({id:'retry-calendar',rect:{x:PAD,y:top+30,w:layout.innerW(),h:70}});
     return {zones:zones,contentH:layout.contentH(vp)};
@@ -253,7 +253,7 @@ function renderCalendar(vp, state) {
     }
   }
   draw.restore();
-  draw.text(hasCards?'点开一张，回看那天的角色':'每一天，都有新的可能',W/2,layout.contentBottom(vp)-9,
+  draw.text(hasCards?'点开看看那天当了谁':'这个月还是空的，先去撕今天那包吧',W/2,layout.contentBottom(vp)-9,
     {size:11,color:theme.bodyBright,align:'center'});
   return {zones:zones,contentH:layout.calendarContentH(Math.ceil(cal.cells.length/7))};
 }
@@ -266,7 +266,7 @@ function renderCollection(vp, state) {
   var top = layout.contentTop(vp);
 
   if (col.loading || col.error) {
-    draw.text(col.error ? "图鉴加载失败，点击重试" : "正在整理图鉴…", W / 2, top + 60, {
+    draw.text(col.error ? "图鉴没加载出来，点这儿重试" : "数卡片呢，稍等…", W / 2, top + 60, {
       size: 14,
       color: col.error ? theme.bodyBright : theme.muted,
       align: "center",
@@ -282,10 +282,19 @@ function renderCollection(vp, state) {
     if (col.cards[k].owned) owned++;
   }
 
-  draw.text("已解锁 " + owned + " / " + col.cards.length, PAD, top + 14, {
+  var total = col.cards.length;
+  var progressText = total > 0 && owned >= total ? total + " 位全碰过面了" : "认识了 " + owned + " / " + total + " 位";
+  draw.text(progressText, PAD, top + 14, {
     size: 12,
     color: theme.muted,
   });
+  if (owned === 0 && total > 0) {
+    draw.text("一张都还没拆呢，去把今天那包撕了吧", W - PAD, top + 14, {
+      size: 10.5,
+      color: theme.faint,
+      align: "right",
+    });
+  }
 
   var ratio = col.cards.length ? owned / col.cards.length : 0;
   var bar = { x: PAD, y: top + 24, w: layout.innerW(), h: 4, r: 2 };
@@ -317,7 +326,7 @@ function renderCollection(vp, state) {
         color: theme.lockedQ,
         align: "center",
       });
-      draw.text("未解锁", r.x + r.w / 2, r.y + r.h * 0.75, {
+      draw.text("还没抽到", r.x + r.w / 2, r.y + r.h * 0.75, {
         size: 11,
         color: theme.faint,
         align: "center",
@@ -426,7 +435,7 @@ function sheetPaintBack(x, y, role) {
   draw.fillGradientRect(0, 0, w, h, ["#f8f4e9", "#eee7d8"], 155, 18);
   draw.strokeRoundRect(0.7, 0.7, w - 1.4, h - 1.4, 18, "rgba(92,71,38,.36)", 1);
   draw.strokeRoundRect(10, 10, w - 20, h - 20, 12, "rgba(92,71,38,.17)", 0.7);
-  draw.text("角色描述", w / 2, 32, {size: 10, color: "#80735f", align: "center"});
+  draw.text("人物小记", w / 2, 32, {size: 10, color: "#80735f", align: "center"});
   draw.text(role.name || "", w / 2, 74, {size: 22, weight: "600", serif: true, color: "#302c28", align: "center"});
   var tagLines = sheetCopyLines(role.tagline || "", w - 44, 10);
   for (var ti = 0; ti < tagLines.length && ti < 2; ti++) {
@@ -668,13 +677,16 @@ function paintSheetBackdrop(vp, state) {
 
   if (sel.id) {
     var card = layout.sheetCardRect(vp);
-    draw.text(sel.tagline || "", W / 2, card.y + card.h + 26, {
+    draw.text("划着看反光 · 点一下翻面", W / 2, card.y + card.h + 18, {
+      size: 10.5, color: theme.faint, align: "center",
+    });
+    draw.text(sel.tagline || "", W / 2, card.y + card.h + 38, {
       size: 12, color: theme.muted, align: "center",
     });
-    draw.text("累计抽到 " + sel.times + " 次", W / 2, card.y + card.h + 50, {
+    draw.text("当过 " + sel.times + " 天", W / 2, card.y + card.h + 58, {
       size: 11, color: theme.muted, align: "center",
     });
-    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 76, W - PAD * 2, 19, {
+    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 80, W - PAD * 2, 18, {
       size: 12.5, color: theme.body, maxLines: 3,
     });
   } else {
@@ -698,12 +710,12 @@ function paintSheetBackdrop(vp, state) {
     var metaY = introLines ? sheet.y + 100 + introLines * 19 + 12 : sheet.y + 100;
 
     if (typeof sel.times === "number") {
-      draw.text("累计抽到 " + sel.times + " 次", sheet.x + PAD, metaY, {
+      draw.text("当过 " + sel.times + " 天", sheet.x + PAD, metaY, {
         size: 11,
         color: theme.faint,
       });
     } else if (sel.roleId) {
-      draw.text("这一天的角色", sheet.x + PAD, metaY, {
+      draw.text("那天当的是这位", sheet.x + PAD, metaY, {
         size: 12,
         color: theme.muted,
       });
@@ -712,7 +724,7 @@ function paintSheetBackdrop(vp, state) {
 
   var close = { x: W - PAD - 64, y: sheet.y + sheet.h - 46, w: 64, h: 30, r: 15 };
   fill(close, theme.closeFill, close.r);
-  draw.text("关闭", close.x + close.w / 2, close.y + 20, {
+  draw.text("收起来", close.x + close.w / 2, close.y + 20, {
     size: 12,
     color: theme.gold,
     align: "center",

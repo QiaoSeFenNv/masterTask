@@ -36,11 +36,11 @@ const game = app.start();
 globalThis.rolesPreview = {game, requireGame};
 function updateHint() {
   const state = game.store.state;
-  const hints = {pack: '点击卡包，开启今天的角色', opening: '卡包就位，准备撕开',
-    tear: '在卡包上任意位置、任意方向划动撕开', tearFinish: '卡包已打开，卡牌正在出现', ring: '左右拖动转盘，翻开一张卡',
-    top: '翻开的角色正在飞向中央', reveal: '揭晓后可点击继续'};
-  status.textContent = state.status !== 'ready' ? '正在准备今天的卡包…' :
-    (state.tab === 'collection' ? '向上滑动浏览图鉴，点开已解锁角色查看详情' : hints[state.anim.kind] || (state.tab === 'today' ? '在卡面移动鼠标或按住拖动看反光，轻点翻面查看角色描述' : '看看过去的角色，或浏览你的图鉴'));
+  const hints = {pack: '点一下拿起来，看看今天轮到谁', opening: '卡包就位，准备撕开',
+    tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张',
+    top: '就这张了', reveal: '点一下，开始今天'};
+  status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
+    (state.tab === 'collection' ? '向上滑看图鉴，点开抽到过的角色翻翻卡背' : hints[state.anim.kind] || (state.tab === 'today' ? '按住划划看反光 · 点一下翻面' : '点开看看那天当了谁，或去翻翻图鉴'));
   canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
     ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面。'
     : '每日角色互动卡包，按屏幕提示选择和拖动');

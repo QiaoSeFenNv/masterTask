@@ -15,7 +15,7 @@ var SERIES = [
   {
     id: "joy",
     name: "每日角色",
-    desc: "今天，你是谁？",
+    desc: "一共 9 个人，今天借一个过",
     top: "#fde8e8",
     mid: "#f7b8c4",
     bottom: "#e88ca0",

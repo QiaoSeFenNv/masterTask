@@ -7,6 +7,7 @@ var animation = require('./animation.js');
 var cardface = require('./cardface.js');
 var holoCard = require('./holo-card.js');
 var assets = require('./assets.js');
+var roleLines = require('./role-lines.js');
 var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
@@ -88,6 +89,8 @@ function reducedMotion() {
 }
 function createViewer(config) {
 var holo=config && config.holo ? holoCard.createHoloState() : null;
+var backLabel=(config && config.backLabel) || '人物小记';
+var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], frontImage = null, ratio = 0, bounds = null;
@@ -330,22 +333,59 @@ function paintFace(back) {
     edgeOrnament(c, 24, TH-12, TW-24, TH-12);
     edgeOrnament(c, 12, 24, 12, TH-24);
     edgeOrnament(c, TW-12, 24, TW-12, TH-24);
-    draw.text('角色描述',TW/2,42,{size:11,color:'#80735f',align:'center'});
-    draw.text(role.name || '',TW/2,100,{size:30,weight:'600',serif:true,color:'#302c28',align:'center'});
-    centeredCopy(role.tagline || '',132,TW-54,13,'#77654d');
-    draw.fillRect(TW/2-18,173,36,1,'rgba(114,88,49,.35)');
-    // Fit every role's description, including longer copy, without ellipsis.
+    draw.text(backLabel,TW/2,38,{size:11,color:'#80735f',align:'center'});
+    draw.text(role.name || '',TW/2,78,{size:28,weight:'600',serif:true,color:'#302c28',align:'center'});
+    var tagLines = copyLines(role.tagline || '',TW-52,12);
+    for(var ti=0;ti<tagLines.length && ti<2;ti++) {
+      draw.text(tagLines[ti],TW/2,104+ti*18,{size:12,color:'#77654d',align:'center'});
+    }
+    var divY = tagLines.length > 1 ? 136 : 124;
+    draw.fillRect(TW/2-26,divY,18,1,'rgba(176,132,52,.38)');
+    draw.fillRect(TW/2+8,divY,18,1,'rgba(176,132,52,.38)');
+    star4(c,TW/2,divY+.5,2.6,'rgba(176,132,52,.62)');
+    // Fit every role's description cleanly, then fill the lower card-back with the character's daily quote note.
+    var todayQuote = roleLines.todayOf(role);
+    var introY = divY + 26;
     var text = role.intro || role.tagline || '';
-    var size = 15;
-    var bodyLines = copyLines(text,TW-62,size);
-    while(size>10 && bodyLines.length*size*1.65>166) {
+    var size = todayQuote ? 13.5 : 14.5;
+    var maxIntroH = todayQuote ? 122 : 176;
+    var bodyLines = copyLines(text,TW-60,size);
+    while(size>10 && bodyLines.length*size*1.6>maxIntroH) {
       size-=.5;
-      bodyLines = copyLines(text,TW-62,size);
+      bodyLines = copyLines(text,TW-60,size);
     }
+    var introStep = size * 1.6;
     for(var bi=0;bi<bodyLines.length;bi++) {
-      draw.text(bodyLines[bi],31,207+bi*size*1.65,{size:size,color:'#403a32'});
+      draw.text(bodyLines[bi],30,introY+bi*introStep,{size:size,color:'#403a32'});
     }
-    draw.text('每日角色',TW/2,TH-28,{size:10,color:'#918471',align:'center'});
+    var introBottom = introY + Math.max(0, bodyLines.length - 1) * introStep + 8;
+    if (todayQuote) {
+      var qSize = 12;
+      var qLines = copyLines(todayQuote, TW - 68, qSize);
+      while (qSize > 10 && qLines.length > 3) {
+        qSize -= .5;
+        qLines = copyLines(todayQuote, TW - 68, qSize);
+      }
+      var qStep = qSize * 1.58;
+      var boxH = 34 + qLines.length * qStep + 10;
+      var availTop = introBottom + 10;
+      var availBot = TH - 40;
+      var boxY = Math.max(availTop, Math.min(availBot - boxH, availTop + (availBot - availTop - boxH) / 2));
+      draw.roundRect(24, boxY, TW - 48, boxH, 10);
+      c.fillStyle = 'rgba(176,132,52,.08)';
+      c.fill();
+      draw.strokeRoundRect(24, boxY, TW - 48, boxH, 10, 'rgba(176,132,52,.28)', .75);
+      draw.text(backLabel === '今天这位' ? '今天可以试试' : '人物一句', TW/2, boxY + 19, {size:10,color:'#8b7248',align:'center'});
+      for (var qi = 0; qi < qLines.length; qi++) {
+        draw.text(qLines[qi], TW/2, boxY + 40 + qi * qStep, {size:qSize,color:'#3a3126',align:'center'});
+      }
+    } else {
+      var ornY = Math.min(TH - 62, introBottom + 28);
+      draw.fillRect(TW/2-22,ornY,14,1,'rgba(176,132,52,.28)');
+      draw.fillRect(TW/2+8,ornY,14,1,'rgba(176,132,52,.28)');
+      star4(c,TW/2,ornY+.5,2.4,'rgba(176,132,52,.5)');
+    }
+    draw.text('每日角色',TW/2,TH-24,{size:10,color:'#918471',align:'center'});
   }
 }
 function surface(back) {
@@ -492,7 +532,25 @@ function render(vp,state,opts) {
     if(holoEnabled && !back) draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
   }
   c.restore();
-  if(options.hint!==false) draw.text(holo?'按住晃动看反光 · 轻点翻面':'拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
+  if(options.hint!==false) {
+    if(holo) {
+      var frontLine = !back && showTodayLine ? roleLines.todayOf(role) : '';
+      if (frontLine) {
+        var fLines = copyLines(frontLine, layout.W - 36, 11.5);
+        var fStartY = r.y + r.h + 28;
+        for (var fi = 0; fi < fLines.length && fi < 2; fi++) {
+          draw.text(fLines[fi], layout.W/2, fStartY + fi * 16, {size:11.5, color:theme.body, align:'center'});
+        }
+        var fBottom = fStartY + (Math.min(fLines.length, 2) - 1) * 16;
+        var hintY = Math.min(layout.contentBottom(vp) - 10, fBottom + 20);
+        draw.text('按住划划看反光 · 点一下翻面', layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
+      } else {
+        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});
+      }
+    } else {
+      draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});
+    }
+  }
   var minX=points[0].x,maxX=minX,minY=points[0].y,maxY=minY;
   for(var pi=1;pi<4;pi++) {
     var px=points[pi].x,py=points[pi].y;
@@ -505,5 +563,5 @@ function render(vp,state,opts) {
 return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,TURN_MS:TURN_MS};
 
 }
-module.exports=createViewer({holo:true});
+module.exports=createViewer({holo:true,backLabel:'今天这位',showTodayLine:true});
 module.exports.create=createViewer;

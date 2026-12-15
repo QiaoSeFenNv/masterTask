@@ -43,9 +43,16 @@ test('Missing artwork and foil still paint a complete foil pouch on frame one',(
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,4);
-  // The pack carries no text: the tarot covers carry the design.
-  assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
+  const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(texts.includes('每日角色'));
+  assert.ok(texts.includes('今天先不当自己了'));
+  assert.ok(texts.includes('第一弹 · 9 张角色卡'));
+  assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
+  // materialOnly stays text-free for the cached translucent foil mask builder.
+  const mat=context();
+  surface.paint(mat.c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,materialOnly:true,sheen:false});
+  assert.equal(mat.ops.filter(op=>op[0]==='fillText').length,0);
 });
 test('Pouch has a clean straight outline and a gold seal line',()=>{
   const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
@@ -60,13 +67,14 @@ test('Pouch has a clean straight outline and a gold seal line',()=>{
   // One clean 1px gold line at the inner edge of each seal, and no ridge lines.
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[4]===1).length,2);
 });
-test('Full-bleed print removes ornamental edges without distorting its circular illustration',()=>{
+test('Cover framing keeps full horizontal width without cropping side symbols or distorting aspect ratio',()=>{
   const {c,ops}=context(),image={width:512,height:768};
   surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
   const op=ops.find(op=>op[0]==='drawImage');assert.equal(op[1],image);
   const [, ,sx,sy,sw,sh,dx,dy,dw,dh]=op;
-  assert.ok(sx>0&&sy>0&&sx+sw<=512&&sy+sh<=768);assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-  assert.deepEqual([dx,dy,dw,dh],[0,0,139,278]);
+  assert.equal(sx,0);assert.equal(sy,0);assert.equal(sw,512);assert.equal(sh,768);
+  assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
+  assert.equal(dx,0);assert.equal(dw,139);assert.ok(dy>=0&&dy<=278*.08);assert.ok(dy+dh<=278);
 });
 test('Painter and flattened opening remain self-contained for the PAG texture builder',()=>{
   for(const painter of [surface.paint,surface.interior]) {
@@ -111,7 +119,7 @@ test('The sealed booster and its tear instruction stay above navigation on a sma
   const {vp,state,ops}=setup(540);state.anim={kind:'tear',series:'joy',p:0};
   require('../game/js/packview.js').render(vp,state);
   const r=pack.tearRect(layout.contentTop(vp));assert.ok(r.y+r.h<layout.contentBottom(vp));
-  const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');assert.ok(hint);
+  const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划一下，把包撕开');assert.ok(hint);
   assert.ok(hint[3]<layout.contentBottom(vp));assert.ok(hint[3]>r.y+r.h);
 });
 
@@ -120,7 +128,7 @@ test('Actual 320px browser safe-area metrics leave a readable gap beneath the se
   const {c,ops}=context();draw.init({width:750,height:height*2,getContext:()=>c});
   const vp=env.viewport(),state={status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'tear',series:'joy',p:0}};
   require('../game/js/packview.js').render(vp,state);
-  const r=pack.tearRect(layout.contentTop(vp)),hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');
+  const r=pack.tearRect(layout.contentTop(vp)),hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划一下，把包撕开');
   assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
 });
 
@@ -166,17 +174,22 @@ test('Short-screen packets shrink without stretching and extraction still ends i
   for(const height of [460,480,540,667]){
     const {vp,state,ops}=setup(height),top=layout.contentTop(vp),r=pack.tearRect(top,vp);state.anim={kind:'tear',series:'joy',p:0};
     require('../game/js/packview.js').render(vp,state);assert.equal(r.w/r.h,.5);
-    const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划动卡包，撕开包装');assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
+    const hint=ops.find(op=>op[0]==='fillText'&&op[1]==='划一下，把包撕开');assert.ok(hint[3]-6>=r.y+r.h+8);assert.ok(hint[3]+6<=layout.contentBottom(vp)-8);
     const local={...r,y:r.y-top};for(const item of flight.plan(10))assert.deepEqual(flight.sample(item,1,local),flight.sample(item,1));
   }
 });
 
-test('Pack back paints a paper seal band across the tear seam',()=>{
+test('Pack back paints a paper seal band and real editorial copy instead of wireframe placeholders',()=>{
   const {c,ops}=context();
   surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
   // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the wax-seal arc
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<1&&Math.abs(op[4]-20.85)<0.5));
   assert.ok(ops.some(op=>op[0]==='arc'));
+  const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(texts.includes('每日角色'));
+  assert.ok(texts.includes('今天先不当自己了'));
+  assert.ok(texts.includes('第一弹 · 9 张角色卡'));
+  assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{

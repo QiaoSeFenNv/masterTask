@@ -77,7 +77,7 @@ function open(zone,vp) {
   var entry=zone.entry;
   var role=roles.find(function(role){return role.id===entry.roleId;}) ||
     {id:entry.roleId || entry.roleName,name:entry.roleName,emoji:entry.emoji,gradient:entry.gradient,
-      tagline:'',intro:'这一天的角色。'};
+      tagline:'',intro:'那天当的是这位'};
   item={draw:{date:zone.date,role:role}};
   headerText=String(zone.date || '').replace(/-/g,' / ')+' · '+layout.weekdayZh(zone.date);
   from=Object.assign({},zone.sourceRect || zone.rect);
@@ -113,7 +113,7 @@ function render(vp) {
   if(!closing) {
     c.save();c.globalAlpha*=pose.opacity;
     var r=viewer.rect(vp);
-    draw.text('拖动旋转 · 轻点翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
+    draw.text('划着转转 · 点一下翻面',layout.W/2,r.y+r.h+48,{size:12,color:theme.bodyBright,align:'center'});
     c.restore();
   }
   var out=[{id:'calendar-card-dismiss',rect:{x:0,y:0,w:layout.W,h:bottom}}];

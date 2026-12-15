@@ -125,34 +125,54 @@ function paint(c,image,rect,series,options) {
   if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
   if(options.shadowOnly){c.restore();return;}c.save();face();c.clip();
   if(options.back){
-    // 背面：与正面同结构的深靛箔包（上下热压封口 + 背面竖向折边中缝 + 秩序几何背框 + 弧面奶油封条 + 浮雕金蜡封）。
+    // 背面：与正面同结构的深靛箔包（上下热压封口 + 背面竖向折边中缝 + 真实盲袋排版信息区 + 弧面奶油封条 + 浮雕金蜡封）。
     var topH=height*.08,botY=height*.90,bodyH=botY-topH,cx=width/2;
+    var sans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
+    var serif='"Songti SC", "STSong", "Noto Serif CJK SC", serif';
     c.fillStyle=gradient(0,0,width,height,[[0,'#2b2852'],[.46,'#1e1c3b'],[.82,'#141226'],[1,'#100e17']]);c.fillRect(0,0,width,height);
     // Subtle center-back folded foil fin seam (characteristic real booster pack back construction).
     c.fillStyle=gradient(cx-5.5,0,cx+8.5,0,[[0,'rgba(6,5,16,0)'],[.10,'rgba(6,5,16,.20)'],[.26,'rgba(220,224,250,.035)'],[.44,'rgba(226,230,255,.075)'],[.50,'rgba(6,5,16,.26)'],[.76,'rgba(6,5,16,.09)'],[1,'rgba(6,5,16,0)']]);
     c.fillRect(cx-5.5,topH,14,bodyH);
     c.beginPath();c.rect(cx+.4,topH,.8,bodyH);c.fillStyle='rgba(224,228,255,.085)';c.fill();
-    // Orderly low-contrast geometric back-panel frame and bottom spec-rhythm bars (no text).
+    // Editorial collector back panel: real series info, human copy and blind-bag specs (no wireframe placeholders).
     c.save();
-    c.strokeStyle='rgba(206,174,128,.14)';c.lineWidth=.8;
-    c.strokeRect(12.5,66.5,width-25,167);
-    c.strokeStyle='rgba(206,174,128,.08)';c.lineWidth=.6;
-    c.strokeRect(15.5,69.5,width-31,161);
-    // Centered subtle embossed diamond motif on the lower back panel.
-    var my=142,mr=16;
-    c.strokeStyle='rgba(206,174,128,.16)';c.lineWidth=.8;
+    c.strokeStyle='rgba(206,174,128,.20)';c.lineWidth=.8;
+    c.strokeRect(12.5,64.5,width-25,175);
+    c.strokeStyle='rgba(206,174,128,.10)';c.lineWidth=.6;
+    c.strokeRect(15.5,67.5,width-31,169);
+    // Corner gold micro-stars echo the tarot card back language.
+    c.fillStyle='rgba(214,182,126,.34)';
+    star4(18.5,70.5,2.2);star4(width-18.5,70.5,2.2);star4(18.5,233.5,2.2);star4(width-18.5,233.5,2.2);
+    c.textAlign='center';c.textBaseline='middle';
+    // Series header inside the back panel.
+    c.font='400 5.6px '+sans;c.fillStyle='rgba(212,182,130,.70)';
+    c.fillText('第一弹 · 9 张角色卡',cx,81);
+    c.font='600 12px '+serif;c.fillStyle='rgba(238,214,166,.92)';
+    c.fillText('每日角色',cx,96.5);
+    // Compact embossed diamond emblem dividing header and body copy.
+    var my=114,mr=6.8;
+    c.strokeStyle='rgba(206,174,128,.28)';c.lineWidth=.7;
     c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
-    c.beginPath();c.moveTo(cx,my-mr*.64);c.lineTo(cx+mr*.46,my);c.lineTo(cx,my+mr*.64);c.lineTo(cx-mr*.46,my);c.closePath();c.stroke();
-    c.fillStyle='rgba(206,174,128,.18)';star4(cx,my,4.6);
-    c.beginPath();c.moveTo(26,my);c.lineTo(cx-mr*.92,my);c.moveTo(cx+mr*.92,my);c.lineTo(width-26,my);c.stroke();
-    // Orderly packaging rhythm dividers & micro-bars near the lower frame edge (non-text structural order).
-    c.fillStyle='rgba(206,174,128,.14)';
-    c.beginPath();
-    c.rect(22,202,width-44,.7);
-    c.rect(22,208,38,1.8);c.rect(22,213,52,1.2);c.rect(22,217.5,30,1.2);
-    var bx;
-    for(bx=88;bx<116;bx+=3.2)c.rect(bx,207.5,(bx*3)%5<2?1.8:.9,11.5);
-    c.fill();
+    c.fillStyle='rgba(224,192,136,.42)';star4(cx,my,2.6);
+    c.beginPath();c.moveTo(24,my);c.lineTo(cx-mr*1.2,my);c.moveTo(cx+mr*1.2,my);c.lineTo(width-24,my);c.stroke();
+    // Human-voiced back blurb filling the central visual zone.
+    c.font='500 7.8px '+sans;c.fillStyle='rgba(242,226,194,.90)';
+    c.fillText('今天先不当自己了',cx,135);
+    c.font='400 6.2px '+sans;c.fillStyle='rgba(214,192,154,.76)';
+    c.fillText('一共 9 个人，今天借一个过',cx,150);
+    c.font='400 5.8px '+sans;c.fillStyle='rgba(196,174,136,.64)';
+    c.fillText('划一下拆开，看今天轮到谁',cx,163);
+    // Lower structured specification block (replaces wireframe bars & fake barcode).
+    c.strokeStyle='rgba(206,174,128,.22)';c.lineWidth=.65;
+    c.beginPath();c.moveTo(22,178);c.lineTo(width-22,178);c.stroke();
+    c.textAlign='left';c.font='400 5.6px '+sans;c.fillStyle='rgba(196,170,128,.60)';
+    c.fillText('系列',23,191);c.fillText('拆封',23,204);
+    c.textAlign='right';c.font='400 5.6px '+sans;c.fillStyle='rgba(230,208,168,.84)';
+    c.fillText('第一弹 · 9 位角色',width-23,191);c.fillText('划一下把包撕开',width-23,204);
+    c.strokeStyle='rgba(206,174,128,.18)';c.lineWidth=.6;
+    c.beginPath();c.moveTo(22,214.5);c.lineTo(width-22,214.5);c.stroke();
+    c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(226,200,152,.86)';
+    c.fillText('随机抽 1 张 · 当天有效',cx,226.5);
     c.restore();
     // Pouch 3D curvature shading + soft diagonal sheen + shoulder creases (matching front volume).
     c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.42)'],[.035,'rgba(10,9,20,.16)'],[.075,'rgba(220,224,255,.09)'],[.14,'rgba(255,255,255,0)'],[.86,'rgba(255,255,255,0)'],[.925,'rgba(220,224,255,.09)'],[.965,'rgba(10,9,20,.16)'],[1,'rgba(6,5,14,.42)']]);c.fillRect(0,0,width,height);
@@ -170,8 +190,15 @@ function paint(c,image,rect,series,options) {
     c.fillStyle=gradient(0,0,width,0,[[0,'rgba(22,16,28,.34)'],[.07,'rgba(22,16,28,.08)'],[.16,'rgba(255,255,255,.06)'],[.5,'rgba(255,255,255,.08)'],[.84,'rgba(255,255,255,.06)'],[.93,'rgba(22,16,28,.08)'],[1,'rgba(22,16,28,.34)']]);c.fillRect(0,bandY,width,bandH);
     c.fillStyle='rgba(202,165,127,.92)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
     c.beginPath();c.rect(0,bandY+2.4,width,.6);c.rect(0,bandY+bandH-3.0,width,.6);c.fillStyle='rgba(176,138,88,.40)';c.fill();
-    // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
+    // Subtle letterpress seal labels flanking the wax seal on the cream paper band.
     var notchY=bandY+bandH/2;
+    c.save();
+    c.textAlign='center';c.textBaseline='middle';
+    c.font='500 5.8px '+sans;c.fillStyle='rgba(92,66,34,.82)';
+    c.fillText('第一弹',29,notchY+.3);
+    c.fillText('9 张角色卡',width-29,notchY+.3);
+    c.restore();
+    // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
     c.fillStyle='rgba(44,32,20,.30)';
     c.beginPath();c.moveTo(0,notchY-1.4);c.lineTo(2.6,notchY);c.lineTo(0,notchY+1.4);c.closePath();c.fill();
     c.beginPath();c.moveTo(width,notchY-1.4);c.lineTo(width-2.6,notchY);c.lineTo(width,notchY+1.4);c.closePath();c.fill();
@@ -195,10 +222,55 @@ function paint(c,image,rect,series,options) {
   }
   if(!options.materialOnly){c.fillStyle=gradient(0,0,width,height,[[0,series.top],[.48,series.mid],[1,series.bottom]]);c.fillRect(0,0,width,height);
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
-    if(iw&&ih){var sh=Math.min(ih*.86,iw*.70*height/width),sw=sh*width/height;c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);}
-    c.fillStyle=gradient(0,height*.74,0,height*.90,[[0,'rgba(12,10,20,0)'],[1,'rgba(12,10,20,.26)']]);c.fillRect(0,height*.74,width,height*.16);}
+    if(iw&&ih){
+      var imgRatio=iw/ih,packRatio=width/height;
+      if(imgRatio>packRatio){
+        // Preserve full artwork width (e.g. 2:3 cover) so the archway and flanking gold symbols stay completely inside the pouch.
+        var dw=width,dh=width*ih/iw;
+        var dy=Math.max(0,Math.min(height*.08,(height*.88-dh)*.5));
+        c.fillStyle=gradient(0,0,0,height,[[0,'#1e1b3a'],[.45,'#171530'],[.82,'#110f22'],[1,'#0d0b18']]);
+        c.fillRect(0,0,width,height);
+        c.drawImage(image,0,0,iw,ih,0,dy,dw,dh);
+        // Smoothly merge the artwork's lower edge into the deep indigo title lockup zone.
+        var fadeTop=Math.max(height*.64,dy+dh-34);
+        c.fillStyle=gradient(0,fadeTop,0,dy+dh+4,[[0,'rgba(17,15,34,0)'],[.62,'rgba(17,15,34,.76)'],[1,'rgba(17,15,34,1)']]);
+        c.fillRect(0,fadeTop,width,Math.max(0,dy+dh+4-fadeTop));
+      } else {
+        var sh=iw/packRatio;
+        c.drawImage(image,0,(ih-sh)/2,iw,sh,0,0,width,height);
+      }
+    }
+    // Lower dark velvet vignette ensuring crisp readability for hot-stamped gold cover typography.
+    c.fillStyle=gradient(0,height*.66,0,height*.90,[[0,'rgba(14,12,26,0)'],[.48,'rgba(14,12,26,.46)'],[1,'rgba(14,12,26,.74)']]);c.fillRect(0,height*.66,width,height*.24);
+    // Hot-stamped antique-gold front typography (self-contained inside paint).
+    var frontSans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
+    var frontSerif='"Songti SC", "STSong", "Noto Serif CJK SC", serif';
+    var fcx=width/2;
+    c.save();
+    c.textAlign='center';c.textBaseline='middle';
+    // Top tear-strip micro-label (sits above SEAM=46.5 and flies away when torn).
+    c.font='500 6.2px '+frontSans;
+    c.fillStyle='rgba(8,6,18,.62)';c.fillText('第一弹 · 9 张角色卡',fcx,35.7);
+    c.fillStyle='rgba(232,208,158,.86)';c.fillText('第一弹 · 9 张角色卡',fcx,35);
+    // Subtle gold divider above the title lockup.
+    c.strokeStyle='rgba(218,184,120,.38)';c.lineWidth=.65;
+    c.beginPath();c.moveTo(26,186);c.lineTo(fcx-9,186);c.moveTo(fcx+9,186);c.lineTo(width-26,186);c.stroke();
+    c.fillStyle='rgba(226,194,132,.62)';star4(fcx,186,2.5);
+    // Embossed antique-gold serif product title.
+    var titleText=(series&&series.name)||'每日角色';
+    c.font='600 17px '+frontSerif;
+    c.fillStyle='rgba(6,4,14,.74)';c.fillText(titleText,fcx,206.1);
+    c.fillStyle='rgba(255,244,210,.26)';c.fillText(titleText,fcx,204.65);
+    c.fillStyle=gradient(0,196,0,214,[[0,'#f8e6b4'],[.42,'#e2c278'],[.76,'#bc9044'],[1,'#e7ca84']]);
+    c.fillText(titleText,fcx,205);
+    // Subtitle & bottom blind-bag spec line.
+    c.font='400 7.4px '+frontSans;
+    c.fillStyle='rgba(6,4,14,.58)';c.fillText('今天先不当自己了',fcx,223.7);
+    c.fillStyle='rgba(234,214,174,.90)';c.fillText('今天先不当自己了',fcx,223);
+    c.font='400 5.8px '+frontSans;
+    c.fillStyle='rgba(206,178,130,.76)';c.fillText('随机抽 1 张 · 当天有效',fcx,238.5);
+    c.restore();}
   material(); // Heat-crimped indigo seal bands, pouch shading and embossed gold peanut seal.
-  // No text on the pack: the single RPG cover carries the design; keep only the sheen.
   if(!options.materialOnly){
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
   c.restore();c.restore();

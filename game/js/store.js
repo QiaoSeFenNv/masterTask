@@ -58,7 +58,7 @@ function emit() {
 }
 
 function msgOf(err) {
-  return (err && err.message) || "网络异常,稍后再试";
+  return (err && err.message) || "网络好像卡了一下，等会儿再试试";
 }
 
 function toast(text) {

@@ -208,7 +208,9 @@ function paint() {
     if (st.tab === "today") {
       sub = st.draw ? layout.monthDay(st.draw.date) : "";
     } else if (st.tab === "collection" && !st.collection.loading && !st.collection.error) {
-      sub = "已解锁 " + countOwned(st) + " / " + st.collection.cards.length;
+      var colTotal = st.collection.cards.length;
+      var colOwned = countOwned(st);
+      sub = colTotal > 0 && colOwned >= colTotal ? colTotal + " 位全碰过面了" : "认识了 " + colOwned + " / " + colTotal + " 位";
     }
     view.header(v, TAB_TITLES[st.tab] || "", sub);
   }
@@ -630,6 +632,7 @@ function dispatch(x, y) {
   }
   if (z.id === "card") {
     if (z.card && z.card.owned) store.selectCard(z.card);
+    else if (z.card && !z.card.owned) store.toast("还没抽到这位，明天撕包碰碰运气");
     return;
   }
   if (z.id === "sheet-close") {

@@ -33,7 +33,7 @@ function paint(rect, role, opts) {
     c.fillRect(0, shadeTop, rect.w, rect.h - shadeTop);
     c.restore();
     draw.text(role.name || "", rect.x + rect.w / 2, rect.y + rect.h - 38, NAME_OPTS);
-    draw.text("抽到 " + (role.times || 0) + " 次", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
+    draw.text("当过 " + (role.times || 0) + " 天", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
   }
   draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, rect.r, theme.frame, 1);
   return painted;
