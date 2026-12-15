@@ -82,7 +82,7 @@ test('touchdown takeover freezes without a jump',()=>{
   assert.equal(c.state.ringMotion.v,0);
   assert.equal(c.state.ringMotion.sliding,false);
   c.rotateRing(-5,1106);
-  near(c.state.ringSpin,visibleSpin-5*0.012);
+  near(c.state.ringSpin,visibleSpin-5*0.0062);
   c.beginRing(1120);
   const spin=c.state.ringSpin;
   assert.equal(c.releaseRing(1140,false),false);
@@ -100,7 +100,7 @@ test('angle wrap stays equivalent; leaving ring clears velocity',()=>{
   const c=freshRing();
   c.state.ringSpin=Math.PI*2-0.01;
   c.beginRing(1000);c.rotateRing(10,1020);
-  near(c.state.ringSpin,0.11);
+  near(c.state.ringSpin,0.052);
   c.releaseRing(1020,false);
   const spin=c.state.ringSpin;
   c.state.anim={kind:'top'};
@@ -116,6 +116,24 @@ test('velocity cap holds; duplicate timestamps stay finite',()=>{
   c.rotateRing(100,1016);
   assert.ok(Number.isFinite(c.state.ringMotion.v));
   assert.ok(Math.abs(c.state.ringMotion.v)<=0.012);
+});
+
+test('ring drag sensitivity tracks finger closely without snapping and keeps 520ms friction',()=>{
+  const c=freshRing();
+  const stepAngle=Math.PI*2/9;
+  const pxPerCard=stepAngle/c.RING_DRAG_K;
+  // Front card sits at rx=160; 1:1 tracking gives ~100-130px per card slot instead of ~58px.
+  assert.ok(pxPerCard>95 && pxPerCard<135,'expected ~113px per slot, got '+pxPerCard);
+  assert.equal(c.RING_FRICTION_MS,520);
+  // Stopping halfway between two cards stays put without snapping.
+  const halfStepPx=pxPerCard*0.5;
+  c.beginRing(1000);
+  c.rotateRing(halfStepPx,1020);
+  const stoppedSpin=c.state.ringSpin;
+  assert.equal(c.releaseRing(1200,false),false);
+  assert.equal(c.tickRing(2000,false),false);
+  near(c.state.ringSpin,stoppedSpin);
+  assert.ok(Math.abs(stoppedSpin-stepAngle*0.5)<1e-6);
 });
 
 test('flight start is frozen and endpoint matches legacy exactly',()=>{

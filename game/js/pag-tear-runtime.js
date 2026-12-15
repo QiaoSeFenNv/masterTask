@@ -72,6 +72,8 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   if(!c)throw new Error('PAG tear atlas 2D context is unavailable');
   slots.forEach(function(slot){
     var texture=slot.texture;
+    // 卡牌抽出与撕口闪光统一由主 Canvas 屏幕坐标绘制，避免舞台缩放导致卡尺码跳变或整屏雾感。
+    if(texture.name==='card-back'||texture.name==='series-glow')return;
     c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
     c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
     textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap,cardBack);
@@ -169,28 +171,29 @@ function create(series) {
   });
 }
 function out(value){value=value<0?0:value>1?1:value;var k=1-value;return 1-k*k*k;}
+var SMOOTH_RETURN_MS=420;
 function setDirection(resource,progress,direction){
   var controls=resource.poseControls;
   if(!controls||!controls.length)return;
-  if(direction!==-1){
+  var p=template.packet,cx=p.x+p.width/2,cy=p.y+p.height/2;
+  var ms=progress*template.durationMs;
+  var baked=p.tiltDegrees*(1-out(ms/p.returnMs));
+  var smoothTilt=p.tiltDegrees*(1-out(ms/SMOOTH_RETURN_MS));
+  var dir=direction===-1?-1:1;
+  var tiltDelta=dir*smoothTilt-baked;
+  if(dir!==-1 && Math.abs(tiltDelta)<0.001){
     if(!resource.poseDirty)return;
     for(var r=0;r<controls.length;r++){controls[r].matrix.reset();controls[r].layer.setMatrix(controls[r].matrix);}
     resource.poseDirty=false;
     return;
   }
   resource.poseDirty=true;
-  var p=template.packet,cx=p.x+p.width/2,cy=p.y+p.height/2,seam=p.y+p.seam;
-  var exit=flight.packet(progress),base=p.tiltDegrees*(1-out(progress*template.durationMs/p.returnMs));
-  var stripTx=-2*(28+32*out(progress*template.durationMs/480/.85));
+  var exit=flight.packet(progress);
+  var stripTx=dir===-1?-2*(28+32*out(ms/480/.85)):0;
   for(var i=0;i<controls.length;i++){
     var control=controls[i],m=control.matrix;m.reset();
-    if(control.index<=2)m.setTranslate(stripTx,0);
-    else if(control.index===5)m.setRotate(-2*base,cx,cy+exit.drop);
-    else if(control.index===4){
-      var offset=cy-seam,rad=base*Math.PI/180,sx=Math.sin(rad)*offset;
-      var mx=cx+sx,my=cy-Math.cos(rad)*offset+exit.drop;
-      m.setRotate(-2*base,mx,my);m.postTranslate(-2*sx,0);
-    }
+    if(control.index<=2){if(stripTx)m.setTranslate(stripTx,0);}
+    else if(control.index===4||control.index===5){if(Math.abs(tiltDelta)>=0.001)m.setRotate(tiltDelta,cx,cy+exit.drop);}
     control.layer.setMatrix(m);
   }
 }

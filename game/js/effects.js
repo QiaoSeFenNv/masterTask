@@ -6,34 +6,39 @@ var TAU = Math.PI * 2;
 var SWEEP_STOPS = [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.52)"], [1, "rgba(255,255,255,0)"]];
 var TEAR_TIP_STOPS = [
   [0, "rgba(255,255,255,0.98)"],
-  [0.24, "rgba(122,208,255,0.82)"],
+  [0.24, "rgba(122,208,255,0.84)"],
   [0.56, "rgba(0,122,255,0.34)"],
   [1, "rgba(0,122,255,0)"],
 ];
 var TEAR_FLASH_FLARE_STOPS = [
-  [0, "rgba(255,255,255,0.96)"],
-  [0.22, "rgba(130,210,255,0.78)"],
-  [0.55, "rgba(0,122,255,0.32)"],
+  [0, "rgba(255,255,255,0.98)"],
+  [0.20, "rgba(135,214,255,0.82)"],
+  [0.52, "rgba(0,122,255,0.30)"],
   [1, "rgba(0,122,255,0)"],
 ];
 var TEAR_FLASH_HALO_STOPS = [
-  [0, "rgba(148,218,255,0.52)"],
-  [0.36, "rgba(0,122,255,0.28)"],
-  [0.72, "rgba(0,122,255,0.08)"],
+  [0, "rgba(170,226,255,0.58)"],
+  [0.34, "rgba(0,122,255,0.26)"],
+  [0.68, "rgba(0,122,255,0.06)"],
   [1, "rgba(0,122,255,0)"],
 ];
-// 固定微粒表：[xNorm, distX, distY, radius]，避免每帧分配对象。
-var TEAR_FLASH_SPARKS = [
-  [-0.36, -18, -24, 1.9],
-  [-0.22, -10, -32, 2.3],
-  [-0.08, -5, 20, 1.7],
-  [0.06, 4, -34, 2.4],
-  [0.20, 11, 18, 1.8],
-  [0.34, 17, -26, 2.1],
-  [-0.44, -22, 11, 1.5],
-  [0.44, 22, 11, 1.5],
+// 沿撕口归一化的微小撕裂起伏（0..1，两端平滑归零，打破笔直激光感，零每帧分配）。
+var TEAR_LINE_JAG = [
+  0, 0.35, -0.55, 0.72, -0.40, 0.85, -0.68, 0.45,
+  -0.80, 0.62, -0.48, 0.78, -0.60, 0.50, -0.32, 0.22, 0,
 ];
-var TEAR_FLASH_PEAK = 0.18;
+// 固定微粒表：[xNorm, distX, distY, radius]，聚焦在撕口附近，避免每帧分配对象。
+var TEAR_FLASH_SPARKS = [
+  [-0.32, -12, -16, 1.7],
+  [-0.18, -7, -21, 2.0],
+  [-0.07, -4, 13, 1.5],
+  [0.05, 3, -22, 2.1],
+  [0.17, 8, 12, 1.6],
+  [0.30, 12, -17, 1.8],
+  [-0.38, -14, 8, 1.3],
+  [0.38, 14, 8, 1.3],
+];
+var TEAR_FLASH_PEAK = 0.14;
 var haloStopsCache = {};
 var haloStopsCount = 0;
 
@@ -168,8 +173,34 @@ function fillRadialUnit(c, x, y, rx, ry, stops, alpha) {
   c.restore();
 }
 
+function tearJagAt(t) {
+  var last = TEAR_LINE_JAG.length - 1;
+  var pos = animation.clamp01(t) * last;
+  var i = Math.floor(pos);
+  if (i >= last) return TEAR_LINE_JAG[last];
+  var frac = pos - i;
+  return TEAR_LINE_JAG[i] + (TEAR_LINE_JAG[i + 1] - TEAR_LINE_JAG[i]) * frac;
+}
+
+/** 沿 [left, right] 描绘带轻微箔袋撕裂起伏的折线，端点精确落在 [left, right] 不越出包边。 */
+function traceTearPath(c, seamX, seamW, left, right, y, amp) {
+  var last = TEAR_LINE_JAG.length - 1;
+  c.beginPath();
+  c.moveTo(left, y + tearJagAt((left - seamX) / seamW) * amp);
+  if (amp > 0.01) {
+    for (var i = 1; i < last; i++) {
+      var x = seamX + (i / last) * seamW;
+      if (x > left + 0.5 && x < right - 0.5) {
+        c.lineTo(x, y + TEAR_LINE_JAG[i] * amp);
+      }
+    }
+  }
+  c.lineTo(right, y + tearJagAt((right - seamX) / seamW) * amp);
+}
+
 /**
- * 撕包能量蓝线：沿封口撕开线随划动进度延伸增强，多层描边代替 shadowBlur 以保证微信小游戏帧率。
+ * 撕包能量蓝线：贴合封口撕开几何、严格不越出包身边缘，带轻微箔纸撕裂起伏；
+ * 多层描边代替 shadowBlur 以保证微信小游戏帧率。
  * seam = { x, y, w }（卡包撕口左端 x、撕口纵坐标 y、卡包宽 w）。
  */
 function tearLine(seam, p, direction, options) {
@@ -178,71 +209,79 @@ function tearLine(seam, p, direction, options) {
   if (!(progress > 0.005) || !(alpha > 0.005) || !seam || !(seam.w > 0)) return;
   var c = draw.getCtx();
   var dir = direction === -1 ? -1 : 1;
-  var tearX = seam.x + seam.w * (dir > 0 ? progress : 1 - progress);
-  var left = dir > 0 ? seam.x : tearX;
-  var right = dir > 0 ? tearX : seam.x + seam.w;
-  var y = seam.y;
   var s = Math.max(0.65, Math.min(1.25, (options && options.scale) || (seam.w / 139)));
   var reduced = Boolean(options && options.reduced);
   var showTip = options && options.showTip != null ? Boolean(options.showTip) : progress < 1;
 
+  // 内缩少许像素 + 水平裁剪，彻底杜绝圆头描边与裂口光点探出卡包左右边缘。
+  var edgePad = Math.min(2.2 * s, seam.w * 0.02);
+  var minX = seam.x + edgePad;
+  var maxX = seam.x + seam.w - edgePad;
+  var spanW = Math.max(1, maxX - minX);
+  var tearX = minX + spanW * (dir > 0 ? progress : 1 - progress);
+  var left = dir > 0 ? minX : tearX;
+  var right = dir > 0 ? tearX : maxX;
+  var y = seam.y;
+  var jagAmp = reduced ? 0 : 1.05 * s;
+
   var fadeIn = progress < 0.06 ? progress / 0.06 : 1;
-  var energy = (0.45 + 0.55 * progress) * fadeIn;
+  var energy = (0.48 + 0.52 * progress) * fadeIn;
   var baseAlpha = c.globalAlpha * alpha * energy;
   if (!(baseAlpha > 0.002)) return;
 
   c.save();
-  c.lineCap = "round";
-  // 1. 柔和外辉光（多层描边，避免 shadowBlur 触发离屏模糊）
-  if (!reduced) {
-    c.globalAlpha = baseAlpha * (0.18 + 0.10 * progress);
-    c.strokeStyle = "#007AFF";
-    c.lineWidth = (10 + 4 * progress) * s;
+  // 严格限制在卡包宽度内（仅水平裁切，纵向留足光晕空间），不越出箔包轮廓。
+  if (typeof c.rect === "function" && typeof c.clip === "function") {
     c.beginPath();
-    c.moveTo(left, y);
-    c.lineTo(right, y);
+    c.rect(seam.x, y - 24 * s, seam.w, 48 * s);
+    c.clip();
+  }
+  c.lineJoin = "round";
+  // 1. 贴合撕口的柔和外辉光（butt 端帽避免探出边缘，无 shadowBlur）
+  if (!reduced) {
+    c.lineCap = "butt";
+    c.globalAlpha = baseAlpha * (0.16 + 0.10 * progress);
+    c.strokeStyle = "#007AFF";
+    c.lineWidth = (6.6 + 2.4 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.7);
     c.stroke();
   }
   // 2. 中层系统蓝霓虹光晕
-  c.globalAlpha = baseAlpha * (reduced ? 0.36 : 0.42 + 0.18 * progress);
+  c.lineCap = "round";
+  c.globalAlpha = baseAlpha * (reduced ? 0.34 : 0.42 + 0.16 * progress);
   c.strokeStyle = "#007AFF";
-  c.lineWidth = (5.2 + 2.0 * progress) * s;
-  c.beginPath();
-  c.moveTo(left, y);
-  c.lineTo(right, y);
+  c.lineWidth = (3.6 + 1.4 * progress) * s;
+  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.9);
   c.stroke();
-  // 3. 亮蓝能量主干
+  // 3. 亮蓝撕裂主干
   c.globalAlpha = baseAlpha * (0.82 + 0.16 * progress);
   c.strokeStyle = "#4DA6FF";
-  c.lineWidth = (2.3 + 0.9 * progress) * s;
-  c.beginPath();
-  c.moveTo(left, y);
-  c.lineTo(right, y);
+  c.lineWidth = (1.75 + 0.65 * progress) * s;
+  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
-  // 4. 冰白蓝核心高光
-  c.globalAlpha = baseAlpha * (0.86 + 0.14 * progress);
+  // 4. 冰白蓝细裂芯
+  c.globalAlpha = baseAlpha * (0.88 + 0.12 * progress);
   c.strokeStyle = "#EDF7FF";
-  c.lineWidth = (1.0 + 0.45 * progress) * s;
-  c.beginPath();
-  c.moveTo(left, y);
-  c.lineTo(right, y);
+  c.lineWidth = (0.85 + 0.35 * progress) * s;
+  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 
-  // 5. 划动前沿裂口光点（随撕开点推进）
+  // 5. 划动前沿撕裂火花（聚焦在正在撕开的裂口点，随撕开推进）
   if (showTip && !reduced) {
+    var tipY = y + tearJagAt((tearX - seam.x) / seam.w) * jagAmp;
     c.globalAlpha = baseAlpha;
-    fillRadialUnit(c, tearX, y, (13 + 7 * progress) * s, (8 + 4 * progress) * s, TEAR_TIP_STOPS, 0.92);
-    var tipR = (4.2 + 2.8 * progress) * s;
-    c.globalAlpha = baseAlpha * 0.95;
+    fillRadialUnit(c, tearX, tipY, (10 + 5 * progress) * s, (6.5 + 3 * progress) * s, TEAR_TIP_STOPS, 0.92);
+    var tipR = (3.6 + 2.2 * progress) * s;
+    c.globalAlpha = baseAlpha * 0.96;
     c.fillStyle = "#FFFFFF";
-    paintStar4(c, tearX, y, tipR * 1.25, tipR * 0.85, Math.max(0.7, tipR * 0.22));
+    paintStar4(c, tearX, tipY, tipR * 1.15, tipR * 0.8, Math.max(0.6, tipR * 0.2));
   }
   c.restore();
 }
 
 /**
- * 撕开瞬间闪光：沿撕口水平光芒爆发 + 柔和光晕扩散 + 紧凑星芒，300-500ms 消退，不遮挡卡牌主体。
- * reduced-motion 下仅保留极轻柔和静态微光并提前结束。
+ * 撕开瞬间闪光：收敛在撕口处的短暂迸发（锋利光芒 + 紧凑光晕 + 少量星芒），
+ * 不做整屏弥散洗白，扇开前彻底散净不留雾感。
  */
 function tearFlash(seam, p, options) {
   if (!(p > 0 && p < 1) || !seam || !(seam.w > 0)) return;
@@ -254,9 +293,9 @@ function tearFlash(seam, p, options) {
   var reduced = Boolean(options && options.reduced);
 
   if (reduced) {
-    if (p >= 0.55) return;
-    var calm = 1 - p / 0.55;
-    fillRadialUnit(c, cx, cy, w * 0.56, 14 * s, TEAR_FLASH_HALO_STOPS, calm * calm * 0.34);
+    if (p >= 0.5) return;
+    var calm = 1 - p / 0.5;
+    fillRadialUnit(c, cx, cy, w * 0.44, 11 * s, TEAR_FLASH_HALO_STOPS, calm * calm * 0.34);
     return;
   }
 
@@ -267,7 +306,8 @@ function tearFlash(seam, p, options) {
     env = 1 - ku * ku * ku;
   } else {
     var d = (p - TEAR_FLASH_PEAK) / (1 - TEAR_FLASH_PEAK);
-    env = (1 - d) * (1 - d);
+    var kd = 1 - d;
+    env = kd * kd * Math.sqrt(kd); // 短促收光，中后段干脆消散不留雾感
   }
   if (!(env > 0.002)) return;
 
@@ -275,51 +315,51 @@ function tearFlash(seam, p, options) {
   var baseAlpha = c.globalAlpha;
 
   c.save();
-  // 1. 撕口扁平光晕扩散（横向舒展、纵向收紧，不遮挡上方冒出的卡牌主体）
-  fillRadialUnit(c, cx, cy, w * (0.46 + 0.44 * expand), w * (0.22 + 0.22 * expand), TEAR_FLASH_HALO_STOPS, env * 0.62);
+  // 1. 聚焦在撕口附近的紧凑光晕（不再扩展到整屏）
+  fillRadialUnit(c, cx, cy, w * (0.36 + 0.18 * expand), (16 + 14 * expand) * s, TEAR_FLASH_HALO_STOPS, env * 0.64);
 
-  // 2. 沿封口裂开的水平强光带
-  fillRadialUnit(c, cx, cy, w * (0.56 + 0.34 * expand), (10 + 8 * env) * (1 - 0.35 * p) * s, TEAR_FLASH_FLARE_STOPS, env * 0.90);
+  // 2. 沿封口裂开的锐利水平强光带
+  fillRadialUnit(c, cx, cy, w * (0.40 + 0.12 * expand), (8.5 + 5.5 * env) * (1 - 0.45 * p) * s, TEAR_FLASH_FLARE_STOPS, env * 0.94);
 
-  // 3. 爆发瞬间的高亮横芒
-  var lineHalf = w * (0.48 + 0.18 * expand);
-  c.globalAlpha = baseAlpha * env * 0.80;
+  // 3. 撕口裂开的亮白横芒（严格收敛在包宽之内）
+  var lineHalf = w * (0.40 + 0.06 * expand);
+  c.globalAlpha = baseAlpha * env * 0.88;
   c.strokeStyle = "#FFFFFF";
   c.lineCap = "round";
-  c.lineWidth = (2.1 * env + 0.55) * s;
+  c.lineWidth = (2.0 * env + 0.5) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);
   c.lineTo(cx + lineHalf, cy);
   c.stroke();
 
-  // 4. 克制的扩散光环（前 72% 快速扩散并消散）
-  if (p < 0.72) {
-    var rp = p / 0.72;
+  // 4. 短促扩散的细蓝光环（前 62% 收完）
+  if (p < 0.62) {
+    var rp = p / 0.62;
     var rExpand = animation.easing.outCubic(rp);
-    var ringR = w * (0.12 + 0.26 * rExpand);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.34;
+    var ringR = w * (0.08 + 0.15 * rExpand);
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.42;
     c.strokeStyle = "#5AC8FA";
-    c.lineWidth = (1.6 * (1 - rp * 0.55)) * s;
+    c.lineWidth = (1.5 * (1 - rp * 0.55)) * s;
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
   }
 
-  // 5. 主星芒与斜向微芒（纵向克制，聚焦在撕口中心）
-  var starRx = w * (0.42 + 0.32 * expand);
-  var starRy = w * (0.14 + 0.13 * expand);
-  c.globalAlpha = baseAlpha * env * 0.72;
+  // 5. 紧凑高对比主星芒与斜向微芒（聚焦撕口中心）
+  var starRx = w * (0.24 + 0.15 * expand);
+  var starRy = (15 + 13 * expand) * s;
+  c.globalAlpha = baseAlpha * env * 0.78;
   c.fillStyle = "#3399FF";
-  paintStar4(c, cx, cy, starRx, starRy, (3.1 * env + 0.75) * s);
+  paintStar4(c, cx, cy, starRx, starRy, (2.6 * env + 0.6) * s);
 
-  c.globalAlpha = baseAlpha * env * 0.95;
+  c.globalAlpha = baseAlpha * env * 0.98;
   c.fillStyle = "#FFFFFF";
-  paintStar4(c, cx, cy, starRx * 0.72, starRy * 0.68, (1.7 * env + 0.4) * s);
+  paintStar4(c, cx, cy, starRx * 0.72, starRy * 0.68, (1.45 * env + 0.35) * s);
 
-  var diag = w * (0.10 + 0.09 * expand) * 0.7071;
-  c.globalAlpha = baseAlpha * env * 0.54;
-  c.strokeStyle = "#B8E2FF";
-  c.lineWidth = (1.25 * env + 0.35) * s;
+  var diag = (12 + 10 * expand) * s * 0.7071;
+  c.globalAlpha = baseAlpha * env * 0.60;
+  c.strokeStyle = "#C4E8FF";
+  c.lineWidth = (1.2 * env + 0.3) * s;
   c.beginPath();
   c.moveTo(cx - diag, cy - diag);
   c.lineTo(cx + diag, cy + diag);
@@ -327,17 +367,17 @@ function tearFlash(seam, p, options) {
   c.lineTo(cx - diag, cy + diag);
   c.stroke();
 
-  // 6. 撕口左右两点次星芒，呼应整条裂口宽度
-  var subRx = w * (0.13 + 0.09 * expand);
-  var subRy = w * (0.07 + 0.05 * expand);
-  var subOff = w * 0.28;
-  var subWaist = (1.05 * env + 0.3) * s;
-  c.globalAlpha = baseAlpha * env * 0.76;
-  c.fillStyle = "#DFF2FF";
+  // 6. 撕口左右两点次星芒（落在包内）
+  var subRx = w * (0.09 + 0.06 * expand);
+  var subRy = (7.5 + 4.5 * expand) * s;
+  var subOff = w * 0.25;
+  var subWaist = (0.9 * env + 0.25) * s;
+  c.globalAlpha = baseAlpha * env * 0.80;
+  c.fillStyle = "#E8F6FF";
   paintStar4(c, cx - subOff, cy, subRx, subRy, subWaist);
   paintStar4(c, cx + subOff, cy, subRx, subRy, subWaist);
 
-  // 7. 固定 8 颗蓝白细光点向四周逸散（零分配）
+  // 7. 固定 8 颗蓝白细光点向撕口周围短距逸散（零分配）
   var sparkSizeScale = (1 - 0.55 * p) * s;
   for (var i = 0; i < TEAR_FLASH_SPARKS.length; i++) {
     var sp = TEAR_FLASH_SPARKS[i];
@@ -345,7 +385,7 @@ function tearFlash(seam, p, options) {
     var my = cy + sp[2] * expand * s;
     var mr = sp[3] * sparkSizeScale;
     if (!(mr > 0.1)) continue;
-    c.globalAlpha = baseAlpha * env * (i % 2 === 0 ? 0.86 : 0.72);
+    c.globalAlpha = baseAlpha * env * (i % 2 === 0 ? 0.90 : 0.76);
     c.fillStyle = i % 2 === 0 ? "#FFFFFF" : "#5AC8FA";
     c.beginPath();
     c.arc(mx, my, mr, 0, TAU);

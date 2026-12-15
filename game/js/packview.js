@@ -124,11 +124,15 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP) {
   c.restore();
 }
 function seriesRect(vp, index, at) {
-  var gap=12,count=pack.SERIES.length,w=(layout.innerW()-gap*(count-1))/count;
-  var h=Math.min(w*packetSurface.HEIGHT/packetSurface.WIDTH,Math.max(64,layout.contentH(vp)-130));
-  w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
-  var left=(W-w*count-gap*(count-1))/2;
-  return {x:left+index*(w+gap),y:layout.contentTop(vp)+68+(packMotion.reduced()?0:Math.sin(at/2600+index)*2),w:w,h:h};
+  var top = layout.contentTop(vp);
+  var gap = 12, count = pack.SERIES.length, maxW = (layout.innerW() - gap * (count - 1)) / count;
+  var tear = pack.tearRect(top, vp);
+  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.88, Math.max(64, layout.contentH(vp) - 130));
+  var w = h * packetSurface.WIDTH / packetSurface.HEIGHT;
+  var left = (W - w * count - gap * (count - 1)) / 2;
+  // 预览包略小于撕包位并微居中偏上，点击进撕包时迎向用户放大落位，不再缩小上移。
+  var baseY = Math.max(top + 54, Math.min(top + 68, tear.y + (tear.h - h) * 0.42));
+  return { x: left + index * (w + gap), y: baseY + (packMotion.reduced() ? 0 : Math.sin(at / 2600 + index) * 2), w: w, h: h };
 }
 function renderSeriesPick(vp, state, options) {
   options = options || {};
@@ -156,7 +160,16 @@ function renderOpening(vp, state, anim) {
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
     w:animation.tween(from.w,target.w,at,pack.OPEN_MS,"inOutCubic"),
     h:animation.tween(from.h,target.h,at,pack.OPEN_MS,"inOutCubic")};
-  paintSeriesPacket(s,rect,1,animation.tween(1,0,at+160,260,"outCubic"));
+  var labelAlpha = animation.tween(1,0,at+160,260,"outCubic");
+  var fromFlip = anim.flipFrom || 0;
+  if (fromFlip > 0.001 && packMotion.reduced()) {
+    // 减弱动效下避免背面瞬间硬切正面：做平滑交叉淡化。
+    var cross = animation.tween(0, 1, at, Math.min(260, pack.OPEN_MS), "outCubic");
+    if (1 - cross > 0.005) paintSeriesPacket(s, rect, 1 - cross, 0, fromFlip);
+    paintSeriesPacket(s, rect, cross, labelAlpha, 0);
+  } else {
+    paintSeriesPacket(s, rect, 1, labelAlpha, packFlipOf(anim));
+  }
   return {zones:[],contentH:layout.contentH(vp)};
 }
 
@@ -179,11 +192,36 @@ function tearGlowStops(color) {
   return tearGlowStopsCache[color] || (tearGlowStopsCache[color] = [[0, color], [1, "rgba(0,0,0,0)"]]);
 }
 
-var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
-var TEAR_FLASH_MS = 420; // 撕开瞬间闪光时长（300-500ms）
+var TEAR_LINE_TAIL_MS = 240; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
+var TEAR_FLASH_MS = 340; // 撕开瞬间聚焦迸发闪光时长，短促不留雾感
+var TEAR_STRIP_FLY_MS = 620; // 撕通后封口纸条平滑离场时长（纯视觉，不改流程常量）
+var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
 var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false };
 var tearFlashOptsScratch = { scale: 1, reduced: false };
+var localPacketScratch = { x: 0, y: 0, w: 0, h: 0 };
+
+/** 屏幕坐标统一绘制 9 张抽出与扇开卡牌（Canvas 回退与 PAG 路径共用，避免舞台缩放导致尺码跳变）。 */
+function paintExtractedCards(c, state, packet, top, fin, s) {
+  if (!(fin > 0)) return;
+  var flights = tearFlightsFor(state && state.offer ? state.offer.length : 0);
+  if (!flights.length) return;
+  localPacketScratch.x = packet.x;
+  localPacketScratch.y = packet.y - top;
+  localPacketScratch.w = packet.w;
+  localPacketScratch.h = packet.h;
+  for (var fi = 0; fi < flights.length; fi++) {
+    var frame = tearFlight.sample(flights[fi], fin, localPacketScratch);
+    if (frame.opacity <= 0.002) continue;
+    c.save();
+    c.translate(frame.x, top + frame.y);
+    if (frame.rotation) c.rotate(frame.rotation * Math.PI / 180);
+    c.scale(frame.scaleX, frame.scaleY);
+    c.globalAlpha *= frame.opacity;
+    cardBack(-46, -69, 92, 138, 9, s, 1);
+    c.restore();
+  }
+}
 
 /** 在卡包撕口坐标系内叠画发光蓝线与撕开闪光，供 Canvas 回退与 PAG 两条路径共用。 */
 function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, direction, doneAt, reduced) {
@@ -229,12 +267,13 @@ function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, dir
   c.restore();
 }
 
-function renderTear(vp, state, anim) {
+function renderTear(vp, state, anim, skipCards) {
   var zones = [];
   var top = layout.contentTop(vp);
   var p = pack.clamp01(anim.p || 0); // 撕口走过包口全长的比例
-  var fin = anim.doneAt ? pack.clamp01((now() - anim.doneAt) / (anim.finishMs || pack.TEAR_FINISH_MS)) : 0;
+  var fin = anim.doneAt ? pack.clamp01((now() - anim.doneAt) / (anim.finishMs || tearFlight.DURATION_MS || pack.TEAR_FINISH_MS)) : 0;
   var paperP = anim.doneAt ? animation.progress(anim.doneAt, pack.TEAR_FINISH_MS) : 0;
+  var stripP = anim.doneAt ? animation.progress(anim.doneAt, TEAR_STRIP_FLY_MS) : 0;
   var s = pack.seriesOf(anim.series);
   var c = draw.getCtx();
   var opacity = c.globalAlpha;
@@ -247,7 +286,9 @@ function renderTear(vp, state, anim) {
   var y0 = packet.y;
   var cw = w;
   var ch = h;
+  var stageScale = packet.h / (packetSurface.HEIGHT || 278);
   var exit = tearFlight.packet(fin);
+  var dropPx = exit.drop * stageScale;
 
   // 从真正的封口剥离；起手位置无需与它对齐，闭合时不画撕线。
   var seamY = y0 + packetSurface.SEAM * packet.h / packetSurface.HEIGHT;
@@ -256,40 +297,36 @@ function renderTear(vp, state, anim) {
   var tearX = x0 + cw * (direction > 0 ? p : 1-p);
   var tornLeft = direction > 0 ? x0 : tearX;
   var tornRight = direction > 0 ? tearX : x0+cw;
+  var tiltDeg = anim.tilt || 0;
 
   // Cards leave the mouth separately, then converge on the unchanged ring slots.
   if (fin > 0) {
-    var flights = tearFlightsFor(state && state.offer ? state.offer.length : 0);
-    var localPacket = { x: packet.x, y: packet.y - top, w: packet.w, h: packet.h };
-    for (var fi = 0; fi < flights.length; fi++) {
-      var frame = tearFlight.sample(flights[fi], fin, localPacket);
-      if (frame.opacity <= 0) continue;
-      c.save(); c.translate(frame.x, top + frame.y); c.rotate(frame.rotation * Math.PI / 180);
-      c.scale(frame.scaleX, frame.scaleY); c.globalAlpha *= frame.opacity;
-      cardBack(-46, -69, 92, 138, 9, s, 1); c.restore();
+    if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s);
+    if (paperP > 0 && paperP < 1) {
+      var mouth = {x:x0,y:seamY+dropPx-6,w:cw,h:12};
+      effects.burst(mouth, paperP, s.accent, seed, 6);
     }
-    var mouth = {x:x0,y:seamY-6,w:cw,h:12};
-    effects.halo(mouth, s.accent, Math.sin(paperP * Math.PI) * 0.10);
-    effects.burst(mouth, paperP, s.accent, seed, 6);
   }
 
-  /* 撕口后面那团光：外景已经整页铺好了（见 backdrop.js），这里只补系列色 */
-  if (typeof c.createRadialGradient === "function") {
-    var gx = x0 + cw * (direction > 0 ? 0.5*p : 1-0.5*p);
-    var rad = 140 + p * 70;
+  /* 撕口处克制的局部背光：收敛在裂口附近，撕通后迅速散净不留整屏雾感 */
+  var seamGlowFade = anim.doneAt ? 1 - animation.progress(anim.doneAt, 300) : 1;
+  if (p > 0.01 && seamGlowFade > 0.01 && typeof c.createRadialGradient === "function") {
+    var gx = x0 + cw * (direction > 0 ? 0.5 * p : 1 - 0.5 * p);
+    var radX = cw * (0.34 + p * 0.14);
+    var radY = radX * 0.42;
     c.save();
-    c.globalAlpha = opacity * (0.02 + p * 0.06) * exit.opacity;
+    c.globalAlpha = opacity * (0.04 + p * 0.06) * seamGlowFade * exit.opacity;
     if (typeof draw.radialGradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
-      c.translate(gx, seamY);
-      c.scale(rad, rad);
+      c.translate(gx, seamY + dropPx);
+      c.scale(radX, radY);
       c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops(s.accent));
-      c.fillRect(-gx / rad, (top - 40 - seamY) / rad, W / rad, 440 / rad);
+      c.fillRect(-1, -1, 2, 2);
     } else {
-      var g = c.createRadialGradient(gx, seamY, 0, gx, seamY, rad);
+      var g = c.createRadialGradient(gx, seamY + dropPx, 0, gx, seamY + dropPx, radX);
       g.addColorStop(0, s.accent);
       g.addColorStop(1, "rgba(0,0,0,0)");
       c.fillStyle = g;
-      c.fillRect(0, top - 40, W, 440);
+      c.fillRect(gx - radX, seamY + dropPx - radY, radX * 2, radY * 2);
     }
     c.restore();
   }
@@ -308,75 +345,90 @@ function renderTear(vp, state, anim) {
 
   var img = assets.pack(s.id);
 
-  // 只旋转还连着的包身；已撕下的纸条在这个作用域外保持平移。
-  c.save();
-  c.translate(cx, y0 + ch / 2 + exit.drop);
-  c.rotate((anim.tilt || 0) * Math.PI / 180);
-  c.scale(exit.scale,exit.scale);
-  c.translate(-cx, -(y0 + ch / 2));
-  c.globalAlpha *= exit.opacity;
-  packetSurface.draw(c,img,packet,s,{shadowOnly:true,tilt:anim.tilt || 0});
-
-  if (p > 0) packetSurface.interior(c,{x:x0-5,y:seamY-20,w:w+10,h:40},s,Math.min(1,p*2));
-  if (p <= 0) {
-    body(img);
-  } else {
-  /* --- 撕口以下：完整留着 --- */
-  c.save();
-  c.beginPath();
-  c.moveTo(x0, seamY);
-  c.lineTo(x0 + cw, seamY);
-  c.lineTo(x0 + cw, y0 + ch);
-  c.lineTo(x0, y0 + ch);
-  c.closePath();
-  c.clip();
-  body(img);
-  c.restore();
-
-  /* --- 撕口以上、还没撕到的那一段（右边）：也留着 --- */
-  if (p < 1) {
+  // 包身与未撕段在同一倾斜坐标系下平移回正并平滑淡出。
+  if (exit.opacity > 0.002) {
     c.save();
-    c.beginPath();
-    var keepLeft = direction > 0 ? tearX : x0;
-    var keepRight = direction > 0 ? x0+cw : tearX;
-    c.moveTo(keepLeft,y0-2);c.lineTo(keepRight,y0-2);
-    c.lineTo(keepRight,seamY);
-    c.lineTo(keepLeft,seamY);
-    c.closePath();
-    c.clip();
-    body(img);
+    c.translate(cx, y0 + ch / 2 + dropPx);
+    if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
+    if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
+    c.translate(-cx, -(y0 + ch / 2));
+    c.globalAlpha *= exit.opacity;
+    packetSurface.draw(c,img,packet,s,{shadowOnly:true,tilt:tiltDeg});
+
+    // 暗色包口内腔严格按已撕开的区间裁切，与撕口与蓝线一一对应，不越出包边。
+    if (p > 0) {
+      c.save();
+      c.beginPath();
+      c.rect(tornLeft, seamY - 20, Math.max(0, tornRight - tornLeft), 40);
+      c.clip();
+      packetSurface.interior(c,{x:x0,y:seamY-20,w:w,h:40},s,Math.min(1,p*2));
+      c.restore();
+    }
+    if (p <= 0) {
+      body(img);
+    } else {
+      /* --- 撕口以下：完整留着 --- */
+      c.save();
+      c.beginPath();
+      c.moveTo(x0, seamY);
+      c.lineTo(x0 + cw, seamY);
+      c.lineTo(x0 + cw, y0 + ch);
+      c.lineTo(x0, y0 + ch);
+      c.closePath();
+      c.clip();
+      body(img);
+      c.restore();
+
+      /* --- 撕口以上、还没撕到的那一段：也留着 --- */
+      if (p < 1) {
+        c.save();
+        c.beginPath();
+        var keepLeft = direction > 0 ? tearX : x0;
+        var keepRight = direction > 0 ? x0+cw : tearX;
+        c.moveTo(keepLeft,y0-2);c.lineTo(keepRight,y0-2);
+        c.lineTo(keepRight,seamY);
+        c.lineTo(keepLeft,seamY);
+        c.closePath();
+        c.clip();
+        body(img);
+        c.restore();
+      }
+    }
     c.restore();
   }
 
-  }
-
-  c.restore();
-
-  /* --- 已经撕下来的那一条：整条抬起来，跟着手指往右上方走 --- */
+  /* --- 已经撕下来的封口条：与包身同一坐标系对齐撕口揭起，撕通后顺滑离场淡出，不整段瞬失 --- */
   if (p > 0) {
-    var dx = (6 + p * 22) * direction; // 与横向拉扯方向一致，纸条不旋转
-    var dy = -4 - p * 16 - paperP * 90; // 往上飘
-    var a = opacity * (1 - paperP) * (1 - p * 0.05);
-
-    c.save();
-    c.globalAlpha = a;
-    c.translate(dx, dy);
-    c.beginPath();
-    c.moveTo(tornLeft,y0-2);
-    c.lineTo(tornRight,y0-2);
-    c.lineTo(tornRight,seamY);
-    c.lineTo(tornLeft,seamY);
-    c.closePath();
-    c.clip();
-    body(img);
-    c.restore();
+    var flyEase = animation.easing.outCubic(stripP);
+    var stripFade = stripP <= 0.32 ? 1 : 1 - animation.easing.outCubic((stripP - 0.32) / 0.68);
+    var stripAlpha = opacity * stripFade * (1 - p * 0.04);
+    if (stripAlpha > 0.002) {
+      var dx = (p * 14 + flyEase * 38) * direction;
+      var dy = -p * 12 - flyEase * 84;
+      var stripTilt = tiltDeg * (1 - flyEase) + direction * flyEase * 6;
+      c.save();
+      c.globalAlpha = stripAlpha;
+      c.translate(cx, y0 + ch / 2 + dropPx * (1 - flyEase));
+      if (stripTilt) c.rotate(stripTilt * Math.PI / 180);
+      if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
+      c.translate(-cx + dx, -(y0 + ch / 2) + dy);
+      c.beginPath();
+      c.moveTo(tornLeft,y0-2);
+      c.lineTo(tornRight,y0-2);
+      c.lineTo(tornRight,seamY);
+      c.lineTo(tornLeft,seamY);
+      c.closePath();
+      c.clip();
+      body(img);
+      c.restore();
+    }
   }
 
-  /* --- 沿撕口的发光蓝线（划动中延伸增强）与撕开瞬间闪光 --- */
+  /* --- 沿撕口的发光蓝线（划动中延伸增强）与撕开瞬间聚焦闪光 --- */
   if (p > 0.005 || anim.doneAt) {
     c.save();
     c.globalAlpha = opacity * exit.opacity;
-    paintTearSeamEffects(c, packet, seamY, cx, exit.drop, exit.scale, anim.tilt || 0, p, direction, anim.doneAt, packMotion.reduced());
+    paintTearSeamEffects(c, packet, seamY, cx, dropPx, exit.scale, tiltDeg, p, direction, anim.doneAt, packMotion.reduced());
     c.restore();
   }
 
@@ -399,29 +451,35 @@ function renderTearFinish(vp, state, anim) {
   var s = pack.seriesOf(anim.series);
   var finish = animation.progress(anim.doneAt, anim.finishMs);
   if (anim.finishMode === "pag") {
-    // 每帧按当前卡包矩形对齐舞台，卡包放大或窗口变化都不跳变。
+    // 每帧按当前卡包矩形对齐舞台，卡包放大或窗口变化都不跳变；
+    // 9 张卡牌先按屏幕坐标绘制在包身之后，由 PAG 透明包身自然遮挡并平滑淡出。
     var packet = pack.tearRect(top, vp);
     var rect = tearStageLayout.stageRect(packet, tearTemplate);
     rect.direction = anim.tearDirection || 1;
     var c = draw.getCtx();
-    if (pagTear.paint(c, anim.doneAt, s, rect, finish)) {
-      // PAG 烘焙动画之上叠画与撕口几何及回正时序对齐的蓝线余辉和闪光。
+    var exit = tearFlight.packet(finish);
+    paintExtractedCards(c, state, packet, top, finish, s);
+    c.save();
+    c.globalAlpha *= exit.opacity;
+    var painted = pagTear.paint(c, anim.doneAt, s, rect, finish);
+    c.restore();
+    if (painted) {
+      // PAG 烘焙包身之上叠画与撕口几何及平滑回正时序对齐的蓝线余辉和聚焦闪光。
       var seamY = packet.y + (packetSurface.SEAM || 46.5) * packet.h / (packetSurface.HEIGHT || 278);
-      var exit = tearFlight.packet(finish);
       var templatePacket = tearTemplate.packet;
       var stageScale = templatePacket && templatePacket.height ? packet.h / templatePacket.height : 1;
       var dir = rect.direction === -1 ? -1 : 1;
-      var returnMs = (templatePacket && templatePacket.returnMs) || 260;
       var tiltDeg = ((templatePacket && templatePacket.tiltDegrees) || 0) *
-        (1 - animation.easing.outCubic(pack.clamp01(finish * (tearTemplate.durationMs || anim.finishMs || 2200) / returnMs))) * dir;
+        (1 - animation.easing.outCubic(pack.clamp01(finish * (tearTemplate.durationMs || anim.finishMs || 2200) / TEAR_TILT_RETURN_MS))) * dir;
       c.save();
       c.globalAlpha *= exit.opacity;
       paintTearSeamEffects(c, packet, seamY, packet.x + packet.w / 2, exit.drop * stageScale, exit.scale, tiltDeg, 1, dir, anim.doneAt, packMotion.reduced());
       c.restore();
       return {zones:[],contentH:layout.contentH(vp)};
     }
+    return renderTear(vp, state, anim, true);
   }
-  return renderTear(vp, state, anim);
+  return renderTear(vp, state, anim, false);
 }
 
 /* ---------------- 阶段三：环形九张 ---------------- */
@@ -1115,19 +1173,20 @@ function renderRing(vp, state, anim) {
       size: 10.5, color: theme.muted, align: "center",
     });
   }
+  var chevY = hintY - 3.5;
   c.save();
-  c.globalAlpha *= 0.28;
+  c.globalAlpha *= 0.22;
   c.strokeStyle = theme.faint;
-  c.lineWidth = 1;
+  c.lineWidth = 1.1;
+  c.lineCap = "round";
+  c.lineJoin = "round";
   c.beginPath();
-  c.moveTo(W / 2 - 46, hintY);
-  c.lineTo(W / 2 - 66, hintY - 5);
-  c.moveTo(W / 2 - 46, hintY);
-  c.lineTo(W / 2 - 66, hintY + 5);
-  c.moveTo(W / 2 + 46, hintY);
-  c.lineTo(W / 2 + 66, hintY - 5);
-  c.moveTo(W / 2 + 46, hintY);
-  c.lineTo(W / 2 + 66, hintY + 5);
+  c.moveTo(W / 2 - 48, chevY - 3.5);
+  c.lineTo(W / 2 - 53, chevY);
+  c.lineTo(W / 2 - 48, chevY + 3.5);
+  c.moveTo(W / 2 + 48, chevY - 3.5);
+  c.lineTo(W / 2 + 53, chevY);
+  c.lineTo(W / 2 + 48, chevY + 3.5);
   c.stroke();
   c.restore();
 
@@ -1163,15 +1222,31 @@ function topPose(start, dst, targetTop, at, time, reduced) {
 }
 // TOP_POSE_END
 
-/** 单张飞起：翻开的牌飞到上方，随后自动确认。 */
+var revealTargetScratch = { available: 0, cx: W / 2, cy: 0, w: 0, h: 0 };
+var topDstScratch = { x: 0, y: 0, w: 0, h: 0 };
 
+/** 翻卡飞行终点与揭晓聚焦共用同一中央几何，保证单向飞向中央并持续放大。 */
+function revealLayout(vp, top) {
+  var available = layout.contentH(vp);
+  var height = Math.min(270, available * 0.58);
+  var width = height * 2 / 3;
+  revealTargetScratch.available = available;
+  revealTargetScratch.cx = W / 2;
+  revealTargetScratch.cy = top + available * 0.42;
+  revealTargetScratch.w = width;
+  revealTargetScratch.h = height;
+  return revealTargetScratch;
+}
+
+/** 单张飞起：翻开的牌单向飞向中央并放大，其余 8 张柔退淡出，随后自动确认。 */
 function renderTop(vp, state, anim) {
   // 翻面完成之前继续画整个环，不能把等待时间画成一张静止的卡背。
   if (now() < anim.at) return renderRing(vp, state, anim);
   var top = layout.contentTop(vp);
-  var targetTop = layout.pickTop(vp);
   var c = draw.getCtx();
+  var s = pack.seriesOf(anim.series);
   var picked = pickedRolesOf(state);
+  var pickedIds = state.picked || [];
   // 冻结起飞位置，飞行过程中不再跟随环的漂浮重新算起点。
   var list = ringOf(state, top, anim.at);
   var from = {};
@@ -1179,23 +1254,65 @@ function renderTop(vp, state, anim) {
     var slotRole = state.offer[list[li].i];
     if (slotRole) from[slotRole.id] = list[li];
   }
-  draw.text("就是它了", W / 2, targetTop + 8, {
-    size: 12, color: theme.muted, align: "center",
-  });
   var flightTime = now();
   var reduced = packMotion.reduced();
-  var dst = layout.pickCardRect(1);
+  var target = revealLayout(vp, top);
+
+  // 其余 8 张平滑淡出并轻退，不再同帧瞬间消失。
+  var othersOut = animation.easing.outCubic(animation.progress(anim.at, pack.TOP_MS * 0.55, flightTime));
+  if (othersOut < 0.998) {
+    var scaleDown = reduced ? 1 : 1 - 0.08 * othersOut;
+    var baseAlpha = c.globalAlpha;
+    for (var oi = 0; oi < list.length; oi++) {
+      var oslot = list[oi];
+      var orole = state.offer[oslot.i];
+      if (!orole || pickedIds.indexOf(orole.id) >= 0) continue;
+      var oAlpha = (oslot.alpha == null ? 1 : oslot.alpha) * (1 - othersOut);
+      if (oAlpha <= 0.002) continue;
+      var ocw = oslot.w * oslot.scale * oslot.wscale;
+      var och = oslot.h * oslot.scale;
+      var ox = reduced ? 0 : (oslot.x - W / 2) * 0.10 * othersOut;
+      var oy = reduced ? 0 : 12 * othersOut;
+      c.save();
+      c.translate(oslot.x + ox, oslot.y + oy);
+      if (scaleDown !== 1) c.scale(scaleDown, scaleDown);
+      c.globalAlpha = baseAlpha * oAlpha;
+      cardBack(-ocw / 2, -och / 2, ocw, och, 14, s, 1);
+      c.restore();
+    }
+  }
+
+  // 「就是它了」随卡牌升起渐入，临近落定淡出，顺滑交接揭晓页标题。
+  var labelIn = animation.tween(0, 1, anim.at + 40, 180, "outCubic", flightTime);
+  var labelOut = animation.tween(1, 0, anim.at + pack.TOP_MS - 140, 140, "inOutCubic", flightTime);
+  var labelAlpha = labelIn * labelOut;
+  if (labelAlpha > 0.01) {
+    var labelY = Math.max(top + 14, target.cy - target.h / 2 - 22);
+    draw.text("就是它了", W / 2, labelY, {
+      size: 12, color: theme.muted, align: "center", alpha: labelAlpha,
+    });
+  }
+
+  // 目标落位在中央揭晓位（0.96 倍），交接揭晓时继续微放大至 1.00，全程单向放大不折返。
+  var dstW = target.w * 0.96;
+  var dstH = target.h * 0.96;
+  topDstScratch.x = target.cx - dstW / 2;
+  topDstScratch.y = (target.cy - top) - dstH / 2;
+  topDstScratch.w = dstW;
+  topDstScratch.h = dstH;
+
   for (var pi = 0; pi < picked.length; pi++) {
     var role = picked[pi];
-    var start = from[role.id] || { x: W / 2, y: top + 220, w: dst.w, h: dst.h, scale: 0.8, wscale: 1 };
-    var pose = topPose(start, dst, targetTop, anim.at, flightTime, reduced);
+    var start = from[role.id] || { x: W / 2, y: top + 220, w: pack.RING.cardW, h: pack.RING.cardH, scale: 0.9, wscale: 1 };
+    var pose = topPose(start, topDstScratch, top, anim.at, flightTime, reduced);
+    var accent = role.accent || theme.gold;
     c.save();
     c.translate(pose.x, pose.y);
-    c.rotate(pose.tilt);
-    c.scale(pose.w / dst.w, pose.h / dst.h);
-    // 卡片已经在环上翻过，保持正面连续飞到揭晓起点，终点与旧行为一致。
-    cardFace(-dst.w / 2, -dst.h / 2, dst.w, dst.h, 12, role, {
-      emojiSize: 30, nameSize: 15, taglineSize: 9,
+    if (pose.tilt) c.rotate(pose.tilt);
+    c.scale(pose.w / target.w, pose.h / target.h);
+    // 与揭晓页共用卡面排版规格，交接零字号/描边跳变。
+    cardFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, {
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
     });
     c.restore();
   }
@@ -1208,16 +1325,17 @@ function renderReveal(vp, state, anim) {
   var c = draw.getCtx();
   var role = state.draw.role;
   var top = layout.contentTop(vp);
-  var available = layout.contentH(vp);
-  var source = layout.pickCardRect(1);
-  var height = Math.min(270, available * 0.58);
-  var width = height * 2 / 3;
+  var target = revealLayout(vp, top);
+  var available = target.available;
+  var width = target.w;
+  var height = target.h;
   var curve = "outCubic";
-  var x = animation.tween(source.x + source.w / 2, W / 2, anim.at, pack.REVEAL_FOCUS_MS, curve);
-  var y = animation.tween(layout.pickTop(vp) + source.y + source.h / 2 - 6, top + available * 0.42, anim.at, pack.REVEAL_FOCUS_MS, curve);
-  var w = animation.tween(source.w, width, anim.at, pack.REVEAL_FOCUS_MS, curve);
-  var h = animation.tween(source.h, height, anim.at, pack.REVEAL_FOCUS_MS, curve);
+  var x = target.cx;
+  var y = target.cy;
+  var w = animation.tween(width * 0.96, width, anim.at, pack.REVEAL_FOCUS_MS, curve);
+  var h = animation.tween(height * 0.96, height, anim.at, pack.REVEAL_FOCUS_MS, curve);
   var fade = animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
+  var titleIn = animation.tween(0, 1, anim.at, 220, "outCubic");
   var rect = { x: x - w / 2, y: y - h / 2, w: w, h: h, r: 16 };
   var accent = role.accent || theme.gold;
 
@@ -1243,6 +1361,7 @@ function renderReveal(vp, state, anim) {
   }
   draw.text("今天，成为" + role.name, W / 2, top + available * 0.77, {
     size: 17, weight: "600", serif: true, color: theme.text, align: "center",
+    alpha: fade * titleIn,
   });
   draw.text("点击继续", W / 2, top + available * 0.85, {
     size: 11, color: theme.muted, align: "center",

@@ -161,11 +161,21 @@ function findOffer(roleId) {
   return null;
 }
 
-/** 打开卡包：先放大移动到撕包位，再等待玩家撕开 */
+/** 打开卡包：先放大移动到撕包位，再等待玩家撕开；若正处于背面则顺滑翻回正面 */
 function chooseSeries(seriesId) {
   if (state.anim.kind !== "pack") return;
   var s = pack.seriesOf(seriesId);
-  state.anim = { kind: "opening", at: animation.now(), series: s.id };
+  var now = animation.now();
+  var prev = state.anim;
+  var curFlip = prev.flipP != null ? prev.flipP : flipProgress(prev, now);
+  state.anim = {
+    kind: "opening",
+    at: now,
+    series: s.id,
+    flipFrom: curFlip,
+    flipTo: 0,
+    flipAt: curFlip > 0.001 ? now : 0,
+  };
   emit();
 }
 
@@ -235,6 +245,8 @@ function releaseTear() {
   emit();
 }
 
+var TEAR_TILT_RETURN_MS = 420; // 撕开/松手后倾斜卡包平滑回正时长（替代过快的 260ms 瞬回）
+
 /** 回弹缓动，由 app 每帧推一次；真的在动就返回 true（要连续出帧） */
 function tickTear(tms) {
   var a = state.anim;
@@ -247,8 +259,8 @@ function tickTear(tms) {
     moving = true;
   }
   if (a.tiltAt) {
-    a.tilt = animation.tween(a.tiltFrom, 0, a.tiltAt, 260, "outCubic", tms);
-    if (animation.progress(a.tiltAt, 260, tms) >= 1) a.tiltAt = 0;
+    a.tilt = animation.tween(a.tiltFrom, 0, a.tiltAt, TEAR_TILT_RETURN_MS, "outCubic", tms);
+    if (animation.progress(a.tiltAt, TEAR_TILT_RETURN_MS, tms) >= 1) a.tiltAt = 0;
     moving = true;
   }
   return moving;
@@ -335,7 +347,7 @@ function enterRing() {
 }
 
 // RING_MOTION_BEGIN
-var RING_DRAG_K = 0.012;
+var RING_DRAG_K = 0.0062; // 约 1/RING.rx (1/160)，前排卡位移接近 1:1 跟手，单格约 113px
 var RING_V_MAX = 0.012; // rad/ms
 var RING_V_STOP = 0.00006;
 var RING_SAMPLE_MS = 45;

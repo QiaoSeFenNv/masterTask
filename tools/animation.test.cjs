@@ -621,28 +621,44 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(strokes.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Left-to-right swipe at p = 0.5 extends from seam.x to seam.x + seam.w * 0.5 with #007AFF glow and no shadowBlur.
+  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with organic tear jag and no shadowBlur.
   effects.tearLine(seam, 0.5, 1, { showTip: true });
   assert.ok(strokes.length >= 4);
   assert.ok(strokes.some((s) => s.style === "#007AFF"));
   assert.equal(ctx.shadowBlur, 0);
   for (const st of strokes) {
-    assert.deepEqual(st.pts, [[82.5, 190], [187.5, 190]]);
+    assert.ok(st.pts.length > 2, "tearLine should have organic tear jag, not a 2-point laser");
+    const firstX = st.pts[0][0], lastX = st.pts[st.pts.length - 1][0];
+    assert.ok(firstX >= seam.x && firstX <= seam.x + 6, "left end stays inside packet edge, got " + firstX);
+    assert.ok(Math.abs(lastX - (seam.x + seam.w * 0.5)) < 4, "tip reaches halfway across seam, got " + lastX);
+    for (const [px, py] of st.pts) {
+      assert.ok(px >= seam.x && px <= seam.x + seam.w, "point x must stay inside packet width, got " + px);
+      assert.ok(Math.abs(py - seam.y) <= 2.5, "jag amplitude stays subtle, got " + Math.abs(py - seam.y));
+    }
+    assert.ok(st.pts.some(([, py]) => Math.abs(py - seam.y) > 0.1), "non-reduced tear line has subtle organic jag");
   }
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Right-to-left swipe at p = 0.4 extends from right edge inward.
+  // Right-to-left swipe at p = 0.4 extends from right edge inward without poking past seam.x + seam.w.
   strokes.length = 0;
   effects.tearLine(seam, 0.4, -1, { showTip: true });
   for (const st of strokes) {
-    assert.ok(Math.abs(st.pts[0][0] - (82.5 + 210 * 0.6)) < 1e-9);
-    assert.ok(Math.abs(st.pts[1][0] - (82.5 + 210)) < 1e-9);
+    const firstX = st.pts[0][0], lastX = st.pts[st.pts.length - 1][0];
+    assert.ok(Math.abs(firstX - (seam.x + seam.w * 0.6)) < 4);
+    assert.ok(lastX <= seam.x + seam.w && lastX >= seam.x + seam.w - 6);
+  }
+  // Reduced motion keeps a clean flat line inside seam bounds.
+  strokes.length = 0;
+  effects.tearLine(seam, 0.5, 1, { reduced: true, showTip: false });
+  assert.ok(strokes.length >= 3);
+  for (const st of strokes) {
+    for (const [, py] of st.pts) assert.equal(py, seam.y);
   }
   // Repeated frames reuse the cached unit tip radial gradient (zero per-frame gradient allocation).
   for (let i = 1; i <= 10; i++) effects.tearLine(seam, i / 10, 1, { showTip: i < 10 });
   assert.equal(radialCreated, 1);
 
-  // tearFlash: silent outside (0, 1), draws starburst + sparks + cached radial gradients inside (0, 1).
+  // tearFlash: silent outside (0, 1), draws focused seam burst + sparks + cached radial gradients inside (0, 1).
   strokes.length = 0; fills.length = 0; arcs.length = 0;
   effects.tearFlash(seam, 0);
   effects.tearFlash(seam, 1);
@@ -654,6 +670,12 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.ok(strokes.length > 0);
   assert.ok(fills.length > 0);
   assert.ok(arcs.length > 0);
+  // Horizontal white slit glint stays within packet width (no full-screen wash / edge overhang).
+  for (const st of strokes.filter((s) => s.style === "#FFFFFF")) {
+    for (const [px] of st.pts) {
+      assert.ok(px >= seam.x && px <= seam.x + seam.w, "flash slit must stay inside packet width, got " + px);
+    }
+  }
   assert.equal(ctx.globalAlpha, 0.85);
   // Only 2 additional cached unit radial gradients (halo + flare) across all flash frames.
   assert.equal(radialCreated, 3);
@@ -776,5 +798,251 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.OPEN_MS, 480);
   assert.equal(pack.TEAR_FINISH_MS, 480);
+  assert.equal(pack.FLIP_MS, 420);
+  assert.equal(pack.PACK_FLIP_MS, 340);
   assert.equal(pack.REVEAL_MS, 1000);
+});
+
+test("tear-flight extracts monotonically to front ring pose with staggered 9-card fan-out and smooth pouch fade", () => {
+  const layout = require("../game/js/layout.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const top = layout.contentTop(vp);
+  const pkt = pack.tearRect(top, vp);
+  const localPkt = { x: pkt.x, y: pkt.y - top, w: pkt.w, h: pkt.h };
+  const cards = tearFlight.plan(9);
+  assert.equal(cards.length, 9);
+
+  // Every card moves monotonically upward (never reverses down ~140px) and lands on its exact ring slot.
+  for (const card of cards) {
+    let prevY = Infinity;
+    for (let ms = Math.ceil(card.start * tearFlight.DURATION_MS) + 1; ms <= tearFlight.DURATION_MS; ms += 16) {
+      const f = tearFlight.sample(card, ms / tearFlight.DURATION_MS, localPkt);
+      assert.ok(f.y <= prevY + 1e-6, `card ${card.slot.i} reversed downward at ${ms}ms (${f.y} > ${prevY})`);
+      prevY = f.y;
+    }
+    const end = tearFlight.sample(card, 1, localPkt);
+    assert.ok(Math.abs(end.x - card.slot.x) < 1e-9);
+    assert.ok(Math.abs(end.y - card.slot.y) < 1e-9);
+    assert.ok(Math.abs(end.scaleX * 92 - card.slot.w * card.slot.scale * card.slot.wscale) < 1e-9);
+    assert.ok(Math.abs(end.scaleY * 138 - card.slot.h * card.slot.scale) < 1e-9);
+  }
+
+  // Front card grows monotonically to 140x210 and stays anchored during fan-out.
+  const front = cards[cards.length - 1];
+  let prevH = 0;
+  for (let ms = Math.ceil(front.start * tearFlight.DURATION_MS) + 1; ms <= tearFlight.DURATION_MS; ms += 32) {
+    const f = tearFlight.sample(front, ms / tearFlight.DURATION_MS, localPkt);
+    const h = f.scaleY * 138;
+    assert.ok(h >= prevH - 1e-6, "front card must not shrink during handoff");
+    prevH = h;
+  }
+
+  // 9 cards fan out with per-card stagger rather than arriving identically.
+  const midSpreads = new Set(cards.map((c) => Number(tearFlight.sample(c, 1650 / tearFlight.DURATION_MS, localPkt).spread.toFixed(3))));
+  assert.ok(midSpreads.size >= 5, "expected staggered spread across cards, got " + midSpreads.size);
+
+  // Packet fades smoothly rather than disappearing on a single frame.
+  assert.equal(tearFlight.packet(0).opacity, 1);
+  assert.ok(tearFlight.packet(0.6).opacity > 0.2 && tearFlight.packet(0.6).opacity < 0.95);
+  assert.ok(tearFlight.packet(0.75).opacity > 0.05 && tearFlight.packet(0.75).opacity < 0.6);
+  assert.equal(tearFlight.packet(1).opacity, 0);
+});
+
+test("opening zooms pack toward user and flips smoothly back to front when clicked from back", () => {
+  const layout = require("../game/js/layout.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const drawn = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 1,
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate() {},
+    scale() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    closePath() {},
+    clip() {},
+    fill() {},
+    fillRect() {},
+    stroke() {},
+    rect() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": { getCtx: () => ctx, text: noop, gradient: () => ({}) },
+    "./theme.js": { text: "#000", muted: "#666", bodyBright: "#333" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null },
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": {},
+    "./pag-tear-template.js": {},
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: (c, img, rect, s, opts) => drawn.push({ rect: { ...rect }, back: Boolean(opts && opts.back) }),
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": { plan: () => [] },
+    "./cardface.js": { paint: noop },
+  });
+
+  // Picker pack is strictly smaller than tearRect across normal and compact viewports.
+  for (const vp of [
+    { width: 375, height: 812, safeTop: 44, safeBottom: 34 },
+    { width: 375, height: 667, safeTop: 0, safeBottom: 0 },
+    { width: 375, height: 540, safeTop: 0, safeBottom: 0 },
+  ]) {
+    const offer = [{ id: "r0", name: "R0" }];
+    const pickRes = animation.withTime(BASE, () => packview.render(vp, { offer, anim: { kind: "pack", at: BASE } }));
+    const pickH = pickRes.zones[0].rect.h - 48;
+    const pickCy = pickRes.zones[0].rect.y + pickH / 2;
+    const tear = pack.tearRect(layout.contentTop(vp), vp);
+    const tearCy = tear.y + tear.h / 2;
+    assert.ok(pickH < tear.h, `picker pack (${pickH}) should enlarge into tearRect (${tear.h})`);
+    assert.ok(pickCy <= tearCy + 4, `picker pack center (${pickCy}) should not retreat upward to tearRect (${tearCy})`);
+  }
+
+  // Clicking when flipped to back records flipFrom=1 and flips smoothly back to front during opening.
+  const store = storeWith({ post: () => Promise.resolve({}), get: () => Promise.resolve({}) });
+  store.state.anim = { kind: "pack", at: BASE, series: "", flipAt: 0, flipFrom: 0, flipTo: 1 };
+  animation.withTime(BASE + 100, () => store.chooseSeries("joy"));
+  assert.equal(store.state.anim.kind, "opening");
+  assert.equal(store.state.anim.flipFrom, 1);
+  assert.equal(store.state.anim.flipTo, 0);
+  assert.equal(store.state.anim.flipAt, BASE + 100);
+
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const offer = [{ id: "r0", name: "R0" }];
+  drawn.length = 0;
+  animation.withTime(BASE + 110, () => packview.render(vp, { offer, anim: store.state.anim }));
+  assert.equal(drawn[drawn.length - 1].back, true, "early opening frame still shows back while flipping");
+  drawn.length = 0;
+  animation.withTime(BASE + 100 + pack.PACK_FLIP_MS, () => packview.render(vp, { offer, anim: store.state.anim }));
+  assert.equal(drawn[drawn.length - 1].back, false, "pack arrives front-facing before opening completes");
+});
+
+test("selected card flies monotonically to center while enlarging, fades others, and ring chevrons point outward", () => {
+  const layout = require("../game/js/layout.js");
+  const scales = [];
+  const translates = [];
+  const texts = [];
+  const strokes = [];
+  let pathPts = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 1,
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate(x, y) { translates.push({ x, y, alpha: this.globalAlpha }); },
+    rotate() {},
+    scale(sx, sy) { scales.push({ sx, sy }); },
+    beginPath() { pathPts = []; },
+    moveTo(x, y) { pathPts.push(["M", x, y]); },
+    lineTo(x, y) { pathPts.push(["L", x, y]); },
+    closePath() {},
+    rect() {},
+    clip() {},
+    fill() {},
+    fillRect() {},
+    stroke() { strokes.push(pathPts.slice()); },
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": {
+      getCtx: () => ctx,
+      text: (str, x, y, opts) => texts.push({ str, x, y, alpha: opts && opts.alpha }),
+      image: () => false,
+      fillGradientRect: noop,
+    },
+    "./theme.js": { bg: "#fff", text: "#000", muted: "#666", bodyBright: "#333", faint: "#999", gold: "#d4af37" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { cardBack: () => null },
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": {},
+    "./pag-tear-template.js": {},
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {},
+    "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
+    "./tear-flight.js": { plan: () => [] },
+    "./cardface.js": { paint: noop },
+  });
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "角色" + i, accent: "#ffd700" }));
+  const frontRole = offer[0];
+
+  // Ring chevrons point outward (< on left, > on right), not inward (> <).
+  strokes.length = 0;
+  animation.withTime(BASE, () => packview.render(vp, { offer, picked: [], pickedAt: {}, ringSpin: 0, anim: { kind: "ring", at: BASE, series: "joy" } }));
+  const chevronPath = strokes.find((pts) => pts.length === 6);
+  assert.ok(chevronPath, "expected ring count chevrons stroke");
+  // Left chevron: middle vertex x < arm x (points left). Right chevron: middle vertex x > arm x (points right).
+  assert.ok(chevronPath[1][1] < chevronPath[0][1] && chevronPath[1][1] < chevronPath[2][1], "left chevron must point outward left");
+  assert.ok(chevronPath[4][1] > chevronPath[3][1] && chevronPath[4][1] > chevronPath[5][1], "right chevron must point outward right");
+
+  // Mid-flight of renderTop: other 8 cards are still visible fading out, not vanished on frame 1.
+  const topAt = BASE + pack.FLIP_MS;
+  const topState = { offer, picked: [frontRole.id], pickedAt: { [frontRole.id]: BASE }, ringSpin: 0, anim: { kind: "top", at: topAt, series: "joy" } };
+  translates.length = 0; scales.length = 0; texts.length = 0;
+  animation.withTime(topAt + 120, () => packview.render(vp, topState));
+  assert.equal(translates.length, 9, "other 8 cards fade out gradually during early flight");
+  const labelMid = texts.find((t) => t.str === "就是它了");
+  assert.ok(labelMid && labelMid.alpha > 0 && labelMid.alpha < 1, "就是它了 fades in smoothly");
+
+  // Monotonic enlargement from ring front card (140x210) -> top end -> reveal end (180x270), with continuous center y.
+  const targetH = Math.min(270, layout.contentH(vp) * 0.58);
+  let prevScaleY = 0;
+  let topEndPos = null;
+  let topEndScaleY = 0;
+  for (const dt of [0, 150, 310, 480, pack.TOP_MS]) {
+    translates.length = 0; scales.length = 0;
+    animation.withTime(topAt + dt, () => packview.render(vp, topState));
+    const lastScale = scales[scales.length - 1];
+    assert.ok(lastScale.sy >= prevScaleY - 1e-6, `card must enlarge monotonically at dt=${dt}`);
+    prevScaleY = lastScale.sy;
+    if (dt === pack.TOP_MS) {
+      topEndPos = translates[translates.length - 1];
+      topEndScaleY = lastScale.sy;
+    }
+  }
+  assert.ok(topEndScaleY * targetH > pack.RING.cardH, "top landing size exceeds ring card height");
+
+  // Reveal starts at the exact landing center and size of renderTop, continuing monotonically to 1.00.
+  const revealAt = topAt + pack.TOP_MS;
+  const revealState = { offer: [], draw: { role: frontRole }, anim: { kind: "reveal", at: revealAt, series: "joy", slotIndex: 0 } };
+  translates.length = 0; scales.length = 0;
+  animation.withTime(revealAt, () => packview.render(vp, revealState));
+  assert.ok(Math.abs(translates[0].x - topEndPos.x) < 1e-6);
+  assert.ok(Math.abs(translates[0].y - topEndPos.y) < 1e-6);
+  assert.ok(Math.abs(scales[0].sy - topEndScaleY) < 1e-6);
+  scales.length = 0;
+  animation.withTime(revealAt + pack.REVEAL_FOCUS_MS, () => packview.render(vp, revealState));
+  assert.ok(scales[0].sy > topEndScaleY && Math.abs(scales[0].sy - 1) < 1e-6);
+});
+
+test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
+  const store = storeWith({ post: () => Promise.resolve({}), get: () => Promise.resolve({}) });
+  store.state.anim = { kind: "tear", at: BASE, series: "joy", p: 0, doneAt: 0, recoilAt: 0, tilt: 0, tiltAt: 0, tearDirection: 1 };
+  animation.withTime(BASE + 100, () => store.swipeTear(pack.TEAR_SWIPE, 1));
+  assert.equal(store.state.anim.tilt, 8);
+  assert.ok(store.state.anim.tiltAt > 0);
+  // Still smoothly returning past old 260ms cutoff, fully upright by 420ms.
+  assert.equal(store.tickTear(BASE + 100 + 260), true);
+  assert.ok(store.state.anim.tilt > 0.3 && store.state.anim.tilt < 8);
+  store.tickTear(BASE + 100 + 420);
+  assert.equal(store.state.anim.tilt, 0);
+  assert.equal(store.state.anim.tiltAt, 0);
 });

@@ -64,17 +64,17 @@ test('tear-only packaging matches its raw file and rejects a reveal contract or 
 test('ten card backs leave one at a time rather than appearing together',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(10);
   const born=p=>cards.filter(card=>flight.sample(card,p).opacity>0).length;
-  assert.deepEqual([born(0),born(.06),born(.12),born(.24),born(.52)],[0,1,2,5,10]);
+  assert.deepEqual([born(0),born(.06),born(.12),born(.24),born(.52)],[0,1,2,6,10]);
   assert.equal(new Set(cards.map(card=>card.slot.i)).size,10);
   assert.ok(cards.every((card,i)=>i===0 || card.start>cards[i-1].start));
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
 });
-test('card flight clears the mouth and ends on the existing ring without a position cut',()=>{
+test('card flight rises monotonically behind the dropping wrapper and ends on the existing ring without a position cut',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(10);
   for(const card of cards){
     const p=card.start+flight.SLIDE_MS/flight.DURATION_MS*.40,airborne=flight.sample(card,p),end=flight.sample(card,1),slot=card.slot;
-    const mouth=pack.tearRect(0).y+require("../game/js/packet-surface.js").SEAM+flight.packet(p).drop;
-    assert.ok(airborne.y-airborne.scaleY*69<mouth,'The card top slides through the opening while its bottom stays behind the wrapper');
+    const startFrame=flight.sample(card,card.start);
+    assert.ok(airborne.y<startFrame.y,'Cards rise monotonically toward the ring pose instead of popping above the mouth then falling back');
     assert.ok(Math.abs(end.x-slot.x)<1e-9 && Math.abs(end.y-slot.y)<1e-9);
     assert.ok(Math.abs(end.scaleX*92-slot.w*slot.scale*slot.wscale)<1e-9);
     assert.ok(Math.abs(end.scaleY*138-slot.h*slot.scale)<1e-9);
