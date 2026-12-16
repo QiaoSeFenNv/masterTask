@@ -14,6 +14,8 @@ var holoCard = require("./holo-card.js");
 var roleArt = require("./role-art.js");
 var assets = require("./assets.js");
 var glass = require("./glass.js");
+var roleLines = require("./role-lines.js");
+var roleVideo = require("./role-video.js");
 
 var W = layout.W;
 var PAD = layout.PAD;
@@ -193,7 +195,8 @@ function renderIdle(vp, state) {
 /** 已抽卡：以可旋转的双面角色卡作为今日页主体。 */
 function renderDrawn(vp, state) {
   return todayCard.render(vp, state, {holoEnabled:state.tab==='today' &&
-    state.status==='ready' && !(state.anim && state.anim.kind) && !state.selected});
+    state.status==='ready' && !(state.anim && state.anim.kind) && !state.selected && !roleVideo.isActive(),
+    videoHint:!roleVideo.isActive()});
 }
 
 /* ==================== 日历 ==================== */
@@ -611,8 +614,12 @@ function renderSheet(vp, state) {
     sheetRoleKey = sel.id;
   }
   var now = animation.now();
-  sheetSample(now);
-  if (sel.id) holoCard.update(sheetHolo, now, true, sheetReducedMotion());
+  if (roleVideo.isActive()) {
+    holoCard.reset(sheetHolo);
+  } else {
+    sheetSample(now);
+    if (sel.id) holoCard.update(sheetHolo, now, true, sheetReducedMotion());
+  }
   var main = draw.getCanvas(), c = draw.getCtx();
   if (!main || !main.width || !main.height) return paintSheet(vp, state);
   var key = JSON.stringify([state.selected, vp.width, vp.height, vp.safeTop, vp.safeBottom,
@@ -677,16 +684,24 @@ function paintSheetBackdrop(vp, state) {
 
   if (sel.id) {
     var card = layout.sheetCardRect(vp);
-    draw.text("划着看反光 · 点一下翻面", W / 2, card.y + card.h + 18, {
+    var canVideo = roleVideo.canPlay(sel);
+    draw.text("划着看反光 · 点一下翻面", W / 2, card.y + card.h + 16, {
       size: 10.5, color: theme.faint, align: "center",
     });
-    draw.text(sel.tagline || "", W / 2, card.y + card.h + 38, {
+    var infoTop = card.y + card.h + 36;
+    if (canVideo) {
+      draw.text(roleLines.videoHintOf(sel), W / 2, card.y + card.h + 32, {
+        size: 10.5, color: theme.gold, align: "center",
+      });
+      infoTop = card.y + card.h + 50;
+    }
+    draw.text(sel.tagline || "", W / 2, infoTop, {
       size: 12, color: theme.muted, align: "center",
     });
-    draw.text("当过 " + sel.times + " 天", W / 2, card.y + card.h + 58, {
+    draw.text("当过 " + sel.times + " 天", W / 2, infoTop + 18, {
       size: 11, color: theme.muted, align: "center",
     });
-    draw.wrapText(sel.intro || "", PAD, card.y + card.h + 80, W - PAD * 2, 18, {
+    draw.wrapText(sel.intro || "", PAD, infoTop + 38, W - PAD * 2, 18, {
       size: 12.5, color: theme.body, maxLines: 3,
     });
   } else {

@@ -534,18 +534,27 @@ function render(vp,state,opts) {
   c.restore();
   if(options.hint!==false) {
     if(holo) {
+      var videoHint = showTodayLine && options.videoHint !== false && role && role.owned !== false
+        ? roleLines.videoHintOf(role) : '';
       var frontLine = !back && showTodayLine ? roleLines.todayOf(role) : '';
       if (frontLine) {
         var fLines = copyLines(frontLine, layout.W - 36, 11.5);
-        var fStartY = r.y + r.h + 28;
+        var fStartY = r.y + r.h + 24;
         for (var fi = 0; fi < fLines.length && fi < 2; fi++) {
-          draw.text(fLines[fi], layout.W/2, fStartY + fi * 16, {size:11.5, color:theme.body, align:'center'});
+          draw.text(fLines[fi], layout.W/2, fStartY + fi * 15.5, {size:11.5, color:theme.body, align:'center'});
         }
-        var fBottom = fStartY + (Math.min(fLines.length, 2) - 1) * 16;
-        var hintY = Math.min(layout.contentBottom(vp) - 10, fBottom + 20);
+        var fBottom = fStartY + (Math.min(fLines.length, 2) - 1) * 15.5;
+        var hintY = Math.min(layout.contentBottom(vp) - (videoHint ? 22 : 10), fBottom + 18);
         draw.text('按住划划看反光 · 点一下翻面', layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
+        if (videoHint) {
+          var vHintY = Math.min(layout.contentBottom(vp) - 7, hintY + 16);
+          draw.text(videoHint, layout.W/2, vHintY, {size:11, color:theme.gold, align:'center'});
+        }
       } else {
-        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});
+        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, r.y+r.h+42, {size:12, color:theme.bodyBright, align:'center'});
+        if (videoHint) {
+          draw.text(videoHint, layout.W/2, Math.min(layout.contentBottom(vp) - 8, r.y+r.h+60), {size:11, color:theme.gold, align:'center'});
+        }
       }
     } else {
       draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});

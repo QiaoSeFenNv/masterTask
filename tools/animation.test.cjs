@@ -528,6 +528,8 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
     "./role-art.js": {},
     "./assets.js": { onLoad: (fn) => assetListeners.push(fn), role: () => null },
     "./glass.js": fakeGlass,
+    "./role-lines.js": require("../game/js/role-lines.js"),
+    "./role-video.js": { isActive: () => false, canPlay: () => false },
   }, { Math, JSON, Array, Object, String });
 
   const vp = fakeEnv.viewport();

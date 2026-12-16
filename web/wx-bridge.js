@@ -24,6 +24,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     target.isOffscreenCanvas = true;
     return target;
   }
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
     if (activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault();
@@ -130,6 +131,154 @@ export function installWechatBridge({canvas, surface, api, modal}) {
         destroy(){if(!alive)return;alive=false;audio.pause();audio.removeAttribute('src');audio.load();},
         onCanplay(callback){audio.addEventListener('canplay',()=>{if(alive)callback();});},
         onError(callback){audio.addEventListener('error',()=>{if(alive)callback({errMsg:'Audio asset unavailable'});});},
+      };
+    },
+    createVideo(options = {}) {
+      const layer = document.createElement('div');
+      layer.className = 'role-video-layer';
+      layer.setAttribute('role', 'dialog');
+      layer.setAttribute('aria-label', '角色小传视频，轻点任意处关闭');
+
+      const video = document.createElement('video');
+      video.className = 'role-video-player';
+      video.controls = Boolean(options.controls);
+      video.loop = options.loop !== false;
+      video.muted = Boolean(options.muted);
+      video.autoplay = false;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.preload = 'auto';
+      video.style.objectFit = options.objectFit || 'cover';
+
+      function applyRect(r) {
+        if (!r) return;
+        if (typeof r.x === 'number') video.style.left = r.x + 'px';
+        if (typeof r.y === 'number') video.style.top = r.y + 'px';
+        if (typeof r.width === 'number') video.style.width = r.width + 'px';
+        if (typeof r.height === 'number') video.style.height = r.height + 'px';
+        if (typeof r.radius === 'number') video.style.borderRadius = r.radius + 'px';
+        else if (typeof r.borderRadius === 'number') video.style.borderRadius = r.borderRadius + 'px';
+      }
+      applyRect(options);
+
+      layer.appendChild(video);
+      surface.appendChild(layer);
+
+      let alive = true;
+      let errored = false;
+      let started = false;
+      let tapArmed = false;
+      const listeners = {play: [], pause: [], ended: [], error: [], timeupdate: [], tap: []};
+
+      function notify(list, payload) {
+        for (const fn of list.slice()) {
+          try { fn(payload); } catch (_) {}
+        }
+      }
+      function emitError(payload) {
+        if (!alive || errored) return;
+        errored = true;
+        notify(listeners.error, payload || {errMsg: 'Video asset unavailable'});
+      }
+      function revealVideo() {
+        if (alive) video.classList.add('is-ready');
+      }
+
+      video.addEventListener('loadeddata', revealVideo);
+      video.addEventListener('playing', () => {
+        revealVideo();
+        if (alive) notify(listeners.play);
+      });
+      video.addEventListener('pause', () => { if (alive) notify(listeners.pause); });
+      video.addEventListener('ended', () => { if (alive) notify(listeners.ended); });
+      video.addEventListener('timeupdate', () => {
+        if (alive) notify(listeners.timeupdate, {position: video.currentTime, duration: video.duration});
+      });
+      video.addEventListener('error', () => emitError({errMsg: 'Video asset unavailable'}));
+
+      layer.addEventListener('contextmenu', event => event.preventDefault());
+      layer.addEventListener('pointerdown', event => {
+        if (!alive) return;
+        event.preventDefault();
+        event.stopPropagation();
+        tapArmed = true;
+      });
+      layer.addEventListener('pointerup', event => {
+        if (!alive || !tapArmed) return;
+        tapArmed = false;
+        event.preventDefault();
+        event.stopPropagation();
+        notify(listeners.tap);
+      });
+      layer.addEventListener('pointercancel', () => { tapArmed = false; });
+
+      if (options.src) video.src = options.src;
+
+      function startPlay() {
+        if (!alive) return;
+        started = true;
+        let result;
+        try { result = video.play(); } catch (err) {
+          emitError({errMsg: err ? err.message : 'Video play failed'});
+          return;
+        }
+        if (result && typeof result.catch === 'function') {
+          result.catch(err => {
+            if (!alive) return;
+            if (err && err.name === 'NotAllowedError' && !video.muted) {
+              video.muted = true;
+              const retry = video.play();
+              if (retry && typeof retry.catch === 'function') {
+                retry.catch(err2 => {
+                  if (!alive) return;
+                  if (err2 && err2.name === 'AbortError') return;
+                  emitError({errMsg: err2 ? err2.message : 'Video play failed'});
+                });
+              }
+              return;
+            }
+            if (err && err.name === 'AbortError') return;
+            emitError({errMsg: err ? err.message : 'Video play failed'});
+          });
+        }
+      }
+
+      if (options.autoplay) {
+        queueMicrotask(() => { if (alive && !started) startPlay(); });
+      }
+
+      return {
+        get x() { return parseFloat(video.style.left) || 0; },
+        set x(v) { video.style.left = v + 'px'; },
+        get y() { return parseFloat(video.style.top) || 0; },
+        set y(v) { video.style.top = v + 'px'; },
+        get width() { return parseFloat(video.style.width) || 0; },
+        set width(v) { video.style.width = v + 'px'; },
+        get height() { return parseFloat(video.style.height) || 0; },
+        set height(v) { video.style.height = v + 'px'; },
+        setRect(r) { if (alive) applyRect(r); },
+        play() { startPlay(); },
+        pause() { if (alive) video.pause(); },
+        stop() {
+          if (!alive) return;
+          video.pause();
+          try { video.currentTime = 0; } catch (_) {}
+        },
+        destroy() {
+          if (!alive) return;
+          alive = false;
+          tapArmed = false;
+          try { video.pause(); } catch (_) {}
+          try { video.removeAttribute('src'); video.load(); } catch (_) {}
+          if (layer.parentNode) layer.parentNode.removeChild(layer);
+        },
+        onPlay(fn) { if (typeof fn === 'function') listeners.play.push(fn); },
+        onPause(fn) { if (typeof fn === 'function') listeners.pause.push(fn); },
+        onEnded(fn) { if (typeof fn === 'function') listeners.ended.push(fn); },
+        onError(fn) { if (typeof fn === 'function') listeners.error.push(fn); },
+        onTimeUpdate(fn) { if (typeof fn === 'function') listeners.timeupdate.push(fn); },
+        onTap(fn) { if (typeof fn === 'function') listeners.tap.push(fn); },
       };
     },
     base64ToArrayBuffer(text) {

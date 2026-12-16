@@ -9,6 +9,7 @@ var env = require('./env.js');
 
 var PROD_BASE_URL = 'https://roles-api.keyseek.online';
 var DEV_BASE_URL = 'http://127.0.0.1:3000';
+var VIDEO_BASE_URL = 'https://roles-api.keyseek.online/videos/';
 
 function baseUrl() {
   try {
@@ -24,8 +25,20 @@ function baseUrl() {
   return DEV_BASE_URL;
 }
 
-module.exports = {
+var configExports = {
   baseUrl: baseUrl,
+  videoUrl: videoUrl,
   PROD_BASE_URL: PROD_BASE_URL,
   DEV_BASE_URL: DEV_BASE_URL,
+  VIDEO_BASE_URL: VIDEO_BASE_URL,
 };
+
+function videoUrl(roleId, baseOverride) {
+  if (!roleId) return '';
+  var base = typeof baseOverride === 'string' ? baseOverride : configExports.VIDEO_BASE_URL;
+  if (!base) return '';
+  if (base.charAt(base.length - 1) !== '/') base += '/';
+  return base + 'role-' + encodeURIComponent(String(roleId)) + '.mp4';
+}
+
+module.exports = configExports;
