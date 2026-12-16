@@ -420,6 +420,7 @@ function onTouchStart(e) {
     if (!drag) drag = { dismissVideo: true };
     return;
   }
+  if (drag && drag.longPressed) drag = null;
   // 再次按下立即停环；点按按当前显示位置命中。
   if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.

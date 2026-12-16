@@ -81,17 +81,24 @@ function createHarness(opts = {}) {
 
   if (opts.video !== false) {
     wxMock.createVideo = (options) => {
-      const listeners = { play: [], pause: [], ended: [], error: [], timeupdate: [], tap: [] };
+      const listeners = {
+        play: [], pause: [], ended: [], error: [], timeupdate: [], tap: [],
+        loadeddata: [], canplay: [],
+      };
       const instance = {
         options,
         x: options.x,
         y: options.y,
         width: options.width,
         height: options.height,
+        src: options.src,
+        muted: Boolean(options.muted),
         played: 0,
+        loaded: 0,
         paused: 0,
         stopped: 0,
         destroyed: 0,
+        load() { this.loaded++; },
         play() {
           this.played++;
           return opts.playResult ? opts.playResult(this) : undefined;
@@ -100,6 +107,8 @@ function createHarness(opts = {}) {
         stop() { this.stopped++; },
         destroy() { this.destroyed++; },
         onPlay(fn) { listeners.play.push(fn); },
+        onLoadedData(fn) { listeners.loadeddata.push(fn); },
+        onCanplay(fn) { listeners.canplay.push(fn); },
         onPause(fn) { listeners.pause.push(fn); },
         onEnded(fn) { listeners.ended.push(fn); },
         onError(fn) { listeners.error.push(fn); },
@@ -249,6 +258,7 @@ test("today card: long-press (500ms) plays video with haptic, pauses holo, ignor
   assert.equal(v.options.src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
   assert.equal(v.options.controls, false);
   assert.equal(v.options.loop, true);
+  assert.equal(v.options.muted, true);
   assert.equal(v.options.objectFit, "cover");
   assert.equal(v.options.showCenterPlayBtn, false);
   assert.equal(v.options.x, Math.round(r.x));
@@ -341,26 +351,51 @@ test("collection detail sheet: unlocked role plays video on 500ms long-press & p
   h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 11, clientX: cx, clientY: cy }] });
 });
 
-test("video load error, load timeout, and missing wx.createVideo show human-friendly toast and close cleanly without hanging", (t) => {
+test("video load error retries once, ignores AbortError/empty-src, relaxes ready to loadeddata/canplay, and timeout retries once before failing", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createHarness();
   const rect = { x: 47, y: 196, w: 280, h: 420, r: 18 };
   const toasts = [];
 
-  // 1) Error event destroys video and displays exact toast.
+  assert.equal(h.roleVideo.LOAD_TIMEOUT_MS, 20000);
+
+  // 1) Spurious errors (AbortError, MEDIA_ERR_ABORTED code 1, empty src) are ignored;
+  //    real error retries once (load + muted play), and only fails on second real error.
   assert.equal(h.roleVideo.open({
     role: roles[0],
     source: "today",
     rect,
     onErrorToast: (msg) => toasts.push(msg),
   }), true);
+  const v0 = h.createdVideos[0];
   assert.equal(h.roleVideo.isActive(), true);
-  h.createdVideos[0].emit("error", { errMsg: "404" });
+  assert.equal(v0.options.muted, true);
+
+  v0.emit("error", { name: "AbortError", errMsg: "The play() request was interrupted" });
+  v0.emit("error", { code: 1, errMsg: "MEDIA_ERR_ABORTED" });
+  const savedSrc = v0.src;
+  v0.src = "";
+  v0.emit("error", { errMsg: "empty src pseudo error" });
+  v0.src = savedSrc;
+  assert.equal(h.roleVideo.isActive(), true, "spurious errors must not close video");
+  assert.equal(v0.loaded, 0, "spurious errors must not consume retry");
+  assert.equal(toasts.length, 0);
+
+  // First real error triggers reload + play retry without closing or toasting.
+  v0.emit("error", { errMsg: "network hiccup", code: 2 });
+  assert.equal(h.roleVideo.isActive(), true, "first real error retries instead of closing immediately");
+  assert.equal(v0.loaded, 1);
+  assert.equal(v0.played, 2);
+  assert.equal(v0.muted, true);
+  assert.equal(toasts.length, 0);
+
+  // Second real error destroys video and displays exact toast.
+  v0.emit("error", { errMsg: "404", code: 4 });
   assert.equal(h.roleVideo.isActive(), false);
-  assert.equal(h.createdVideos[0].destroyed, 1);
+  assert.equal(v0.destroyed, 1);
   assert.deepEqual(toasts, ["视频没加载出来，等会儿再试试"]);
 
-  // 2) Load timeout auto-closes and shows toast so UI never hangs.
+  // 2) Load timeout retries once halfway through before auto-closing at full timeout.
   h.store.state.selected = { ...roles[1], owned: true };
   assert.equal(h.roleVideo.open({
     role: roles[1],
@@ -369,12 +404,18 @@ test("video load error, load timeout, and missing wx.createVideo show human-frie
     timeoutMs: 3000,
     onErrorToast: (msg) => toasts.push(msg),
   }), true);
-  t.mock.timers.tick(3000);
-  assert.equal(h.roleVideo.isActive(), false);
-  assert.equal(h.createdVideos[1].destroyed, 1);
+  const v1 = h.createdVideos[1];
+  t.mock.timers.tick(1500);
+  assert.equal(h.roleVideo.isActive(), true, "mid-timeout triggers auto-retry instead of immediate close");
+  assert.equal(v1.loaded, 1);
+  assert.equal(v1.played, 2);
+  assert.equal(toasts.length, 1);
+  t.mock.timers.tick(1500);
+  assert.equal(h.roleVideo.isActive(), false, "full timeout closes cleanly after retry still not ready");
+  assert.equal(v1.destroyed, 1);
   assert.deepEqual(toasts, ["视频没加载出来，等会儿再试试", "视频没加载出来，等会儿再试试"]);
 
-  // 3) Ready playback clears the timeout so long viewing never closes unexpectedly.
+  // 3) Relaxed ready: loadeddata and canplay both mark ready and clear timeout.
   h.store.state.tab = "today";
   h.store.state.status = "ready";
   h.store.state.selected = null;
@@ -387,12 +428,55 @@ test("video load error, load timeout, and missing wx.createVideo show human-frie
     timeoutMs: 3000,
     onErrorToast: (msg) => toasts.push(msg),
   }), true);
-  h.createdVideos[2].emit("play");
-  t.mock.timers.tick(15000);
+  h.createdVideos[2].emit("loadeddata");
+  assert.equal(h.roleVideo.snapshot().ready, true, "loadeddata marks ready");
+  t.mock.timers.tick(25000);
   assert.equal(h.roleVideo.isActive(), true);
   h.roleVideo.close();
 
-  // 4) Runtime without wx.createVideo or wx.vibrateShort fails gracefully.
+  assert.equal(h.roleVideo.open({
+    role: roles[2],
+    source: "today",
+    rect,
+    timeoutMs: 3000,
+    onErrorToast: (msg) => toasts.push(msg),
+  }), true);
+  t.mock.timers.tick(1500); // auto-retry fires
+  assert.equal(h.createdVideos[3].loaded, 1);
+  h.createdVideos[3].emit("canplay");
+  assert.equal(h.roleVideo.snapshot().ready, true, "canplay after retry marks ready");
+  t.mock.timers.tick(25000);
+  assert.equal(h.roleVideo.isActive(), true);
+  h.roleVideo.close();
+
+  // 4) play() rejection retries muted without immediately failing.
+  const hPlayReject = createHarness({
+    playResult(video) {
+      if (video.played === 1) {
+        video.muted = false;
+        const err = new Error("autoplay blocked");
+        err.name = "NotAllowedError";
+        return Promise.reject(err);
+      }
+      return Promise.resolve();
+    },
+  });
+  const rejectToasts = [];
+  assert.equal(hPlayReject.roleVideo.open({
+    role: roles[0],
+    source: "today",
+    rect,
+    onErrorToast: (msg) => rejectToasts.push(msg),
+  }), true);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(hPlayReject.roleVideo.isActive(), true);
+  assert.equal(hPlayReject.createdVideos[0].muted, true);
+  assert.equal(hPlayReject.createdVideos[0].played, 2);
+  assert.equal(rejectToasts.length, 0);
+  hPlayReject.roleVideo.close();
+
+  // 5) Runtime without wx.createVideo or wx.vibrateShort fails gracefully.
   const noVideo = createHarness({ video: false, vibrate: false });
   assert.equal(noVideo.roleVideo.vibrateLight(), false);
   const fallbackToasts = [];
@@ -583,20 +667,54 @@ test("web wx-bridge createVideo creates HTML video overlay, handles muted autopl
     let errors = 0;
     let taps = 0;
     let plays = 0;
+    let loadeddatas = 0;
+    let canplays = 0;
     v.onError(() => errors++);
     v.onTap(() => taps++);
     v.onPlay(() => plays++);
+    v.onLoadedData(() => loadeddatas++);
+    v.onCanplay(() => canplays++);
 
     // NotAllowedError retries automatically with muted=true without firing onError.
     v.play();
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(videoEl.muted, true);
+    assert.equal(videoEl.defaultMuted, true);
+    assert.equal(videoEl.getAttribute("muted"), "");
     assert.equal(videoEl.playCalls, 2);
     assert.equal(errors, 0);
 
+    // loadeddata and canplay both reveal video and notify listeners.
+    videoEl.dispatch("loadeddata");
+    assert.equal(loadeddatas, 1);
+    assert.equal(videoEl.classList.has("is-ready"), true);
+    videoEl.dispatch("canplay");
+    assert.equal(canplays, 1);
+
     videoEl.dispatch("playing");
     assert.equal(plays, 1);
-    assert.equal(videoEl.classList.has("is-ready"), true);
+
+    // Spurious errors (MEDIA_ERR_ABORTED code 1, stale null error, empty src) are ignored.
+    videoEl.error = { code: 1, message: "aborted" };
+    videoEl.dispatch("error");
+    videoEl.error = null;
+    videoEl.dispatch("error");
+    const savedSrc = videoEl.src;
+    videoEl.src = "";
+    videoEl.error = { code: 4, message: "empty src" };
+    videoEl.dispatch("error");
+    videoEl.src = savedSrc;
+    assert.equal(errors, 0, "spurious video errors must not trigger onError");
+
+    // Real error fires onError; load() resets error latch so a retry failure can also report.
+    videoEl.error = { code: 2, message: "network" };
+    videoEl.dispatch("error");
+    assert.equal(errors, 1);
+    v.load();
+    assert.equal(videoEl.loadCalls, 1);
+    videoEl.error = { code: 4, message: "broken" };
+    videoEl.dispatch("error");
+    assert.equal(errors, 2);
 
     // A stray pointerup without pointerdown (from releasing long press) does NOT close the video.
     layer.dispatch("pointerup");
@@ -613,12 +731,176 @@ test("web wx-bridge createVideo creates HTML video overlay, handles muted autopl
     assert.equal(videoEl.pauseCalls, 1);
     assert.equal(videoEl.src, "");
     videoEl.dispatch("error");
-    assert.equal(errors, 0, "error after destroy must be ignored");
+    assert.equal(errors, 2, "error after destroy must be ignored");
+
+    // Default muted is true when options.muted is omitted.
+    const vDefaultMuted = globalThis.wx.createVideo({
+      x: 10, y: 20, width: 200, height: 300,
+      src: "https://roles-api.keyseek.online/videos/role-shenhuo.mp4",
+    });
+    const layer2 = surface.children[surface.children.length - 1];
+    assert.equal(layer2.children[0].muted, true);
+    assert.equal(layer2.children[0].defaultMuted, true);
+    assert.equal(vDefaultMuted.muted, true);
+    vDefaultMuted.destroy();
   } finally {
     globalThis.document = prevDoc;
     globalThis.wx = prevWx;
     globalThis.location = prevLoc;
     globalThis.devicePixelRatio = prevDpr;
+  }
+});
+
+test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallback triggers Shenhuo detail card video", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { installWechatBridge } = await import(pathToFileURL(path.resolve(__dirname, "../web/wx-bridge.js")).href);
+
+  function makeEl(tag) {
+    const listeners = new Map();
+    const attrs = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: tag.toUpperCase(),
+      style: {},
+      children: [],
+      parentNode: null,
+      clientWidth: 375,
+      clientHeight: 812,
+      width: 750,
+      height: 1624,
+      classList: { add: (c) => classes.add(c), has: (c) => classes.has(c) },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k),
+      removeAttribute: (k) => { attrs.delete(k); if (k === "src") el.src = ""; },
+      appendChild(child) { child.parentNode = el; el.children.push(child); return child; },
+      removeChild(child) {
+        const i = el.children.indexOf(child);
+        if (i >= 0) el.children.splice(i, 1);
+        child.parentNode = null;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, event = {}) {
+        const ev = { preventDefault() {}, stopPropagation() {}, ...event };
+        for (const fn of (listeners.get(type) || []).slice()) fn(ev);
+      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 375, height: 812 }),
+      setPointerCapture() { throw new Error("NotFoundError"); },
+      releasePointerCapture() {},
+      play() { return Promise.resolve(); },
+      pause() {},
+      load() {},
+    };
+    return el;
+  }
+
+  const surface = makeEl("div");
+  const canvas = makeEl("canvas");
+  const winTarget = makeEl("window");
+  const ctx = new Proxy({
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    measureText: (s) => ({ width: Array.from(String(s)).length * 9 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get(target, k) { return k in target ? target[k] : () => {}; } });
+  canvas.getContext = () => ctx;
+  surface.appendChild(canvas);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevWx = globalThis.wx;
+  const prevLoc = globalThis.location;
+  const prevDpr = globalThis.devicePixelRatio;
+  globalThis.document = { hidden: false, addEventListener() {}, createElement: (tag) => makeEl(tag) };
+  globalThis.window = winTarget;
+  globalThis.location = { href: "http://127.0.0.1:4173/" };
+  globalThis.devicePixelRatio = 2;
+
+  try {
+    reloadGameModules();
+    installWechatBridge({
+      canvas,
+      surface,
+      api: { request: () => ({ statusCode: 200, data: {} }) },
+      modal() {},
+    });
+    const env = require("../game/js/env.js");
+    const store = require("../game/js/store.js");
+    const layout = require("../game/js/layout.js");
+    const roleVideo = require("../game/js/role-video.js");
+    const animation = require("../game/js/animation.js");
+    const app = require("../game/js/app.js");
+
+    env.setWx(globalThis.wx);
+    env.refreshMetrics();
+    app.setCanvas(canvas);
+    globalThis.wx.onTouchStart(app.onTouchStart);
+    globalThis.wx.onTouchMove(app.onTouchMove);
+    globalThis.wx.onTouchEnd(app.onTouchEnd);
+
+    const shenhuo = { ...roles[0], owned: true, times: 1 };
+    Object.assign(store.state, { tab: "collection", status: "ready", selected: shenhuo });
+    animation.withTime(1000, () => app.render(1000));
+
+    const rect = layout.sheetCardRect(env.viewport());
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+
+    // Right click must NOT trigger long press.
+    canvas.dispatch("pointerdown", { pointerType: "mouse", button: 2, pointerId: 9, clientX: cx, clientY: cy });
+    t.mock.timers.tick(600);
+    assert.equal(roleVideo.isActive(), false);
+
+    // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) triggers video.
+    canvas.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
+    t.mock.timers.tick(500);
+    assert.equal(roleVideo.isActive(), true, "mouse pointerdown 500ms opens Shenhuo video");
+    assert.equal(roleVideo.snapshot().src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
+    const layer = surface.children.find((c) => c.className === "role-video-layer");
+    assert.ok(layer);
+    assert.equal(layer.children[0].muted, true);
+
+    // Release pointer on window (simulating release over video overlay without pointer capture).
+    winTarget.dispatch("pointerup", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
+    assert.equal(roleVideo.isActive(), true, "releasing long press keeps video playing");
+
+    // Tap overlay closes video cleanly.
+    layer.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 2, clientX: cx, clientY: cy });
+    layer.dispatch("pointerup", { pointerType: "mouse", button: 0, pointerId: 2, clientX: cx, clientY: cy });
+    assert.equal(roleVideo.isActive(), false);
+
+    // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 500ms long press.
+    t.mock.timers.tick(100);
+    canvas.dispatch("mousedown", { button: 0, clientX: cx, clientY: cy });
+    t.mock.timers.tick(500);
+    assert.equal(roleVideo.isActive(), true, "mousedown fallback 500ms opens Shenhuo video");
+    winTarget.dispatch("mouseup", { button: 0, clientX: cx, clientY: cy });
+    assert.equal(roleVideo.isActive(), true);
+    roleVideo.close();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.wx = prevWx;
+    globalThis.location = prevLoc;
+    globalThis.devicePixelRatio = prevDpr;
+  }
+});
+
+test("serve-web CSP allows role videos from https://roles-api.keyseek.online", async () => {
+  const { createServer } = require("./serve-web.cjs");
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const res = await fetch(`http://127.0.0.1:${port}/health`);
+    const csp = res.headers.get("content-security-policy") || "";
+    assert.match(csp, /media-src[^;]*'self'[^;]*https:\/\/roles-api\.keyseek\.online/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

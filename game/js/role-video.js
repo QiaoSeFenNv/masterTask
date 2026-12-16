@@ -13,7 +13,7 @@ var roleLines = require("./role-lines.js");
 
 var LONG_PRESS_MS = 500;
 var LONG_PRESS_MOVE_PX = 10;
-var LOAD_TIMEOUT_MS = 10000;
+var LOAD_TIMEOUT_MS = 20000;
 var ERROR_TOAST = "视频没加载出来，等会儿再试试";
 var HINT_SEEN_KEY = "role_video_hint_seen";
 
@@ -85,6 +85,27 @@ function close() {
   return true;
 }
 
+function isIgnorableError(err, session) {
+  if (session && session.video && "src" in session.video && !session.video.src) return true;
+  if (!err) return false;
+  if (err.name === "AbortError" || err.code === 1) return true;
+  var msg = String(err.errMsg || err.message || "");
+  if (/AbortError|MEDIA_ERR_ABORTED/i.test(msg)) return true;
+  return false;
+}
+
+function scheduleTimer(session, delayMs, fn) {
+  clearTimer(session);
+  var ms = Math.max(1, Math.round(delayMs));
+  session.timerId = setTimeout(function () {
+    session.timerId = null;
+    if (active === session && !session.ready) fn();
+  }, ms);
+  if (session.timerId && typeof session.timerId.unref === "function") {
+    session.timerId.unref();
+  }
+}
+
 function failSession(session) {
   if (active !== session) return;
   var onErrorToast = session.onErrorToast;
@@ -92,6 +113,69 @@ function failSession(session) {
   if (typeof onErrorToast === "function") {
     try { onErrorToast(ERROR_TOAST); } catch (e) {}
   }
+}
+
+function tryPlay(session, mutedRetry) {
+  if (active !== session || !session.video || typeof session.video.play !== "function") return;
+  var video = session.video;
+  var res;
+  try {
+    res = video.play();
+  } catch (err) {
+    if (active !== session) return;
+    if (isIgnorableError(err, session)) return;
+    if (!mutedRetry) {
+      try { video.muted = true; } catch (e) {}
+      tryPlay(session, true);
+      return;
+    }
+    if (err && err.name === "NotAllowedError") return;
+    handleVideoError(session, err);
+    return;
+  }
+  if (res && typeof res.catch === "function") {
+    res.catch(function (err) {
+      if (active !== session) return;
+      if (isIgnorableError(err, session)) return;
+      if (!mutedRetry) {
+        try { video.muted = true; } catch (e) {}
+        tryPlay(session, true);
+        return;
+      }
+      if (err && err.name === "NotAllowedError") return;
+      handleVideoError(session, err);
+    });
+  }
+}
+
+function retrySession(session) {
+  if (active !== session || session.retried) return false;
+  session.retried = true;
+  var video = session.video;
+  if (!video) return false;
+  try { video.muted = true; } catch (e) {}
+  try {
+    if (typeof video.load === "function") {
+      video.load();
+    } else if ("src" in video && session.src) {
+      video.src = session.src;
+    }
+  } catch (e) {}
+  tryPlay(session, true);
+  return active === session;
+}
+
+function handleVideoError(session, err) {
+  if (active !== session) return;
+  if (isIgnorableError(err, session)) return;
+  if (!session.retried) {
+    session.ready = false;
+    scheduleTimer(session, session.retryWaitMs, function () {
+      failSession(session);
+    });
+    if (retrySession(session)) return;
+  }
+  failSession(session);
 }
 
 function open(opts) {
@@ -133,7 +217,7 @@ function open(opts) {
       autoplay: true,
       loop: true,
       objectFit: "cover",
-      muted: false,
+      muted: true,
       obeyMuteSwitch: false,
       backgroundColor: "#0c1119",
       borderRadius: px.radius,
@@ -147,6 +231,11 @@ function open(opts) {
     return false;
   }
 
+  var timeoutMs = typeof options.timeoutMs === "number" && options.timeoutMs > 0
+    ? options.timeoutMs : LOAD_TIMEOUT_MS;
+  var firstWaitMs = Math.max(1, Math.floor(timeoutMs / 2));
+  var retryWaitMs = Math.max(1, timeoutMs - firstWaitMs);
+
   var session = {
     roleId: role.id,
     role: role,
@@ -155,6 +244,9 @@ function open(opts) {
     src: src,
     video: video,
     ready: false,
+    retried: false,
+    timeoutMs: timeoutMs,
+    retryWaitMs: retryWaitMs,
     timerId: null,
     onStateChange: options.onStateChange || null,
     onErrorToast: options.onErrorToast || null,
@@ -173,8 +265,11 @@ function open(opts) {
   try {
     if (typeof video.onPlay === "function") video.onPlay(markReady);
     if (typeof video.onTimeUpdate === "function") video.onTimeUpdate(markReady);
+    if (typeof video.onLoadedData === "function") video.onLoadedData(markReady);
+    if (typeof video.onCanplay === "function") video.onCanplay(markReady);
+    if (typeof video.onCanPlay === "function") video.onCanPlay(markReady);
     if (typeof video.onError === "function") {
-      video.onError(function () { failSession(session); });
+      video.onError(function (err) { handleVideoError(session, err); });
     }
     if (typeof video.onTap === "function") {
       video.onTap(function () {
@@ -186,32 +281,20 @@ function open(opts) {
     return false;
   }
 
-  var timeoutMs = typeof options.timeoutMs === "number" && options.timeoutMs > 0
-    ? options.timeoutMs : LOAD_TIMEOUT_MS;
-  session.timerId = setTimeout(function () {
-    if (active === session && !session.ready) {
-      failSession(session);
-    }
-  }, timeoutMs);
-  if (session.timerId && typeof session.timerId.unref === "function") {
-    session.timerId.unref();
-  }
-
-  try {
-    if (typeof video.play === "function") {
-      var res = video.play();
-      if (res && typeof res.catch === "function") {
-        res.catch(function (err) {
-          if (active !== session) return;
-          if (err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+  scheduleTimer(session, firstWaitMs, function () {
+    if (!session.retried) {
+      retrySession(session);
+      if (active === session && !session.ready) {
+        scheduleTimer(session, retryWaitMs, function () {
           failSession(session);
         });
       }
+    } else {
+      failSession(session);
     }
-  } catch (e) {
-    failSession(session);
-    return false;
-  }
+  });
+
+  tryPlay(session, false);
 
   if (typeof session.onStateChange === "function") {
     try { session.onStateChange(); } catch (e) {}

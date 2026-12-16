@@ -4,15 +4,22 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   const transientStorage = new Map();
   let mainCreated = false;
   let activePointer = null;
+  let activeKind = null;
+  let lastHandledMouseMove = null;
   let lastPoint = null;
+  const globalTarget = typeof window !== 'undefined' && window && typeof window.addEventListener === 'function' ? window : null;
   const assetBase = new URL('./', location.href);
   function assetURL(file) {
     return new URL(String(file).replace(/^\//, '').replace(/\.wasm\.br$/, '.wasm'), assetBase).href;
   }
   function emit(name, payload) { for (const callback of events[name]) callback(payload); }
-  function point(event) {
+  function pointerIdOf(event) {
+    return event && event.pointerId != null ? event.pointerId : 0;
+  }
+  function point(event, idOverride) {
     const rect = canvas.getBoundingClientRect();
-    return {identifier: event.pointerId, clientX: event.clientX - rect.left, clientY: event.clientY - rect.top};
+    const id = idOverride != null ? idOverride : pointerIdOf(event);
+    return {identifier: id, clientX: event.clientX - rect.left, clientY: event.clientY - rect.top};
   }
   function packet(touch, ending = false, canceled = false) {
     return {touches: ending ? [] : [touch], changedTouches: [touch], canceled};
@@ -26,34 +33,69 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   }
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
-    if (activePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (activePointer !== null || (event.pointerType === 'mouse' && typeof event.button === 'number' && event.button !== 0)) return;
     event.preventDefault();
-    activePointer = event.pointerId;
-    lastPoint = point(event);
-    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
+    const pid = pointerIdOf(event);
+    activePointer = pid;
+    activeKind = 'pointer';
+    lastPoint = point(event, pid);
+    try { if (event.pointerId != null && typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId); } catch (_) {}
     emit('start', packet(lastPoint));
   });
   canvas.addEventListener('pointermove', event => {
     if (activePointer === null && event.pointerType === 'mouse') {emit('hover', point(event)); return;}
-    if (event.pointerId !== activePointer) return;
+    if (activeKind !== 'pointer' || pointerIdOf(event) !== activePointer) return;
     event.preventDefault();
-    lastPoint = point(event);
+    lastPoint = point(event, activePointer);
     emit('move', packet(lastPoint));
   });
   canvas.addEventListener('pointerleave', () => {if (activePointer === null) emit('leave');});
   function finish(event, canceled) {
-    if (event.pointerId !== activePointer) return;
+    if (activeKind !== 'pointer' || pointerIdOf(event) !== activePointer) return;
     event.preventDefault();
-    const end = canceled ? lastPoint : point(event);
+    const pid = activePointer;
+    const end = canceled ? lastPoint : point(event, pid);
     activePointer = null;
+    activeKind = null;
     emit('end', packet(end, true, canceled));
-    try { canvas.releasePointerCapture(event.pointerId); } catch (_) {}
+    try { if (event.pointerId != null && typeof canvas.releasePointerCapture === 'function') canvas.releasePointerCapture(event.pointerId); } catch (_) {}
   }
   canvas.addEventListener('pointerup', event => finish(event, false));
   canvas.addEventListener('pointercancel', event => finish(event, true));
   canvas.addEventListener('lostpointercapture', event => {
-    if (activePointer === event.pointerId) finish(event, true);
+    if (activeKind === 'pointer' && pointerIdOf(event) === activePointer) finish(event, true);
   });
+  canvas.addEventListener('mousedown', event => {
+    if (activePointer !== null || (typeof event.button === 'number' && event.button !== 0)) return;
+    event.preventDefault();
+    activePointer = 'mouse';
+    activeKind = 'mouse';
+    lastPoint = point(event, 0);
+    emit('start', packet(lastPoint));
+  });
+  function handleMouseMove(event) {
+    if (activeKind !== 'mouse' || event === lastHandledMouseMove) return;
+    lastHandledMouseMove = event;
+    event.preventDefault();
+    lastPoint = point(event, 0);
+    emit('move', packet(lastPoint));
+  }
+  function handleMouseUp(event) {
+    if (activeKind !== 'mouse') return;
+    event.preventDefault();
+    const end = point(event, 0);
+    activePointer = null;
+    activeKind = null;
+    emit('end', packet(end, true, false));
+  }
+  canvas.addEventListener('mousemove', handleMouseMove);
+  canvas.addEventListener('mouseup', handleMouseUp);
+  if (globalTarget) {
+    globalTarget.addEventListener('pointerup', event => finish(event, false));
+    globalTarget.addEventListener('pointercancel', event => finish(event, true));
+    globalTarget.addEventListener('mousemove', handleMouseMove);
+    globalTarget.addEventListener('mouseup', handleMouseUp);
+  }
   canvas.addEventListener('wheel', event => {
     if (activePointer !== null) return;
     event.preventDefault();
@@ -68,6 +110,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && activePointer !== null) {
       activePointer = null;
+      activeKind = null;
       emit('end', packet(lastPoint, true, true));
     }
     emit(document.hidden ? 'hide' : 'show');
@@ -143,7 +186,14 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       video.className = 'role-video-player';
       video.controls = Boolean(options.controls);
       video.loop = options.loop !== false;
-      video.muted = Boolean(options.muted);
+      function applyMuted(flag) {
+        const next = Boolean(flag);
+        video.muted = next;
+        video.defaultMuted = next;
+        if (next) video.setAttribute('muted', '');
+        else if (typeof video.removeAttribute === 'function') video.removeAttribute('muted');
+      }
+      applyMuted(options.muted !== false);
       video.autoplay = false;
       video.playsInline = true;
       video.setAttribute('playsinline', '');
@@ -168,13 +218,22 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       let alive = true;
       let errored = false;
       let started = false;
-      let tapArmed = false;
-      const listeners = {play: [], pause: [], ended: [], error: [], timeupdate: [], tap: []};
+      let pausedByCaller = false;
+      let loadSeq = 0;
+      let tapArmed = null;
+      let currentSrc = options.src ? String(options.src) : '';
+      const listeners = {play: [], pause: [], ended: [], error: [], timeupdate: [], tap: [], loadeddata: [], canplay: []};
 
       function notify(list, payload) {
         for (const fn of list.slice()) {
           try { fn(payload); } catch (_) {}
         }
+      }
+      function hasActiveSrc() {
+        if (!currentSrc) return false;
+        const attr = typeof video.getAttribute === 'function' ? video.getAttribute('src') : undefined;
+        if (attr !== undefined && attr !== null) return String(attr).trim().length > 0;
+        return Boolean(video.src && String(video.src).trim());
       }
       function emitError(payload) {
         if (!alive || errored) return;
@@ -184,68 +243,121 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       function revealVideo() {
         if (alive) video.classList.add('is-ready');
       }
+      function ensurePlayingIfStalled() {
+        if (alive && started && !pausedByCaller && video.paused === true) {
+          applyMuted(true);
+          startPlay();
+        }
+      }
 
-      video.addEventListener('loadeddata', revealVideo);
-      video.addEventListener('playing', () => {
+      video.addEventListener('loadeddata', () => {
+        if (!alive) return;
         revealVideo();
-        if (alive) notify(listeners.play);
+        notify(listeners.loadeddata);
+      });
+      video.addEventListener('canplay', () => {
+        if (!alive) return;
+        revealVideo();
+        notify(listeners.canplay);
+        ensurePlayingIfStalled();
+      });
+      video.addEventListener('playing', () => {
+        if (!alive) return;
+        revealVideo();
+        notify(listeners.play);
       });
       video.addEventListener('pause', () => { if (alive) notify(listeners.pause); });
       video.addEventListener('ended', () => { if (alive) notify(listeners.ended); });
       video.addEventListener('timeupdate', () => {
-        if (alive) notify(listeners.timeupdate, {position: video.currentTime, duration: video.duration});
+        if (!alive) return;
+        revealVideo();
+        notify(listeners.timeupdate, {position: video.currentTime, duration: video.duration});
       });
-      video.addEventListener('error', () => emitError({errMsg: 'Video asset unavailable'}));
+      video.addEventListener('error', () => {
+        if (!alive || !hasActiveSrc()) return;
+        const mediaErr = video.error;
+        if (mediaErr === null) return;
+        if (mediaErr && mediaErr.code === 1) return;
+        const code = mediaErr ? mediaErr.code : 0;
+        const detail = mediaErr && mediaErr.message ? mediaErr.message : 'Video asset unavailable';
+        emitError({errMsg: detail, code, name: 'MediaError'});
+      });
 
       layer.addEventListener('contextmenu', event => event.preventDefault());
       layer.addEventListener('pointerdown', event => {
         if (!alive) return;
         event.preventDefault();
         event.stopPropagation();
-        tapArmed = true;
+        tapArmed = 'pointer';
       });
       layer.addEventListener('pointerup', event => {
-        if (!alive || !tapArmed) return;
-        tapArmed = false;
+        if (!alive || tapArmed !== 'pointer') return;
+        tapArmed = null;
         event.preventDefault();
         event.stopPropagation();
         notify(listeners.tap);
       });
-      layer.addEventListener('pointercancel', () => { tapArmed = false; });
+      layer.addEventListener('pointercancel', () => { tapArmed = null; });
+      layer.addEventListener('mousedown', event => {
+        if (!alive || tapArmed) return;
+        event.preventDefault();
+        event.stopPropagation();
+        tapArmed = 'mouse';
+      });
+      layer.addEventListener('mouseup', event => {
+        if (!alive || tapArmed !== 'mouse') return;
+        tapArmed = null;
+        event.preventDefault();
+        event.stopPropagation();
+        notify(listeners.tap);
+      });
 
-      if (options.src) video.src = options.src;
+      if (currentSrc) video.src = currentSrc;
+
+      function handlePlayError(err, retriedMuted, seq) {
+        if (!alive || seq !== loadSeq) return;
+        if (err && err.name === 'AbortError') return;
+        if (!retriedMuted) {
+          applyMuted(true);
+          let retry;
+          try { retry = video.play(); } catch (err2) {
+            handlePlayError(err2, true, seq);
+            return;
+          }
+          if (retry && typeof retry.catch === 'function') {
+            retry.catch(err2 => handlePlayError(err2, true, seq));
+          }
+          return;
+        }
+        if (err && err.name === 'NotAllowedError') return;
+        emitError({errMsg: err ? err.message : 'Video play failed', name: err && err.name ? err.name : 'PlayError'});
+      }
 
       function startPlay() {
         if (!alive) return;
         started = true;
+        pausedByCaller = false;
+        const seq = loadSeq;
         let result;
         try { result = video.play(); } catch (err) {
-          emitError({errMsg: err ? err.message : 'Video play failed'});
+          handlePlayError(err, Boolean(video.muted), seq);
           return;
         }
         if (result && typeof result.catch === 'function') {
-          result.catch(err => {
-            if (!alive) return;
-            if (err && err.name === 'NotAllowedError' && !video.muted) {
-              video.muted = true;
-              const retry = video.play();
-              if (retry && typeof retry.catch === 'function') {
-                retry.catch(err2 => {
-                  if (!alive) return;
-                  if (err2 && err2.name === 'AbortError') return;
-                  emitError({errMsg: err2 ? err2.message : 'Video play failed'});
-                });
-              }
-              return;
-            }
-            if (err && err.name === 'AbortError') return;
-            emitError({errMsg: err ? err.message : 'Video play failed'});
-          });
+          result.catch(err => handlePlayError(err, Boolean(video.muted), seq));
         }
       }
 
       if (options.autoplay) {
         queueMicrotask(() => { if (alive && !started) startPlay(); });
+      }
+
+      function bindCanplay(fn) {
+        if (typeof fn !== 'function') return;
+        listeners.canplay.push(fn);
+        if (alive && typeof video.readyState === 'number' && video.readyState >= 3) {
+          queueMicrotask(() => { if (alive) { revealVideo(); fn(); } });
+        }
       }
 
       return {
@@ -257,23 +369,54 @@ export function installWechatBridge({canvas, surface, api, modal}) {
         set width(v) { video.style.width = v + 'px'; },
         get height() { return parseFloat(video.style.height) || 0; },
         set height(v) { video.style.height = v + 'px'; },
+        get muted() { return Boolean(video.muted); },
+        set muted(v) { if (alive) applyMuted(v); },
+        get src() { return currentSrc; },
+        set src(v) {
+          currentSrc = v ? String(v) : '';
+          loadSeq++;
+          errored = false;
+          if (currentSrc) video.src = currentSrc;
+          else { try { video.removeAttribute('src'); } catch (_) {} }
+        },
         setRect(r) { if (alive) applyRect(r); },
+        load() {
+          if (!alive) return;
+          loadSeq++;
+          errored = false;
+          pausedByCaller = false;
+          if (currentSrc) {
+            if (!hasActiveSrc()) video.src = currentSrc;
+            try { video.load(); } catch (_) {}
+          }
+        },
         play() { startPlay(); },
-        pause() { if (alive) video.pause(); },
+        pause() { if (alive) { pausedByCaller = true; video.pause(); } },
         stop() {
           if (!alive) return;
+          pausedByCaller = true;
           video.pause();
           try { video.currentTime = 0; } catch (_) {}
         },
         destroy() {
           if (!alive) return;
           alive = false;
-          tapArmed = false;
+          tapArmed = null;
+          currentSrc = '';
           try { video.pause(); } catch (_) {}
           try { video.removeAttribute('src'); video.load(); } catch (_) {}
           if (layer.parentNode) layer.parentNode.removeChild(layer);
         },
         onPlay(fn) { if (typeof fn === 'function') listeners.play.push(fn); },
+        onLoadedData(fn) {
+          if (typeof fn !== 'function') return;
+          listeners.loadeddata.push(fn);
+          if (alive && typeof video.readyState === 'number' && video.readyState >= 2) {
+            queueMicrotask(() => { if (alive) { revealVideo(); fn(); } });
+          }
+        },
+        onCanplay: bindCanplay,
+        onCanPlay: bindCanplay,
         onPause(fn) { if (typeof fn === 'function') listeners.pause.push(fn); },
         onEnded(fn) { if (typeof fn === 'function') listeners.ended.push(fn); },
         onError(fn) { if (typeof fn === 'function') listeners.error.push(fn); },
