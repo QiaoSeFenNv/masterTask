@@ -185,7 +185,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       const video = document.createElement('video');
       video.className = 'role-video-player';
       video.controls = Boolean(options.controls);
-      video.loop = options.loop !== false;
+      video.loop = Boolean(options.loop);
       function applyMuted(flag) {
         const next = Boolean(flag);
         video.muted = next;
@@ -200,6 +200,20 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       video.setAttribute('webkit-playsinline', '');
       video.preload = 'auto';
       video.style.objectFit = options.objectFit || 'cover';
+
+      let hidden = Boolean(options.hidden);
+      let mediaReady = false;
+      function applyHidden(flag) {
+        hidden = Boolean(flag);
+        if (hidden) {
+          layer.classList.add('is-hidden');
+          layer.setAttribute('aria-hidden', 'true');
+        } else {
+          if (typeof layer.classList.remove === 'function') layer.classList.remove('is-hidden');
+          if (typeof layer.removeAttribute === 'function') layer.removeAttribute('aria-hidden');
+        }
+      }
+      applyHidden(hidden);
 
       function applyRect(r) {
         if (!r) return;
@@ -241,7 +255,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
         notify(listeners.error, payload || {errMsg: 'Video asset unavailable'});
       }
       function revealVideo() {
-        if (alive) video.classList.add('is-ready');
+        if (alive && !hidden) video.classList.add('is-ready');
       }
       function ensurePlayingIfStalled() {
         if (alive && started && !pausedByCaller && video.paused === true) {
@@ -252,17 +266,20 @@ export function installWechatBridge({canvas, surface, api, modal}) {
 
       video.addEventListener('loadeddata', () => {
         if (!alive) return;
+        mediaReady = true;
         revealVideo();
         notify(listeners.loadeddata);
       });
       video.addEventListener('canplay', () => {
         if (!alive) return;
+        mediaReady = true;
         revealVideo();
         notify(listeners.canplay);
         ensurePlayingIfStalled();
       });
       video.addEventListener('playing', () => {
         if (!alive) return;
+        mediaReady = true;
         revealVideo();
         notify(listeners.play);
       });
@@ -270,6 +287,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       video.addEventListener('ended', () => { if (alive) notify(listeners.ended); });
       video.addEventListener('timeupdate', () => {
         if (!alive) return;
+        mediaReady = true;
         revealVideo();
         notify(listeners.timeupdate, {position: video.currentTime, duration: video.duration});
       });
@@ -285,13 +303,13 @@ export function installWechatBridge({canvas, surface, api, modal}) {
 
       layer.addEventListener('contextmenu', event => event.preventDefault());
       layer.addEventListener('pointerdown', event => {
-        if (!alive) return;
+        if (!alive || hidden) return;
         event.preventDefault();
         event.stopPropagation();
         tapArmed = 'pointer';
       });
       layer.addEventListener('pointerup', event => {
-        if (!alive || tapArmed !== 'pointer') return;
+        if (!alive || hidden || tapArmed !== 'pointer') return;
         tapArmed = null;
         event.preventDefault();
         event.stopPropagation();
@@ -299,13 +317,13 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       });
       layer.addEventListener('pointercancel', () => { tapArmed = null; });
       layer.addEventListener('mousedown', event => {
-        if (!alive || tapArmed) return;
+        if (!alive || hidden || tapArmed) return;
         event.preventDefault();
         event.stopPropagation();
         tapArmed = 'mouse';
       });
       layer.addEventListener('mouseup', event => {
-        if (!alive || tapArmed !== 'mouse') return;
+        if (!alive || hidden || tapArmed !== 'mouse') return;
         tapArmed = null;
         event.preventDefault();
         event.stopPropagation();
@@ -356,6 +374,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
         if (typeof fn !== 'function') return;
         listeners.canplay.push(fn);
         if (alive && typeof video.readyState === 'number' && video.readyState >= 3) {
+          mediaReady = true;
           queueMicrotask(() => { if (alive) { revealVideo(); fn(); } });
         }
       }
@@ -376,14 +395,23 @@ export function installWechatBridge({canvas, surface, api, modal}) {
           currentSrc = v ? String(v) : '';
           loadSeq++;
           errored = false;
+          mediaReady = false;
           if (currentSrc) video.src = currentSrc;
           else { try { video.removeAttribute('src'); } catch (_) {} }
         },
         setRect(r) { if (alive) applyRect(r); },
+        setVisible(visible) {
+          if (!alive) return;
+          applyHidden(!visible);
+          if (!hidden && (mediaReady || (typeof video.readyState === 'number' && video.readyState >= 2))) {
+            revealVideo();
+          }
+        },
         load() {
           if (!alive) return;
           loadSeq++;
           errored = false;
+          mediaReady = false;
           pausedByCaller = false;
           if (currentSrc) {
             if (!hasActiveSrc()) video.src = currentSrc;
@@ -412,6 +440,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
           if (typeof fn !== 'function') return;
           listeners.loadeddata.push(fn);
           if (alive && typeof video.readyState === 'number' && video.readyState >= 2) {
+            mediaReady = true;
             queueMicrotask(() => { if (alive) { revealVideo(); fn(); } });
           }
         },

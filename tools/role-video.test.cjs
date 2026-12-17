@@ -233,72 +233,95 @@ test("today card: 3s long-press accumulates rainbow charge, bursts then plays vi
   });
   assert.equal(h.todayCard.snapshot().back, false);
 
-  // 1b) Early release at 1.5s dissipates rainbow charge cleanly, does NOT trigger video, and does NOT flip.
+  // 1b) Early release at 1.5s dissipates rainbow charge cleanly, destroys preloaded video, does NOT play, and does NOT flip.
   h.animation.withTime(2600, () => h.app.onTouchStart({ touches: [{ identifier: 12, clientX: cx, clientY: cy }] }));
   assert.equal(h.roleVideo.chargeSnapshot(2600).phase, "charging");
   const chargingBusy = h.animation.withTime(4100, () => h.app.render(4100));
   assert.equal(chargingBusy, true, "charging keeps RAF loop running");
   assert.ok(Math.abs(h.roleVideo.chargeSnapshot(4100).progress - 0.5) < 0.01);
   t.mock.timers.tick(1500);
+  assert.equal(h.createdVideos.length, 1, "charging preloads video in background");
+  const preloadedEarly = h.createdVideos[0];
+  assert.equal(preloadedEarly.options.autoplay, false);
+  assert.equal(preloadedEarly.options.loop, false);
+  assert.equal(preloadedEarly.options.hidden, true);
+  assert.ok(preloadedEarly.options.x < 0 && preloadedEarly.options.y < 0, "preloaded video stays offscreen");
+  assert.equal(preloadedEarly.played, 0, "preloaded video must not play before full 3s");
+  assert.equal(h.roleVideo.preloadSnapshot().active, true);
   h.animation.withTime(4100, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 12, clientX: cx, clientY: cy }] }));
   assert.equal(h.roleVideo.chargeSnapshot(4100).phase, "dissipating");
   assert.ok(Math.abs(h.roleVideo.chargeSnapshot(4100).fromP - 0.5) < 0.01);
+  assert.equal(preloadedEarly.destroyed, 1, "early release destroys preloaded video with no residue");
+  assert.equal(preloadedEarly.played, 0);
+  assert.equal(h.roleVideo.preloadSnapshot().active, false);
   assert.equal(h.animation.withTime(4200, () => h.app.render(4200)), true, "dissipating keeps RAF loop running");
   assert.equal(h.roleVideo.chargeSnapshot(4100 + h.roleVideo.CHARGE_DISSIPATE_MS).phase, "idle");
   t.mock.timers.tick(3000);
   assert.equal(h.roleVideo.isActive(), false, "early release never opens video");
-  assert.equal(h.createdVideos.length, 0);
+  assert.equal(h.createdVideos.length, 1);
   h.animation.withTime(4600, () => h.app.render(4600));
   assert.equal(h.todayCard.snapshot().back, false, "aborting a 1.5s charge does not accidentally flip card");
 
-  // 2) Dragging > 10px cancels long press & dissipates rainbow even if held > 3000ms, preserving holo tilt.
+  // 2) Dragging > 10px cancels long press, dissipates rainbow, and destroys preloaded video, preserving holo tilt.
   h.animation.withTime(5000, () => h.app.onTouchStart({ touches: [{ identifier: 2, clientX: cx, clientY: cy }] }));
   t.mock.timers.tick(900);
+  assert.equal(h.createdVideos.length, 2);
+  const preloadedDrag = h.createdVideos[1];
+  assert.equal(preloadedDrag.played, 0);
   h.animation.withTime(5900, () => h.app.onTouchMove({ touches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] }));
   assert.equal(h.roleVideo.chargeSnapshot(5900).phase, "dissipating", "moving beyond threshold dissipates rainbow");
+  assert.equal(preloadedDrag.destroyed, 1, "drag cancel destroys preloaded video");
+  assert.equal(h.roleVideo.preloadSnapshot().active, false);
   t.mock.timers.tick(3500);
   h.animation.withTime(6050, () => h.app.render(6050));
   assert.equal(h.roleVideo.isActive(), false, "moving beyond threshold cancels long press");
-  assert.equal(h.createdVideos.length, 0);
+  assert.equal(h.createdVideos.length, 2);
   assert.ok(h.todayCard.snapshot().holo.tiltY > 0, "holo tilt still works during drag");
   h.animation.withTime(6300, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] }));
   h.animation.withTime(6800, () => h.app.render(6800));
   assert.equal(h.todayCard.snapshot().back, false, "drag release does not flip");
 
-  // 3) Holding still for 3000ms triggers haptic + rainbow climax burst, then opens video and pauses holo.
+  // 3) Holding still for 3000ms preloads during charge, triggers haptic + rainbow climax burst, then reuses & plays video and pauses holo.
   h.animation.withTime(7000, () => h.app.onTouchStart({ touches: [{ identifier: 3, clientX: cx + 20, clientY: cy }] }));
   // Tiny sub-threshold jitter (4px) must not cancel long press.
   h.animation.withTime(7200, () => h.app.onTouchMove({ touches: [{ identifier: 3, clientX: cx + 23, clientY: cy + 2 }] }));
   t.mock.timers.tick(2999);
   assert.equal(h.roleVideo.isActive(), false);
   assert.equal(h.roleVideo.chargeSnapshot(9999).phase, "charging");
+  assert.equal(h.createdVideos.length, 3, "video pre-created during 3s charge");
+  const v = h.createdVideos[2];
+  assert.equal(v.options.autoplay, false);
+  assert.equal(v.options.loop, false);
+  assert.equal(v.played, 0);
   h.animation.withTime(10000, () => t.mock.timers.tick(1));
 
-  // Full 3s enters rainbow climax burst BEFORE opening video.
+  // Full 3s enters rainbow climax burst BEFORE opening video (preload stays ready, still unplayed).
   assert.equal(h.roleVideo.isActive(), false, "video waits for brief climax burst");
   assert.equal(h.roleVideo.chargeSnapshot(10000).phase, "bursting");
   assert.equal(h.vibrates.length, 1);
   assert.deepEqual(h.vibrates[0], { type: "light" });
+  assert.equal(v.played, 0);
+  assert.equal(v.destroyed, 0);
   assert.equal(h.animation.withTime(10120, () => h.app.render(10120)), true, "burst frame keeps RAF loop alive");
 
-  // Burst completes and opens video.
+  // Burst completes and reuses the preloaded video without creating a new player.
   h.animation.withTime(10000 + h.roleVideo.CHARGE_BURST_MS, () => t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS));
 
   assert.equal(h.roleVideo.isActive(), true, "3s long press + burst opens video");
   assert.equal(h.roleVideo.chargeSnapshot(10400).phase, "idle");
-  assert.equal(h.createdVideos.length, 1);
+  assert.equal(h.roleVideo.preloadSnapshot().active, false, "preload consumed into active session");
+  assert.equal(h.createdVideos.length, 3, "reuses preloaded player instead of recreating");
 
-  const v = h.createdVideos[0];
   assert.equal(v.options.src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
   assert.equal(v.options.controls, false);
-  assert.equal(v.options.loop, true);
+  assert.equal(v.options.loop, false);
   assert.equal(v.options.muted, true);
   assert.equal(v.options.objectFit, "cover");
   assert.equal(v.options.showCenterPlayBtn, false);
-  assert.equal(v.options.x, Math.round(r.x));
-  assert.equal(v.options.y, Math.round(r.y));
-  assert.equal(v.options.width, Math.round(r.w));
-  assert.equal(v.options.height, Math.round(r.h));
+  assert.equal(v.x, Math.round(r.x));
+  assert.equal(v.y, Math.round(r.y));
+  assert.equal(v.width, Math.round(r.w));
+  assert.equal(v.height, Math.round(r.h));
   assert.equal(v.played, 1);
 
   // Render frame while playing: holo tilt is paused and flattened.
@@ -326,6 +349,21 @@ test("today card: 3s long-press accumulates rainbow charge, bursts then plays vi
 
   h.animation.withTime(12000, () => h.app.render(12000));
   assert.equal(h.todayCard.snapshot().holo.enabled, true, "holo resumes after closing video");
+
+  // 4) Single-pass playback: video auto-closes when ended and returns cleanly to card with holo resumed.
+  h.animation.withTime(13000, () => h.app.onTouchStart({ touches: [{ identifier: 5, clientX: cx, clientY: cy }] }));
+  h.animation.withTime(16000, () => t.mock.timers.tick(3000));
+  h.animation.withTime(16000 + h.roleVideo.CHARGE_BURST_MS, () => t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS));
+  assert.equal(h.roleVideo.isActive(), true);
+  const vEnd = h.createdVideos[3];
+  assert.equal(vEnd.options.loop, false);
+  h.animation.withTime(16500, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 5, clientX: cx, clientY: cy }] }));
+  vEnd.emit("play");
+  vEnd.emit("ended");
+  assert.equal(h.roleVideo.isActive(), false, "video auto-closes when playback ends");
+  assert.equal(vEnd.destroyed, 1);
+  h.animation.withTime(17000, () => h.app.render(17000));
+  assert.equal(h.todayCard.snapshot().holo.enabled, true, "holo resumes after auto-close on ended");
 });
 
 test("collection detail sheet: unlocked role plays video on 3s long-press + burst & pauses sheetHolo; locked role cannot play or show hint", (t) => {
@@ -369,19 +407,23 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
   assert.equal(h.roleVideo.isActive(), false);
   assert.equal(h.createdVideos[0].destroyed, 1);
 
-  // Closing sheet mid-burst cancels burst and never opens video.
+  // Closing sheet mid-burst cancels burst, destroys preloaded video, and never opens video.
   h.store.state.selected = guyishun;
   h.animation.withTime(5000, () => h.app.render(5000));
   h.animation.withTime(5000, () => h.app.onTouchStart({ touches: [{ identifier: 15, clientX: cx, clientY: cy }] }));
   t.mock.timers.tick(3000);
   assert.equal(h.roleVideo.chargeSnapshot(8000).phase, "bursting");
+  assert.equal(h.createdVideos.length, 2, "second hold preloads during charge");
+  assert.equal(h.createdVideos[1].played, 0);
   h.store.closeSelected();
   h.animation.withTime(8050, () => h.app.render(8050));
+  assert.equal(h.createdVideos[1].destroyed, 1, "closing sheet mid-burst destroys preloaded video");
+  assert.equal(h.roleVideo.preloadSnapshot().active, false);
   t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS);
   assert.equal(h.roleVideo.isActive(), false, "closing sheet mid-burst must not open video");
-  assert.equal(h.createdVideos.length, 1);
+  assert.equal(h.createdVideos.length, 2);
 
-  // Locked role (owned: false) never displays hint and cannot trigger video.
+  // Locked role (owned: false) never displays hint and cannot trigger video or preload.
   const locked = { ...roles[3], owned: false, times: 0 };
   h.store.state.selected = locked;
   h.ops.length = 0;
@@ -393,7 +435,7 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
   h.app.onTouchStart({ touches: [{ identifier: 11, clientX: cx, clientY: cy }] });
   t.mock.timers.tick(3500);
   assert.equal(h.roleVideo.isActive(), false, "locked role cannot play video via long press");
-  assert.equal(h.createdVideos.length, 1);
+  assert.equal(h.createdVideos.length, 2);
   h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 11, clientX: cx, clientY: cy }] });
 });
 
@@ -536,6 +578,106 @@ test("video load error retries once, ignores AbortError/empty-src, relaxes ready
   assert.deepEqual(fallbackToasts, ["视频没加载出来，等会儿再试试"]);
 });
 
+test("charge preload: buffered ready state transfers immediately on open, preload errors fail silently with fresh fallback, and onHide cleans up preload", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = createHarness();
+  const rect = { x: 47, y: 196, w: 280, h: 420, r: 18 };
+  const toasts = [];
+  const shenhuo = roles[0];
+
+  Object.assign(h.store.state, {
+    tab: "today",
+    status: "ready",
+    draw: { date: "2026-12-16", seed: "preload-1", role: shenhuo, tasks: [] },
+    anim: { kind: "" },
+    selected: null,
+  });
+
+  // 1) Preload becomes ready during 3s hold -> open() adopts it with ready=true immediately and ended auto-closes.
+  h.roleVideo.beginCharge({ role: shenhuo, source: "today", rect }, 1000);
+  t.mock.timers.tick(h.roleVideo.PRELOAD_DELAY_MS - 1);
+  assert.equal(h.createdVideos.length, 0, "no preload before delay threshold");
+  t.mock.timers.tick(1);
+  assert.equal(h.createdVideos.length, 1);
+  const pre0 = h.createdVideos[0];
+  assert.equal(pre0.options.autoplay, false);
+  assert.equal(pre0.options.loop, false);
+  assert.equal(pre0.options.hidden, true);
+  assert.equal(pre0.played, 0);
+
+  pre0.emit("canplay");
+  assert.equal(h.roleVideo.preloadSnapshot().ready, true);
+  assert.equal(h.roleVideo.isActive(), false);
+
+  h.roleVideo.burstCharge({ role: shenhuo, source: "today", rect }, 4000);
+  h.roleVideo.finishBurst();
+  assert.equal(h.roleVideo.open({
+    role: shenhuo,
+    source: "today",
+    rect,
+    onErrorToast: (msg) => toasts.push(msg),
+  }), true);
+  assert.equal(h.createdVideos.length, 1, "adopts preloaded instance");
+  assert.equal(h.roleVideo.snapshot().ready, true, "pre-buffered video is immediately ready without waiting");
+  assert.equal(pre0.x, Math.round(rect.x));
+  assert.equal(pre0.y, Math.round(rect.y));
+  assert.equal(pre0.played, 1);
+  // Timeout does not fire because already ready.
+  t.mock.timers.tick(30000);
+  assert.equal(h.roleVideo.isActive(), true);
+  // Playback ends -> auto-closes cleanly.
+  pre0.emit("ended");
+  assert.equal(h.roleVideo.isActive(), false);
+  assert.equal(pre0.destroyed, 1);
+  assert.equal(toasts.length, 0);
+
+  // 2) Preload error during charge silently discards broken preload (no toast) and open() falls back to fresh player.
+  h.roleVideo.beginCharge({ role: shenhuo, source: "today", rect }, 5000);
+  t.mock.timers.tick(h.roleVideo.PRELOAD_DELAY_MS);
+  assert.equal(h.createdVideos.length, 2);
+  const preErr = h.createdVideos[1];
+  preErr.emit("error", { code: 2, errMsg: "transient preload error" });
+  assert.equal(preErr.destroyed, 1, "errored preload is destroyed silently");
+  assert.equal(h.roleVideo.preloadSnapshot().active, false);
+  assert.equal(toasts.length, 0, "preload error never shows toast during charge");
+
+  assert.equal(h.roleVideo.open({
+    role: shenhuo,
+    source: "today",
+    rect,
+    onErrorToast: (msg) => toasts.push(msg),
+  }), true);
+  assert.equal(h.createdVideos.length, 3, "open creates fresh player when preload failed");
+  assert.equal(h.createdVideos[2].options.autoplay, true);
+  assert.equal(h.createdVideos[2].options.loop, false);
+  assert.equal(h.createdVideos[2].played, 1);
+  h.roleVideo.close();
+
+  // 3) Mini-game onHide during charge destroys preloaded video cleanly with no residue.
+  h.app.start();
+  const vp = h.env.viewport();
+  Object.assign(h.store.state, {
+    tab: "today",
+    status: "ready",
+    draw: { date: "2026-12-16", seed: "hide-preload", role: shenhuo, tasks: [] },
+    anim: { kind: "" },
+    selected: null,
+  });
+  h.animation.withTime(9000, () => h.app.render(9000));
+  const cardRect = h.todayCard.rect(vp);
+  h.animation.withTime(9000, () => h.app.onTouchStart({
+    touches: [{ identifier: 77, clientX: cardRect.x + cardRect.w / 2, clientY: cardRect.y + cardRect.h / 2 }],
+  }));
+  t.mock.timers.tick(1000);
+  assert.equal(h.createdVideos.length, 4);
+  const preHide = h.createdVideos[3];
+  assert.equal(preHide.destroyed, 0);
+  for (const fn of h.hideListeners) fn();
+  assert.equal(preHide.destroyed, 1, "onHide destroys preloaded video");
+  assert.equal(h.roleVideo.preloadSnapshot().active, false);
+  assert.equal(h.roleVideo.isActive(), false);
+});
+
 test("app.start triggers one-time unlock toast on reveal finish and onHide destroys active video", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createHarness();
@@ -626,6 +768,7 @@ test("web wx-bridge createVideo creates HTML video overlay, handles muted autopl
       duration: 5,
       classList: {
         add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
         has: (c) => classes.has(c),
       },
       setAttribute: (k, v) => attrs.set(k, String(v)),
@@ -779,7 +922,7 @@ test("web wx-bridge createVideo creates HTML video overlay, handles muted autopl
     videoEl.dispatch("error");
     assert.equal(errors, 2, "error after destroy must be ignored");
 
-    // Default muted is true when options.muted is omitted.
+    // Default muted is true and loop is false when omitted.
     const vDefaultMuted = globalThis.wx.createVideo({
       x: 10, y: 20, width: 200, height: 300,
       src: "https://roles-api.keyseek.online/videos/role-shenhuo.mp4",
@@ -787,8 +930,50 @@ test("web wx-bridge createVideo creates HTML video overlay, handles muted autopl
     const layer2 = surface.children[surface.children.length - 1];
     assert.equal(layer2.children[0].muted, true);
     assert.equal(layer2.children[0].defaultMuted, true);
+    assert.equal(layer2.children[0].loop, false);
     assert.equal(vDefaultMuted.muted, true);
     vDefaultMuted.destroy();
+
+    // Hidden preload mode: mounts with .is-hidden, does not autoplay, ignores taps while hidden,
+    // keeps video hidden even after canplay until setVisible(true), and fires onEnded.
+    const vPre = globalThis.wx.createVideo({
+      x: -4000, y: -4000, width: 280, height: 420, borderRadius: 18,
+      src: "https://roles-api.keyseek.online/videos/role-shenhuo.mp4",
+      controls: false, loop: false, autoplay: false, muted: true, hidden: true,
+    });
+    const preLayer = surface.children[surface.children.length - 1];
+    const preVideoEl = preLayer.children[0];
+    assert.equal(preLayer.classList.has("is-hidden"), true);
+    assert.equal(preLayer.getAttribute("aria-hidden"), "true");
+    assert.equal(preVideoEl.loop, false);
+    assert.equal(preVideoEl.playCalls, 0);
+
+    let preTaps = 0;
+    let preEnded = 0;
+    vPre.onTap(() => preTaps++);
+    vPre.onEnded(() => preEnded++);
+    preLayer.dispatch("pointerdown");
+    preLayer.dispatch("pointerup");
+    assert.equal(preTaps, 0, "hidden preload layer must not intercept taps");
+
+    preVideoEl.dispatch("canplay");
+    assert.equal(preVideoEl.classList.has("is-ready"), false, "buffered video stays hidden until revealed");
+    assert.equal(preVideoEl.playCalls, 0, "canplay during preload does not auto-start playback");
+
+    vPre.setRect({ x: 47, y: 196, width: 280, height: 420, radius: 18 });
+    vPre.setVisible(true);
+    assert.equal(preLayer.classList.has("is-hidden"), false);
+    assert.equal(preLayer.getAttribute("aria-hidden"), undefined);
+    assert.equal(preVideoEl.classList.has("is-ready"), true, "already-buffered video reveals immediately");
+    assert.equal(preVideoEl.style.left, "47px");
+    assert.equal(preVideoEl.style.top, "196px");
+
+    vPre.play();
+    assert.equal(preVideoEl.playCalls, 1);
+    preVideoEl.dispatch("ended");
+    assert.equal(preEnded, 1);
+    vPre.destroy();
+    assert.equal(surface.children.includes(preLayer), false);
   } finally {
     globalThis.document = prevDoc;
     globalThis.wx = prevWx;
@@ -814,7 +999,7 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
       clientHeight: 812,
       width: 750,
       height: 1624,
-      classList: { add: (c) => classes.add(c), has: (c) => classes.has(c) },
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), has: (c) => classes.has(c) },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k),
       removeAttribute: (k) => { attrs.delete(k); if (k === "src") el.src = ""; },
@@ -901,19 +1086,29 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     t.mock.timers.tick(3500);
     assert.equal(roleVideo.isActive(), false);
 
-    // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) triggers 3s charge + burst -> video.
+    // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) preloads during 3s charge, bursts -> reveals & plays video once.
     canvas.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
     t.mock.timers.tick(2999);
     assert.equal(roleVideo.isActive(), false);
+    const preloadLayer = surface.children.find((c) => c.className === "role-video-layer");
+    assert.ok(preloadLayer, "preload video layer mounted hidden during 3s charge");
+    assert.equal(preloadLayer.classList.has("is-hidden"), true);
+    assert.equal(preloadLayer.children[0].loop, false);
+    preloadLayer.children[0].dispatch("canplay");
+    assert.equal(preloadLayer.children[0].classList.has("is-ready"), false, "remains hidden until burst finishes");
     t.mock.timers.tick(1);
     assert.equal(roleVideo.isActive(), false, "enters burst phase before opening video");
     assert.equal(roleVideo.chargeSnapshot().phase, "bursting");
     t.mock.timers.tick(roleVideo.CHARGE_BURST_MS);
     assert.equal(roleVideo.isActive(), true, "mouse pointerdown 3s + burst opens Shenhuo video");
+    assert.equal(roleVideo.snapshot().ready, true, "preloaded video opens immediately ready");
     assert.equal(roleVideo.snapshot().src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
     const layer = surface.children.find((c) => c.className === "role-video-layer");
-    assert.ok(layer);
+    assert.equal(layer, preloadLayer, "reuses the exact preloaded DOM layer");
+    assert.equal(layer.classList.has("is-hidden"), false);
+    assert.equal(layer.children[0].classList.has("is-ready"), true);
     assert.equal(layer.children[0].muted, true);
+    assert.equal(layer.children[0].loop, false);
 
     // Release pointer on window (simulating release over video overlay without pointer capture).
     winTarget.dispatch("pointerup", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
@@ -923,8 +1118,9 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     layer.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 2, clientX: cx, clientY: cy });
     layer.dispatch("pointerup", { pointerType: "mouse", button: 0, pointerId: 2, clientX: cx, clientY: cy });
     assert.equal(roleVideo.isActive(), false);
+    assert.equal(surface.children.includes(layer), false);
 
-    // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 3s + burst long press.
+    // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 3s + burst long press, and ended auto-closes cleanly.
     t.mock.timers.tick(100);
     canvas.dispatch("mousedown", { button: 0, clientX: cx, clientY: cy });
     t.mock.timers.tick(3000);
@@ -933,7 +1129,11 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     assert.equal(roleVideo.isActive(), true, "mousedown fallback 3s + burst opens Shenhuo video");
     winTarget.dispatch("mouseup", { button: 0, clientX: cx, clientY: cy });
     assert.equal(roleVideo.isActive(), true);
-    roleVideo.close();
+    const layerEnd = surface.children.find((c) => c.className === "role-video-layer");
+    assert.ok(layerEnd);
+    layerEnd.children[0].dispatch("ended");
+    assert.equal(roleVideo.isActive(), false, "ended event auto-closes Web preview video");
+    assert.equal(surface.children.includes(layerEnd), false, "ended removes video overlay from DOM");
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

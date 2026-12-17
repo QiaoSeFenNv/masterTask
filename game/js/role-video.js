@@ -18,12 +18,15 @@ var LONG_PRESS_MOVE_PX = 10;
 var CHARGE_BURST_MS = 280;
 var CHARGE_DISSIPATE_MS = 320;
 var CHARGE_MIN_DISSIPATE_P = 0.02;
+var PRELOAD_DELAY_MS = 300;
 var LOAD_TIMEOUT_MS = 20000;
 var ERROR_TOAST = "视频没加载出来，等会儿再试试";
 var HINT_SEEN_KEY = "role_video_hint_seen";
 
 var active = null;
 var charge = null;
+var preload = null;
+var preloadTimerId = null;
 
 function copyRect(rect) {
   if (!rect || !rect.w || !rect.h) return null;
@@ -51,9 +54,11 @@ function beginCharge(target, nowMs) {
   if (!target || !canPlay(target.role)) return false;
   var rect = copyRect(typeof target.getRect === "function" ? target.getRect() : target.rect);
   if (!rect) return false;
+  cancelPreload();
   var t = nowMs == null ? animation.now() : nowMs;
   charge = {
     phase: "charging",
+    role: target.role,
     roleId: target.role.id,
     source: target.source || "",
     getRect: typeof target.getRect === "function" ? target.getRect : null,
@@ -63,6 +68,7 @@ function beginCharge(target, nowMs) {
     dissipateAt: 0,
     fromP: 0,
   };
+  schedulePreload(target.role);
   return true;
 }
 
@@ -74,6 +80,7 @@ function burstCharge(target, nowMs) {
     if (!rect) return false;
     charge = {
       phase: "bursting",
+      role: target.role,
       roleId: target.role.id,
       source: target.source || "",
       getRect: typeof target.getRect === "function" ? target.getRect : null,
@@ -83,22 +90,29 @@ function burstCharge(target, nowMs) {
       dissipateAt: 0,
       fromP: 1,
     };
+    startPreload(target.role, rect);
     return true;
   }
-  resolveChargeRect(charge);
+  var resolvedRect = resolveChargeRect(charge);
   charge.phase = "bursting";
   charge.burstAt = t;
   charge.fromP = 1;
+  var burstRole = (target && target.role) || charge.role;
+  if (burstRole && resolvedRect) startPreload(burstRole, resolvedRect);
   return true;
 }
 
 function cancelCharge(dissipate, nowMs) {
+  if (!dissipate) {
+    cancelPreload();
+  }
   if (!charge) return false;
   if (!dissipate) {
     charge = null;
     return true;
   }
   if (charge.phase !== "charging") return false;
+  cancelPreload();
   var t = nowMs == null ? animation.now() : nowMs;
   var p = animation.progress(charge.startAt, LONG_PRESS_MS, t);
   if (p < CHARGE_MIN_DISSIPATE_P) {
@@ -236,6 +250,18 @@ function snapshot() {
   };
 }
 
+function preloadSnapshot() {
+  if (!preload || preload.state !== "preloading") {
+    return { active: false, roleId: "", ready: false, src: "" };
+  }
+  return {
+    active: true,
+    roleId: preload.roleId,
+    ready: preload.ready,
+    src: preload.src,
+  };
+}
+
 function toPixelRect(rect) {
   var k = env.scale();
   var radius = rect.r != null ? rect.r : Math.round(18 * rect.w / 280);
@@ -246,6 +272,23 @@ function toPixelRect(rect) {
     height: Math.round(rect.h * k),
     radius: Math.max(0, Math.round(radius * k)),
   };
+}
+
+function setVideoRect(video, px) {
+  if (!video || !px) return false;
+  try {
+    if (typeof video.setRect === "function") {
+      video.setRect(px);
+    } else {
+      video.x = px.x;
+      video.y = px.y;
+      video.width = px.width;
+      video.height = px.height;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function destroyVideo(video) {
@@ -261,6 +304,32 @@ function destroyVideo(video) {
   } catch (e) {}
 }
 
+function clearPreloadTimer() {
+  if (preloadTimerId != null) {
+    clearTimeout(preloadTimerId);
+    preloadTimerId = null;
+  }
+}
+
+function discardPreload(entry) {
+  if (!entry) return;
+  if (preload === entry) preload = null;
+  if (entry.state === "destroyed") return;
+  entry.state = "destroyed";
+  var v = entry.video;
+  entry.video = null;
+  destroyVideo(v);
+}
+
+function cancelPreload() {
+  clearPreloadTimer();
+  if (preload) {
+    discardPreload(preload);
+    return true;
+  }
+  return false;
+}
+
 function clearTimer(session) {
   if (session && session.timerId != null) {
     clearTimeout(session.timerId);
@@ -272,6 +341,7 @@ function close() {
   if (!active) return false;
   var session = active;
   active = null;
+  if (session.entry) session.entry.state = "destroyed";
   clearTimer(session);
   destroyVideo(session.video);
   if (typeof session.onStateChange === "function") {
@@ -373,58 +443,184 @@ function handleVideoError(session, err) {
   failSession(session);
 }
 
+function createVideoPlayer(src, px, opts) {
+  var w = null;
+  try { w = env.getWx(); } catch (e) { w = null; }
+  if (!w || typeof w.createVideo !== "function") return null;
+  var isPreload = Boolean(opts && opts.preload);
+  var createOpts = {
+    x: isPreload ? -Math.max(4000, px.width * 2) : px.x,
+    y: isPreload ? -Math.max(4000, px.height * 2) : px.y,
+    width: px.width,
+    height: px.height,
+    src: src,
+    controls: false,
+    showCenterPlayBtn: false,
+    showProgress: false,
+    showProgressInControlMode: false,
+    enableProgressGesture: false,
+    enablePlayGesture: false,
+    autoplay: !isPreload,
+    loop: false,
+    objectFit: "cover",
+    muted: true,
+    obeyMuteSwitch: false,
+    backgroundColor: "#0c1119",
+    borderRadius: px.radius,
+  };
+  if (isPreload) createOpts.hidden = true;
+  try {
+    return w.createVideo(createOpts);
+  } catch (e) {
+    return null;
+  }
+}
+
+function markSessionReady(session) {
+  if (!session || active !== session || session.ready) return;
+  session.ready = true;
+  clearTimer(session);
+  if (typeof session.onStateChange === "function") {
+    try { session.onStateChange(); } catch (e) {}
+  }
+}
+
+function bindVideoEntry(entry) {
+  var video = entry.video;
+  function onMediaReady() {
+    if (entry.state === "destroyed") return;
+    entry.ready = true;
+    if (entry.state === "active") markSessionReady(entry.session);
+  }
+  function onPlaybackActive() {
+    if (entry.state === "active") {
+      entry.ready = true;
+      markSessionReady(entry.session);
+    }
+  }
+  if (typeof video.onPlay === "function") video.onPlay(onPlaybackActive);
+  if (typeof video.onTimeUpdate === "function") video.onTimeUpdate(onPlaybackActive);
+  if (typeof video.onLoadedData === "function") video.onLoadedData(onMediaReady);
+  if (typeof video.onCanplay === "function") video.onCanplay(onMediaReady);
+  if (typeof video.onCanPlay === "function") video.onCanPlay(onMediaReady);
+  if (typeof video.onEnded === "function") {
+    video.onEnded(function () {
+      if (entry.state === "active" && active === entry.session) close();
+    });
+  }
+  if (typeof video.onError === "function") {
+    video.onError(function (err) {
+      if (entry.state === "destroyed") return;
+      if (entry.state === "preloading") {
+        if (!isIgnorableError(err, entry)) discardPreload(entry);
+        return;
+      }
+      if (entry.state === "active") handleVideoError(entry.session, err);
+    });
+  }
+  if (typeof video.onTap === "function") {
+    video.onTap(function () {
+      if (entry.state === "active" && active === entry.session) close();
+    });
+  }
+}
+
+function startPreload(role, rect) {
+  clearPreloadTimer();
+  if (active || !canPlay(role) || !rect || !rect.w || !rect.h) return false;
+  var src = config.videoUrl(role.id);
+  if (!src) return false;
+  if (preload && preload.state === "preloading" && preload.roleId === role.id && preload.src === src && preload.video) {
+    return true;
+  }
+  cancelPreload();
+  var px = toPixelRect(rect);
+  var video = createVideoPlayer(src, px, { preload: true });
+  if (!video) return false;
+  var entry = {
+    state: "preloading",
+    roleId: role.id,
+    src: src,
+    video: video,
+    ready: false,
+    session: null,
+  };
+  preload = entry;
+  try {
+    bindVideoEntry(entry);
+  } catch (e) {
+    discardPreload(entry);
+    return false;
+  }
+  return preload === entry;
+}
+
+function schedulePreload(role) {
+  clearPreloadTimer();
+  if (!role || !role.id) return;
+  var roleId = role.id;
+  preloadTimerId = setTimeout(function () {
+    preloadTimerId = null;
+    if (!charge || charge.phase !== "charging" || charge.roleId !== roleId || active) return;
+    var rect = resolveChargeRect(charge);
+    if (!rect) return;
+    startPreload(charge.role || role, rect);
+  }, PRELOAD_DELAY_MS);
+  if (preloadTimerId && typeof preloadTimerId.unref === "function") {
+    preloadTimerId.unref();
+  }
+}
+
 function open(opts) {
   var options = opts || {};
   var role = options.role;
   var rect = options.rect;
   if (!canPlay(role) || !rect || !rect.w || !rect.h) return false;
 
+  var src = config.videoUrl(role.id);
+  if (!src) {
+    charge = null;
+    cancelPreload();
+    close();
+    if (typeof options.onErrorToast === "function") options.onErrorToast(ERROR_TOAST);
+    return false;
+  }
+
+  clearPreloadTimer();
+  var reusedEntry = null;
+  if (preload && preload.state === "preloading" && preload.roleId === role.id && preload.src === src && preload.video) {
+    reusedEntry = preload;
+    preload = null;
+  } else {
+    cancelPreload();
+  }
+
   charge = null;
   close();
 
-  var src = config.videoUrl(role.id);
-  if (!src) {
-    if (typeof options.onErrorToast === "function") options.onErrorToast(ERROR_TOAST);
-    return false;
-  }
-
-  var w = null;
-  try { w = env.getWx(); } catch (e) { w = null; }
-  if (!w || typeof w.createVideo !== "function") {
-    if (typeof options.onErrorToast === "function") options.onErrorToast(ERROR_TOAST);
-    return false;
-  }
-
   var px = toPixelRect(rect);
-  var video = null;
-  try {
-    video = w.createVideo({
-      x: px.x,
-      y: px.y,
-      width: px.width,
-      height: px.height,
-      src: src,
-      controls: false,
-      showCenterPlayBtn: false,
-      showProgress: false,
-      showProgressInControlMode: false,
-      enableProgressGesture: false,
-      enablePlayGesture: false,
-      autoplay: true,
-      loop: true,
-      objectFit: "cover",
-      muted: true,
-      obeyMuteSwitch: false,
-      backgroundColor: "#0c1119",
-      borderRadius: px.radius,
-    });
-  } catch (e) {
-    video = null;
-  }
+  var entry = reusedEntry;
+  var video = entry ? entry.video : null;
 
-  if (!video) {
-    if (typeof options.onErrorToast === "function") options.onErrorToast(ERROR_TOAST);
-    return false;
+  if (entry && video) {
+    setVideoRect(video, px);
+    if (typeof video.setVisible === "function") {
+      try { video.setVisible(true); } catch (e) {}
+    }
+  } else {
+    video = createVideoPlayer(src, px, { preload: false });
+    if (!video) {
+      if (typeof options.onErrorToast === "function") options.onErrorToast(ERROR_TOAST);
+      return false;
+    }
+    entry = {
+      state: "active",
+      roleId: role.id,
+      src: src,
+      video: video,
+      ready: false,
+      session: null,
+    };
   }
 
   var timeoutMs = typeof options.timeoutMs === "number" && options.timeoutMs > 0
@@ -439,7 +635,8 @@ function open(opts) {
     rect: Object.assign({}, rect),
     src: src,
     video: video,
-    ready: false,
+    entry: entry,
+    ready: Boolean(reusedEntry && reusedEntry.ready),
     retried: false,
     timeoutMs: timeoutMs,
     retryWaitMs: retryWaitMs,
@@ -447,48 +644,33 @@ function open(opts) {
     onStateChange: options.onStateChange || null,
     onErrorToast: options.onErrorToast || null,
   };
+  entry.session = session;
+  entry.state = "active";
   active = session;
 
-  function markReady() {
-    if (active !== session || session.ready) return;
-    session.ready = true;
-    clearTimer(session);
-    if (typeof session.onStateChange === "function") {
-      try { session.onStateChange(); } catch (e) {}
-    }
-  }
-
-  try {
-    if (typeof video.onPlay === "function") video.onPlay(markReady);
-    if (typeof video.onTimeUpdate === "function") video.onTimeUpdate(markReady);
-    if (typeof video.onLoadedData === "function") video.onLoadedData(markReady);
-    if (typeof video.onCanplay === "function") video.onCanplay(markReady);
-    if (typeof video.onCanPlay === "function") video.onCanPlay(markReady);
-    if (typeof video.onError === "function") {
-      video.onError(function (err) { handleVideoError(session, err); });
-    }
-    if (typeof video.onTap === "function") {
-      video.onTap(function () {
-        if (active === session) close();
-      });
-    }
-  } catch (e) {
-    failSession(session);
-    return false;
-  }
-
-  scheduleTimer(session, firstWaitMs, function () {
-    if (!session.retried) {
-      retrySession(session);
-      if (active === session && !session.ready) {
-        scheduleTimer(session, retryWaitMs, function () {
-          failSession(session);
-        });
-      }
-    } else {
+  if (!reusedEntry) {
+    try {
+      bindVideoEntry(entry);
+    } catch (e) {
       failSession(session);
+      return false;
     }
-  });
+  }
+
+  if (!session.ready) {
+    scheduleTimer(session, firstWaitMs, function () {
+      if (!session.retried) {
+        retrySession(session);
+        if (active === session && !session.ready) {
+          scheduleTimer(session, retryWaitMs, function () {
+            failSession(session);
+          });
+        }
+      } else {
+        failSession(session);
+      }
+    });
+  }
 
   tryPlay(session, false);
 
@@ -501,21 +683,7 @@ function open(opts) {
 function updateRect(rect) {
   if (!active || !rect || !rect.w || !rect.h) return false;
   active.rect = Object.assign({}, rect);
-  var px = toPixelRect(rect);
-  var v = active.video;
-  try {
-    if (typeof v.setRect === "function") {
-      v.setRect(px);
-    } else {
-      v.x = px.x;
-      v.y = px.y;
-      v.width = px.width;
-      v.height = px.height;
-    }
-    return true;
-  } catch (e) {
-    return false;
-  }
+  return setVideoRect(active.video, toPixelRect(rect));
 }
 
 function paintOverlay(vp) {
@@ -588,12 +756,14 @@ module.exports = {
   LONG_PRESS_MOVE_PX: LONG_PRESS_MOVE_PX,
   CHARGE_BURST_MS: CHARGE_BURST_MS,
   CHARGE_DISSIPATE_MS: CHARGE_DISSIPATE_MS,
+  PRELOAD_DELAY_MS: PRELOAD_DELAY_MS,
   LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS,
   ERROR_TOAST: ERROR_TOAST,
   HINT_SEEN_KEY: HINT_SEEN_KEY,
   canPlay: canPlay,
   isActive: isActive,
   snapshot: snapshot,
+  preloadSnapshot: preloadSnapshot,
   toPixelRect: toPixelRect,
   open: open,
   close: close,
