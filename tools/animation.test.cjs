@@ -1269,3 +1269,192 @@ test("reveal stage and today card render role lines and fill the lower half of t
   todayCard.reset();
 });
 
+test("tearStripPose detaches cleanly, flings upper-right with curl/tumble at full opacity, and mirrors left swipes", () => {
+  const layout = require("../game/js/layout.js");
+  const packview = require("../game/js/packview.js");
+  const flyMs = packview.TEAR_STRIP_FLY_MS;
+  assert.ok(flyMs >= 420 && flyMs <= 650);
+
+  for (const vp of [
+    { width: 375, height: 812, safeTop: 44, safeBottom: 34 },
+    { width: 375, height: 540, safeTop: 0, safeBottom: 0 },
+  ]) {
+    const packet = pack.tearRect(layout.contentTop(vp), vp);
+    // Exact handoff continuity from p=1 interactive peel to detached t=0.
+    const peelEnd = packview.tearStripPose(packet, 1, 1, 0, false, 8, false);
+    const launch = packview.tearStripPose(packet, 1, 1, 0, true, 8, false);
+    assert.equal(peelEnd.active, true);
+    assert.equal(launch.active, true);
+    for (const k of ["x", "y", "rotDeg", "rollRad", "curl", "scaleX", "scaleY", "skewX", "back", "opacity"]) {
+      assert.equal(launch[k], peelEnd[k], `handoff mismatch on ${k}`);
+    }
+
+    // Default / right swipe flings monotonically upper-right with curl, rotation, skew, and full opacity.
+    let prevX = launch.x;
+    let prevY = launch.y;
+    let prevRot = launch.rotDeg;
+    let sawBack = false;
+    let sawSkew = false;
+    for (let ms = 16; ms < flyMs; ms += 16) {
+      const f = packview.tearStripPose(packet, 1, 1, ms, true, 8, false);
+      assert.equal(f.active, true);
+      assert.equal(f.offscreen, false);
+      assert.equal(f.opacity, 1, `strip must stay opaque instead of fading mid-screen at ${ms}ms`);
+      assert.ok(f.x > prevX, `strip x must move rightward at ${ms}ms`);
+      assert.ok(f.y < prevY, `strip y must move upward at ${ms}ms`);
+      assert.ok(f.rotDeg > prevRot, `strip rotDeg must whip clockwise at ${ms}ms`);
+      assert.ok(f.curl >= peelEnd.curl - 1e-9 && f.curl <= 1 + 1e-9);
+      assert.ok(f.scaleY >= 0.14 - 1e-9 && f.scaleY <= 1 + 1e-9);
+      if (f.back && f.x < 420) sawBack = true;
+      if (Math.abs(f.skewX) > 0.05) sawSkew = true;
+      prevX = f.x;
+      prevY = f.y;
+      prevRot = f.rotDeg;
+    }
+    assert.equal(sawBack, true, "strip should flip over to flash its foil underside before exiting upper-right");
+    assert.equal(sawSkew, true, "strip should carry aerodynamic skew while tumbling");
+
+    // Fully exits viewport by flyMs and stops drawing.
+    const end = packview.tearStripPose(packet, 1, 1, flyMs, true, 8, false);
+    assert.equal(end.active, false);
+    assert.equal(end.offscreen, true);
+    assert.ok(end.x > layout.W + packet.w * 0.45, `strip must exit right edge, got x=${end.x}`);
+    assert.ok(end.y < -end.h * 0.5, `strip must exit top edge, got y=${end.y}`);
+  }
+
+  // Left swipe mirrors cleanly to upper-left.
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const packet = pack.tearRect(layout.contentTop(vp), vp);
+  const leftStart = packview.tearStripPose(packet, 1, -1, 0, true, -8, false);
+  const leftMid = packview.tearStripPose(packet, 1, -1, 180, true, -8, false);
+  const leftEnd = packview.tearStripPose(packet, 1, -1, flyMs, true, -8, false);
+  assert.ok(leftMid.x < leftStart.x && leftMid.y < leftStart.y);
+  assert.ok(leftMid.rotDeg < leftStart.rotDeg);
+  assert.ok(leftEnd.x < -packet.w * 0.45 && leftEnd.y < -leftEnd.h * 0.5);
+
+  // Reduced motion glides off-screen gently without rapid 3D tumble or skew.
+  const redMid = packview.tearStripPose(packet, 1, 1, 200, true, 8, true);
+  assert.equal(redMid.active, true);
+  assert.equal(redMid.opacity, 1);
+  assert.equal(redMid.rollRad, 0);
+  assert.equal(redMid.back, false);
+  assert.equal(redMid.skewX, 0);
+  assert.ok(redMid.x > leftStart.x && redMid.y < leftStart.y);
+});
+
+test("both PAG and Canvas fallback render the curling upper-right flying strip while keeping seam blue line and flash", () => {
+  const layout = require("../game/js/layout.js");
+  const tearTemplate = require("../game/js/pag-tear-template.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+  const ops = [];
+  const events = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 0.9,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate(x, y) { ops.push(["translate", x, y, this.globalAlpha]); },
+    rotate(rad) { ops.push(["rotate", rad]); },
+    transform(a, b, c, d, e, f) { ops.push(["transform", a, b, c, d, e, f]); },
+    scale(sx, sy) { ops.push(["scale", sx, sy]); },
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo(...args) { ops.push(["quad", ...args]); },
+    closePath() {},
+    clip() {},
+    rect() {},
+    fillRect() {},
+    stroke() { ops.push(["stroke", this.strokeStyle, this.globalAlpha]); },
+    fill() { ops.push(["fill", this.fillStyle, this.globalAlpha]); },
+    createLinearGradient: () => ({ addColorStop() {} }),
+  };
+  const noop = () => {};
+  let packetDraws = 0;
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop, gradient: () => ({}) },
+    "./theme.js": { bodyBright: "#000" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null, cardBack: () => null },
+    "./animation.js": animation,
+    "./effects.js": {
+      halo: noop,
+      sweep: noop,
+      burst: noop,
+      tearLine: (seam, p, dir, o) => events.push({ kind: "line", p, dir, alpha: o.alpha }),
+      tearFlash: (seam, p) => events.push({ kind: "flash", p }),
+    },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": { paint: () => { events.push({ kind: "pag" }); return true; } },
+    "./pag-tear-template.js": tearTemplate,
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: (c, img, rect, s, opts) => {
+        if (!opts || !opts.shadowOnly) packetDraws++;
+      },
+      interior: noop,
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": tearFlight,
+    "./role-lines.js": require("../game/js/role-lines.js"),
+    "./cardface.js": { paint: noop },
+  });
+
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const packet = pack.tearRect(layout.contentTop(vp), vp);
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
+  const doneAt = BASE + 500;
+
+  for (const finishMode of ["pag", "fallback"]) {
+    const state = {
+      offer,
+      anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode, finishMs: 2200, tearDirection: 1, tilt: 8, tiltFrom: 8 },
+    };
+
+    // Early flight (90ms): front face curling + upper-right translate + full alpha + seam blue line & flash.
+    ops.length = 0; events.length = 0; packetDraws = 0;
+    const poseEarly = packview.tearStripPose(packet, 1, 1, 90, true, 8, false);
+    animation.withTime(doneAt + 90, () => packview.render(vp, state));
+    assert.equal(ctx.globalAlpha, 0.9);
+    const earlyStripTranslate = ops.find((op) => op[0] === "translate" && Math.abs(op[1] - poseEarly.x) < 1e-6 && Math.abs(op[2] - poseEarly.y) < 1e-6);
+    assert.ok(earlyStripTranslate, `${finishMode} must draw detached strip at upper-right early pose`);
+    assert.ok(Math.abs(earlyStripTranslate[3] - 0.9) < 1e-9, `${finishMode} keeps strip at full base opacity`);
+    assert.ok(ops.some((op) => op[0] === "quad"), `${finishMode} draws curved curling strip`);
+    assert.ok(ops.some((op) => op[0] === "transform"), `${finishMode} applies aerodynamic skew`);
+    assert.ok(packetDraws >= 1, `${finishMode} paints real packet top artwork on front strip`);
+    assert.ok(events.some((e) => e.kind === "line") && events.some((e) => e.kind === "flash"), `${finishMode} preserves boosted seam blue line and flash`);
+
+    // Mid-flight (240ms): strip has moved further upper-right and flipped to foil underside.
+    ops.length = 0; events.length = 0; packetDraws = 0;
+    const poseMid = packview.tearStripPose(packet, 1, 1, 240, true, 8, false);
+    assert.equal(poseMid.back, true);
+    animation.withTime(doneAt + 240, () => packview.render(vp, state));
+    assert.equal(ctx.globalAlpha, 0.9);
+    const midStripTranslate = ops.find((op) => op[0] === "translate" && Math.abs(op[1] - poseMid.x) < 1e-6 && Math.abs(op[2] - poseMid.y) < 1e-6);
+    assert.ok(midStripTranslate, `${finishMode} must draw flipped foil strip further upper-right`);
+    assert.ok(midStripTranslate[1] > earlyStripTranslate[1] && midStripTranslate[2] < earlyStripTranslate[2]);
+    assert.ok(ops.some((op) => op[0] === "quad"), `${finishMode} keeps curved silhouette on foil back`);
+    if (finishMode === "pag") assert.equal(packetDraws, 0, "flipped foil back paints silver lining instead of front artwork");
+
+    // Post-exit: strip has left viewport completely and is no longer drawn.
+    ops.length = 0; packetDraws = 0;
+    animation.withTime(doneAt + packview.TEAR_STRIP_FLY_MS + 20, () => packview.render(vp, state));
+    assert.equal(ctx.globalAlpha, 0.9);
+    if (finishMode === "pag") {
+      assert.equal(packetDraws, 0);
+      assert.equal(ops.filter((op) => op[0] === "quad").length, 0);
+    }
+  }
+});
+
+

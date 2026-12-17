@@ -72,8 +72,8 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   if(!c)throw new Error('PAG tear atlas 2D context is unavailable');
   slots.forEach(function(slot){
     var texture=slot.texture;
-    // 卡牌抽出与撕口闪光统一由主 Canvas 屏幕坐标绘制，避免舞台缩放导致卡尺码跳变或整屏雾感。
-    if(texture.name==='card-back'||texture.name==='series-glow')return;
+    // 卡牌抽出、封口条甩飞与撕口闪光统一由主 Canvas 屏幕坐标绘制，避免舞台裁剪、尺码跳变或旧版淡出。
+    if(texture.name==='card-back'||texture.name==='series-glow'||texture.name.indexOf('strip-')===0)return;
     c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
     c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
     textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap,cardBack);

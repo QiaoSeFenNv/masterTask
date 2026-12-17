@@ -129,3 +129,61 @@ test('main Canvas composites a stable PAG snapshot while the next GL flush is in
   assert.deepEqual(drawn,[snapshot,snapshot]);assert.ok(!drawn.includes(live),'Do not copy a WebGL buffer that is still being written');
   gate.resolve();await c.settled();await c.release();
 });
+
+test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image slots and 5 pose controls intact',async()=>{
+  const vm=require('node:vm');
+  const painted=[],replaced=[];
+  const make2dCtx=(w,h)=>({
+    globalCompositeOperation:'source-over',
+    save(){},restore(){},setTransform(){},beginPath(){},rect(){},clip(){},drawImage(){},clearRect(){},
+    getImageData:(x,y,gw,gh)=>({data:new Uint8ClampedArray(gw*gh*4)}),
+  });
+  const makeCanvas=(type,w,h)=>({
+    width:w,height:h,
+    getContext:()=>type==='webgl'?{getExtension:()=>null}:make2dCtx(w,h),
+  });
+  const makeMatrix=()=>({reset(){},setTranslate(){},setRotate(){},destroy(){}});
+  const makeLayer=name=>({layerName:()=>name,matrix:makeMatrix,setMatrix(){},destroy(){}});
+  const fakeFile={
+    width:()=>spec.width,height:()=>spec.height,duration:()=>spec.durationMs*1000,frameRate:()=>spec.frameRate,
+    numImages:()=>spec.textures.length,
+    getLayersByEditableIndex:(index)=>{
+      const t=spec.textures[index];
+      const count=t.name==='card-back'?spec.cardBacks:t.name==='fiber'?spec.fibers:1;
+      return {size:()=>count,get:i=>makeLayer(count>1?`${t.name}-${i}`:t.name),delete(){}};
+    },
+    replaceImage:(index,img)=>{replaced.push(index);},
+    destroy(){},
+  };
+  const fakeSdk={
+    PAGFile:{load:async()=>fakeFile},
+    PAGImage:{fromPixels:(pixels,w,h)=>({pixels,w,h,destroy(){}})},
+    PAGView:{init:async()=>({setProgress(){},flush:async()=>true,destroy(){}})},
+  };
+  const src=await fs.readFile(path.join(__dirname,'../game/js/pag-tear-runtime.js'),'utf8');
+  const mod={exports:{}};
+  const stubRequire=id=>{
+    if(id==='./env.js')return {getWx:()=>({}),size:()=>({pixelRatio:1})};
+    if(id==='./pag-runtime.js')return {
+      supported:()=>true,preloadSdk:async()=>fakeSdk,
+      decodeBase64:()=>new ArrayBuffer(require('../game/data/tear-pag.js').byteLength),
+      makeCanvas,
+    };
+    if(id==='./assets.js')return {pack:()=>({width:10,height:10}),foil:()=>null,cardBack:()=>({width:10,height:10}),onLoad(){}};
+    if(id==='./tear-textures.js')return {paint:(c,name)=>{painted.push(name);}};
+    if(id==='./packet-surface.js')return {paint(){},interior(){},HEIGHT:278,DISPLAY_H:420};
+    if(id==='./tear-flight.js')return require('../game/js/tear-flight.js');
+    if(id==='./pag-tear-template.js')return spec;
+    if(id==='../data/tear-pag.js')return require('../game/data/tear-pag.js');
+    if(id==='../vendor/pag/libpag.js')return {types:{ColorType:{RGBA_8888:1},AlphaType:{Unpremultiplied:2}}};
+    throw new Error('Unexpected require: '+id);
+  };
+  vm.runInNewContext('(function(require,module,exports){'+src+'\n})',{Promise,Uint8Array,ArrayBuffer,Math,Error,setTimeout,clearTimeout})(stubRequire,mod,mod.exports);
+  const resource=await mod.exports.create(joy);
+  assert.deepEqual(painted.sort(),['fiber','packet-body','packet-mouth']);
+  assert.equal(painted.some(n=>n.startsWith('strip-')),false,'baked PAG strips stay transparent so main Canvas owns the flying curling strip');
+  assert.deepEqual(replaced,[0,1,2,3,4,5,6,7]);
+  assert.equal(resource.poseControls.length,5);
+  mod.exports.destroy(resource);
+});
+
