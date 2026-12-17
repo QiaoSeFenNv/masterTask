@@ -9,15 +9,210 @@ var env = require("./env.js");
 var config = require("./config.js");
 var draw = require("./draw.js");
 var theme = require("./theme.js");
+var animation = require("./animation.js");
+var effects = require("./effects.js");
 var roleLines = require("./role-lines.js");
 
-var LONG_PRESS_MS = 500;
+var LONG_PRESS_MS = 3000;
 var LONG_PRESS_MOVE_PX = 10;
+var CHARGE_BURST_MS = 280;
+var CHARGE_DISSIPATE_MS = 320;
+var CHARGE_MIN_DISSIPATE_P = 0.02;
 var LOAD_TIMEOUT_MS = 20000;
 var ERROR_TOAST = "视频没加载出来，等会儿再试试";
 var HINT_SEEN_KEY = "role_video_hint_seen";
 
 var active = null;
+var charge = null;
+
+function copyRect(rect) {
+  if (!rect || !rect.w || !rect.h) return null;
+  return {
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    r: rect.r,
+  };
+}
+
+function resolveChargeRect(entry) {
+  if (!entry) return null;
+  if (entry.phase !== "dissipating" && typeof entry.getRect === "function") {
+    try {
+      var fresh = copyRect(entry.getRect());
+      if (fresh) entry.rect = fresh;
+    } catch (e) {}
+  }
+  return entry.rect;
+}
+
+function beginCharge(target, nowMs) {
+  if (!target || !canPlay(target.role)) return false;
+  var rect = copyRect(typeof target.getRect === "function" ? target.getRect() : target.rect);
+  if (!rect) return false;
+  var t = nowMs == null ? animation.now() : nowMs;
+  charge = {
+    phase: "charging",
+    roleId: target.role.id,
+    source: target.source || "",
+    getRect: typeof target.getRect === "function" ? target.getRect : null,
+    rect: rect,
+    startAt: t,
+    burstAt: 0,
+    dissipateAt: 0,
+    fromP: 0,
+  };
+  return true;
+}
+
+function burstCharge(target, nowMs) {
+  var t = nowMs == null ? animation.now() : nowMs;
+  if (!charge) {
+    if (!target || !canPlay(target.role)) return false;
+    var rect = copyRect(typeof target.getRect === "function" ? target.getRect() : target.rect);
+    if (!rect) return false;
+    charge = {
+      phase: "bursting",
+      roleId: target.role.id,
+      source: target.source || "",
+      getRect: typeof target.getRect === "function" ? target.getRect : null,
+      rect: rect,
+      startAt: t - LONG_PRESS_MS,
+      burstAt: t,
+      dissipateAt: 0,
+      fromP: 1,
+    };
+    return true;
+  }
+  resolveChargeRect(charge);
+  charge.phase = "bursting";
+  charge.burstAt = t;
+  charge.fromP = 1;
+  return true;
+}
+
+function cancelCharge(dissipate, nowMs) {
+  if (!charge) return false;
+  if (!dissipate) {
+    charge = null;
+    return true;
+  }
+  if (charge.phase !== "charging") return false;
+  var t = nowMs == null ? animation.now() : nowMs;
+  var p = animation.progress(charge.startAt, LONG_PRESS_MS, t);
+  if (p < CHARGE_MIN_DISSIPATE_P) {
+    charge = null;
+    return false;
+  }
+  resolveChargeRect(charge);
+  charge.phase = "dissipating";
+  charge.dissipateAt = t;
+  charge.fromP = p;
+  return true;
+}
+
+function finishBurst() {
+  if (charge && charge.phase === "bursting") {
+    charge = null;
+    return true;
+  }
+  return false;
+}
+
+function chargeSnapshot(nowMs) {
+  var t = nowMs == null ? animation.now() : nowMs;
+  if (!charge) {
+    return { phase: "idle", progress: 0, fromP: 0, roleId: "", source: "", busy: false };
+  }
+  if (charge.phase === "charging") {
+    var cp = animation.progress(charge.startAt, LONG_PRESS_MS, t);
+    return {
+      phase: "charging",
+      progress: cp,
+      fromP: cp,
+      roleId: charge.roleId,
+      source: charge.source,
+      busy: true,
+    };
+  }
+  if (charge.phase === "bursting") {
+    var bp = animation.progress(charge.burstAt, CHARGE_BURST_MS, t);
+    return {
+      phase: "bursting",
+      progress: bp,
+      fromP: 1,
+      roleId: charge.roleId,
+      source: charge.source,
+      busy: bp < 1,
+    };
+  }
+  if (charge.phase === "dissipating") {
+    var dp = animation.progress(charge.dissipateAt, CHARGE_DISSIPATE_MS, t);
+    if (dp >= 1) {
+      charge = null;
+      return { phase: "idle", progress: 0, fromP: 0, roleId: "", source: "", busy: false };
+    }
+    return {
+      phase: "dissipating",
+      progress: dp,
+      fromP: charge.fromP,
+      roleId: charge.roleId,
+      source: charge.source,
+      busy: true,
+    };
+  }
+  charge = null;
+  return { phase: "idle", progress: 0, fromP: 0, roleId: "", source: "", busy: false };
+}
+
+function chargeBusy(nowMs) {
+  return chargeSnapshot(nowMs).busy;
+}
+
+function paintCharge(vp, reduced) {
+  if (active || !charge) return false;
+  var rect = resolveChargeRect(charge);
+  if (!rect) return false;
+  var t = animation.now();
+  var opts = { reduced: Boolean(reduced) };
+  if (charge.phase === "charging") {
+    var cp = animation.progress(charge.startAt, LONG_PRESS_MS, t);
+    if (typeof effects.rainbowCharge === "function") {
+      effects.rainbowCharge(rect, cp, opts);
+    }
+    return true;
+  }
+  if (charge.phase === "bursting") {
+    var bp = animation.progress(charge.burstAt, CHARGE_BURST_MS, t);
+    if (bp > 0 && bp < 1 && typeof effects.rainbowBurst === "function") {
+      effects.rainbowBurst(rect, bp, opts);
+      return true;
+    }
+    if (bp === 0 && typeof effects.rainbowCharge === "function") {
+      effects.rainbowCharge(rect, 1, opts);
+      return true;
+    }
+    return false;
+  }
+  if (charge.phase === "dissipating") {
+    var dp = animation.progress(charge.dissipateAt, CHARGE_DISSIPATE_MS, t);
+    if (dp >= 1) {
+      charge = null;
+      return false;
+    }
+    if (dp > 0 && typeof effects.rainbowDissipate === "function") {
+      effects.rainbowDissipate(rect, charge.fromP, dp, opts);
+      return true;
+    }
+    if (dp === 0 && typeof effects.rainbowCharge === "function") {
+      effects.rainbowCharge(rect, charge.fromP, opts);
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
 
 function canPlay(role) {
   return Boolean(role && role.id && role.owned !== false && roleLines.hasVideo(role));
@@ -184,6 +379,7 @@ function open(opts) {
   var rect = options.rect;
   if (!canPlay(role) || !rect || !rect.w || !rect.h) return false;
 
+  charge = null;
   close();
 
   var src = config.videoUrl(role.id);
@@ -384,12 +580,14 @@ function markHintSeen() {
 function consumeFirstUnlockHint(role) {
   if (!canPlay(role) || hasSeenHint()) return "";
   markHintSeen();
-  return "试试长按卡片，看看" + roleLines.pronounOf(role) + "动起来";
+  return "试试长按3秒，看看" + roleLines.pronounOf(role) + "动起来";
 }
 
 module.exports = {
   LONG_PRESS_MS: LONG_PRESS_MS,
   LONG_PRESS_MOVE_PX: LONG_PRESS_MOVE_PX,
+  CHARGE_BURST_MS: CHARGE_BURST_MS,
+  CHARGE_DISSIPATE_MS: CHARGE_DISSIPATE_MS,
   LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS,
   ERROR_TOAST: ERROR_TOAST,
   HINT_SEEN_KEY: HINT_SEEN_KEY,
@@ -401,6 +599,13 @@ module.exports = {
   close: close,
   updateRect: updateRect,
   paintOverlay: paintOverlay,
+  beginCharge: beginCharge,
+  burstCharge: burstCharge,
+  cancelCharge: cancelCharge,
+  finishBurst: finishBurst,
+  chargeSnapshot: chargeSnapshot,
+  chargeBusy: chargeBusy,
+  paintCharge: paintCharge,
   vibrateLight: vibrateLight,
   hasSeenHint: hasSeenHint,
   markHintSeen: markHintSeen,

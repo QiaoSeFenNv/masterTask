@@ -624,10 +624,13 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(strokes.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with organic tear jag and no shadowBlur.
+  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with boosted 5-layer glow, organic tear jag, and no shadowBlur.
   effects.tearLine(seam, 0.5, 1, { showTip: true });
-  assert.ok(strokes.length >= 4);
+  assert.ok(strokes.length >= 5, "boosted tearLine draws 5 layered glow strokes");
   assert.ok(strokes.some((s) => s.style === "#007AFF"));
+  assert.ok(strokes.some((s) => s.style === "#FFFFFF"));
+  assert.ok(Math.max(...strokes.map((s) => s.lw)) >= 20, "outer atmospheric glow is thicker and brighter");
+  assert.ok(arcs.length >= 2, "tear tip emits sparkling particles");
   assert.equal(ctx.shadowBlur, 0);
   for (const st of strokes) {
     assert.ok(st.pts.length > 2, "tearLine should have organic tear jag, not a 2-point laser");
@@ -670,9 +673,9 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(arcs.length, 0);
 
   for (const p of [0.1, 0.2, 0.45, 0.75, 0.92]) effects.tearFlash(seam, p);
-  assert.ok(strokes.length > 0);
-  assert.ok(fills.length > 0);
-  assert.ok(arcs.length > 0);
+  assert.ok(strokes.length >= 40, "boosted tearFlash emits slit glow, shockwaves, diagonals, and flying light shards");
+  assert.ok(fills.length >= 25, "boosted tearFlash emits layered starbursts and star sparks");
+  assert.ok(arcs.length >= 50, "boosted tearFlash emits dual shockwaves and 16 flying sparks per frame");
   // Horizontal white slit glint stays within packet width (no full-screen wash / edge overhang).
   for (const st of strokes.filter((s) => s.style === "#FFFFFF")) {
     for (const [px] of st.pts) {
@@ -691,6 +694,82 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(fills.length, 0);
   assert.equal(arcs.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
+});
+
+test("rainbowCharge, rainbowBurst, and rainbowDissipate render converging rainbow energy, cache gradients, and restore alpha", () => {
+  const draw = require("../game/js/draw.js");
+  const effects = require("../game/js/effects.js");
+  let radialCreated = 0;
+  const strokes = [];
+  const fills = [];
+  const arcs = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 0.9,
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
+    shadowBlur: 0,
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate() {},
+    scale() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    closePath() {},
+    clip() {},
+    stroke() { strokes.push({ style: this.strokeStyle, lw: this.lineWidth, alpha: this.globalAlpha }); },
+    fill() { fills.push({ style: this.fillStyle, alpha: this.globalAlpha }); },
+    fillRect() {},
+    arc(x, y, r) { assert.ok(Number.isFinite(x) && Number.isFinite(y) && r > 0); arcs.push([x, y, r]); },
+    createRadialGradient() { radialCreated++; return { addColorStop() {} }; },
+  };
+  draw.init({ width: 750, height: 1624, getContext: () => ctx });
+  const rect = { x: 47.5, y: 180, w: 280, h: 420, r: 18 };
+
+  // Silent at p = 0.
+  effects.rainbowCharge(rect, 0);
+  assert.equal(strokes.length, 0);
+  assert.equal(ctx.globalAlpha, 0.9);
+
+  // Charging across 0 -> 1 draws multi-hue perimeter progress + converging particles + cached core gradients.
+  for (const p of [0.15, 0.5, 0.85, 1]) effects.rainbowCharge(rect, p);
+  const chargeColors = new Set(strokes.map((s) => s.style));
+  assert.ok(chargeColors.size >= 5, "rainbowCharge uses multi-hue rainbow spectrum");
+  assert.ok(arcs.length > 0 && fills.length > 0, "rainbowCharge emits converging particles and stars");
+  assert.equal(ctx.shadowBlur, 0);
+  assert.equal(ctx.globalAlpha, 0.9);
+  const radAfterCharge = radialCreated;
+  assert.ok(radAfterCharge <= 2, "rainbowCharge caches its unit radial gradients");
+
+  // Repeated frames allocate zero new gradients.
+  effects.rainbowCharge(rect, 0.65);
+  assert.equal(radialCreated, radAfterCharge);
+
+  // Burst silent outside (0, 1), draws intense burst inside (0, 1) with 1 extra cached gradient.
+  strokes.length = 0; fills.length = 0; arcs.length = 0;
+  effects.rainbowBurst(rect, 0);
+  effects.rainbowBurst(rect, 1);
+  assert.equal(strokes.length, 0);
+  for (const p of [0.15, 0.45, 0.8]) effects.rainbowBurst(rect, p);
+  assert.ok(strokes.length > 20 && fills.length > 10 && arcs.length > 10);
+  assert.equal(ctx.globalAlpha, 0.9);
+  assert.ok(radialCreated <= 3);
+
+  // Dissipate silent outside (0, 1) or when fromP=0; dissipates smoothly otherwise.
+  strokes.length = 0; fills.length = 0; arcs.length = 0;
+  effects.rainbowDissipate(rect, 0, 0.5);
+  effects.rainbowDissipate(rect, 0.6, 0);
+  effects.rainbowDissipate(rect, 0.6, 1);
+  assert.equal(strokes.length, 0);
+  for (const p of [0.2, 0.6]) effects.rainbowDissipate(rect, 0.6, p);
+  assert.ok(strokes.length > 0 && arcs.length > 0);
+  assert.equal(ctx.globalAlpha, 0.9);
+  assert.ok(radialCreated <= 3);
 });
 
 test("packview renders tear blue line and completion flash on both PAG and Canvas fallback paths", () => {

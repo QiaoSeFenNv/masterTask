@@ -85,7 +85,7 @@ function pronounOf(roleOrId) {
 
 function videoHintOf(roleOrId) {
   if (!hasVideo(roleOrId)) return "";
-  return "长按卡片，看看" + pronounOf(roleOrId) + "动起来";
+  return "长按3秒，看看" + pronounOf(roleOrId) + "动起来";
 }
 
 module.exports = {

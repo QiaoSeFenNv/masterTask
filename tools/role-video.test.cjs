@@ -184,7 +184,7 @@ test("role-lines.js provides pronouns for all 9 roles; video hints only for the 
     assert.equal(roleLines.hasVideo(role), withVideo.has(role.id), role.id);
     assert.equal(
       roleLines.videoHintOf(role),
-      withVideo.has(role.id) ? `长按卡片，看看${expected[role.id]}动起来` : "",
+      withVideo.has(role.id) ? `长按3秒，看看${expected[role.id]}动起来` : "",
       role.id,
     );
     // 无视频角色即使已解锁也不能长按播放（顾北/铁牛/白日）。
@@ -194,11 +194,15 @@ test("role-lines.js provides pronouns for all 9 roles; video hints only for the 
   assert.equal(roleLines.videoHintOf({ id: "unknown" }), "");
 });
 
-test("today card: long-press (500ms) plays video with haptic, pauses holo, ignores release flip, and tap dismisses & resumes holo", (t) => {
+test("today card: 3s long-press accumulates rainbow charge, bursts then plays video with haptic, pauses holo, ignores release flip, and tap dismisses & resumes holo", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createHarness();
   const vp = h.env.viewport();
   const shenhuo = roles[0];
+
+  assert.equal(h.roleVideo.LONG_PRESS_MS, 3000);
+  assert.ok(h.roleVideo.CHARGE_BURST_MS > 0);
+  assert.ok(h.roleVideo.CHARGE_DISSIPATE_MS > 0);
 
   Object.assign(h.store.state, {
     tab: "today",
@@ -213,8 +217,8 @@ test("today card: long-press (500ms) plays video with haptic, pauses holo, ignor
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
 
-  // 1) Short tap (<500ms) still flips the card and does NOT play video.
-  h.app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] });
+  // 1) Short tap (<420ms) still flips the card and does NOT play video.
+  h.animation.withTime(1000, () => h.app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] }));
   t.mock.timers.tick(200);
   assert.equal(h.roleVideo.isActive(), false);
   h.animation.withTime(1200, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: cx, clientY: cy }] }));
@@ -222,36 +226,66 @@ test("today card: long-press (500ms) plays video with haptic, pauses holo, ignor
   assert.equal(h.todayCard.snapshot().back, true, "short tap flips to back");
   assert.equal(h.createdVideos.length, 0);
 
-  // Flip back to front for drag + long-press tests.
+  // Flip back to front for early-release, drag, and 3s long-press tests.
   h.animation.withTime(2000, () => {
     h.todayCard.flip();
     h.app.render(2000 + h.todayCard.TURN_MS);
   });
   assert.equal(h.todayCard.snapshot().back, false);
 
-  // 2) Dragging > 10px cancels long press even if held > 500ms, preserving holo tilt.
-  h.app.onTouchStart({ touches: [{ identifier: 2, clientX: cx, clientY: cy }] });
-  h.app.onTouchMove({ touches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] });
-  t.mock.timers.tick(650);
-  h.animation.withTime(3000, () => h.app.render(3000));
+  // 1b) Early release at 1.5s dissipates rainbow charge cleanly, does NOT trigger video, and does NOT flip.
+  h.animation.withTime(2600, () => h.app.onTouchStart({ touches: [{ identifier: 12, clientX: cx, clientY: cy }] }));
+  assert.equal(h.roleVideo.chargeSnapshot(2600).phase, "charging");
+  const chargingBusy = h.animation.withTime(4100, () => h.app.render(4100));
+  assert.equal(chargingBusy, true, "charging keeps RAF loop running");
+  assert.ok(Math.abs(h.roleVideo.chargeSnapshot(4100).progress - 0.5) < 0.01);
+  t.mock.timers.tick(1500);
+  h.animation.withTime(4100, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 12, clientX: cx, clientY: cy }] }));
+  assert.equal(h.roleVideo.chargeSnapshot(4100).phase, "dissipating");
+  assert.ok(Math.abs(h.roleVideo.chargeSnapshot(4100).fromP - 0.5) < 0.01);
+  assert.equal(h.animation.withTime(4200, () => h.app.render(4200)), true, "dissipating keeps RAF loop running");
+  assert.equal(h.roleVideo.chargeSnapshot(4100 + h.roleVideo.CHARGE_DISSIPATE_MS).phase, "idle");
+  t.mock.timers.tick(3000);
+  assert.equal(h.roleVideo.isActive(), false, "early release never opens video");
+  assert.equal(h.createdVideos.length, 0);
+  h.animation.withTime(4600, () => h.app.render(4600));
+  assert.equal(h.todayCard.snapshot().back, false, "aborting a 1.5s charge does not accidentally flip card");
+
+  // 2) Dragging > 10px cancels long press & dissipates rainbow even if held > 3000ms, preserving holo tilt.
+  h.animation.withTime(5000, () => h.app.onTouchStart({ touches: [{ identifier: 2, clientX: cx, clientY: cy }] }));
+  t.mock.timers.tick(900);
+  h.animation.withTime(5900, () => h.app.onTouchMove({ touches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] }));
+  assert.equal(h.roleVideo.chargeSnapshot(5900).phase, "dissipating", "moving beyond threshold dissipates rainbow");
+  t.mock.timers.tick(3500);
+  h.animation.withTime(6050, () => h.app.render(6050));
   assert.equal(h.roleVideo.isActive(), false, "moving beyond threshold cancels long press");
   assert.equal(h.createdVideos.length, 0);
   assert.ok(h.todayCard.snapshot().holo.tiltY > 0, "holo tilt still works during drag");
-  h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] });
-  h.animation.withTime(3500, () => h.app.render(3500));
+  h.animation.withTime(6300, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: cx + 28, clientY: cy + 16 }] }));
+  h.animation.withTime(6800, () => h.app.render(6800));
   assert.equal(h.todayCard.snapshot().back, false, "drag release does not flip");
 
-  // 3) Holding still for 500ms triggers haptic + video overlay and pauses holo.
-  h.app.onTouchStart({ touches: [{ identifier: 3, clientX: cx + 20, clientY: cy }] });
+  // 3) Holding still for 3000ms triggers haptic + rainbow climax burst, then opens video and pauses holo.
+  h.animation.withTime(7000, () => h.app.onTouchStart({ touches: [{ identifier: 3, clientX: cx + 20, clientY: cy }] }));
   // Tiny sub-threshold jitter (4px) must not cancel long press.
-  h.app.onTouchMove({ touches: [{ identifier: 3, clientX: cx + 23, clientY: cy + 2 }] });
-  t.mock.timers.tick(499);
+  h.animation.withTime(7200, () => h.app.onTouchMove({ touches: [{ identifier: 3, clientX: cx + 23, clientY: cy + 2 }] }));
+  t.mock.timers.tick(2999);
   assert.equal(h.roleVideo.isActive(), false);
-  t.mock.timers.tick(1);
+  assert.equal(h.roleVideo.chargeSnapshot(9999).phase, "charging");
+  h.animation.withTime(10000, () => t.mock.timers.tick(1));
 
-  assert.equal(h.roleVideo.isActive(), true, "500ms long press opens video");
+  // Full 3s enters rainbow climax burst BEFORE opening video.
+  assert.equal(h.roleVideo.isActive(), false, "video waits for brief climax burst");
+  assert.equal(h.roleVideo.chargeSnapshot(10000).phase, "bursting");
   assert.equal(h.vibrates.length, 1);
   assert.deepEqual(h.vibrates[0], { type: "light" });
+  assert.equal(h.animation.withTime(10120, () => h.app.render(10120)), true, "burst frame keeps RAF loop alive");
+
+  // Burst completes and opens video.
+  h.animation.withTime(10000 + h.roleVideo.CHARGE_BURST_MS, () => t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS));
+
+  assert.equal(h.roleVideo.isActive(), true, "3s long press + burst opens video");
+  assert.equal(h.roleVideo.chargeSnapshot(10400).phase, "idle");
   assert.equal(h.createdVideos.length, 1);
 
   const v = h.createdVideos[0];
@@ -268,13 +302,13 @@ test("today card: long-press (500ms) plays video with haptic, pauses holo, ignor
   assert.equal(v.played, 1);
 
   // Render frame while playing: holo tilt is paused and flattened.
-  h.animation.withTime(4100, () => h.app.render(4100));
+  h.animation.withTime(11100, () => h.app.render(11100));
   assert.equal(h.todayCard.snapshot().holo.enabled, false);
   assert.equal(h.todayCard.snapshot().holo.tiltY, 0);
 
   // Releasing the long-press finger must NOT flip the card and must NOT dismiss the video.
-  h.animation.withTime(4200, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 3, clientX: cx + 23, clientY: cy + 2 }] }));
-  h.animation.withTime(4700, () => h.app.render(4700));
+  h.animation.withTime(11200, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 3, clientX: cx + 23, clientY: cy + 2 }] }));
+  h.animation.withTime(11700, () => h.app.render(11700));
   assert.equal(h.roleVideo.isActive(), true, "releasing long-press finger keeps video open");
   assert.equal(h.todayCard.snapshot().back, false, "releasing long-press finger never triggers flip");
 
@@ -290,11 +324,11 @@ test("today card: long-press (500ms) plays video with haptic, pauses holo, ignor
   assert.equal(v.stopped, 1);
   assert.equal(v.destroyed, 1);
 
-  h.animation.withTime(5000, () => h.app.render(5000));
+  h.animation.withTime(12000, () => h.app.render(12000));
   assert.equal(h.todayCard.snapshot().holo.enabled, true, "holo resumes after closing video");
 });
 
-test("collection detail sheet: unlocked role plays video on 500ms long-press & pauses sheetHolo; locked role cannot play or show hint", (t) => {
+test("collection detail sheet: unlocked role plays video on 3s long-press + burst & pauses sheetHolo; locked role cannot play or show hint", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createHarness();
   const vp = h.env.viewport();
@@ -312,40 +346,52 @@ test("collection detail sheet: unlocked role plays video on 500ms long-press & p
   h.ops.length = 0;
   h.animation.withTime(1000, () => h.app.render(1000));
   const texts = h.ops.filter((op) => op[0] === "text").map((op) => op[1]);
-  assert.ok(texts.includes("长按卡片，看看他动起来"), "unlocked detail sheet shows gender-specific long-press hint");
+  assert.ok(texts.includes("长按3秒，看看他动起来"), "unlocked detail sheet shows gender-specific 3s long-press hint");
 
-  // Long press on detail card opens video and pauses sheetHolo.
-  h.app.onTouchStart({ touches: [{ identifier: 10, clientX: cx, clientY: cy }] });
-  t.mock.timers.tick(500);
+  // Long press on detail card charges for 3s, bursts, then opens video and pauses sheetHolo.
+  h.animation.withTime(1000, () => h.app.onTouchStart({ touches: [{ identifier: 10, clientX: cx, clientY: cy }] }));
+  t.mock.timers.tick(3000);
+  assert.equal(h.roleVideo.chargeSnapshot(4000).phase, "bursting");
+  // Releasing finger during climax burst still lets video open without flipping.
+  h.animation.withTime(4050, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 10, clientX: cx, clientY: cy }] }));
+  t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS);
   assert.equal(h.roleVideo.isActive(), true);
   assert.equal(h.createdVideos[0].options.src, "https://roles-api.keyseek.online/videos/role-guyishun.mp4");
-  h.animation.withTime(1550, () => h.app.render(1550));
+  h.animation.withTime(4550, () => h.app.render(4550));
   assert.equal(h.view.sheetHolo.snapshot().nx, 0);
   assert.equal(h.view.sheetHolo.snapshot().busy, false);
-
-  // Release does not flip sheet card.
-  h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 10, clientX: cx, clientY: cy }] });
-  h.animation.withTime(2100, () => h.app.render(2100));
   assert.equal(h.view.sheetHolo.snapshot().back, false);
   assert.equal(h.roleVideo.isActive(), true);
 
   // Closing the detail sheet automatically destroys the active video.
   h.store.closeSelected();
-  h.animation.withTime(2200, () => h.app.render(2200));
+  h.animation.withTime(4800, () => h.app.render(4800));
   assert.equal(h.roleVideo.isActive(), false);
   assert.equal(h.createdVideos[0].destroyed, 1);
+
+  // Closing sheet mid-burst cancels burst and never opens video.
+  h.store.state.selected = guyishun;
+  h.animation.withTime(5000, () => h.app.render(5000));
+  h.animation.withTime(5000, () => h.app.onTouchStart({ touches: [{ identifier: 15, clientX: cx, clientY: cy }] }));
+  t.mock.timers.tick(3000);
+  assert.equal(h.roleVideo.chargeSnapshot(8000).phase, "bursting");
+  h.store.closeSelected();
+  h.animation.withTime(8050, () => h.app.render(8050));
+  t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS);
+  assert.equal(h.roleVideo.isActive(), false, "closing sheet mid-burst must not open video");
+  assert.equal(h.createdVideos.length, 1);
 
   // Locked role (owned: false) never displays hint and cannot trigger video.
   const locked = { ...roles[3], owned: false, times: 0 };
   h.store.state.selected = locked;
   h.ops.length = 0;
-  h.animation.withTime(2300, () => h.app.render(2300));
+  h.animation.withTime(8500, () => h.app.render(8500));
   const lockedTexts = h.ops.filter((op) => op[0] === "text").map((op) => op[1]);
-  assert.ok(!lockedTexts.some((s) => s.includes("长按卡片")), "locked card must not display long-press video hint");
+  assert.ok(!lockedTexts.some((s) => s.includes("长按3秒")), "locked card must not display long-press video hint");
   assert.equal(h.roleVideo.canPlay(locked), false);
 
   h.app.onTouchStart({ touches: [{ identifier: 11, clientX: cx, clientY: cy }] });
-  t.mock.timers.tick(600);
+  t.mock.timers.tick(3500);
   assert.equal(h.roleVideo.isActive(), false, "locked role cannot play video via long press");
   assert.equal(h.createdVideos.length, 1);
   h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 11, clientX: cx, clientY: cy }] });
@@ -504,7 +550,7 @@ test("app.start triggers one-time unlock toast on reveal finish and onHide destr
   h.store.state.anim = { kind: "reveal", at: 1000, series: "joy" };
   h.store.emit();
   h.store.finishReveal();
-  assert.equal(h.store.state.toast, "试试长按卡片，看看她动起来");
+  assert.equal(h.store.state.toast, "试试长按3秒，看看她动起来");
   assert.equal(h.storage[h.roleVideo.HINT_SEEN_KEY], "1");
 
   // Second unlock / selecting another card does not repeat the one-time toast.
@@ -527,7 +573,7 @@ test("app.start triggers one-time unlock toast on reveal finish and onHide destr
 test("first unlock shows a one-time hint persisted in storage and does not repeat", () => {
   const h = createHarness();
   const first = h.roleVideo.consumeFirstUnlockHint(roles[0]);
-  assert.equal(first, "试试长按卡片，看看她动起来");
+  assert.equal(first, "试试长按3秒，看看她动起来");
   assert.equal(h.storage[h.roleVideo.HINT_SEEN_KEY], "1");
   assert.equal(h.roleVideo.consumeFirstUnlockHint(roles[2]), "");
   assert.equal(h.roleVideo.consumeFirstUnlockHint({ id: "shenmo", owned: false }), "");
@@ -551,7 +597,7 @@ test("today card renders long-press video hint on front and back without overflo
       } else {
         // 无视频角色（顾北/铁牛/白日）不显示长按提示。
         assert.equal(hint, "");
-        assert.ok(!h.ops.some((op) => op[0] === "text" && String(op[1]).includes("长按卡片")), `unexpected video hint for ${role.id}`);
+        assert.ok(!h.ops.some((op) => op[0] === "text" && String(op[1]).includes("长按")), `unexpected video hint for ${role.id}`);
       }
     }
   }
@@ -852,13 +898,18 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
 
     // Right click must NOT trigger long press.
     canvas.dispatch("pointerdown", { pointerType: "mouse", button: 2, pointerId: 9, clientX: cx, clientY: cy });
-    t.mock.timers.tick(600);
+    t.mock.timers.tick(3500);
     assert.equal(roleVideo.isActive(), false);
 
-    // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) triggers video.
+    // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) triggers 3s charge + burst -> video.
     canvas.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
-    t.mock.timers.tick(500);
-    assert.equal(roleVideo.isActive(), true, "mouse pointerdown 500ms opens Shenhuo video");
+    t.mock.timers.tick(2999);
+    assert.equal(roleVideo.isActive(), false);
+    t.mock.timers.tick(1);
+    assert.equal(roleVideo.isActive(), false, "enters burst phase before opening video");
+    assert.equal(roleVideo.chargeSnapshot().phase, "bursting");
+    t.mock.timers.tick(roleVideo.CHARGE_BURST_MS);
+    assert.equal(roleVideo.isActive(), true, "mouse pointerdown 3s + burst opens Shenhuo video");
     assert.equal(roleVideo.snapshot().src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
     const layer = surface.children.find((c) => c.className === "role-video-layer");
     assert.ok(layer);
@@ -873,11 +924,13 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     layer.dispatch("pointerup", { pointerType: "mouse", button: 0, pointerId: 2, clientX: cx, clientY: cy });
     assert.equal(roleVideo.isActive(), false);
 
-    // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 500ms long press.
+    // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 3s + burst long press.
     t.mock.timers.tick(100);
     canvas.dispatch("mousedown", { button: 0, clientX: cx, clientY: cy });
-    t.mock.timers.tick(500);
-    assert.equal(roleVideo.isActive(), true, "mousedown fallback 500ms opens Shenhuo video");
+    t.mock.timers.tick(3000);
+    assert.equal(roleVideo.chargeSnapshot().phase, "bursting");
+    t.mock.timers.tick(roleVideo.CHARGE_BURST_MS);
+    assert.equal(roleVideo.isActive(), true, "mousedown fallback 3s + burst opens Shenhuo video");
     winTarget.dispatch("mouseup", { button: 0, clientX: cx, clientY: cy });
     assert.equal(roleVideo.isActive(), true);
     roleVideo.close();

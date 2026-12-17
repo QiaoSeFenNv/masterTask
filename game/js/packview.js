@@ -193,8 +193,8 @@ function tearGlowStops(color) {
   return tearGlowStopsCache[color] || (tearGlowStopsCache[color] = [[0, color], [1, "rgba(0,0,0,0)"]]);
 }
 
-var TEAR_LINE_TAIL_MS = 240; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
-var TEAR_FLASH_MS = 340; // 撕开瞬间聚焦迸发闪光时长，短促不留雾感
+var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
+var TEAR_FLASH_MS = 400; // 撕开瞬间强爆发闪光与碎光飞散时长，干脆收光不遮挡卡片
 var TEAR_STRIP_FLY_MS = 620; // 撕通后封口纸条平滑离场时长（纯视觉，不改流程常量）
 var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
@@ -305,26 +305,26 @@ function renderTear(vp, state, anim, skipCards) {
     if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s);
     if (paperP > 0 && paperP < 1) {
       var mouth = {x:x0,y:seamY+dropPx-6,w:cw,h:12};
-      effects.burst(mouth, paperP, s.accent, seed, 6);
+      effects.burst(mouth, paperP, s.accent, seed, 12);
     }
   }
 
-  /* 撕口处克制的局部背光：收敛在裂口附近，撕通后迅速散净不留整屏雾感 */
-  var seamGlowFade = anim.doneAt ? 1 - animation.progress(anim.doneAt, 300) : 1;
+  /* 撕口处增强电蓝/主题背光：随撕开进度明显点亮，撕通后 320ms 内干脆散净不遮挡卡片 */
+  var seamGlowFade = anim.doneAt ? 1 - animation.progress(anim.doneAt, 320) : 1;
   if (p > 0.01 && seamGlowFade > 0.01 && typeof c.createRadialGradient === "function") {
     var gx = x0 + cw * (direction > 0 ? 0.5 * p : 1 - 0.5 * p);
-    var radX = cw * (0.34 + p * 0.14);
-    var radY = radX * 0.42;
+    var radX = cw * (0.44 + p * 0.24);
+    var radY = radX * 0.48;
     c.save();
-    c.globalAlpha = opacity * (0.04 + p * 0.06) * seamGlowFade * exit.opacity;
+    c.globalAlpha = opacity * (0.12 + p * 0.20) * seamGlowFade * exit.opacity;
     if (typeof draw.radialGradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
       c.translate(gx, seamY + dropPx);
       c.scale(radX, radY);
-      c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops(s.accent));
+      c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops("#33A3FF"));
       c.fillRect(-1, -1, 2, 2);
     } else {
       var g = c.createRadialGradient(gx, seamY + dropPx, 0, gx, seamY + dropPx, radX);
-      g.addColorStop(0, s.accent);
+      g.addColorStop(0, "#33A3FF");
       g.addColorStop(1, "rgba(0,0,0,0)");
       c.fillStyle = g;
       c.fillRect(gx - radX, seamY + dropPx - radY, radX * 2, radY * 2);
@@ -465,16 +465,38 @@ function renderTearFinish(vp, state, anim) {
     var painted = pagTear.paint(c, anim.doneAt, s, rect, finish);
     c.restore();
     if (painted) {
-      // PAG 烘焙包身之上叠画与撕口几何及平滑回正时序对齐的蓝线余辉和聚焦闪光。
+      // PAG 烘焙包身之上叠画与撕口几何及平滑回正时序对齐的电蓝背光、蓝线余辉和强爆发闪光。
       var seamY = packet.y + (packetSurface.SEAM || 46.5) * packet.h / (packetSurface.HEIGHT || 278);
       var templatePacket = tearTemplate.packet;
       var stageScale = templatePacket && templatePacket.height ? packet.h / templatePacket.height : 1;
       var dir = rect.direction === -1 ? -1 : 1;
+      var dropPx = exit.drop * stageScale;
       var tiltDeg = ((templatePacket && templatePacket.tiltDegrees) || 0) *
         (1 - animation.easing.outCubic(pack.clamp01(finish * (tearTemplate.durationMs || anim.finishMs || 2200) / TEAR_TILT_RETURN_MS))) * dir;
+      var pagGlowFade = 1 - animation.progress(anim.doneAt, 320);
+      if (pagGlowFade > 0.01 && typeof c.createRadialGradient === "function") {
+        var pgx = packet.x + packet.w / 2;
+        var pRadX = packet.w * 0.68;
+        var pRadY = pRadX * 0.48;
+        c.save();
+        c.globalAlpha *= 0.30 * pagGlowFade * exit.opacity;
+        if (typeof draw.radialGradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
+          c.translate(pgx, seamY + dropPx);
+          c.scale(pRadX, pRadY);
+          c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops("#33A3FF"));
+          c.fillRect(-1, -1, 2, 2);
+        } else {
+          var pg = c.createRadialGradient(pgx, seamY + dropPx, 0, pgx, seamY + dropPx, pRadX);
+          pg.addColorStop(0, "#33A3FF");
+          pg.addColorStop(1, "rgba(0,0,0,0)");
+          c.fillStyle = pg;
+          c.fillRect(pgx - pRadX, seamY + dropPx - pRadY, pRadX * 2, pRadY * 2);
+        }
+        c.restore();
+      }
       c.save();
       c.globalAlpha *= exit.opacity;
-      paintTearSeamEffects(c, packet, seamY, packet.x + packet.w / 2, exit.drop * stageScale, exit.scale, tiltDeg, 1, dir, anim.doneAt, packMotion.reduced());
+      paintTearSeamEffects(c, packet, seamY, packet.x + packet.w / 2, dropPx, exit.scale, tiltDeg, 1, dir, anim.doneAt, packMotion.reduced());
       c.restore();
       return {zones:[],contentH:layout.contentH(vp)};
     }

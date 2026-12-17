@@ -5,40 +5,129 @@ var MAX_PARTICLES = 24;
 var TAU = Math.PI * 2;
 var SWEEP_STOPS = [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.52)"], [1, "rgba(255,255,255,0)"]];
 var TEAR_TIP_STOPS = [
-  [0, "rgba(255,255,255,0.98)"],
-  [0.24, "rgba(122,208,255,0.84)"],
-  [0.56, "rgba(0,122,255,0.34)"],
+  [0, "rgba(255,255,255,1)"],
+  [0.28, "rgba(155,224,255,0.96)"],
+  [0.58, "rgba(0,132,255,0.56)"],
   [1, "rgba(0,122,255,0)"],
 ];
 var TEAR_FLASH_FLARE_STOPS = [
-  [0, "rgba(255,255,255,0.98)"],
-  [0.20, "rgba(135,214,255,0.82)"],
-  [0.52, "rgba(0,122,255,0.30)"],
+  [0, "rgba(255,255,255,1)"],
+  [0.26, "rgba(175,232,255,0.94)"],
+  [0.56, "rgba(32,158,255,0.48)"],
   [1, "rgba(0,122,255,0)"],
 ];
 var TEAR_FLASH_HALO_STOPS = [
-  [0, "rgba(170,226,255,0.58)"],
-  [0.34, "rgba(0,122,255,0.26)"],
-  [0.68, "rgba(0,122,255,0.06)"],
-  [1, "rgba(0,122,255,0)"],
+  [0, "rgba(235,248,255,0.92)"],
+  [0.24, "rgba(115,212,255,0.72)"],
+  [0.54, "rgba(0,132,255,0.34)"],
+  [0.80, "rgba(0,102,255,0.10)"],
+  [1, "rgba(0,102,255,0)"],
 ];
 // 沿撕口归一化的微小撕裂起伏（0..1，两端平滑归零，打破笔直激光感，零每帧分配）。
 var TEAR_LINE_JAG = [
   0, 0.35, -0.55, 0.72, -0.40, 0.85, -0.68, 0.45,
   -0.80, 0.62, -0.48, 0.78, -0.60, 0.50, -0.32, 0.22, 0,
 ];
-// 固定微粒表：[xNorm, distX, distY, radius]，聚焦在撕口附近，避免每帧分配对象。
-var TEAR_FLASH_SPARKS = [
-  [-0.32, -12, -16, 1.7],
-  [-0.18, -7, -21, 2.0],
-  [-0.07, -4, 13, 1.5],
-  [0.05, 3, -22, 2.1],
-  [0.17, 8, 12, 1.6],
-  [0.30, 12, -17, 1.8],
-  [-0.38, -14, 8, 1.3],
-  [0.38, 14, 8, 1.3],
+// 撕裂前沿飞溅微粒：[backPx, offY, radius, colorKind]
+var TEAR_TIP_SPARKS = [
+  [7, -8, 1.8, 0],
+  [12, 6, 1.5, 1],
+  [17, -5, 1.4, 0],
+  [5, 9, 1.3, 1],
 ];
-var TEAR_FLASH_PEAK = 0.14;
+// 固定飞散光粒表：[xNorm, distX, distY, radius, colorKind]，零每帧分配。
+var TEAR_FLASH_SPARKS = [
+  [-0.42, -26, -34, 2.5, 0],
+  [-0.32, -20, -48, 2.9, 1],
+  [-0.22, -16, 32, 2.2, 2],
+  [-0.14, -10, -60, 3.2, 0],
+  [-0.06, -6, 42, 2.4, 3],
+  [0.04, 6, -64, 3.4, 0],
+  [0.12, 12, 36, 2.5, 1],
+  [0.22, 18, -50, 3.0, 2],
+  [0.32, 24, 30, 2.3, 0],
+  [0.42, 28, -36, 2.6, 1],
+  [-0.46, -34, 16, 2.0, 2],
+  [0.46, 34, 16, 2.0, 2],
+  [-0.26, -24, -18, 1.9, 3],
+  [0.26, 24, -20, 1.9, 3],
+  [-0.10, -14, -30, 2.1, 1],
+  [0.10, 14, -28, 2.1, 1],
+];
+// 固定碎光/光刃飞散表：[xNorm, vx, vy, len, width, colorKind]，沿飞行方向拉伸。
+var TEAR_FLASH_SHARDS = [
+  [-0.36, -32, -40, 13, 2.2, 0],
+  [-0.20, -18, -56, 15, 2.4, 1],
+  [-0.08, -8, 44, 11, 1.9, 0],
+  [0.02, 4, -62, 16, 2.5, 0],
+  [0.16, 16, -52, 14, 2.2, 1],
+  [0.34, 30, -38, 13, 2.1, 0],
+  [-0.44, -42, 18, 12, 1.8, 1],
+  [0.44, 42, 18, 12, 1.8, 1],
+  [-0.28, -22, 36, 11, 1.8, 2],
+  [0.28, 22, 36, 11, 1.8, 2],
+];
+var TEAR_FLASH_PEAK = 0.12;
+
+// 虹光累积特效常量与固定表（零每帧分配，无 shadowBlur）
+var RAINBOW_COLORS = [
+  "#FF6893",
+  "#FFB369",
+  "#F4E895",
+  "#7FE1BC",
+  "#73C9F1",
+  "#9698EE",
+  "#CF9EED",
+];
+var RAINBOW_CORE_STOPS = [
+  [0, "rgba(255,255,255,0.96)"],
+  [0.26, "rgba(255,244,218,0.72)"],
+  [0.56, "rgba(138,210,255,0.34)"],
+  [0.82, "rgba(207,158,237,0.14)"],
+  [1, "rgba(207,158,237,0)"],
+];
+var RAINBOW_HALO_STOPS = [
+  [0, "rgba(255,214,234,0.68)"],
+  [0.34, "rgba(136,216,255,0.44)"],
+  [0.68, "rgba(182,158,246,0.20)"],
+  [1, "rgba(182,158,246,0)"],
+];
+var RAINBOW_BURST_STOPS = [
+  [0, "rgba(255,255,255,1)"],
+  [0.24, "rgba(255,246,214,0.92)"],
+  [0.50, "rgba(128,214,255,0.62)"],
+  [0.76, "rgba(214,142,246,0.26)"],
+  [1, "rgba(214,142,246,0)"],
+];
+// 24 颗卡边向内汇聚虹光粒子：[edgeT, phase, speed, colorIdx, radius, swirlSign]
+var RAINBOW_PARTICLES = (function () {
+  var list = [];
+  for (var i = 0; i < 24; i++) {
+    var edgeT = (i * 0.6180339887 + 0.07) % 1;
+    var phase = (i * 0.371 + 0.13) % 1;
+    var speed = 0.72 + ((i * 5 + 2) % 7) * 0.11;
+    var colorIdx = i % RAINBOW_COLORS.length;
+    var radius = 1.6 + ((i * 3) % 5) * 0.42;
+    var swirl = i % 2 === 0 ? 1 : -1;
+    list.push([edgeT, phase, speed, colorIdx, radius, swirl]);
+  }
+  return list;
+})();
+// 18 颗满 3 秒爆发碎光粒子：[angleNorm, distFactor, len, radius, colorIdx]
+var RAINBOW_BURST_SPARKS = (function () {
+  var list = [];
+  for (var i = 0; i < 18; i++) {
+    var angle = (i / 18) * TAU + ((i % 3) - 1) * 0.08;
+    var dist = 0.56 + ((i * 7) % 5) * 0.12;
+    var len = 10 + (i % 4) * 3.5;
+    var radius = 2.0 + (i % 3) * 0.7;
+    var colorIdx = i % RAINBOW_COLORS.length;
+    list.push([angle, dist, len, radius, colorIdx]);
+  }
+  return list;
+})();
+var perimPtA = { x: 0, y: 0 };
+var perimPtB = { x: 0, y: 0 };
 var haloStopsCache = {};
 var haloStopsCount = 0;
 
@@ -200,7 +289,7 @@ function traceTearPath(c, seamX, seamW, left, right, y, amp) {
 
 /**
  * 撕包能量蓝线：贴合封口撕开几何、严格不越出包身边缘，带轻微箔纸撕裂起伏；
- * 多层描边代替 shadowBlur 以保证微信小游戏帧率。
+ * 强化 5 层辉光到炽白裂芯 + 撕裂前沿强火花与飞溅微粒，多层描边代替 shadowBlur 保证小游戏帧率。
  * seam = { x, y, w }（卡包撕口左端 x、撕口纵坐标 y、卡包宽 w）。
  */
 function tearLine(seam, p, direction, options) {
@@ -222,66 +311,89 @@ function tearLine(seam, p, direction, options) {
   var left = dir > 0 ? minX : tearX;
   var right = dir > 0 ? tearX : maxX;
   var y = seam.y;
-  var jagAmp = reduced ? 0 : 1.05 * s;
+  var jagAmp = reduced ? 0 : 1.15 * s;
 
-  var fadeIn = progress < 0.06 ? progress / 0.06 : 1;
-  var energy = (0.48 + 0.52 * progress) * fadeIn;
+  var fadeIn = progress < 0.05 ? progress / 0.05 : 1;
+  var energy = (0.72 + 0.28 * progress) * fadeIn;
   var baseAlpha = c.globalAlpha * alpha * energy;
   if (!(baseAlpha > 0.002)) return;
 
   c.save();
-  // 严格限制在卡包宽度内（仅水平裁切，纵向留足光晕空间），不越出箔包轮廓。
+  // 严格限制在卡包宽度内（仅水平裁切，纵向留足宽辉光空间），不越出箔包轮廓。
   if (typeof c.rect === "function" && typeof c.clip === "function") {
     c.beginPath();
-    c.rect(seam.x, y - 24 * s, seam.w, 48 * s);
+    c.rect(seam.x, y - 38 * s, seam.w, 76 * s);
     c.clip();
   }
   c.lineJoin = "round";
-  // 1. 贴合撕口的柔和外辉光（butt 端帽避免探出边缘，无 shadowBlur）
+  // 1. 宽电蓝大气外辉光（butt 端帽避免探出边缘，无 shadowBlur）
   if (!reduced) {
     c.lineCap = "butt";
-    c.globalAlpha = baseAlpha * (0.16 + 0.10 * progress);
+    c.globalAlpha = Math.min(1, baseAlpha * (0.24 + 0.14 * progress));
+    c.strokeStyle = "#0066FF";
+    c.lineWidth = (18.0 + 7.0 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.55);
+    c.stroke();
+
+    // 2. 次外层饱和系统蓝辉光
+    c.globalAlpha = Math.min(1, baseAlpha * (0.42 + 0.18 * progress));
     c.strokeStyle = "#007AFF";
-    c.lineWidth = (6.6 + 2.4 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.7);
+    c.lineWidth = (11.5 + 4.5 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.78);
     c.stroke();
   }
-  // 2. 中层系统蓝霓虹光晕
+  // 3. 中层强青蓝霓虹主干
   c.lineCap = "round";
-  c.globalAlpha = baseAlpha * (reduced ? 0.34 : 0.42 + 0.16 * progress);
-  c.strokeStyle = "#007AFF";
-  c.lineWidth = (3.6 + 1.4 * progress) * s;
-  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.9);
+  c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.55 : 0.72 + 0.20 * progress));
+  c.strokeStyle = reduced ? "#007AFF" : "#2EA3FF";
+  c.lineWidth = (6.4 + 2.6 * progress) * s;
+  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
   c.stroke();
-  // 3. 亮蓝撕裂主干
-  c.globalAlpha = baseAlpha * (0.82 + 0.16 * progress);
-  c.strokeStyle = "#4DA6FF";
-  c.lineWidth = (1.75 + 0.65 * progress) * s;
+  // 4. 高亮天蓝撕裂内束
+  c.globalAlpha = Math.min(1, baseAlpha * (0.92 + 0.08 * progress));
+  c.strokeStyle = "#7CD4FF";
+  c.lineWidth = (3.4 + 1.4 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
-  // 4. 冰白蓝细裂芯
-  c.globalAlpha = baseAlpha * (0.88 + 0.12 * progress);
-  c.strokeStyle = "#EDF7FF";
-  c.lineWidth = (0.85 + 0.35 * progress) * s;
+  // 5. 炽白细裂芯
+  c.globalAlpha = Math.min(1, baseAlpha);
+  c.strokeStyle = "#FFFFFF";
+  c.lineWidth = (1.6 + 0.7 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 
-  // 5. 划动前沿撕裂火花（聚焦在正在撕开的裂口点，随撕开推进）
+  // 6. 划动前沿撕裂强火花 + 飞溅电蓝小微粒（聚焦正在撕开的裂口点，随撕开推进）
   if (showTip && !reduced) {
     var tipY = y + tearJagAt((tearX - seam.x) / seam.w) * jagAmp;
     c.globalAlpha = baseAlpha;
-    fillRadialUnit(c, tearX, tipY, (10 + 5 * progress) * s, (6.5 + 3 * progress) * s, TEAR_TIP_STOPS, 0.92);
-    var tipR = (3.6 + 2.2 * progress) * s;
-    c.globalAlpha = baseAlpha * 0.96;
+    fillRadialUnit(c, tearX, tipY, (18 + 10 * progress) * s, (12 + 6 * progress) * s, TEAR_TIP_STOPS, 1);
+    var tipR = (6.2 + 3.8 * progress) * s;
+    c.globalAlpha = Math.min(1, baseAlpha * 0.90);
+    c.fillStyle = "#5AC8FA";
+    paintStar4(c, tearX, tipY, tipR * 1.45, tipR * 1.05, Math.max(0.9, tipR * 0.28));
+    c.globalAlpha = Math.min(1, baseAlpha);
     c.fillStyle = "#FFFFFF";
-    paintStar4(c, tearX, tipY, tipR * 1.15, tipR * 0.8, Math.max(0.6, tipR * 0.2));
+    paintStar4(c, tearX, tipY, tipR * 1.05, tipR * 0.78, Math.max(0.7, tipR * 0.22));
+    for (var ti = 0; ti < TEAR_TIP_SPARKS.length; ti++) {
+      var tsp = TEAR_TIP_SPARKS[ti];
+      var jitter = Math.sin(progress * 26 + ti * 2.1);
+      var sx = tearX - dir * (tsp[0] + jitter * 3) * s;
+      if (sx < minX || sx > maxX) continue;
+      var sy = tipY + (tsp[1] + Math.cos(progress * 22 + ti * 1.7) * 2.5) * s;
+      var sr = tsp[2] * (0.75 + 0.35 * progress) * s;
+      c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.94 : 0.78));
+      c.fillStyle = tsp[3] === 0 ? "#FFFFFF" : "#7CD4FF";
+      c.beginPath();
+      c.arc(sx, sy, sr, 0, TAU);
+      c.fill();
+    }
   }
   c.restore();
 }
 
 /**
- * 撕开瞬间闪光：收敛在撕口处的短暂迸发（锋利光芒 + 紧凑光晕 + 少量星芒），
- * 不做整屏弥散洗白，扇开前彻底散净不留雾感。
+ * 撕开瞬间闪光：强化中心爆发 + 光晕扩散 + 双层冲击环 + 光粒/碎光飞散，
+ * 干脆收光（由调用方控制在 400ms 内），抽卡扇开前彻底散净不遮挡卡片。
  */
 function tearFlash(seam, p, options) {
   if (!(p > 0 && p < 1) || !seam || !(seam.w > 0)) return;
@@ -295,7 +407,7 @@ function tearFlash(seam, p, options) {
   if (reduced) {
     if (p >= 0.5) return;
     var calm = 1 - p / 0.5;
-    fillRadialUnit(c, cx, cy, w * 0.44, 11 * s, TEAR_FLASH_HALO_STOPS, calm * calm * 0.34);
+    fillRadialUnit(c, cx, cy, w * 0.56, 18 * s, TEAR_FLASH_HALO_STOPS, calm * calm * 0.52);
     return;
   }
 
@@ -307,7 +419,7 @@ function tearFlash(seam, p, options) {
   } else {
     var d = (p - TEAR_FLASH_PEAK) / (1 - TEAR_FLASH_PEAK);
     var kd = 1 - d;
-    env = kd * kd * Math.sqrt(kd); // 短促收光，中后段干脆消散不留雾感
+    env = kd * kd; // 明亮干脆收光，前中段饱满、尾段干净归零
   }
   if (!(env > 0.002)) return;
 
@@ -315,51 +427,75 @@ function tearFlash(seam, p, options) {
   var baseAlpha = c.globalAlpha;
 
   c.save();
-  // 1. 聚焦在撕口附近的紧凑光晕（不再扩展到整屏）
-  fillRadialUnit(c, cx, cy, w * (0.36 + 0.18 * expand), (16 + 14 * expand) * s, TEAR_FLASH_HALO_STOPS, env * 0.64);
+  // 1. 强化中心光晕扩散（圆形光晕 + 中心核心强爆发）
+  fillRadialUnit(c, cx, cy, w * (0.48 + 0.52 * expand), w * (0.30 + 0.36 * expand), TEAR_FLASH_HALO_STOPS, Math.min(1, env * 0.92));
+  fillRadialUnit(c, cx, cy, w * (0.34 + 0.24 * expand), (30 + 26 * expand) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.96));
 
   // 2. 沿封口裂开的锐利水平强光带
-  fillRadialUnit(c, cx, cy, w * (0.40 + 0.12 * expand), (8.5 + 5.5 * env) * (1 - 0.45 * p) * s, TEAR_FLASH_FLARE_STOPS, env * 0.94);
+  fillRadialUnit(c, cx, cy, w * (0.52 + 0.24 * expand), (14 + 10 * env) * (1 - 0.35 * p) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env));
 
-  // 3. 撕口裂开的亮白横芒（严格收敛在包宽之内）
-  var lineHalf = w * (0.40 + 0.06 * expand);
-  c.globalAlpha = baseAlpha * env * 0.88;
-  c.strokeStyle = "#FFFFFF";
+  // 3. 撕口裂开的电蓝辉光 + 炽白横芒（严格收敛在包宽之内）
+  var lineHalf = w * (0.44 + 0.055 * expand);
   c.lineCap = "round";
-  c.lineWidth = (2.0 * env + 0.5) * s;
+  c.globalAlpha = baseAlpha * env * 0.78;
+  c.strokeStyle = "#5AC8FA";
+  c.lineWidth = (7.0 * env + 1.8) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);
   c.lineTo(cx + lineHalf, cy);
   c.stroke();
 
-  // 4. 短促扩散的细蓝光环（前 62% 收完）
-  if (p < 0.62) {
-    var rp = p / 0.62;
+  c.globalAlpha = baseAlpha * env;
+  c.strokeStyle = "#FFFFFF";
+  c.lineWidth = (3.6 * env + 0.9) * s;
+  c.beginPath();
+  c.moveTo(cx - lineHalf, cy);
+  c.lineTo(cx + lineHalf, cy);
+  c.stroke();
+
+  // 4. 双层扩散冲击光环（前 72% 与前 54% 收完）
+  if (p < 0.72) {
+    var rp = p / 0.72;
     var rExpand = animation.easing.outCubic(rp);
-    var ringR = w * (0.08 + 0.15 * rExpand);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.42;
+    var ringR = w * (0.12 + 0.38 * rExpand);
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.76;
     c.strokeStyle = "#5AC8FA";
-    c.lineWidth = (1.5 * (1 - rp * 0.55)) * s;
+    c.lineWidth = (3.0 * (1 - rp * 0.55)) * s;
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
   }
+  if (p < 0.54) {
+    var rp2 = p / 0.54;
+    var rExpand2 = animation.easing.outCubic(rp2);
+    var ringR2 = w * (0.06 + 0.24 * rExpand2);
+    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.85;
+    c.strokeStyle = "#E8F8FF";
+    c.lineWidth = (2.0 * (1 - rp2 * 0.5)) * s;
+    c.beginPath();
+    c.arc(cx, cy, ringR2, 0, TAU);
+    c.stroke();
+  }
 
-  // 5. 紧凑高对比主星芒与斜向微芒（聚焦撕口中心）
-  var starRx = w * (0.24 + 0.15 * expand);
-  var starRy = (15 + 13 * expand) * s;
-  c.globalAlpha = baseAlpha * env * 0.78;
-  c.fillStyle = "#3399FF";
-  paintStar4(c, cx, cy, starRx, starRy, (2.6 * env + 0.6) * s);
+  // 5. 三层高对比中心爆发星芒与放射斜芒
+  var starRx = w * (0.40 + 0.28 * expand);
+  var starRy = (28 + 26 * expand) * s;
+  c.globalAlpha = baseAlpha * env * 0.88;
+  c.fillStyle = "#1E90FF";
+  paintStar4(c, cx, cy, starRx, starRy, (5.2 * env + 1.2) * s);
 
-  c.globalAlpha = baseAlpha * env * 0.98;
+  c.globalAlpha = baseAlpha * env * 0.95;
+  c.fillStyle = "#B8EBFF";
+  paintStar4(c, cx, cy, starRx * 0.82, starRy * 0.80, (3.2 * env + 0.7) * s);
+
+  c.globalAlpha = baseAlpha * env;
   c.fillStyle = "#FFFFFF";
-  paintStar4(c, cx, cy, starRx * 0.72, starRy * 0.68, (1.45 * env + 0.35) * s);
+  paintStar4(c, cx, cy, starRx * 0.62, starRy * 0.60, (2.0 * env + 0.45) * s);
 
-  var diag = (12 + 10 * expand) * s * 0.7071;
-  c.globalAlpha = baseAlpha * env * 0.60;
-  c.strokeStyle = "#C4E8FF";
-  c.lineWidth = (1.2 * env + 0.3) * s;
+  var diag = (24 + 24 * expand) * s * 0.7071;
+  c.globalAlpha = baseAlpha * env * 0.82;
+  c.strokeStyle = "#D6F2FF";
+  c.lineWidth = (2.2 * env + 0.5) * s;
   c.beginPath();
   c.moveTo(cx - diag, cy - diag);
   c.lineTo(cx + diag, cy + diag);
@@ -368,28 +504,532 @@ function tearFlash(seam, p, options) {
   c.stroke();
 
   // 6. 撕口左右两点次星芒（落在包内）
-  var subRx = w * (0.09 + 0.06 * expand);
-  var subRy = (7.5 + 4.5 * expand) * s;
-  var subOff = w * 0.25;
-  var subWaist = (0.9 * env + 0.25) * s;
-  c.globalAlpha = baseAlpha * env * 0.80;
+  var subRx = w * (0.14 + 0.10 * expand);
+  var subRy = (12 + 8 * expand) * s;
+  var subOff = w * 0.28;
+  var subWaist = (1.5 * env + 0.35) * s;
+  c.globalAlpha = baseAlpha * env * 0.90;
   c.fillStyle = "#E8F6FF";
   paintStar4(c, cx - subOff, cy, subRx, subRy, subWaist);
   paintStar4(c, cx + subOff, cy, subRx, subRy, subWaist);
 
-  // 7. 固定 8 颗蓝白细光点向撕口周围短距逸散（零分配）
-  var sparkSizeScale = (1 - 0.55 * p) * s;
+  // 7. 10 道飞散碎光/光刃（沿速度方向拉伸，后半段迅速收窄淡出）
+  var shardScale = (1 - 0.50 * p) * s;
+  var shardFade = (1 - p) * Math.min(1, p * 9);
+  if (shardFade > 0.01) {
+    c.lineCap = "round";
+    for (var si = 0; si < TEAR_FLASH_SHARDS.length; si++) {
+      var sh = TEAR_FLASH_SHARDS[si];
+      var sx = cx + sh[0] * w + sh[1] * expand * s;
+      var sy = cy + sh[2] * expand * s;
+      var vLen = Math.sqrt(sh[1] * sh[1] + sh[2] * sh[2]) || 1;
+      var ux = sh[1] / vLen;
+      var uy = sh[2] / vLen;
+      var segLen = sh[3] * shardScale;
+      c.globalAlpha = baseAlpha * shardFade * (sh[5] === 0 ? 0.96 : sh[5] === 1 ? 0.84 : 0.78);
+      c.strokeStyle = sh[5] === 0 ? "#EEF9FF" : sh[5] === 1 ? "#7CD4FF" : "#FFF4D2";
+      c.lineWidth = Math.max(0.5, sh[4] * shardScale);
+      c.beginPath();
+      c.moveTo(sx - ux * segLen, sy - uy * segLen);
+      c.lineTo(sx + ux * segLen * 0.35, sy + uy * segLen * 0.35);
+      c.stroke();
+    }
+  }
+
+  // 8. 16 颗蓝白金细光粒向撕口四周飞散（零分配）
+  var sparkSizeScale = (1 - 0.45 * p) * s;
+  var sparkAlpha = (1 - p * p) * Math.min(1, env * 1.15);
   for (var i = 0; i < TEAR_FLASH_SPARKS.length; i++) {
     var sp = TEAR_FLASH_SPARKS[i];
     var mx = cx + sp[0] * w + sp[1] * expand * s;
     var my = cy + sp[2] * expand * s;
     var mr = sp[3] * sparkSizeScale;
     if (!(mr > 0.1)) continue;
-    c.globalAlpha = baseAlpha * env * (i % 2 === 0 ? 0.90 : 0.76);
-    c.fillStyle = i % 2 === 0 ? "#FFFFFF" : "#5AC8FA";
+    var ck = sp[4];
+    c.globalAlpha = baseAlpha * sparkAlpha * (ck === 0 ? 0.96 : ck === 3 ? 0.92 : 0.84);
+    c.fillStyle = ck === 0 ? "#FFFFFF" : ck === 1 ? "#8CE0FF" : ck === 2 ? "#2EA3FF" : "#FFF4D2";
+    if (i % 4 === 0) {
+      paintStar4(c, mx, my, mr * 2.1, mr * 2.1, Math.max(0.45, mr * 0.48));
+    } else {
+      c.beginPath();
+      c.arc(mx, my, mr, 0, TAU);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+/* ---------------- 长按 3 秒虹光累积 / 满格爆发 / 提前消散 ---------------- */
+
+/**
+ * 沿圆角矩形周长按归一化参数 t ∈ [0, 1] 采样点位（从顶部正中顺时针出发）。
+ * 写入 out.{x, y}，零每帧对象分配。
+ */
+function sampleRoundRectPerimeter(x, y, w, h, r, t, out) {
+  var cr = Math.max(0, Math.min(r || 0, w / 2, h / 2));
+  var topHalf = Math.max(0, w / 2 - cr);
+  var sideH = Math.max(0, h - 2 * cr);
+  var sideW = Math.max(0, w - 2 * cr);
+  var arcLen = (Math.PI / 2) * cr;
+  var total = 2 * topHalf + sideH * 2 + sideW + arcLen * 4;
+  if (!(total > 0)) { out.x = x + w / 2; out.y = y; return out; }
+  var norm = t % 1;
+  if (norm < 0) norm += 1;
+  var d = norm * total;
+  var a;
+  if (d <= topHalf) {
+    out.x = x + w / 2 + d;
+    out.y = y;
+    return out;
+  }
+  d -= topHalf;
+  if (d <= arcLen && cr > 0) {
+    a = -Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+    out.x = x + w - cr + Math.cos(a) * cr;
+    out.y = y + cr + Math.sin(a) * cr;
+    return out;
+  }
+  d -= arcLen;
+  if (d <= sideH) {
+    out.x = x + w;
+    out.y = y + cr + d;
+    return out;
+  }
+  d -= sideH;
+  if (d <= arcLen && cr > 0) {
+    a = (d / arcLen) * (Math.PI / 2);
+    out.x = x + w - cr + Math.cos(a) * cr;
+    out.y = y + h - cr + Math.sin(a) * cr;
+    return out;
+  }
+  d -= arcLen;
+  if (d <= sideW) {
+    out.x = x + w - cr - d;
+    out.y = y + h;
+    return out;
+  }
+  d -= sideW;
+  if (d <= arcLen && cr > 0) {
+    a = Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+    out.x = x + cr + Math.cos(a) * cr;
+    out.y = y + h - cr + Math.sin(a) * cr;
+    return out;
+  }
+  d -= arcLen;
+  if (d <= sideH) {
+    out.x = x;
+    out.y = y + h - cr - d;
+    return out;
+  }
+  d -= sideH;
+  if (d <= arcLen && cr > 0) {
+    a = Math.PI + (d / arcLen) * (Math.PI / 2);
+    out.x = x + cr + Math.cos(a) * cr;
+    out.y = y + cr + Math.sin(a) * cr;
+    return out;
+  }
+  d -= arcLen;
+  out.x = x + cr + Math.min(topHalf, Math.max(0, d));
+  out.y = y;
+  return out;
+}
+
+/** 沿圆角卡边分段绘制 [0, endP] 的彩虹进度光带（每段一色，顺滑衔接）。 */
+function paintRainbowPerimeterArc(c, x, y, w, h, r, endP, lineWidth, alpha, hueShift, coreWhite) {
+  var clamped = animation.clamp01(endP);
+  if (!(clamped > 0.002) || !(alpha > 0.002)) return;
+  var bands = coreWhite ? 1 : 14;
+  var stepsPerBand = coreWhite ? Math.max(8, Math.ceil(clamped * 56)) : 4;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.lineWidth = lineWidth;
+  c.globalAlpha = alpha;
+  for (var b = 0; b < bands; b++) {
+    var t0 = (b / bands) * clamped;
+    var t1 = ((b + 1) / bands) * clamped;
+    if (t1 <= t0) continue;
+    if (coreWhite) {
+      c.strokeStyle = "#FFFFFF";
+    } else {
+      var ci = Math.floor(((b / bands) * RAINBOW_COLORS.length + hueShift) % RAINBOW_COLORS.length);
+      if (ci < 0) ci += RAINBOW_COLORS.length;
+      c.strokeStyle = RAINBOW_COLORS[ci];
+    }
     c.beginPath();
-    c.arc(mx, my, mr, 0, TAU);
-    c.fill();
+    for (var st = 0; st <= stepsPerBand; st++) {
+      var t = t0 + (t1 - t0) * (st / stepsPerBand);
+      sampleRoundRectPerimeter(x, y, w, h, r, t, perimPtA);
+      if (st === 0) c.moveTo(perimPtA.x, perimPtA.y);
+      else c.lineTo(perimPtA.x, perimPtA.y);
+    }
+    c.stroke();
+  }
+}
+
+/**
+ * 长按 3 秒虹光累积特效：
+ * - 卡边彩虹光晕向内渗透并越来越亮
+ * - 明确的圆角卡边 0→100% 彩虹能量进度环 + 前沿星芒引导头
+ * - 彩虹光粒从卡边沿柔和旋线向中心汇聚并带拖尾
+ * - 中心汇聚光核随进度增强，临近 3 秒脉冲蓄力
+ */
+function rainbowCharge(rect, p, options) {
+  var progress = animation.clamp01(p || 0);
+  if (!(progress > 0.005) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
+  var c = draw.getCtx();
+  var reduced = Boolean(options && options.reduced);
+  var r = rect.r != null ? rect.r : Math.round(18 * rect.w / 280);
+  var s = Math.max(0.65, Math.min(1.25, rect.w / 240));
+  var cx = rect.x + rect.w / 2;
+  var cy = rect.y + rect.h / 2;
+  var baseAlpha = c.globalAlpha;
+
+  // 前 ~150ms 平滑淡入，让普通轻点翻面没有突兀闪烁，长按立刻有明确反馈。
+  var onset = progress < 0.05 ? progress / 0.05 : 1;
+  var intensity = (0.30 + 0.70 * progress * progress) * onset;
+  var hueShift = progress * 4.5;
+
+  c.save();
+  // 1. 卡内向内渗透的彩虹边晕与收缩能量波（裁切在圆角卡面内）
+  if (typeof draw.roundRect === "function" && typeof c.clip === "function") {
+    c.save();
+    draw.roundRect(rect.x, rect.y, rect.w, rect.h, r);
+    c.clip();
+
+    // 柔和向内渗透的多层彩虹内边晕（随 progress 加宽提亮）
+    var auraLayers = reduced ? 1 : 3;
+    for (var li = 0; li < auraLayers; li++) {
+      var inset = (2 + li * (5.5 + 4.5 * progress)) * s;
+      if (rect.w - inset * 2 <= 4 || rect.h - inset * 2 <= 4) break;
+      var layerColor = RAINBOW_COLORS[Math.floor((li * 2 + hueShift) % RAINBOW_COLORS.length)];
+      c.globalAlpha = baseAlpha * intensity * (0.28 - li * 0.075);
+      draw.strokeRoundRect(
+        rect.x + inset * 0.5,
+        rect.y + inset * 0.5,
+        rect.w - inset,
+        rect.h - inset,
+        Math.max(2, r - inset * 0.5),
+        layerColor,
+        (7.5 + 10 * progress - li * 2) * s
+      );
+    }
+
+    // 周期向内收缩的彩虹汇聚波纹（物理强化「从卡边向内汇聚」的感觉）
+    if (!reduced) {
+      for (var wi = 0; wi < 2; wi++) {
+        var wave = (progress * 3.0 + wi * 0.5) % 1;
+        var waveScale = 1.0 - 0.74 * animation.easing.outCubic(wave);
+        var ww = rect.w * waveScale;
+        var wh = rect.h * waveScale;
+        var wr = Math.max(4, r * waveScale);
+        var wAlpha = Math.sin(wave * Math.PI) * (0.14 + 0.34 * progress) * onset;
+        if (wAlpha > 0.005) {
+          var wColor = RAINBOW_COLORS[Math.floor((wi * 3 + hueShift) % RAINBOW_COLORS.length)];
+          c.globalAlpha = baseAlpha * wAlpha;
+          draw.strokeRoundRect(cx - ww / 2, cy - wh / 2, ww, wh, wr, wColor, (2.2 + 2.4 * progress) * s);
+        }
+      }
+    }
+
+    // 2. 中心汇聚光核（随着光粒不断汇入越来越亮，临近满 3 秒脉冲加速）
+    var pulse = reduced ? 1 : 0.90 + 0.10 * Math.sin(progress * Math.PI * (8 + 8 * progress));
+    var coreRx = rect.w * (0.14 + 0.38 * progress);
+    var coreRy = rect.h * (0.12 + 0.32 * progress);
+    c.globalAlpha = baseAlpha;
+    fillRadialUnit(c, cx, cy, coreRx * 1.35, coreRy * 1.25, RAINBOW_HALO_STOPS, (0.10 + 0.44 * progress * progress) * onset * pulse);
+    fillRadialUnit(c, cx, cy, coreRx * 0.78, coreRy * 0.68, RAINBOW_CORE_STOPS, (0.08 + 0.62 * progress * progress * progress) * onset * pulse);
+
+    // 临近 3 秒（p > 0.72）中心亮起汇聚星芒，预示即将爆发
+    if (!reduced && progress > 0.72) {
+      var climax = (progress - 0.72) / 0.28;
+      var cStar = (8 + 18 * climax * climax) * s * pulse;
+      c.globalAlpha = baseAlpha * climax * 0.88;
+      c.fillStyle = "#FFFFFF";
+      paintStar4(c, cx, cy, cStar, cStar * 0.92, Math.max(0.8, cStar * 0.22));
+    }
+
+    // 3. 彩虹光粒从卡边向中心汇聚（带向内拖尾）
+    if (!reduced) {
+      var activeCount = Math.min(RAINBOW_PARTICLES.length, Math.max(6, Math.round(6 + progress * 18)));
+      c.lineCap = "round";
+      for (var i = 0; i < activeCount; i++) {
+        var sp = RAINBOW_PARTICLES[i];
+        var cycle = (progress * (2.2 + sp[2] * 1.6) + sp[1]) % 1;
+        var pull = cycle * cycle * (0.42 + 0.58 * cycle);
+        var prevCycle = Math.max(0, cycle - 0.085);
+        var prevPull = prevCycle * prevCycle * (0.42 + 0.58 * prevCycle);
+
+        sampleRoundRectPerimeter(rect.x, rect.y, rect.w, rect.h, r, sp[0], perimPtA);
+        var dx = cx - perimPtA.x;
+        var dy = cy - perimPtA.y;
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        var tx = -dy / len;
+        var ty = dx / len;
+        var swirlAmp = sp[5] * 14 * s * Math.sin(cycle * Math.PI) * (1 - 0.45 * cycle);
+        var prevSwirlAmp = sp[5] * 14 * s * Math.sin(prevCycle * Math.PI) * (1 - 0.45 * prevCycle);
+
+        var px = perimPtA.x + dx * pull + tx * swirlAmp;
+        var py = perimPtA.y + dy * pull + ty * swirlAmp;
+        var qx = perimPtA.x + dx * prevPull + tx * prevSwirlAmp;
+        var qy = perimPtA.y + dy * prevPull + ty * prevSwirlAmp;
+
+        var pAlpha = Math.sin(cycle * Math.PI) * (0.48 + 0.52 * progress) * onset;
+        if (pAlpha <= 0.01) continue;
+        var color = RAINBOW_COLORS[(sp[3] + Math.floor(hueShift)) % RAINBOW_COLORS.length];
+        var pr = sp[4] * (0.72 + 0.55 * progress) * (1 - 0.25 * cycle) * s;
+
+        // 汇聚光尾
+        c.globalAlpha = baseAlpha * pAlpha * 0.58;
+        c.strokeStyle = color;
+        c.lineWidth = Math.max(0.8, pr * 0.85);
+        c.beginPath();
+        c.moveTo(qx, qy);
+        c.lineTo(px, py);
+        c.stroke();
+
+        // 虹光主粒 / 四角星
+        c.globalAlpha = baseAlpha * pAlpha * 0.94;
+        c.fillStyle = color;
+        if (i % 3 === 0) {
+          paintStar4(c, px, py, pr * 2.1, pr * 2.1, Math.max(0.45, pr * 0.5));
+        } else {
+          c.beginPath();
+          c.arc(px, py, pr, 0, TAU);
+          c.fill();
+        }
+        if (progress > 0.42) {
+          c.globalAlpha = baseAlpha * pAlpha * 0.85;
+          c.fillStyle = "#FFFFFF";
+          c.beginPath();
+          c.arc(px, py, Math.max(0.6, pr * 0.45), 0, TAU);
+          c.fill();
+        }
+      }
+    }
+    c.restore();
+  }
+
+  // 4. 卡边底轨（提示整圈 3 秒总长度）+ 0→100% 彩虹进度能量光带 + 前沿星芒引导头
+  c.globalAlpha = baseAlpha * 0.22 * onset;
+  draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, r, "rgba(255,255,255,0.85)", 1.4 * s);
+
+  if (!reduced) {
+    paintRainbowPerimeterArc(c, rect.x, rect.y, rect.w, rect.h, r, progress, (10.0 + 6.0 * progress) * s, baseAlpha * (0.24 + 0.28 * progress) * onset, hueShift, false);
+  }
+  paintRainbowPerimeterArc(c, rect.x, rect.y, rect.w, rect.h, r, progress, (4.0 + 2.4 * progress) * s, baseAlpha * (0.72 + 0.28 * progress) * onset, hueShift, false);
+  paintRainbowPerimeterArc(c, rect.x, rect.y, rect.w, rect.h, r, progress, (1.4 + 0.9 * progress) * s, baseAlpha * (0.76 + 0.24 * progress) * onset, hueShift, true);
+
+  // 进度前沿引导星芒
+  sampleRoundRectPerimeter(rect.x, rect.y, rect.w, rect.h, r, progress, perimPtB);
+  c.globalAlpha = baseAlpha;
+  fillRadialUnit(c, perimPtB.x, perimPtB.y, (13 + 9 * progress) * s, (13 + 9 * progress) * s, RAINBOW_CORE_STOPS, (0.72 + 0.28 * progress) * onset);
+  var headR = (5.0 + 4.5 * progress) * s;
+  c.globalAlpha = baseAlpha * onset;
+  c.fillStyle = "#FFFFFF";
+  paintStar4(c, perimPtB.x, perimPtB.y, headR, headR, Math.max(0.7, headR * 0.24));
+
+  c.restore();
+}
+
+/**
+ * 满 3 秒虹光爆发特效（进入视频前短促绽放）：
+ * 中心虹白强爆 + 扩张光环 + 卡边全亮闪框 + 18 道彩虹碎光迸散。
+ */
+function rainbowBurst(rect, p, options) {
+  if (!(p > 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
+  var c = draw.getCtx();
+  var reduced = Boolean(options && options.reduced);
+  var r = rect.r != null ? rect.r : Math.round(18 * rect.w / 280);
+  var s = Math.max(0.65, Math.min(1.25, rect.w / 240));
+  var cx = rect.x + rect.w / 2;
+  var cy = rect.y + rect.h / 2;
+  var baseAlpha = c.globalAlpha;
+
+  var peak = 0.22;
+  var env;
+  if (p < peak) {
+    var u = p / peak;
+    env = 1 - (1 - u) * (1 - u) * (1 - u);
+  } else {
+    var d = (p - peak) / (1 - peak);
+    env = (1 - d) * (1 - d);
+  }
+  if (!(env > 0.002)) return;
+
+  var expand = animation.easing.outCubic(p);
+
+  c.save();
+  if (reduced) {
+    fillRadialUnit(c, cx, cy, rect.w * 0.65, rect.h * 0.55, RAINBOW_BURST_STOPS, env * 0.68);
+    c.globalAlpha = baseAlpha * env * 0.85;
+    draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, r, "#FFFFFF", 3 * s);
+    c.restore();
+    return;
+  }
+
+  // 1. 中心全卡彩虹光核强爆发
+  fillRadialUnit(c, cx, cy, rect.w * (0.48 + 0.56 * expand), rect.h * (0.42 + 0.46 * expand), RAINBOW_HALO_STOPS, Math.min(1, env * 0.92));
+  fillRadialUnit(c, cx, cy, rect.w * (0.36 + 0.40 * expand), rect.h * (0.30 + 0.34 * expand), RAINBOW_BURST_STOPS, Math.min(1, env));
+
+  // 2. 卡边全亮彩虹闪框向外微微膨胀消散
+  var pad = 10 * expand * s;
+  paintRainbowPerimeterArc(c, rect.x - pad, rect.y - pad, rect.w + pad * 2, rect.h + pad * 2, r + pad * 0.6, 1, (8.5 * env + 1.5) * s, baseAlpha * env * 0.78, p * 6, false);
+  c.globalAlpha = baseAlpha * env * 0.95;
+  draw.strokeRoundRect(rect.x - pad * 0.4, rect.y - pad * 0.4, rect.w + pad * 0.8, rect.h + pad * 0.8, r + pad * 0.25, "#FFFFFF", (3.2 * env + 0.6) * s);
+
+  // 3. 双层扩散虹光冲击环
+  var ringR = Math.max(rect.w, rect.h) * (0.14 + 0.52 * expand);
+  c.globalAlpha = baseAlpha * (1 - p) * (1 - p) * 0.82;
+  c.strokeStyle = RAINBOW_COLORS[Math.floor((p * 12) % RAINBOW_COLORS.length)];
+  c.lineWidth = (3.4 * (1 - p * 0.55)) * s;
+  c.beginPath();
+  c.arc(cx, cy, ringR, 0, TAU);
+  c.stroke();
+
+  if (p < 0.7) {
+    var rp = p / 0.7;
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.88;
+    c.strokeStyle = "#FFFFFF";
+    c.lineWidth = (2.2 * (1 - rp * 0.5)) * s;
+    c.beginPath();
+    c.arc(cx, cy, Math.max(rect.w, rect.h) * (0.08 + 0.34 * animation.easing.outCubic(rp)), 0, TAU);
+    c.stroke();
+  }
+
+  // 4. 中心炫目四角星芒 + 斜向棱镜射线
+  var starRx = rect.w * (0.34 + 0.32 * expand);
+  var starRy = rect.h * (0.28 + 0.26 * expand);
+  c.globalAlpha = baseAlpha * env * 0.84;
+  c.fillStyle = "#73C9F1";
+  paintStar4(c, cx, cy, starRx, starRy, (6.0 * env + 1.2) * s);
+  c.globalAlpha = baseAlpha * env;
+  c.fillStyle = "#FFFFFF";
+  paintStar4(c, cx, cy, starRx * 0.74, starRy * 0.74, (3.2 * env + 0.7) * s);
+
+  var diag = rect.w * (0.24 + 0.26 * expand) * 0.7071;
+  c.globalAlpha = baseAlpha * env * 0.80;
+  c.strokeStyle = "#FFF8E8";
+  c.lineWidth = (2.2 * env + 0.4) * s;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(cx - diag, cy - diag);
+  c.lineTo(cx + diag, cy + diag);
+  c.moveTo(cx + diag, cy - diag);
+  c.lineTo(cx - diag, cy + diag);
+  c.stroke();
+
+  // 5. 18 道彩虹光粒与碎光从中心向外迸散
+  var sparkFade = (1 - p) * Math.min(1, p * 8);
+  if (sparkFade > 0.01) {
+    var reach = Math.max(rect.w, rect.h) * 0.58;
+    for (var i = 0; i < RAINBOW_BURST_SPARKS.length; i++) {
+      var sp = RAINBOW_BURST_SPARKS[i];
+      var a = sp[0];
+      var dist = reach * sp[1] * (0.18 + 0.92 * expand);
+      var ux = Math.cos(a);
+      var uy = Math.sin(a);
+      var px = cx + ux * dist;
+      var py = cy + uy * dist;
+      var color = RAINBOW_COLORS[sp[4]];
+      var segLen = sp[2] * (1 - 0.5 * p) * s;
+      c.globalAlpha = baseAlpha * sparkFade * 0.86;
+      c.strokeStyle = color;
+      c.lineWidth = Math.max(0.7, sp[3] * 0.78 * (1 - 0.4 * p) * s);
+      c.beginPath();
+      c.moveTo(px - ux * segLen, py - uy * segLen);
+      c.lineTo(px, py);
+      c.stroke();
+
+      c.globalAlpha = baseAlpha * sparkFade * 0.96;
+      c.fillStyle = i % 2 === 0 ? "#FFFFFF" : color;
+      var sr = sp[3] * (1 - 0.45 * p) * s;
+      if (i % 3 === 0) {
+        paintStar4(c, px, py, sr * 2.0, sr * 2.0, Math.max(0.45, sr * 0.45));
+      } else {
+        c.beginPath();
+        c.arc(px, py, sr, 0, TAU);
+        c.fill();
+      }
+    }
+  }
+  c.restore();
+}
+
+/**
+ * 提前松手或划动超阈值时的虹光消散特效：
+ * 已累积的卡边虹光与光粒柔和向外散开并淡出归零，不触发视频。
+ */
+function rainbowDissipate(rect, fromP, p, options) {
+  var prev = animation.clamp01(fromP || 0);
+  if (!(prev > 0.01) || !(p > 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
+  var c = draw.getCtx();
+  var reduced = Boolean(options && options.reduced);
+  var r = rect.r != null ? rect.r : Math.round(18 * rect.w / 280);
+  var s = Math.max(0.65, Math.min(1.25, rect.w / 240));
+  var cx = rect.x + rect.w / 2;
+  var cy = rect.y + rect.h / 2;
+  var baseAlpha = c.globalAlpha;
+
+  var ease = animation.easing.outCubic(p);
+  var fade = (1 - ease) * (1 - p * 0.25);
+  var strength = prev * fade;
+  if (!(strength > 0.005)) return;
+
+  var drift = 7 * ease * s;
+  c.save();
+  // 1. 残留进度光带轻微外扩并消散
+  paintRainbowPerimeterArc(
+    c,
+    rect.x - drift,
+    rect.y - drift,
+    rect.w + drift * 2,
+    rect.h + drift * 2,
+    r + drift * 0.5,
+    prev,
+    (4.0 + 2.0 * prev) * (1 - 0.45 * ease) * s,
+    baseAlpha * fade * (0.45 + 0.45 * prev),
+    prev * 4.5,
+    false
+  );
+
+  // 2. 中心残光柔和散去
+  c.globalAlpha = baseAlpha;
+  fillRadialUnit(
+    c,
+    cx,
+    cy,
+    rect.w * (0.18 + 0.34 * prev) * (1 + 0.22 * ease),
+    rect.h * (0.16 + 0.28 * prev) * (1 + 0.22 * ease),
+    RAINBOW_HALO_STOPS,
+    strength * 0.36
+  );
+
+  // 3. 已汇入的光粒反向柔和外飘并缩小消失
+  if (!reduced) {
+    var count = Math.min(RAINBOW_PARTICLES.length, Math.max(6, Math.round(6 + prev * 18)));
+    for (var i = 0; i < count; i++) {
+      var sp = RAINBOW_PARTICLES[i];
+      var cycle = (prev * (2.2 + sp[2] * 1.6) + sp[1]) % 1;
+      var pull = cycle * cycle * (0.42 + 0.58 * cycle);
+      sampleRoundRectPerimeter(rect.x, rect.y, rect.w, rect.h, r, sp[0], perimPtA);
+      var dx = cx - perimPtA.x;
+      var dy = cy - perimPtA.y;
+      var px = perimPtA.x + dx * pull;
+      var py = perimPtA.y + dy * pull;
+      // 向外漂散并微微上浮
+      var outX = px - cx;
+      var outY = py - cy;
+      var outLen = Math.sqrt(outX * outX + outY * outY) || 1;
+      var mx = px + (outX / outLen) * (14 + sp[2] * 10) * ease * s;
+      var my = py + (outY / outLen) * (14 + sp[2] * 10) * ease * s - 8 * ease * s;
+      var mr = sp[4] * (1 - 0.65 * ease) * s;
+      if (!(mr > 0.15)) continue;
+      c.globalAlpha = baseAlpha * fade * (0.40 + 0.45 * prev);
+      c.fillStyle = RAINBOW_COLORS[sp[3]];
+      c.beginPath();
+      c.arc(mx, my, mr, 0, TAU);
+      c.fill();
+    }
   }
   c.restore();
 }
@@ -400,5 +1040,8 @@ module.exports = {
   sweep: sweep,
   tearLine: tearLine,
   tearFlash: tearFlash,
+  rainbowCharge: rainbowCharge,
+  rainbowBurst: rainbowBurst,
+  rainbowDissipate: rainbowDissipate,
   MAX_PARTICLES: MAX_PARTICLES,
 };

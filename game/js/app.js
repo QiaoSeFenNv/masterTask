@@ -29,6 +29,7 @@ var canvas = null;
 var zones = [];
 var drag = null;
 var longPressTimer = null;
+var longPressBurstTimer = null;
 var longPressSeq = 0;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
 var TAB_TITLES = { today: "今日角色", calendar: "日历", collection: "角色图鉴" };
@@ -273,8 +274,11 @@ function paint() {
   }
   if (roleVideo.isActive()) {
     roleVideo.paintOverlay(v);
+  } else {
+    roleVideo.paintCharge(v, packview.ringMotionReduced());
   }
   return Boolean(
+    roleVideo.chargeBusy() ||
     (st.tab==='calendar' && calendarCard.busy(v)) ||
     (!roleVideo.isActive() && todayCardActive(st) && todayCard.snapshot().busy) ||
     (!roleVideo.isActive() && st.selected && st.selected.id && view.sheetHolo.snapshot().busy) ||
@@ -324,24 +328,39 @@ function cardController(st) {
   return todayCardActive(st) ? todayCard : null;
 }
 
-function clearLongPress() {
+function clearLongPress(dissipate) {
   longPressSeq++;
   if (longPressTimer !== null) {
     clearTimeout(longPressTimer);
     longPressTimer = null;
   }
+  if (!dissipate && longPressBurstTimer !== null) {
+    clearTimeout(longPressBurstTimer);
+    longPressBurstTimer = null;
+  }
+  roleVideo.cancelCharge(Boolean(dissipate));
+}
+
+function isVideoTargetValid(st, source, roleId) {
+  if (!roleId) return false;
+  if (source === "today") {
+    return Boolean(st.tab === "today" && st.status === "ready" && st.draw && !store.stage() &&
+      !st.selected && st.draw.role && st.draw.role.id === roleId);
+  }
+  if (source === "sheet") {
+    return Boolean(st.selected && st.selected.id === roleId && st.selected.owned !== false);
+  }
+  return false;
 }
 
 function syncRoleVideo(st) {
-  if (!roleVideo.isActive()) return;
-  var snap = roleVideo.snapshot();
-  if (snap.source === "today") {
-    var okToday = st.tab === "today" && st.status === "ready" && st.draw && !store.stage() &&
-      !st.selected && st.draw.role && st.draw.role.id === snap.roleId;
-    if (!okToday) roleVideo.close();
-  } else if (snap.source === "sheet") {
-    var okSheet = Boolean(st.selected && st.selected.id === snap.roleId && st.selected.owned !== false);
-    if (!okSheet) roleVideo.close();
+  if (roleVideo.isActive()) {
+    var snap = roleVideo.snapshot();
+    if (!isVideoTargetValid(st, snap.source, snap.roleId)) roleVideo.close();
+  }
+  var cSnap = roleVideo.chargeSnapshot();
+  if ((cSnap.phase === "charging" || cSnap.phase === "bursting") && !isVideoTargetValid(st, cSnap.source, cSnap.roleId)) {
+    clearLongPress(false);
   }
 }
 
@@ -367,20 +386,12 @@ function videoTargetFor(st, zone, controller) {
   return null;
 }
 
-function triggerLongPressVideo(target) {
-  var st = store.state;
-  if (target.source === "today") {
-    if (!todayCardActive(st) || !st.draw || !st.draw.role || st.draw.role.id !== target.role.id) return false;
-  } else if (target.source === "sheet") {
-    if (!st.selected || st.selected.id !== target.role.id || st.selected.owned === false) return false;
-  } else {
+function openLongPressVideo(target) {
+  if (!isVideoTargetValid(store.state, target.source, target.role.id)) {
+    roleVideo.cancelCharge(false);
     return false;
   }
-  if (drag) {
-    drag.longPressed = true;
-    if (drag.card) drag.card.cancel();
-  }
-  roleVideo.vibrateLight();
+  roleVideo.finishBurst();
   var opened = roleVideo.open({
     role: target.role,
     source: target.source,
@@ -394,13 +405,37 @@ function triggerLongPressVideo(target) {
   return opened;
 }
 
+function triggerLongPressBurst(target, seq) {
+  if (!isVideoTargetValid(store.state, target.source, target.role.id)) {
+    roleVideo.cancelCharge(false);
+    return false;
+  }
+  if (drag) {
+    drag.longPressed = true;
+    if (drag.card) drag.card.cancel();
+  }
+  roleVideo.vibrateLight();
+  roleVideo.burstCharge(target);
+  requestFrame();
+  longPressBurstTimer = setTimeout(function () {
+    longPressBurstTimer = null;
+    if (seq !== longPressSeq) return;
+    openLongPressVideo(target);
+  }, roleVideo.CHARGE_BURST_MS);
+  if (longPressBurstTimer && typeof longPressBurstTimer.unref === "function") {
+    longPressBurstTimer.unref();
+  }
+  return true;
+}
+
 function armLongPress(target) {
-  clearLongPress();
+  clearLongPress(false);
   var seq = longPressSeq;
+  roleVideo.beginCharge(target);
   longPressTimer = setTimeout(function () {
     longPressTimer = null;
     if (seq !== longPressSeq || !drag || !drag.card || drag.longPressed) return;
-    triggerLongPressVideo(target);
+    triggerLongPressBurst(target, seq);
   }, roleVideo.LONG_PRESS_MS);
   if (longPressTimer && typeof longPressTimer.unref === "function") {
     longPressTimer.unref();
@@ -420,6 +455,8 @@ function onTouchStart(e) {
     if (!drag) drag = { dismissVideo: true };
     return;
   }
+  // 满 3 秒正在爆发进入视频的极短窗口内忽略新按下，避免打断爆发过渡。
+  if (roleVideo.chargeSnapshot().phase === "bursting") return;
   if (drag && drag.longPressed) drag = null;
   // 再次按下立即停环；点按按当前显示位置命中。
   if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
@@ -526,8 +563,13 @@ function onTouchMove(e) {
   drag.lastY = p.y;
 
   if(drag.card) {
-    if(dx * dx + dy * dy > roleVideo.LONG_PRESS_MOVE_PX * roleVideo.LONG_PRESS_MOVE_PX) clearLongPress();
-    if(cardController(store.state)!==drag.card) {clearLongPress();drag.card.cancel();return;}
+    if(dx * dx + dy * dy > roleVideo.LONG_PRESS_MOVE_PX * roleVideo.LONG_PRESS_MOVE_PX) {
+      if (longPressTimer !== null) {
+        clearLongPress(true);
+        requestFrame();
+      }
+    }
+    if(cardController(store.state)!==drag.card) {clearLongPress(false);drag.card.cancel();return;}
     if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
     if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
       var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
@@ -606,11 +648,15 @@ function onTouchEnd(e) {
     return;
   }
   if(drag.card && e && !e.canceled && !cardTouch(e,true)) return;
-  clearLongPress();
   if (drag.longPressed) {
     drag = null;
     requestFrame();
     return;
+  }
+  var cSnap = roleVideo.chargeSnapshot();
+  var heldCharge = Boolean(longPressTimer !== null && cSnap.phase === "charging" && cSnap.progress >= 0.14);
+  if (longPressTimer !== null || cSnap.phase === "charging") {
+    clearLongPress(true);
   }
   if (e && e.canceled) {
     store.stopRing(); // 取消触摸不视为甩动
@@ -641,7 +687,7 @@ function onTouchEnd(e) {
   }
   if (wasFlipping) { store.endFlipDrag(); requestFrame(); return; }
   if (wasCard) {
-    if (cardController(store.state)===wasCard) wasCard.end(false, !wasDrag);
+    if (cardController(store.state)===wasCard) wasCard.end(false, !wasDrag && !heldCharge);
     else wasCard.cancel();
     requestFrame();
     return;
@@ -779,7 +825,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(); roleVideo.close(); packview.leave(); todayCard.cancel(); calendarCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); roleVideo.close(); packview.leave(); todayCard.cancel(); calendarCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {

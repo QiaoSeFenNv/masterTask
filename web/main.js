@@ -44,10 +44,10 @@ function updateHint() {
   const todayVideo = state.draw && canVideo(state.draw.role);
   status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
     (state.tab === 'collection'
-      ? (state.selected && state.selected.id ? '按住划划看反光 · 点一下翻面' + (sheetVideo ? ' · 长按卡片看角色动起来' : '') : '向上滑看图鉴，点开抽到过的角色翻翻卡背')
-      : hints[state.anim.kind] || (state.tab === 'today' ? '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按卡片看角色动起来' : '') : '点开看看那天当了谁，或去翻翻图鉴'));
+      ? (state.selected && state.selected.id ? '按住划划看反光 · 点一下翻面' + (sheetVideo ? ' · 长按3秒看角色动起来' : '') : '向上滑看图鉴，点开抽到过的角色翻翻卡背')
+      : hints[state.anim.kind] || (state.tab === 'today' ? '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '') : '点开看看那天当了谁，或去翻翻图鉴'));
   canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
-    ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按卡片播放角色小传视频。' : '。')
+    ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
     : '每日角色互动卡包，按屏幕提示选择和拖动');
 }
 window.addEventListener('keydown', event => {
