@@ -624,21 +624,24 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(strokes.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with boosted 5-layer glow, organic tear jag, and no shadowBlur.
+  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with refined 5-layer glow, rounded/tapered left end (no hard block overhang), organic tear jag, and no shadowBlur.
   effects.tearLine(seam, 0.5, 1, { showTip: true });
-  assert.ok(strokes.length >= 5, "boosted tearLine draws 5 layered glow strokes");
+  assert.ok(strokes.length >= 5, "tearLine draws 5 layered glow strokes");
   assert.ok(strokes.some((s) => s.style === "#007AFF"));
   assert.ok(strokes.some((s) => s.style === "#FFFFFF"));
-  assert.ok(Math.max(...strokes.map((s) => s.lw)) >= 20, "outer atmospheric glow is thicker and brighter");
+  const maxLw = Math.max(...strokes.map((s) => s.lw));
+  assert.ok(maxLw >= 12 && maxLw <= 19, "outer glow stays refined rather than overly thick, got " + maxLw);
+  // Outer glow strokes inset further from the left edge than the core to eliminate hard vertical block overhang.
+  assert.ok(strokes[0].pts[0][0] > strokes[strokes.length - 1].pts[0][0], "outer glow tapers inside left seam edge");
   assert.ok(arcs.length >= 2, "tear tip emits sparkling particles");
   assert.equal(ctx.shadowBlur, 0);
   for (const st of strokes) {
     assert.ok(st.pts.length > 2, "tearLine should have organic tear jag, not a 2-point laser");
     const firstX = st.pts[0][0], lastX = st.pts[st.pts.length - 1][0];
-    assert.ok(firstX >= seam.x && firstX <= seam.x + 6, "left end stays inside packet edge, got " + firstX);
+    assert.ok(firstX >= seam.x + 2 && firstX <= seam.x + 12, "left end stays inside packet edge, got " + firstX);
     assert.ok(Math.abs(lastX - (seam.x + seam.w * 0.5)) < 4, "tip reaches halfway across seam, got " + lastX);
     for (const [px, py] of st.pts) {
-      assert.ok(px >= seam.x && px <= seam.x + seam.w, "point x must stay inside packet width, got " + px);
+      assert.ok(px >= seam.x + 2 && px <= seam.x + seam.w - 2, "point x must stay strictly inside packet width, got " + px);
       assert.ok(Math.abs(py - seam.y) <= 2.5, "jag amplitude stays subtle, got " + Math.abs(py - seam.y));
     }
     assert.ok(st.pts.some(([, py]) => Math.abs(py - seam.y) > 0.1), "non-reduced tear line has subtle organic jag");
@@ -651,7 +654,7 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   for (const st of strokes) {
     const firstX = st.pts[0][0], lastX = st.pts[st.pts.length - 1][0];
     assert.ok(Math.abs(firstX - (seam.x + seam.w * 0.6)) < 4);
-    assert.ok(lastX <= seam.x + seam.w && lastX >= seam.x + seam.w - 6);
+    assert.ok(lastX <= seam.x + seam.w - 2 && lastX >= seam.x + seam.w - 12);
   }
   // Reduced motion keeps a clean flat line inside seam bounds.
   strokes.length = 0;
@@ -1269,32 +1272,40 @@ test("reveal stage and today card render role lines and fill the lower half of t
   todayCard.reset();
 });
 
-test("tearStripPose detaches cleanly, flings upper-right with curl/tumble at full opacity, and mirrors left swipes", () => {
+test("tearStripPose detaches cleanly, flings upper-right over 700-900ms with visible in-frame curl/twist/tumble, and mirrors left swipes", () => {
   const layout = require("../game/js/layout.js");
   const packview = require("../game/js/packview.js");
   const flyMs = packview.TEAR_STRIP_FLY_MS;
-  assert.ok(flyMs >= 420 && flyMs <= 650);
+  assert.ok(flyMs >= 700 && flyMs <= 900, "strip fling duration should be 700-900ms, got " + flyMs);
 
   for (const vp of [
     { width: 375, height: 812, safeTop: 44, safeBottom: 34 },
     { width: 375, height: 540, safeTop: 0, safeBottom: 0 },
   ]) {
     const packet = pack.tearRect(layout.contentTop(vp), vp);
+    // Interactive pre-threshold peel already exhibits curl and twist (not a rigid flat plank).
+    const peelMid = packview.tearStripPose(packet, 0.5, 1, 0, false, 4, false);
+    assert.equal(peelMid.active, true);
+    assert.ok(peelMid.curl >= 0.14, "pre-threshold peel should curl noticeably");
+    assert.ok(peelMid.twist >= 0.12, "pre-threshold peel should lift free end with twist");
+
     // Exact handoff continuity from p=1 interactive peel to detached t=0.
     const peelEnd = packview.tearStripPose(packet, 1, 1, 0, false, 8, false);
     const launch = packview.tearStripPose(packet, 1, 1, 0, true, 8, false);
     assert.equal(peelEnd.active, true);
     assert.equal(launch.active, true);
-    for (const k of ["x", "y", "rotDeg", "rollRad", "curl", "scaleX", "scaleY", "skewX", "back", "opacity"]) {
-      assert.equal(launch[k], peelEnd[k], `handoff mismatch on ${k}`);
+    for (const k of ["x", "y", "rotDeg", "rollRad", "curl", "twist", "scaleX", "scaleY", "skewX", "back", "opacity"]) {
+      assert.ok(Math.abs(Number(launch[k]) - Number(peelEnd[k])) < 1e-9, `handoff mismatch on ${k}: ${launch[k]} vs ${peelEnd[k]}`);
     }
 
-    // Default / right swipe flings monotonically upper-right with curl, rotation, skew, and full opacity.
+    // Default / right swipe flings monotonically upper-right with curl, twist, rotation, skew, and full opacity,
+    // staying clearly inside the phone viewport through mid-flight (450ms) so the flying strip never feels vanished.
     let prevX = launch.x;
     let prevY = launch.y;
     let prevRot = launch.rotDeg;
-    let sawBack = false;
+    let sawBackInFrame = false;
     let sawSkew = false;
+    let visibleFrames = 0;
     for (let ms = 16; ms < flyMs; ms += 16) {
       const f = packview.tearStripPose(packet, 1, 1, ms, true, 8, false);
       assert.equal(f.active, true);
@@ -1304,14 +1315,19 @@ test("tearStripPose detaches cleanly, flings upper-right with curl/tumble at ful
       assert.ok(f.y < prevY, `strip y must move upward at ${ms}ms`);
       assert.ok(f.rotDeg > prevRot, `strip rotDeg must whip clockwise at ${ms}ms`);
       assert.ok(f.curl >= peelEnd.curl - 1e-9 && f.curl <= 1 + 1e-9);
-      assert.ok(f.scaleY >= 0.14 - 1e-9 && f.scaleY <= 1 + 1e-9);
-      if (f.back && f.x < 420) sawBack = true;
-      if (Math.abs(f.skewX) > 0.05) sawSkew = true;
+      assert.ok(f.twist >= peelEnd.twist - 1e-9 && f.twist <= 1 + 1e-9);
+      assert.ok(f.scaleY >= 0.24 - 1e-9 && f.scaleY <= 1 + 1e-9);
+      if (f.x < layout.W && f.y > 0) visibleFrames++;
+      if (f.back && f.x < layout.W && f.y > 0) sawBackInFrame = true;
+      if (Math.abs(f.skewX) > 0.08) sawSkew = true;
       prevX = f.x;
       prevY = f.y;
       prevRot = f.rotDeg;
     }
-    assert.equal(sawBack, true, "strip should flip over to flash its foil underside before exiting upper-right");
+    const atMid = packview.tearStripPose(packet, 1, 1, 450, true, 8, false);
+    assert.ok(atMid.x < layout.W && atMid.y > 0, `strip center must still be inside phone frame at 450ms, got (${atMid.x}, ${atMid.y})`);
+    assert.ok(visibleFrames >= 30, `strip should remain visibly inside viewport for >= 480ms, got ${visibleFrames} frames`);
+    assert.equal(sawBackInFrame, true, "strip should visibly flip over to show foil underside while still inside the viewport");
     assert.equal(sawSkew, true, "strip should carry aerodynamic skew while tumbling");
 
     // Fully exits viewport by flyMs and stops drawing.
@@ -1326,14 +1342,14 @@ test("tearStripPose detaches cleanly, flings upper-right with curl/tumble at ful
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
   const packet = pack.tearRect(layout.contentTop(vp), vp);
   const leftStart = packview.tearStripPose(packet, 1, -1, 0, true, -8, false);
-  const leftMid = packview.tearStripPose(packet, 1, -1, 180, true, -8, false);
+  const leftMid = packview.tearStripPose(packet, 1, -1, 320, true, -8, false);
   const leftEnd = packview.tearStripPose(packet, 1, -1, flyMs, true, -8, false);
   assert.ok(leftMid.x < leftStart.x && leftMid.y < leftStart.y);
   assert.ok(leftMid.rotDeg < leftStart.rotDeg);
   assert.ok(leftEnd.x < -packet.w * 0.45 && leftEnd.y < -leftEnd.h * 0.5);
 
   // Reduced motion glides off-screen gently without rapid 3D tumble or skew.
-  const redMid = packview.tearStripPose(packet, 1, 1, 200, true, 8, true);
+  const redMid = packview.tearStripPose(packet, 1, 1, 320, true, 8, true);
   assert.equal(redMid.active, true);
   assert.equal(redMid.opacity, 1);
   assert.equal(redMid.rollRad, 0);
@@ -1342,7 +1358,7 @@ test("tearStripPose detaches cleanly, flings upper-right with curl/tumble at ful
   assert.ok(redMid.x > leftStart.x && redMid.y < leftStart.y);
 });
 
-test("both PAG and Canvas fallback render the curling upper-right flying strip while keeping seam blue line and flash", () => {
+test("both PAG and Canvas fallback render the curling upper-right flying strip above seam flash while keeping seam blue line and flash", () => {
   const layout = require("../game/js/layout.js");
   const tearTemplate = require("../game/js/pag-tear-template.js");
   const packetSurface = require("../game/js/packet-surface.js");
@@ -1387,8 +1403,8 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip w
       halo: noop,
       sweep: noop,
       burst: noop,
-      tearLine: (seam, p, dir, o) => events.push({ kind: "line", p, dir, alpha: o.alpha }),
-      tearFlash: (seam, p) => events.push({ kind: "flash", p }),
+      tearLine: (seam, p, dir, o) => { events.push({ kind: "line", p, dir, alpha: o.alpha }); ops.push(["effect-line"]); },
+      tearFlash: (seam, p) => { events.push({ kind: "flash", p }); ops.push(["effect-flash"]); },
     },
     "./pag-reveal.js": { paint: () => false },
     "./pag-tear.js": { paint: () => { events.push({ kind: "pag" }); return true; } },
@@ -1415,30 +1431,43 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip w
   const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
   const doneAt = BASE + 500;
 
+  // Interactive peel before threshold: curved path + multi-slice bend + skew.
+  ops.length = 0; packetDraws = 0;
+  animation.withTime(BASE + 120, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tear", series: "joy", p: 0.6, doneAt: 0, tearDirection: 1, tilt: 4.8 },
+  }));
+  assert.ok(ops.some((op) => op[0] === "quad"), "pre-threshold peel renders curved strip");
+  assert.ok(ops.some((op) => op[0] === "transform"), "pre-threshold peel applies soft curl skew");
+  assert.ok(packetDraws >= 5, "pre-threshold peel bends strip artwork in curved slices");
+
   for (const finishMode of ["pag", "fallback"]) {
     const state = {
       offer,
       anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode, finishMs: 2200, tearDirection: 1, tilt: 8, tiltFrom: 8 },
     };
 
-    // Early flight (90ms): front face curling + upper-right translate + full alpha + seam blue line & flash.
+    // Early flight (160ms): front face curling + upper-right translate drawn AFTER seam flash so flash never hides strip.
     ops.length = 0; events.length = 0; packetDraws = 0;
-    const poseEarly = packview.tearStripPose(packet, 1, 1, 90, true, 8, false);
-    animation.withTime(doneAt + 90, () => packview.render(vp, state));
+    const poseEarly = packview.tearStripPose(packet, 1, 1, 160, true, 8, false);
+    animation.withTime(doneAt + 160, () => packview.render(vp, state));
     assert.equal(ctx.globalAlpha, 0.9);
-    const earlyStripTranslate = ops.find((op) => op[0] === "translate" && Math.abs(op[1] - poseEarly.x) < 1e-6 && Math.abs(op[2] - poseEarly.y) < 1e-6);
-    assert.ok(earlyStripTranslate, `${finishMode} must draw detached strip at upper-right early pose`);
+    const flashIdx = ops.findIndex((op) => op[0] === "effect-flash");
+    const earlyIdx = ops.findIndex((op) => op[0] === "translate" && Math.abs(op[1] - poseEarly.x) < 1e-6 && Math.abs(op[2] - poseEarly.y) < 1e-6);
+    assert.ok(earlyIdx > flashIdx && flashIdx >= 0, `${finishMode} must draw flying strip above seam flash`);
+    const earlyStripTranslate = ops[earlyIdx];
     assert.ok(Math.abs(earlyStripTranslate[3] - 0.9) < 1e-9, `${finishMode} keeps strip at full base opacity`);
     assert.ok(ops.some((op) => op[0] === "quad"), `${finishMode} draws curved curling strip`);
     assert.ok(ops.some((op) => op[0] === "transform"), `${finishMode} applies aerodynamic skew`);
-    assert.ok(packetDraws >= 1, `${finishMode} paints real packet top artwork on front strip`);
-    assert.ok(events.some((e) => e.kind === "line") && events.some((e) => e.kind === "flash"), `${finishMode} preserves boosted seam blue line and flash`);
+    assert.ok(packetDraws >= 5, `${finishMode} bends real packet top artwork along curved front strip`);
+    assert.ok(events.some((e) => e.kind === "line") && events.some((e) => e.kind === "flash"), `${finishMode} preserves seam blue line and flash`);
 
-    // Mid-flight (240ms): strip has moved further upper-right and flipped to foil underside.
+    // Mid-flight (460ms): strip is still visibly inside viewport upper-right and flipped to foil underside.
     ops.length = 0; events.length = 0; packetDraws = 0;
-    const poseMid = packview.tearStripPose(packet, 1, 1, 240, true, 8, false);
+    const poseMid = packview.tearStripPose(packet, 1, 1, 460, true, 8, false);
     assert.equal(poseMid.back, true);
-    animation.withTime(doneAt + 240, () => packview.render(vp, state));
+    assert.ok(poseMid.x < layout.W && poseMid.y > 0, "mid-flight flipped strip stays inside phone frame");
+    animation.withTime(doneAt + 460, () => packview.render(vp, state));
     assert.equal(ctx.globalAlpha, 0.9);
     const midStripTranslate = ops.find((op) => op[0] === "translate" && Math.abs(op[1] - poseMid.x) < 1e-6 && Math.abs(op[2] - poseMid.y) < 1e-6);
     assert.ok(midStripTranslate, `${finishMode} must draw flipped foil strip further upper-right`);

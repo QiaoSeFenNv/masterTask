@@ -302,8 +302,8 @@ function tearLine(seam, p, direction, options) {
   var reduced = Boolean(options && options.reduced);
   var showTip = options && options.showTip != null ? Boolean(options.showTip) : progress < 1;
 
-  // 内缩少许像素 + 水平裁剪，彻底杜绝圆头描边与裂口光点探出卡包左右边缘。
-  var edgePad = Math.min(2.2 * s, seam.w * 0.02);
+  // 内缩像素并按方向收紧起始端，彻底杜绝粗辉光在包身左右缘形成直角硬块探出。
+  var edgePad = Math.min(3.0 * s, seam.w * 0.025);
   var minX = seam.x + edgePad;
   var maxX = seam.x + seam.w - edgePad;
   var spanW = Math.max(1, maxX - minX);
@@ -311,7 +311,7 @@ function tearLine(seam, p, direction, options) {
   var left = dir > 0 ? minX : tearX;
   var right = dir > 0 ? tearX : maxX;
   var y = seam.y;
-  var jagAmp = reduced ? 0 : 1.15 * s;
+  var jagAmp = reduced ? 0 : 1.05 * s;
 
   var fadeIn = progress < 0.05 ? progress / 0.05 : 1;
   var energy = (0.72 + 0.28 * progress) * fadeIn;
@@ -319,46 +319,54 @@ function tearLine(seam, p, direction, options) {
   if (!(baseAlpha > 0.002)) return;
 
   c.save();
-  // 严格限制在卡包宽度内（仅水平裁切，纵向留足宽辉光空间），不越出箔包轮廓。
+  // 严格限制在卡包内缘（左右内缩 1.5px），彻底消除端帽/外辉光探出包身左缘或右缘。
   if (typeof c.rect === "function" && typeof c.clip === "function") {
+    var clipPad = Math.min(1.5 * s, seam.w * 0.015);
     c.beginPath();
-    c.rect(seam.x, y - 38 * s, seam.w, 76 * s);
+    c.rect(seam.x + clipPad, y - 28 * s, Math.max(1, seam.w - clipPad * 2), 56 * s);
     c.clip();
   }
   c.lineJoin = "round";
-  // 1. 宽电蓝大气外辉光（butt 端帽避免探出边缘，无 shadowBlur）
+  c.lineCap = "round";
+  // 外层辉光起始端多内缩一段（随线宽衰减），避免在包身左/右缘裁出竖直硬直角块。
+  var outerInset = Math.min(5.0 * s, Math.max(0, (right - left) * 0.14));
+  var midInset = Math.min(3.0 * s, Math.max(0, (right - left) * 0.09));
+  var outerLeft = dir > 0 ? left + outerInset : left;
+  var outerRight = dir > 0 ? right : right - outerInset;
+  var midLeft = dir > 0 ? left + midInset : left;
+  var midRight = dir > 0 ? right : right - midInset;
+
+  // 1. 收束电蓝大气外辉光（圆头端帽 + 内缩起点，柔和收尖不出现直角硬块）
   if (!reduced) {
-    c.lineCap = "butt";
-    c.globalAlpha = Math.min(1, baseAlpha * (0.24 + 0.14 * progress));
+    c.globalAlpha = Math.min(1, baseAlpha * (0.20 + 0.12 * progress));
     c.strokeStyle = "#0066FF";
-    c.lineWidth = (18.0 + 7.0 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.55);
+    c.lineWidth = (10.5 + 3.8 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
     c.stroke();
 
     // 2. 次外层饱和系统蓝辉光
-    c.globalAlpha = Math.min(1, baseAlpha * (0.42 + 0.18 * progress));
+    c.globalAlpha = Math.min(1, baseAlpha * (0.36 + 0.16 * progress));
     c.strokeStyle = "#007AFF";
-    c.lineWidth = (11.5 + 4.5 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.78);
+    c.lineWidth = (6.8 + 2.6 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
     c.stroke();
   }
   // 3. 中层强青蓝霓虹主干
-  c.lineCap = "round";
   c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.55 : 0.72 + 0.20 * progress));
   c.strokeStyle = reduced ? "#007AFF" : "#2EA3FF";
-  c.lineWidth = (6.4 + 2.6 * progress) * s;
+  c.lineWidth = (4.2 + 1.6 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
   c.stroke();
   // 4. 高亮天蓝撕裂内束
   c.globalAlpha = Math.min(1, baseAlpha * (0.92 + 0.08 * progress));
   c.strokeStyle = "#7CD4FF";
-  c.lineWidth = (3.4 + 1.4 * progress) * s;
+  c.lineWidth = (2.4 + 0.9 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
   // 5. 炽白细裂芯
   c.globalAlpha = Math.min(1, baseAlpha);
   c.strokeStyle = "#FFFFFF";
-  c.lineWidth = (1.6 + 0.7 * progress) * s;
+  c.lineWidth = (1.2 + 0.5 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 
