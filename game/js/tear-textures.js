@@ -43,57 +43,83 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
   }
   c.clearRect(0,0,width,height);
   if (name === 'packet-body') {
-    // Organic irregular jagged foil tear contour aligned with interior() front lip.
-    var frontJag = [0, -0.34, 0.64, -0.76, 0.45, -0.52, 0.88, -0.38, 0.68, -0.86, 0.32, -0.60, 0.82, -0.44, 0.56, -0.72, 0.40, -0.28, 0];
+    // Crisp irregular 33-point jagged foil tear contour aligned with interior() front lip.
+    var frontJag = [
+      0, -0.42, 0.86, -0.94, 0.34, 0.78, -0.82, 0.52,
+      -0.96, 0.70, -0.28, -0.84, 0.98, -0.46, 0.62, -0.92,
+      0.44, 0.84, -0.76, 0.38, -0.90, 0.88, -0.54, 0.66,
+      -0.86, 0.48, -0.34, 0.92, -0.74, 0.58, -0.62, 0.36, 0
+    ];
     var jagSteps = frontJag.length - 1;
     function jagY(i) {
       var t = i / jagSteps;
-      var pinch = Math.min(1, t * 6, (1 - t) * 6);
-      return seam + frontJag[i] * 1.55 * pinch;
+      var pinch = Math.min(1, t * 7, (1 - t) * 7);
+      return seam + frontJag[i] * 2.35 * pinch;
     }
     c.save(); c.beginPath(); c.moveTo(0, seam);
     for (var ji = 1; ji < jagSteps; ji++) c.lineTo(packetWidth * (ji / jagSteps), jagY(ji));
     c.lineTo(packetWidth, seam);
     c.lineTo(packetWidth, packetHeight); c.lineTo(0, packetHeight); c.closePath(); c.clip(); packetArtwork();
-    // Dark laminate contact shadow under the exposed silver inner-layer cut edge.
-    c.beginPath(); c.moveTo(0, seam + 3.2);
-    for (var si = 1; si < jagSteps; si++) c.lineTo(packetWidth * (si / jagSteps), jagY(si) + 3.4);
-    c.lineTo(packetWidth, seam + 3.2);
-    c.strokeStyle = 'rgba(10,11,16,0.72)'; c.lineWidth = 2.0; c.stroke();
-    // Exposed neutral medium-gray aluminum foil inner-layer thickness band following the jagged tear.
+    // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth.
+    c.beginPath(); c.moveTo(0, seam + 2.0);
+    for (var si = 1; si < jagSteps; si++) c.lineTo(packetWidth * (si / jagSteps), jagY(si) + 2.1);
+    c.lineTo(packetWidth, seam + 2.0);
+    c.strokeStyle = 'rgba(10,11,16,0.74)'; c.lineWidth = 1.5; c.stroke();
+    // Thin opaque neutral-silver metallic cut edge hugging every jagged tooth (no wide smooth gray band).
     c.save();
-    c.beginPath(); c.moveTo(0, seam - 0.5);
-    for (var ei = 1; ei < jagSteps; ei++) c.lineTo(packetWidth * (ei / jagSteps), jagY(ei) - 0.3);
-    c.lineTo(packetWidth, seam - 0.5);
-    c.lineTo(packetWidth, seam + 2.8);
-    for (var bi = jagSteps - 1; bi >= 1; bi--) c.lineTo(packetWidth * (bi / jagSteps), jagY(bi) + 3.0);
-    c.lineTo(0, seam + 2.8); c.closePath();
+    c.beginPath(); c.moveTo(0, seam - 0.2);
+    for (var ei = 1; ei < jagSteps; ei++) c.lineTo(packetWidth * (ei / jagSteps), jagY(ei) - 0.15);
+    c.lineTo(packetWidth, seam - 0.2);
+    c.lineTo(packetWidth, seam + 1.5);
+    for (var bi = jagSteps - 1; bi >= 1; bi--) {
+      var edgeTh = 1.35 + 0.55 * Math.abs(frontJag[bi]);
+      c.lineTo(packetWidth * (bi / jagSteps), jagY(bi) + edgeTh);
+    }
+    c.lineTo(0, seam + 1.5); c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
       cutEdge.addColorStop(0.00, '#46494f');
-      cutEdge.addColorStop(0.14, '#9a9ea5');
-      cutEdge.addColorStop(0.28, '#5f636a');
-      cutEdge.addColorStop(0.44, '#cfd3d8');
-      cutEdge.addColorStop(0.58, '#6c7077');
-      cutEdge.addColorStop(0.74, '#bcc0c6');
-      cutEdge.addColorStop(0.88, '#8d9198');
+      cutEdge.addColorStop(0.11, '#9ca0a7');
+      cutEdge.addColorStop(0.23, '#62666d');
+      cutEdge.addColorStop(0.41, '#cfd3d8');
+      cutEdge.addColorStop(0.55, '#6e7279');
+      cutEdge.addColorStop(0.70, '#bec2c8');
+      cutEdge.addColorStop(0.84, '#5e6269');
+      cutEdge.addColorStop(0.93, '#9599a0');
       cutEdge.addColorStop(1.00, '#42454b');
       c.fillStyle = cutEdge;
     } else {
       c.fillStyle = '#9a9ea5';
     }
     c.fill(); c.clip();
-    // Subtle dark crinkle creases and crisp white specular streaks along the cut thickness.
-    c.fillStyle = 'rgba(24,26,30,0.44)';
-    c.fillRect(22, seam - 2, 7, 7); c.fillRect(62, seam - 2, 8, 7); c.fillRect(102, seam - 2, 7, 7);
-    c.fillStyle = 'rgba(255,255,255,0.68)';
-    c.fillRect(36, seam - 2, 5, 7); c.fillRect(78, seam - 2, 6, 7); c.fillRect(114, seam - 2, 5, 7);
+    // Irregular non-uniform polygonal crinkle facets (no evenly-spaced rectangles).
+    var cutFacets = [
+      [[14, -3, 25, -3, 21, 5, 11, 5], 'rgba(24,26,30,0.44)'],
+      [[27, -3, 33, -3, 30, 5, 24, 5], 'rgba(255,255,255,0.68)'],
+      [[43, -3, 56, -3, 51, 5, 39, 5], 'rgba(24,26,30,0.46)'],
+      [[61, -3, 66, -3, 64, 5, 58, 5], 'rgba(255,255,255,0.74)'],
+      [[75, -3, 86, -3, 82, 5, 72, 5], 'rgba(24,26,30,0.44)'],
+      [[90, -3, 98, -3, 95, 5, 88, 5], 'rgba(255,255,255,0.68)'],
+      [[109, -3, 121, -3, 117, 5, 106, 5], 'rgba(24,26,30,0.42)'],
+      [[123, -3, 129, -3, 127, 5, 120, 5], 'rgba(255,255,255,0.66)'],
+    ];
+    for (var cfi = 0; cfi < cutFacets.length; cfi++) {
+      var pts = cutFacets[cfi][0];
+      c.beginPath();
+      c.moveTo(pts[0], seam + pts[1]);
+      c.lineTo(pts[2], seam + pts[3]);
+      c.lineTo(pts[4], seam + pts[5]);
+      c.lineTo(pts[6], seam + pts[7]);
+      c.closePath();
+      c.fillStyle = cutFacets[cfi][1];
+      c.fill();
+    }
     c.restore();
-    // Crisp neutral-silver cut-edge highlight tracing the jagged top edge.
-    c.beginPath(); c.moveTo(0, seam + 0.3);
-    for (var hi = 1; hi < jagSteps; hi++) c.lineTo(packetWidth * (hi / jagSteps), jagY(hi) + 0.55);
-    c.lineTo(packetWidth, seam + 0.3);
-    c.strokeStyle = 'rgba(244,246,248,0.90)'; c.lineWidth = 0.85; c.stroke();
+    // Crisp bright neutral-silver jagged cut-edge glint.
+    c.beginPath(); c.moveTo(0, seam + 0.25);
+    for (var hi = 1; hi < jagSteps; hi++) c.lineTo(packetWidth * (hi / jagSteps), jagY(hi) + 0.40);
+    c.lineTo(packetWidth, seam + 0.25);
+    c.strokeStyle = 'rgba(244,246,248,0.90)'; c.lineWidth = 0.80; c.stroke();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;

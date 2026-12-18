@@ -61,29 +61,36 @@ test('tear-only packaging matches its raw file and rejects a reveal contract or 
   assert.ok(spec.textures.every(texture=>texture.name!=='card'),'No editable role face is required');
 });
 
-test('ten card backs leave one at a time rather than appearing together',()=>{
-  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(10);
+test('card backs emerge together as one cohesive thick stack with immediate response after tear',()=>{
+  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9);
   const born=p=>cards.filter(card=>flight.sample(card,p).opacity>0).length;
-  assert.deepEqual([born(0),born(.06),born(.12),born(.24),born(.52)],[0,1,2,6,10]);
-  assert.equal(new Set(cards.map(card=>card.slot.i)).size,10);
-  assert.ok(cards.every((card,i)=>i===0 || card.start>cards[i-1].start));
+  assert.deepEqual([born(0),born(.03),born(.12),born(.30)],[0,9,9,9]);
+  assert.equal(new Set(cards.map(card=>card.slot.i)).size,9);
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
+  // Visible 3D deck thickness: back card offsets consistently right & up from front card while stacked.
+  const back=flight.sample(cards[0],.34),front=flight.sample(cards[cards.length-1],.34);
+  assert.ok(back.x-front.x>=6,'cohesive deck exposes visible right-side card-stack thickness');
+  assert.ok(front.y-back.y>=4,'cohesive deck exposes visible top-edge card-stack thickness');
+  assert.ok(front.stackStrength>0.9);
+  assert.equal(flight.sample(cards[cards.length-1],1).stackStrength,0);
 });
 test('card flight rises monotonically behind the dropping wrapper and ends on the existing ring without a position cut',()=>{
-  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(10);
+  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9);
   for(const card of cards){
     const p=card.start+flight.SLIDE_MS/flight.DURATION_MS*.40,airborne=flight.sample(card,p),end=flight.sample(card,1),slot=card.slot;
     const startFrame=flight.sample(card,card.start);
-    assert.ok(airborne.y<startFrame.y,'Cards rise monotonically toward the ring pose instead of popping above the mouth then falling back');
+    assert.ok(airborne.y<startFrame.y,'Cards rise monotonically straight up out of the open pouch mouth');
     assert.ok(Math.abs(end.x-slot.x)<1e-9 && Math.abs(end.y-slot.y)<1e-9);
     assert.ok(Math.abs(end.scaleX*92-slot.w*slot.scale*slot.wscale)<1e-9);
     assert.ok(Math.abs(end.scaleY*138-slot.h*slot.scale)<1e-9);
     assert.ok(Math.abs(end.rotation)<1e-9 && Math.abs(end.opacity-slot.alpha)<1e-9);
   }
 });
-test('spent wrapper clears the final card layout while the original finish timings remain intact',()=>{
+test('spent wrapper curls open downward then clears the final card layout while the original finish timings remain intact',()=>{
   const flight=require('../game/js/tear-flight.js');
-  assert.equal(flight.packet(0).opacity,1);assert.equal(flight.packet(.40).opacity,1);
+  assert.equal(flight.packet(0).opacity,1);assert.equal(flight.packet(0).curl,0);
+  assert.ok(flight.packet(.08).curl>0.5 && flight.packet(.20).curl===1);
+  assert.equal(flight.packet(.40).opacity,1);
   assert.ok(flight.packet(.80).opacity>0 && flight.packet(.80).opacity<1);assert.equal(flight.packet(1).opacity,0);
   assert.equal(pack.TEAR_SWIPE,150);assert.equal(pack.TEAR_FINISH_MS,480);assert.equal(spec.durationMs,2200);assert.equal(flight.DURATION_MS,2200);
 });
@@ -105,8 +112,8 @@ test('pouch seal and PAG clipping share the same upper opening, keeping the prin
 });
 
 test('each card slides for 600ms, holds as a stack, then spreads without a velocity jump',()=>{
-  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(10),first=cards[0];
-  const before=flight.sample(first,.46),held=flight.sample(first,.64);
+  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9),first=cards[0];
+  const before=flight.sample(first,.32),held=flight.sample(first,.42);
   assert.equal(before.progress,1);assert.equal(held.progress,1);assert.equal(before.spread,0);assert.equal(held.spread,0);
   assert.equal(before.y,held.y);assert.equal(before.x,held.x);assert.equal(flight.SLIDE_MS,600);
   for(const card of cards){
@@ -218,8 +225,9 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
     const n=parseInt(hex.slice(1),16),r=(n>>16)&255,b=n&255;
     assert.ok(b-r<=12,`packet-body silver stop ${hex} stays neutral gray without heavy blue tint`);
   }
-  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[5]==='rgba(24,26,30,0.44)'),'packet-body cut-edge includes dark crinkle creases');
-  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[5]==='rgba(255,255,255,0.68)'),'packet-body cut-edge includes crisp white specular streaks');
+  assert.ok(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(24,26,30,')).length>=3,'packet-body cut-edge includes irregular dark crinkle facets');
+  assert.ok(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(255,255,255,')).length>=3,'packet-body cut-edge includes irregular white specular facets');
+  assert.equal(ops.filter(op=>op[0]==='fillRect').length,0,'packet-body cut-edge avoids uniform fillRect stripes');
 
   const mouthCtx=makeCtx();
   isolated(mouthCtx,'packet-mouth',149,40,joy,null,null,(c,rect,s,op,opts)=>interiorCalls.push({rect:{...rect},op,opts:{...opts}}),null,spec.packet);
