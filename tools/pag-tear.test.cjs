@@ -187,3 +187,32 @@ test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image sl
   mod.exports.destroy(resource);
 });
 
+test('tear-textures paints silver cut-edge on packet-body and front silver lip on packet-mouth while staying self-contained',()=>{
+  const vm=require('node:vm');
+  const textures=require('../game/js/tear-textures.js');
+  const isolated=vm.runInNewContext('('+textures.paint.toString()+')');
+  const ops=[],stopsList=[],interiorCalls=[];
+  const makeCtx=()=>{
+    ops.length=0;stopsList.length=0;
+    return {
+      fillStyle:'',strokeStyle:'',lineWidth:1,
+      save(){},restore(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},closePath(){},clip(){},stroke(){},fill(){},
+      fillRect:(...a)=>ops.push(['fillRect',...a,null]),
+      drawImage(){},
+      createLinearGradient:(...a)=>{const stops=[];stopsList.push({a,stops});return {addColorStop:(p,col)=>stops.push([p,col])};},
+      createRadialGradient:()=>({addColorStop(){}}),
+    };
+  };
+  const bodyCtx=makeCtx();
+  isolated(bodyCtx,'packet-body',139,278,joy,null,()=>{},null,null,spec.packet);
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[1]===0&&op[2]===spec.packet.seam&&op[3]===139),'packet-body paints silver cut-edge along y=seam');
+  assert.ok(stopsList.some(g=>g.stops.some(s=>s[1]==='#f6f9ff')),'packet-body cut-edge uses metallic silver gradient');
+
+  const mouthCtx=makeCtx();
+  isolated(mouthCtx,'packet-mouth',149,40,joy,null,null,(c,rect,s,op,opts)=>interiorCalls.push({rect:{...rect},op,opts:{...opts}}),null,spec.packet);
+  assert.equal(interiorCalls.length,1);
+  assert.deepEqual(interiorCalls[0].rect,{x:0,y:0,w:149,h:40});
+  assert.deepEqual(interiorCalls[0].opts,{part:'front'});
+});
+
+

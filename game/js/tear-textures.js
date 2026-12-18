@@ -47,6 +47,25 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     c.save(); c.beginPath(); c.moveTo(0,seam);
     c.lineTo(packetWidth,seam);
     c.lineTo(packetWidth,packetHeight);c.lineTo(0,packetHeight);c.closePath();c.clip();packetArtwork();
+    // Exposed laminated silver aluminum foil inner-layer thickness edge along the tear cut.
+    if (typeof c.createLinearGradient === 'function') {
+      var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
+      cutEdge.addColorStop(0.00, '#78849a');
+      cutEdge.addColorStop(0.15, '#dbe3f0');
+      cutEdge.addColorStop(0.34, '#aab6ca');
+      cutEdge.addColorStop(0.52, '#f6f9ff');
+      cutEdge.addColorStop(0.70, '#b6c2d5');
+      cutEdge.addColorStop(0.86, '#e2eaf5');
+      cutEdge.addColorStop(1.00, '#707b91');
+      c.fillStyle = cutEdge;
+    } else {
+      c.fillStyle = '#cfd9e8';
+    }
+    c.fillRect(0, seam, packetWidth, 1.9);
+    c.fillStyle = 'rgba(250,253,255,0.88)';
+    c.fillRect(0, seam, packetWidth, 0.65);
+    c.fillStyle = 'rgba(10,9,24,0.56)';
+    c.fillRect(0, seam + 1.9, packetWidth, 1.0);
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;
@@ -56,23 +75,23 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     packetArtwork();
     c.restore();
     if(fold){
-      var g=c.createLinearGradient(0,seam-10,0,seam+12);g.addColorStop(0,'rgba(246,245,238,0)');g.addColorStop(.28,'rgba(217,224,215,.58)');g.addColorStop(.64,'rgba(151,171,169,.54)');g.addColorStop(1,'rgba(76,111,120,.30)');
+      var g=c.createLinearGradient(0,seam-10,0,seam+12);g.addColorStop(0,'rgba(248,252,255,0)');g.addColorStop(.28,'rgba(222,230,242,.74)');g.addColorStop(.64,'rgba(156,168,188,.68)');g.addColorStop(1,'rgba(88,98,118,.42)');
       c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*12,packetWidth,seam);
       c.quadraticCurveTo(82,seam+9-fold*4,0,seam);c.fillStyle=g;c.fill();
-      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*12,packetWidth,seam);c.strokeStyle='rgba(255,255,255,.34)';c.lineWidth=.8;c.stroke();
+      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*12,packetWidth,seam);c.strokeStyle='rgba(248,252,255,.52)';c.lineWidth=.8;c.stroke();
     }
   } else if(name==='series-glow') {
     c.save();c.translate(width/2,height/2);c.scale(1,height/width);
     var glow=c.createRadialGradient(0,0,0,0,0,width/2);glow.addColorStop(0,'rgba(255,255,255,.42)');glow.addColorStop(.22,accent);glow.addColorStop(.58,accent);glow.addColorStop(1,'rgba(0,0,0,0)');
     c.fillStyle=glow;c.fillRect(-width/2,-width/2,width,width);c.restore();
   } else if(name==='packet-mouth') {
-    if(interiorPainter)interiorPainter(c,{x:0,y:0,w:width,h:height},series,1);
-    else { c.fillStyle='rgba(0,9,17,.9)';round(4,height/2-5,width-8,10,5);c.fill(); }
+    if(interiorPainter)interiorPainter(c,{x:0,y:0,w:width,h:height},series,1,{part:'front'});
+    else { c.fillStyle='rgba(208,218,234,.92)';round(6,height/2-1,width-12,4,2);c.fill(); }
   } else if(name==='card-back') {
     c.save();round(1,1,width-2,height-2,9);c.clip();cardBackArt(width,height);c.restore();
 
   } else if(name==='fiber') {
-    c.strokeStyle='rgba(253,253,246,.44)';c.lineWidth=.75;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
+    c.strokeStyle='rgba(232,240,252,.56)';c.lineWidth=.75;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
   } else throw new Error('Unknown PAG tear texture: '+name);
 }
 module.exports = {paint:paint};

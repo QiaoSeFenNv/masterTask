@@ -1486,4 +1486,225 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
   }
 });
 
+test("packet-surface.interior is self-contained and renders metallic silver foil inner wall, crinkles, and front cut-edge for full and partial tears", () => {
+  const surface = require("../game/js/packet-surface.js");
+  const isolated = vm.runInNewContext("(" + surface.interior.toString() + ")");
+  function makeCtx(minimal) {
+    const ops = [];
+    const stopsList = [];
+    const stack = [];
+    const base = {
+      globalAlpha: 0.85,
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      save() { stack.push(this.globalAlpha); },
+      restore() { this.globalAlpha = stack.pop() ?? 1; },
+      translate(...args) { ops.push(["translate", ...args]); },
+      scale(...args) { ops.push(["scale", ...args]); },
+      beginPath() { ops.push(["beginPath"]); },
+      moveTo(...args) { ops.push(["moveTo", ...args]); },
+      lineTo(...args) { ops.push(["lineTo", ...args]); },
+      closePath() { ops.push(["closePath"]); },
+      clip() { ops.push(["clip"]); },
+      fillRect(...args) { ops.push(["fillRect", ...args]); },
+      fill() { ops.push(["fill", this.fillStyle]); },
+      stroke() { ops.push(["stroke", this.strokeStyle, this.lineWidth]); },
+    };
+    if (!minimal) {
+      base.quadraticCurveTo = (...args) => ops.push(["quad", ...args]);
+      base.createLinearGradient = (...args) => {
+        const stops = [];
+        stopsList.push({ args, stops });
+        return { addColorStop: (p, col) => stops.push([p, col]) };
+      };
+    }
+    return { c: base, ops, stopsList };
+  }
+
+  // Zero tear progress is a clean no-op.
+  const zero = makeCtx(false);
+  isolated(zero.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "full", tearP: 0 });
+  assert.equal(zero.ops.length, 0);
+  assert.equal(zero.c.globalAlpha, 0.85);
+
+  // Full mouth: metallic silver stops, crinkle highlights, and bright silver cut-edge rim.
+  const full = makeCtx(false);
+  isolated(full.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1);
+  assert.equal(full.c.globalAlpha, 0.85);
+  const allStopColors = full.stopsList.flatMap((g) => g.stops.map((s) => s[1]));
+  assert.ok(allStopColors.includes("#eef3fa") && allStopColors.includes("#fbfdff"), "rear silver wall has bright metallic silver highlights");
+  assert.ok(allStopColors.includes("#f7faff"), "front cut-edge uses bright metallic silver gradient");
+  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 4, "silver foil inner wall draws fine crinkle highlight facets");
+  assert.ok(full.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(248,252,255,0.95)"), "front silver cut-edge draws bright ridge stroke");
+
+  // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [6.2, ~80].
+  const partRight = makeCtx(false);
+  isolated(partRight.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "back", tearP: 0.5, dir: 1 });
+  assert.equal(partRight.c.globalAlpha, 0.85);
+  const rightMoves = partRight.ops.filter((op) => op[0] === "moveTo" && op[2] >= 18);
+  assert.ok(rightMoves.length > 0 && rightMoves.every((op) => op[1] <= 82), "right swipe starts from left side");
+  const rightQuads = partRight.ops.filter((op) => op[0] === "quad");
+  assert.ok(rightQuads.length >= 2 && rightQuads.every((op) => op[3] <= 82), "right swipe pinches at tear tip near midpoint");
+
+  // Partial left swipe (dir=-1, tearP=0.5): stays within torn right half [~80, 153.8].
+  const partLeft = makeCtx(false);
+  isolated(partLeft.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "front", tearP: 0.5, dir: -1 });
+  assert.equal(partLeft.c.globalAlpha, 0.85);
+  const leftMoves = partLeft.ops.filter((op) => op[0] === "moveTo");
+  assert.ok(leftMoves.length > 0 && leftMoves.every((op) => op[1] >= 78), "left swipe stays in right torn half");
+
+  // Minimal ctx without gradients or quadraticCurveTo still executes cleanly and restores alpha.
+  const minimal = makeCtx(true);
+  isolated(minimal.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "full", tearP: 0.7 });
+  assert.equal(minimal.c.globalAlpha, 0.85);
+  assert.ok(minimal.ops.some((op) => op[0] === "fill"));
+});
+
+test("both PAG and Canvas paths render silver foil pouch interior during drag and tear completion with proper 3D card layering", () => {
+  const layout = require("../game/js/layout.js");
+  const tearTemplate = require("../game/js/pag-tear-template.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+  const log = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 0.9,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate() {},
+    rotate() {},
+    transform() {},
+    scale() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    closePath() {},
+    clip() {},
+    rect() {},
+    fillRect() {},
+    stroke() {},
+    fill() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": {
+      getCtx: () => ctx,
+      text: noop,
+      image: () => { log.push({ kind: "card" }); return true; },
+      fillGradientRect: () => log.push({ kind: "card" }),
+      gradient: () => ({}),
+    },
+    "./theme.js": { bodyBright: "#000" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null, cardBack: () => ({ width: 92, height: 138 }) },
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop, tearLine: noop, tearFlash: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": { paint: () => { log.push({ kind: "pag" }); return true; } },
+    "./pag-tear-template.js": tearTemplate,
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: (c, img, rect, s, opts) => {
+        if (!opts || !opts.shadowOnly) log.push({ kind: "body" });
+      },
+      interior: (c, rect, s, op, opts) => {
+        log.push({
+          kind: "interior",
+          part: opts && opts.part,
+          tearP: opts && opts.tearP,
+          dir: opts && opts.dir,
+          open: opts && opts.open,
+          showCardEdge: opts && opts.showCardEdge,
+          alpha: c.globalAlpha * (op == null ? 1 : op),
+          rect: { ...rect },
+        });
+      },
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": tearFlight,
+    "./role-lines.js": require("../game/js/role-lines.js"),
+    "./cardface.js": { paint: noop },
+  });
+
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const packet = pack.tearRect(layout.contentTop(vp), vp);
+  const stageScale = packet.h / packetSurface.HEIGHT;
+  const expectedSeamY = packet.y + packetSurface.SEAM * stageScale;
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
+  const doneAt = BASE + 500;
+
+  // 1. Sealed pack (p = 0): no silver interior drawn.
+  log.length = 0;
+  animation.withTime(BASE, () => packview.render(vp, { offer, anim: { kind: "tear", series: "joy", p: 0, doneAt: 0 } }));
+  assert.equal(log.filter((e) => e.kind === "interior").length, 0);
+
+  // 2. Interactive drag (p = 0.55): renders silver back inner wall BEFORE front body, and silver front cut-edge AFTER front body.
+  log.length = 0;
+  animation.withTime(BASE + 120, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tear", series: "joy", p: 0.55, doneAt: 0, tearDirection: 1, tilt: 4.4 },
+  }));
+  const backIdx = log.findIndex((e) => e.kind === "interior" && e.part === "back");
+  const bodyIdx = log.findIndex((e) => e.kind === "body");
+  const frontIdx = log.findIndex((e) => e.kind === "interior" && e.part === "front");
+  assert.ok(backIdx >= 0 && bodyIdx > backIdx && frontIdx > bodyIdx, "drag renders back silver wall -> front body -> front silver cut-edge");
+  assert.equal(log[backIdx].tearP, 0.55);
+  assert.equal(log[frontIdx].tearP, 0.55);
+  assert.equal(log[backIdx].dir, 1);
+  assert.equal(log[backIdx].showCardEdge, true);
+  assert.ok(Math.abs(log[backIdx].rect.w - 149 * stageScale) < 1e-6, "mouth width matches scaled 149 template width");
+  assert.ok(Math.abs(log[backIdx].rect.h - 40 * stageScale) < 1e-6, "mouth height matches scaled 40 template height");
+  assert.ok(Math.abs(log[backIdx].rect.y + log[backIdx].rect.h / 2 - expectedSeamY) < 1e-6, "mouth centered on seamY");
+
+  // 3. Canvas fallback tearFinish at 300ms (cards emerging): back silver wall -> cards -> front body -> front silver cut-edge.
+  log.length = 0;
+  animation.withTime(doneAt + 300, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode: "fallback", finishMs: 2200, tearDirection: 1, tilt: 2, tiltFrom: 8 },
+  }));
+  const fbBack = log.findIndex((e) => e.kind === "interior" && e.part === "back");
+  const fbCard = log.findIndex((e) => e.kind === "card");
+  const fbBody = log.findIndex((e) => e.kind === "body");
+  const fbFront = log.findIndex((e) => e.kind === "interior" && e.part === "front");
+  assert.ok(fbBack >= 0 && fbCard > fbBack && fbBody > fbCard && fbFront > fbBody, "Canvas fallback sandwiches emerging cards between silver back wall and front body/silver lip");
+  assert.equal(log[fbBack].tearP, 1);
+  assert.equal(log[fbBack].showCardEdge, false);
+
+  // 4. PAG tearFinish at 300ms: back silver wall -> cards -> PAG front body + packet-mouth silver front lip.
+  log.length = 0;
+  animation.withTime(doneAt + 300, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode: "pag", finishMs: 2200, tearDirection: -1, tilt: -2, tiltFrom: -8 },
+  }));
+  const pagBack = log.findIndex((e) => e.kind === "interior" && e.part === "back");
+  const pagCard = log.findIndex((e) => e.kind === "card");
+  const pagPaint = log.findIndex((e) => e.kind === "pag");
+  assert.ok(pagBack >= 0 && pagCard > pagBack && pagPaint > pagCard, "PAG path sandwiches emerging cards between silver back inner wall and PAG packet-body/packet-mouth");
+  assert.equal(log[pagBack].dir, -1);
+  assert.equal(log[pagBack].tearP, 1);
+  assert.equal(ctx.globalAlpha, 0.9);
+
+  // 5. PAG rear silver wall fades cleanly with packet exit opacity and stops once exited (2000ms).
+  log.length = 0;
+  animation.withTime(doneAt + 2000, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode: "pag", finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
+  }));
+  assert.equal(log.filter((e) => e.kind === "interior").length, 0);
+  assert.equal(ctx.globalAlpha, 0.9);
+});
+
+
 

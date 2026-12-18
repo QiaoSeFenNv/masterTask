@@ -275,22 +275,236 @@ function paint(c,image,rect,series,options) {
     if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.084)');sheen.addColorStop(.52,'rgba(255,255,255,.024)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
   c.restore();c.restore();
 }
-function interior(c, rect, series, opacity) {
-  c.save(); c.globalAlpha *= opacity == null ? 1 : opacity;
-  c.translate(rect.x, rect.y); c.scale(rect.w / 160, rect.h / 40);
-  var lining = c.createLinearGradient(0, 17, 0, 25);
-  lining.addColorStop(0, '#b9c6dd'); lining.addColorStop(.48, 'rgba(0,4,8,.96)');
-  lining.addColorStop(1, series.mid);
-  c.beginPath(); c.moveTo(9, 21); c.quadraticCurveTo(80, 18, 151, 21);
-  c.quadraticCurveTo(80, 25, 9, 21); c.closePath(); c.fillStyle = lining; c.fill();
-  for (var i = 3; i >= 0; i--) {
-    var y = 18.5 + i * 1.1;
-    c.beginPath(); c.moveTo(26 + i * .8, y); c.lineTo(134 - i * .8, y);
-    c.lineTo(134 - i * .8, y + .7); c.lineTo(26 + i * .8, y + .7); c.closePath();
-    c.fillStyle = i === 0 ? 'rgba(240,241,235,.48)' : 'rgba(207,218,226,.28)'; c.fill();
+function interior(c, rect, series, opacity, options) {
+  options = options || {};
+  var part = options.part || 'full'; // 'full' | 'back' | 'front'
+  var tearP = options.tearP == null ? 1 : Math.max(0, Math.min(1, options.tearP));
+  if (tearP <= 0.004) return;
+  var dir = options.dir === -1 ? -1 : 1;
+  var open = options.open == null ? 1 : Math.max(0.15, Math.min(1, options.open));
+  var showCardEdge = options.showCardEdge !== false;
+
+  var hasLin = typeof c.createLinearGradient === 'function';
+  var hasQuad = typeof c.quadraticCurveTo === 'function';
+  function linGrad(x0, y0, x1, y1, stops, fallback) {
+    if (!hasLin) return fallback;
+    var g = c.createLinearGradient(x0, y0, x1, y1);
+    for (var i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+    return g;
   }
-  c.beginPath(); c.moveTo(9, 21); c.quadraticCurveTo(80, 18, 151, 21);
-  c.strokeStyle = 'rgba(255,255,255,.44)'; c.lineWidth = .65; c.stroke();
+  function quadTo(cx, cy, x, y) {
+    if (hasQuad) c.quadraticCurveTo(cx, cy, x, y);
+    else c.lineTo(x, y);
+  }
+
+  c.save();
+  c.globalAlpha *= opacity == null ? 1 : opacity;
+  c.translate(rect.x, rect.y);
+  c.scale(rect.w / 160, rect.h / 40);
+
+  // Align strictly inside the 139px pouch walls for both 149px PAG mouth and 149*scale Canvas mouth.
+  var uMin = 6.2, uMax = 153.8, fullSpan = uMax - uMin;
+  var uL = dir > 0 ? uMin : uMax - fullSpan * tearP;
+  var uR = dir > 0 ? uMin + fullSpan * tearP : uMax;
+  var span = uR - uL;
+  if (span <= 0.5) { c.restore(); return; }
+
+  // Shift arch peak toward the already-torn side during interactive swipe, centering cleanly at tearP=1.
+  var centerBlend = tearP * tearP;
+  var peakT = dir > 0 ? (0.36 + 0.14 * centerBlend) : (0.64 - 0.14 * centerBlend);
+  var uPeak = uL + span * peakT;
+  var lift = open * (0.48 + 0.52 * Math.min(1, tearP / 0.65));
+
+  var seamY = 20.0;
+  var backCtrlY = seamY - 24.5 * lift; // midpoint at lift=1 is y=7.75 (~12.25 design units tall silver inner wall)
+  var deepCtrlY = seamY + 15.0 * lift; // extends behind front packet wall so no gap ever appears
+
+  // Cool brushed silver-aluminum foil gradient anchored to pouch width [uMin, uMax]
+  // so reflections remain physically fixed on the foil as the tear opens.
+  var silverWallStops = [
+    [0.00, '#505a6c'],
+    [0.07, '#c6d1e2'],
+    [0.16, '#dde5f1'],
+    [0.29, '#9aa6ba'],
+    [0.45, '#eef3fa'],
+    [0.54, '#fbfdff'],
+    [0.67, '#a2aec2'],
+    [0.82, '#e0e8f3'],
+    [0.93, '#c8d3e3'],
+    [1.00, '#4b5567'],
+  ];
+  var silverRimStops = [
+    [0.00, '#78849a'],
+    [0.14, '#dae3f0'],
+    [0.32, '#adb9cc'],
+    [0.50, '#f7faff'],
+    [0.68, '#b8c4d6'],
+    [0.85, '#e4ecf7'],
+    [1.00, '#707b91'],
+  ];
+
+  // 1. Rear silver aluminum foil inner wall & deep metallic pouch cavity
+  if (part === 'back' || part === 'full') {
+    c.save();
+    c.beginPath();
+    c.moveTo(uL, seamY + 0.2);
+    quadTo(uPeak, backCtrlY, uR, seamY + 0.2);
+    if (part === 'back') {
+      c.lineTo(uR, seamY + 0.8);
+      quadTo(uPeak, deepCtrlY, uL, seamY + 0.8);
+    } else {
+      quadTo(uPeak, seamY + 4.8 * lift, uL, seamY + 0.2);
+    }
+    c.closePath();
+    c.fillStyle = linGrad(uMin, 0, uMax, 0, silverWallStops, '#b8c4d6');
+    c.fill();
+    c.clip();
+
+    // Vertical 3D pouch depth: overhead silver catch-light on rear wall -> cool steel-silver recessed throat
+    c.fillStyle = linGrad(0, 6, 0, 30, [
+      [0.00, 'rgba(255,255,255,0.24)'],
+      [0.24, 'rgba(232,240,252,0.06)'],
+      [0.50, 'rgba(48,58,76,0.34)'],
+      [0.76, 'rgba(22,28,42,0.68)'],
+      [1.00, 'rgba(14,18,30,0.84)'],
+    ], 'rgba(30,38,54,0.35)');
+    c.fillRect(uMin - 2, 4, fullSpan + 4, 34);
+
+    // Fine aluminum foil crinkle highlights & micro-fold shadows across the inner wall
+    var crinkles = [
+      [24, 34, 6, 22, 0.30, 1],
+      [34, 41, 7, 23, 0.18, 0],
+      [54, 67, 5, 22, 0.36, 1],
+      [67, 75, 6, 23, 0.20, 0],
+      [88, 102, 5, 22, 0.34, 1],
+      [102, 110, 6, 23, 0.18, 0],
+      [121, 134, 6, 22, 0.28, 1],
+    ];
+    for (var ci = 0; ci < crinkles.length; ci++) {
+      var cr = crinkles[ci];
+      c.beginPath();
+      c.moveTo(cr[0], cr[2]);
+      c.lineTo(cr[1], cr[2]);
+      c.lineTo(cr[1] - 4.2, cr[3]);
+      c.lineTo(cr[0] - 4.2, cr[3]);
+      c.closePath();
+      c.fillStyle = cr[5]
+        ? 'rgba(255,255,255,' + cr[4] + ')'
+        : 'rgba(34,42,58,' + cr[4] + ')';
+      c.fill();
+    }
+
+    // Soft horizontal tension ripple highlights following the curved rear foil wall
+    c.beginPath();
+    c.moveTo(uL + 4, seamY - 1.0);
+    quadTo(uPeak, backCtrlY + 5.2 * lift, uR - 4, seamY - 1.0);
+    c.strokeStyle = 'rgba(255,255,255,0.24)';
+    c.lineWidth = 1.4;
+    c.stroke();
+
+    c.beginPath();
+    c.moveTo(uL + 6, seamY - 0.2);
+    quadTo(uPeak, backCtrlY + 7.8 * lift, uR - 6, seamY - 0.2);
+    c.strokeStyle = 'rgba(36,44,62,0.22)';
+    c.lineWidth = 1.1;
+    c.stroke();
+
+    // Left & right side-weld gusset pinch shadows for 3D hollow pouch volume
+    c.fillStyle = linGrad(uMin, 0, uMin + 12, 0, [
+      [0.00, 'rgba(14,18,32,0.50)'],
+      [0.45, 'rgba(18,24,40,0.16)'],
+      [1.00, 'rgba(18,24,40,0)'],
+    ], 'rgba(16,20,34,0.25)');
+    c.fillRect(uMin - 1, 4, 14, 34);
+    c.fillStyle = linGrad(uMax - 12, 0, uMax, 0, [
+      [0.00, 'rgba(18,24,40,0)'],
+      [0.55, 'rgba(18,24,40,0.16)'],
+      [1.00, 'rgba(14,18,32,0.50)'],
+    ], 'rgba(16,20,34,0.25)');
+    c.fillRect(uMax - 13, 4, 14, 34);
+
+    // Subtle stacked card tops peeking inside the silver cavity before cards extract
+    if (showCardEdge) {
+      var cardL = Math.max(uL + 3, 24);
+      var cardR = Math.min(uR - 3, 136);
+      if (cardR > cardL + 6) {
+        for (var k = 2; k >= 0; k--) {
+          var cy = 18.6 + k * 1.15;
+          var inset = k * 0.9;
+          c.fillStyle = k === 0 ? 'rgba(242,246,252,0.52)' : k === 1 ? 'rgba(206,216,230,0.34)' : 'rgba(176,188,206,0.22)';
+          c.fillRect(cardL + inset, cy, Math.max(0, cardR - cardL - inset * 2), 0.72);
+        }
+      }
+    }
+    c.restore();
+
+    // Laminated rear cut edge: outer dark indigo backing hairline + bright silver aluminum inner rim
+    c.beginPath();
+    c.moveTo(uL, seamY - 0.1);
+    quadTo(uPeak, backCtrlY - 0.9, uR, seamY - 0.1);
+    c.strokeStyle = 'rgba(22,20,46,0.72)';
+    c.lineWidth = 1.45;
+    c.stroke();
+
+    c.beginPath();
+    c.moveTo(uL, seamY + 0.15);
+    quadTo(uPeak, backCtrlY + 0.35, uR, seamY + 0.15);
+    c.strokeStyle = 'rgba(246,250,255,0.92)';
+    c.lineWidth = 1.05;
+    c.stroke();
+  }
+
+  // 2. Front torn lip & exposed silver inner-layer thickness edge (flush along seamY=20)
+  if (part === 'front' || part === 'full') {
+    var topBevelY = seamY - 0.65 * lift;
+    var outerLipY = seamY + 4.8 * lift; // midpoint at lift=1 is y=22.4 (~2.4 design units visible silver edge)
+    var ridgeCtrlY = seamY + 1.8 * lift;
+
+    // Dark laminate separation shadow beneath the silver cut edge so it pops against dark indigo exterior
+    c.beginPath();
+    c.moveTo(uL, seamY + 0.65);
+    quadTo(uPeak, outerLipY + 1.1, uR, seamY + 0.65);
+    c.strokeStyle = 'rgba(10,9,24,0.68)';
+    c.lineWidth = 1.8;
+    c.stroke();
+
+    // Exposed silver aluminum inner-layer thickness band & front inner bevel
+    c.save();
+    c.beginPath();
+    c.moveTo(uL, seamY - 0.15);
+    quadTo(uPeak, topBevelY, uR, seamY - 0.15);
+    c.lineTo(uR, seamY + 0.45);
+    quadTo(uPeak, outerLipY, uL, seamY + 0.45);
+    c.closePath();
+    c.fillStyle = linGrad(uMin, 0, uMax, 0, silverRimStops, '#cfd9e8');
+    c.fill();
+    c.clip();
+
+    // Vertical micro-bevel across the silver cut thickness
+    c.fillStyle = linGrad(0, seamY - 0.8, 0, seamY + 3.2 * lift, [
+      [0.00, 'rgba(42,50,68,0.32)'],
+      [0.38, 'rgba(255,255,255,0.56)'],
+      [0.74, 'rgba(218,228,242,0.20)'],
+      [1.00, 'rgba(38,46,64,0.34)'],
+    ], 'rgba(255,255,255,0.24)');
+    c.fillRect(uMin - 1, seamY - 1.5, fullSpan + 2, 7.5);
+
+    // Subtle specular foil glints along the front silver rim
+    c.fillStyle = 'rgba(255,255,255,0.46)';
+    c.fillRect(40, seamY - 1, 14, 6);
+    c.fillRect(88, seamY - 1, 18, 6);
+    c.fillRect(126, seamY - 1, 10, 6);
+    c.restore();
+
+    // Crisp bright silver cut-edge ridge highlight
+    c.beginPath();
+    c.moveTo(uL, seamY + 0.05);
+    quadTo(uPeak, ridgeCtrlY, uR, seamY + 0.05);
+    c.strokeStyle = 'rgba(248,252,255,0.95)';
+    c.lineWidth = 0.95;
+    c.stroke();
+  }
+
   c.restore();
 }
 var envMod=null,assetsMod=null;
