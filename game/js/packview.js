@@ -195,7 +195,7 @@ function tearGlowStops(color) {
 
 var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
 var TEAR_FLASH_MS = 380; // 撕开瞬间强爆发闪光与碎光飞散时长，干脆收光不遮挡卡片与银箔
-var TEAR_STRIP_FLY_MS = 840; // 撕通后封口条翻出银色背面、在屏内翻落飘荡并飘走离场时长（700-900ms，不改流程常量）
+var TEAR_STRIP_FLY_MS = 860; // 撕通后封口条向左下明显翻落飘出画面、银色背面全程可见且不被包身遮挡（700-900ms，不改流程常量）
 var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
 var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false };
@@ -226,24 +226,23 @@ var tearStripPoseScratch = {
 var pagStripBodyOptsScratch = { shadow: false, pose: null, softTilt: false };
 var packInteriorRectScratch = { x: 0, y: 0, w: 0, h: 0 };
 var packInteriorOptsScratch = { part: "back", open: 1, tearP: 1, dir: 1, showCardEdge: true, frontCurl: 0 };
-// 封口条柔性中性银色铝箔内衬渐变与细碎褶皱表（零低多边形大块面片，零每帧分配）
+// 封口条柔性中性银色铝箔内衬渐变与连续弯折波纹/细碎弯曲折痕表（零水晶三角切面，零每帧分配）
 var STRIP_CURL_LIP_STOPS = [
-  [0.00, "#c2c6cc"],
-  [0.18, "#989ca3"],
-  [0.40, "#757980"],
-  [0.64, "#979ba2"],
-  [0.86, "#5e6269"],
-  [1.00, "#43464c"],
+  [0.00, "#bcc0c6"],
+  [0.20, "#979ba2"],
+  [0.44, "#7a7e85"],
+  [0.68, "#9da1a8"],
+  [0.88, "#676b72"],
+  [1.00, "#4c4f55"],
 ];
 var STRIP_CURL_SHEEN_STOPS = [
-  [0.00, "rgba(30,32,37,0.34)"],
-  [0.12, "rgba(232,235,240,0.28)"],
-  [0.25, "rgba(34,36,42,0.30)"],
-  [0.42, "rgba(255,255,255,0.48)"],
-  [0.57, "rgba(30,32,38,0.32)"],
-  [0.72, "rgba(226,229,234,0.30)"],
-  [0.86, "rgba(38,40,46,0.28)"],
-  [1.00, "rgba(24,26,30,0.36)"],
+  [0.00, "rgba(32,34,40,0.26)"],
+  [0.16, "rgba(232,235,240,0.26)"],
+  [0.32, "rgba(38,40,46,0.22)"],
+  [0.48, "rgba(255,255,255,0.44)"],
+  [0.64, "rgba(34,36,42,0.24)"],
+  [0.80, "rgba(228,231,236,0.26)"],
+  [1.00, "rgba(28,30,36,0.28)"],
 ];
 var STRIP_SHEEN_STOPS = [
   [0.00, "rgba(255,255,255,0)"],
@@ -253,67 +252,54 @@ var STRIP_SHEEN_STOPS = [
   [1.00, "rgba(255,255,255,0)"],
 ];
 var STRIP_BACK_STOPS = [
-  [0.00, "#474a50"],
-  [0.09, "#84888f"],
-  [0.19, "#a7abb2"],
-  [0.29, "#656970"],
-  [0.40, "#979ba2"],
-  [0.51, "#c2c6cc"],
-  [0.61, "#6b6f76"],
+  [0.00, "#505359"],
+  [0.10, "#868a91"],
+  [0.22, "#a9adb4"],
+  [0.34, "#767a81"],
+  [0.47, "#b9bdc3"],
+  [0.59, "#82868d"],
   [0.72, "#aeb2b8"],
-  [0.82, "#5c6067"],
-  [0.92, "#92969d"],
-  [1.00, "#42454b"],
+  [0.84, "#6f737a"],
+  [0.93, "#969aa1"],
+  [1.00, "#4b4e54"],
 ];
 var STRIP_BACK_VERT_STOPS = [
-  [0.00, "rgba(24,26,30,0.30)"],
-  [0.24, "rgba(255,255,255,0.20)"],
-  [0.52, "rgba(255,255,255,0.04)"],
-  [0.78, "rgba(26,28,34,0.22)"],
-  [1.00, "rgba(18,20,24,0.40)"],
+  [0.00, "rgba(24,26,30,0.28)"],
+  [0.24, "rgba(255,255,255,0.22)"],
+  [0.52, "rgba(255,255,255,0.05)"],
+  [0.78, "rgba(26,28,34,0.20)"],
+  [1.00, "rgba(18,20,24,0.36)"],
 ];
 var STRIP_BACK_SHEEN_STOPS = [
   [0.00, "rgba(255,255,255,0)"],
   [0.37, "rgba(236,239,243,0.18)"],
-  [0.47, "rgba(255,255,255,0.62)"],
-  [0.53, "rgba(255,255,255,0.70)"],
+  [0.47, "rgba(255,255,255,0.58)"],
+  [0.53, "rgba(255,255,255,0.66)"],
   [0.62, "rgba(222,226,232,0.16)"],
   [1.00, "rgba(255,255,255,0)"],
 ];
-// 封口条细碎铝箔微褶皱面表（小尺度 3-5% 宽细碎微面 + 柔光，彻底消除大块低多边形三角感）：
-// [ptsNorm [x0,y0,x1,y1,...], kind(0=暗折,1=中亮面,2=细银高光), alpha]
-var STRIP_FOIL_FACETS = [
-  [[0.03, 0.14, 0.08, 0.08, 0.06, 0.42], 0, 0.24],
-  [[0.07, 0.46, 0.12, 0.26, 0.10, 0.72], 2, 0.34],
-  [[0.12, 0.12, 0.17, 0.24, 0.14, 0.56], 0, 0.26],
-  [[0.16, 0.54, 0.21, 0.36, 0.19, 0.84], 1, 0.26],
-  [[0.20, 0.08, 0.24, 0.22, 0.22, 0.54], 2, 0.38],
-  [[0.25, 0.34, 0.30, 0.16, 0.28, 0.66], 0, 0.26],
-  [[0.30, 0.52, 0.34, 0.30, 0.33, 0.82], 2, 0.36],
-  [[0.35, 0.12, 0.40, 0.28, 0.37, 0.60], 0, 0.24],
-  [[0.40, 0.46, 0.45, 0.26, 0.43, 0.78], 1, 0.28],
-  [[0.45, 0.10, 0.49, 0.26, 0.47, 0.58], 2, 0.40],
-  [[0.50, 0.38, 0.55, 0.18, 0.53, 0.70], 0, 0.26],
-  [[0.55, 0.52, 0.60, 0.30, 0.58, 0.84], 2, 0.38],
-  [[0.61, 0.14, 0.65, 0.30, 0.63, 0.62], 0, 0.25],
-  [[0.66, 0.44, 0.70, 0.24, 0.69, 0.76], 1, 0.28],
-  [[0.71, 0.10, 0.75, 0.26, 0.73, 0.58], 2, 0.36],
-  [[0.76, 0.36, 0.81, 0.18, 0.79, 0.68], 0, 0.26],
-  [[0.81, 0.52, 0.86, 0.30, 0.84, 0.84], 2, 0.34],
-  [[0.86, 0.14, 0.91, 0.28, 0.88, 0.60], 0, 0.24],
-  [[0.91, 0.44, 0.96, 0.24, 0.94, 0.76], 1, 0.26],
+// 柔性铝箔连续弯折丝光波纹表：[x0, y0, cx, cy, x1, y1, light(1)/dark(0), alpha, width]（零水晶三角切面）
+var STRIP_FOIL_WAVES = [
+  [0.04, 0.30, 0.22, 0.16, 0.42, 0.34, 1, 0.18, 2.8],
+  [0.26, 0.56, 0.48, 0.36, 0.70, 0.58, 0, 0.14, 2.8],
+  [0.40, 0.28, 0.62, 0.14, 0.86, 0.32, 1, 0.20, 2.8],
+  [0.64, 0.64, 0.80, 0.46, 0.96, 0.66, 0, 0.13, 2.6],
+  [0.08, 0.68, 0.30, 0.52, 0.54, 0.72, 1, 0.15, 2.4],
+  [0.14, 0.44, 0.36, 0.40, 0.58, 0.48, 0, 0.10, 1.8],
+  [0.50, 0.44, 0.72, 0.38, 0.92, 0.48, 1, 0.15, 1.8],
 ];
 // 柔性铝箔细碎弯曲折痕：[x0, y0, cx, cy, x1, y1]（归一化到封口条范围）
 var STRIP_FOIL_CREASES = [
-  [0.09, 0.14, 0.11, 0.44, 0.08, 0.76],
-  [0.18, 0.20, 0.16, 0.48, 0.20, 0.80],
-  [0.27, 0.12, 0.30, 0.42, 0.26, 0.74],
-  [0.37, 0.18, 0.35, 0.48, 0.39, 0.82],
-  [0.47, 0.12, 0.50, 0.44, 0.46, 0.78],
-  [0.57, 0.20, 0.54, 0.50, 0.59, 0.82],
-  [0.67, 0.14, 0.70, 0.44, 0.66, 0.76],
-  [0.77, 0.18, 0.74, 0.48, 0.79, 0.80],
-  [0.87, 0.14, 0.90, 0.46, 0.86, 0.78],
+  [0.08, 0.14, 0.11, 0.44, 0.07, 0.78],
+  [0.17, 0.20, 0.15, 0.48, 0.19, 0.82],
+  [0.26, 0.12, 0.29, 0.42, 0.25, 0.76],
+  [0.36, 0.18, 0.34, 0.48, 0.38, 0.82],
+  [0.46, 0.12, 0.49, 0.44, 0.45, 0.78],
+  [0.56, 0.20, 0.53, 0.50, 0.58, 0.82],
+  [0.66, 0.14, 0.69, 0.44, 0.65, 0.76],
+  [0.76, 0.18, 0.73, 0.48, 0.78, 0.80],
+  [0.86, 0.14, 0.89, 0.46, 0.85, 0.78],
+  [0.93, 0.18, 0.91, 0.48, 0.94, 0.78],
 ];
 // 与 packet-surface.interior / tear-textures.packet-body / effects.tearLine 完全一致的非均匀不规则撕裂折线
 var TEAR_FRACTURE = [
@@ -341,12 +327,15 @@ function sampleTearBodyJag(normU) {
 
 /**
  * 纯函数采样撕包封口条的运动与翻卷姿态（供 Canvas 回退与 PAG 两条路径共用）：
- * - 划动中（!detached）：随进度 p 掀抬并柔弯翻卷，直接露出细碎褶皱中性银灰铝箔背面，下缘与包身撕边互补咬合；
- * - 撕通后（detached）：840ms 完整翻落/飘走收尾动画——先轻扬甩起并迅速翻出银色铝箔背面（~140ms 起全程银面可见），
- *   在屏内舒缓翻转下落飘荡（清晰可见银色背面翻落弧线），最后自然飘出画面侧缘，绝不瞬间消失。
+ * - 划动中（!detached）：随进度 p 掀抬并柔弯翻卷，直接露出柔性银灰铝箔背面，下缘与包身撕边互补咬合；
+ * - 撕通后（detached）：860ms 显眼翻落收尾——不再立刻消失，也不贴顶飞丢；
+ *   先柔和翻转展露宽幅银色背面（~105ms 即过 90° 全程银面可见），再以明显飘落弧线向左下（左划镜像向右下）
+ *   翻转飘出画面侧下缘，始终画在最顶层不被包装遮挡，0..85% 全实色、末段出屏才轻收。
  */
 function sampleTearStripPose(out, packet, p, direction, elapsedMs, detached, launchTiltDeg, reduced) {
   var dir = direction === -1 ? -1 : 1;
+  // 翻落水平方向：默认（右划）向左下翻落飘出画面，左划镜像向右下翻落飘出画面。
+  var fallDir = -dir;
   var designH = packetSurface.HEIGHT || 278;
   var seamRatio = (packetSurface.SEAM || 46.5) / designH;
   var stripH = packet.h * seamRatio;
@@ -360,9 +349,9 @@ function sampleTearStripPose(out, packet, p, direction, elapsedMs, detached, lau
   var anchorY = cy - Math.cos(tiltRad) * stripOffsetY;
 
   var peelP = detached ? 1 : pack.clamp01(p || 0);
-  var peelDx = peelP * 12 * stageScale * dir;
-  var peelDy = -peelP * 19 * stageScale;
-  var peelRot = reduced ? 0 : peelP * 13 * dir;
+  var peelDx = peelP * 10 * stageScale * dir;
+  var peelDy = -peelP * 16 * stageScale;
+  var peelRot = reduced ? 0 : peelP * 11 * dir;
   var peelCurl = reduced ? 0 : 0.28 * peelP + 0.44 * peelP * peelP;
   var peelTwist = reduced ? 0 : peelP * 0.42;
 
@@ -396,37 +385,38 @@ function sampleTearStripPose(out, packet, p, direction, elapsedMs, detached, lau
   var startX = anchorX + peelDx;
   var startY = anchorY + peelDy;
   var diag = Math.sqrt(packet.w * packet.w + stripH * stripH) * 0.56;
-  var flyX = dir > 0
-    ? Math.max(255, W + diag - startX)
-    : Math.max(255, startX + diag);
-  // 控制上扬高度避免贴顶出屏，随后在屏内呈现明显的银色背面翻落与飘走弧线。
-  var liftY = Math.min(54, Math.max(34, startY * 0.42));
+  var flyX = fallDir < 0
+    ? Math.max(255, startX + diag)
+    : Math.max(255, W + diag - startX);
   var u2 = u * u;
   var u3 = u2 * u;
-  // 前半段放缓横移让翻面与翻落在画面内充分展现，后半段平滑加速飘出侧缘。
-  var xEase = 0.20 * u + 0.14 * u2 + 0.66 * u3;
-  var riseEase = animation.easing.outCubic(pack.clamp01(u / 0.38));
-  var droopU = reduced ? 0 : pack.clamp01((u - 0.28) / 0.72);
-  var droopCurve = droopU * droopU;
-  var droopDrop = (78 + 34 * stageScale) * droopCurve;
-  var flutterY = reduced ? 0 : -5.5 * Math.sin(droopU * Math.PI * 1.4) * (1 - droopU);
+  // 从第一帧起稳定向左下飘移，前中段留在视野内充分翻转展露银色背面，后段加速飘出左下缘。
+  var xEase = 0.22 * u + 0.28 * u2 + 0.50 * u3;
+  // 极短轻抬后立即向下明显翻落飘荡，确保条身停留在清晰视野内并向左下飘落出画。
+  var liftY = Math.min(20, Math.max(12, 14 * stageScale));
+  var riseEase = Math.sin(Math.min(1, u / 0.22) * Math.PI * 0.5);
+  var fallU = pack.clamp01((u - 0.06) / 0.94);
+  var droopCurve = fallU * fallU;
+  var dropSpan = (205 + 80 * stageScale) * (0.26 * fallU + 0.74 * droopCurve);
+  var flutterX = reduced ? 0 : fallDir * 4.5 * Math.sin(u * Math.PI * 2.0) * (1 - u);
+  var flutterY = reduced ? 0 : -6.5 * Math.sin(fallU * Math.PI * 2.0) * (1 - fallU);
 
   out.u = u;
-  out.x = startX + flyX * xEase * dir;
-  out.y = startY - liftY * riseEase + droopDrop + flutterY;
-  out.droop = droopCurve;
+  out.x = startX + flyX * xEase * fallDir + flutterX;
+  out.y = startY - liftY * riseEase + dropSpan + flutterY;
+  out.droop = reduced ? 0 : droopCurve;
 
   if (elapsed >= TEAR_STRIP_FLY_MS) {
     out.active = false;
     out.offscreen = true;
     out.opacity = 0;
     out.edgeGlow = 0;
-    out.rotDeg = tilt + peelRot + (reduced ? 14 : 76) * dir;
-    out.rollRad = reduced ? 0 : Math.PI * 1.24;
+    out.rotDeg = tilt + peelRot + (reduced ? 18 : 118) * fallDir;
+    out.rollRad = reduced ? 0 : Math.PI * 1.20;
     out.curl = reduced ? 0 : 1;
     out.twist = reduced ? 0 : 1;
-    out.scaleX = reduced ? 0.92 : 0.86;
-    out.scaleY = reduced ? 1 : Math.max(0.42, Math.abs(Math.cos(out.rollRad)));
+    out.scaleX = reduced ? 0.92 : 0.88;
+    out.scaleY = reduced ? 1 : Math.max(0.46, Math.abs(Math.cos(out.rollRad)));
     out.skewX = 0;
     out.back = !reduced && Math.cos(out.rollRad) < 0;
     return out;
@@ -434,12 +424,12 @@ function sampleTearStripPose(out, packet, p, direction, elapsedMs, detached, lau
 
   out.active = true;
   out.offscreen = false;
-  // 全程实色可见直至飘离屏外，绝不撕完瞬间消失或半空淡出。
-  out.opacity = 1;
-  out.edgeGlow = u < 0.22 ? (1 - u / 0.22) * 0.20 : 0;
+  // 不要淡出太快：前 88% 全实色可见（直到中心已过屏缘），仅在最后 12% 轻柔收尾。
+  out.opacity = u < 0.88 ? 1 : Math.max(0.35, 1 - ((u - 0.88) / 0.12) * 0.65);
+  out.edgeGlow = u < 0.18 ? (1 - u / 0.18) * 0.18 : 0;
 
   if (reduced) {
-    out.rotDeg = tilt + 14 * u * dir;
+    out.rotDeg = tilt + 18 * u * fallDir;
     out.rollRad = 0;
     out.curl = peelCurl * (1 - u);
     out.twist = 0;
@@ -448,18 +438,18 @@ function sampleTearStripPose(out, packet, p, direction, elapsedMs, detached, lau
     out.skewX = 0;
     out.back = false;
   } else {
-    var rotEase = 0.52 * u + 0.48 * u2;
-    out.rotDeg = tilt + peelRot + 76 * rotEase * dir;
-    // 约 140ms 翻过 90° 迅速展露宽幅银色铝箔背面，随后保持银色背面翻落飘出屏外。
-    var rollRad = Math.PI * 1.06 * animation.easing.outCubic(pack.clamp01(u / 0.52)) + Math.PI * 0.18 * u;
+    var rotEase = 0.44 * u + 0.56 * u2;
+    out.rotDeg = tilt + peelRot + 118 * rotEase * fallDir;
+    // 约 85ms 翻过 90° 迅速展露完整银色铝箔背面，随后持续 >700ms 大面积展示银色背面向左下翻落飘出。
+    var rollRad = Math.PI * 1.06 * animation.easing.outCubic(pack.clamp01(u / 0.44)) + Math.PI * 0.14 * u;
     var cosRoll = Math.cos(rollRad);
     var sinRoll = Math.sin(rollRad);
     out.rollRad = rollRad;
-    out.curl = peelCurl + (1 - peelCurl) * animation.easing.outCubic(pack.clamp01(u / 0.28));
-    out.twist = peelTwist + (1 - peelTwist) * Math.sin(Math.min(1, u / 0.62) * Math.PI * 0.5);
-    out.scaleX = 1 - 0.14 * u;
-    out.scaleY = Math.max(0.36, Math.abs(cosRoll));
-    out.skewX = ((-0.08 * (1 - Math.min(1, u / 0.16))) + 0.26 * sinRoll + 0.16 * droopCurve) * dir;
+    out.curl = peelCurl + (1 - peelCurl) * animation.easing.outCubic(pack.clamp01(u / 0.24));
+    out.twist = peelTwist + (1 - peelTwist) * Math.sin(Math.min(1, u / 0.56) * Math.PI * 0.5);
+    out.scaleX = 1 - 0.12 * u;
+    out.scaleY = Math.max(0.46, Math.abs(cosRoll));
+    out.skewX = (-0.08 * dir * (1 - Math.min(1, u / 0.14))) + (0.24 * sinRoll + 0.16 * droopCurve) * fallDir;
     out.back = cosRoll < 0;
   }
   return out;
@@ -501,25 +491,29 @@ function fillStripGradient(c, x0, y0, x1, y1, stops, rx, ry, rw, rh, fallbackCol
   c.fillRect(rx, ry, rw, rh);
 }
 
-/** 在给定矩形框内绘制细碎铝箔微褶皱与柔性弯曲折痕（绝无大块低多边形三角）。 */
+/** 在给定矩形框内绘制柔性铝箔连续弯折丝光波纹与细碎弯曲折痕（绝无水晶三角切面）。 */
 function paintStripFoilFacets(c, boxX, boxY, boxW, boxH, stageScale) {
   if (!(boxW > 0.5) || !(boxH > 0.5)) return;
   var hasQuad = typeof c.quadraticCurveTo === "function";
-  for (var fi = 0; fi < STRIP_FOIL_FACETS.length; fi++) {
-    var f = STRIP_FOIL_FACETS[fi];
-    var pts = f[0];
+  c.save();
+  c.lineCap = "round";
+  for (var wi = 0; wi < STRIP_FOIL_WAVES.length; wi++) {
+    var w = STRIP_FOIL_WAVES[wi];
+    var wx0 = boxX + boxW * w[0];
+    var wy0 = boxY + boxH * w[1];
+    var wcx = boxX + boxW * w[2];
+    var wcy = boxY + boxH * w[3];
+    var wx1 = boxX + boxW * w[4];
+    var wy1 = boxY + boxH * w[5];
     c.beginPath();
-    c.moveTo(boxX + boxW * pts[0], boxY + boxH * pts[1]);
-    for (var pi = 2; pi < pts.length; pi += 2) {
-      c.lineTo(boxX + boxW * pts[pi], boxY + boxH * pts[pi + 1]);
-    }
-    c.closePath();
-    c.fillStyle = f[1] === 2
-      ? "rgba(255,255,255," + f[2] + ")"
-      : f[1] === 1
-        ? "rgba(220,224,230," + f[2] + ")"
-        : "rgba(24,26,30," + f[2] + ")";
-    c.fill();
+    c.moveTo(wx0, wy0);
+    if (hasQuad) c.quadraticCurveTo(wcx, wcy, wx1, wy1);
+    else c.lineTo(wx1, wy1);
+    c.strokeStyle = w[6] > 0
+      ? "rgba(246,248,252," + w[7] + ")"
+      : "rgba(26,28,33," + w[7] + ")";
+    c.lineWidth = Math.max(1.0, w[8] * stageScale);
+    c.stroke();
   }
   for (var ci = 0; ci < STRIP_FOIL_CREASES.length; ci++) {
     var cr = STRIP_FOIL_CREASES[ci];
@@ -533,18 +527,19 @@ function paintStripFoilFacets(c, boxX, boxY, boxW, boxH, stageScale) {
     c.moveTo(x0, y0);
     if (hasQuad) c.quadraticCurveTo(qx, qy, x1, y1);
     else c.lineTo(x1, y1);
-    c.strokeStyle = "rgba(22,24,28,0.28)";
+    c.strokeStyle = "rgba(26,28,33,0.24)";
     c.lineWidth = Math.max(0.55, 0.65 * stageScale);
     c.stroke();
 
     c.beginPath();
-    c.moveTo(x0 + 0.7 * stageScale, y0 - 0.22 * stageScale);
-    if (hasQuad) c.quadraticCurveTo(qx + 0.7 * stageScale, qy - 0.22 * stageScale, x1 + 0.7 * stageScale, y1 - 0.22 * stageScale);
-    else c.lineTo(x1 + 0.7 * stageScale, y1 - 0.22 * stageScale);
-    c.strokeStyle = "rgba(255,255,255,0.34)";
+    c.moveTo(x0 + 0.7 * stageScale, y0 - 0.18 * stageScale);
+    if (hasQuad) c.quadraticCurveTo(qx + 0.7 * stageScale, qy - 0.18 * stageScale, x1 + 0.7 * stageScale, y1 - 0.18 * stageScale);
+    else c.lineTo(x1 + 0.7 * stageScale, y1 - 0.18 * stageScale);
+    c.strokeStyle = "rgba(250,252,255,0.30)";
     c.lineWidth = Math.max(0.42, 0.50 * stageScale);
     c.stroke();
   }
+  c.restore();
 }
 
 /** 柔性箔带在归一化位置 segT ∈ [0, 1] 上的连续弯折上/下缘纵坐标（下缘同步叠加互补不规则锯齿）。 */
@@ -675,12 +670,12 @@ function paintTornStrip(c, packet, seamY, img, s, bodyOpts, p, direction, doneAt
     c.scale(pose.scaleX, pose.scaleY);
   }
 
-  // 分离飞落时的柔和投影，使银色背面在浅色背景上依然立体清晰。
+  // 分离飞落时的柔和投影，使银色背面在浅色背景与深色卡包上都立体清晰。
   if (detached && !reduced) {
     c.save();
-    c.translate(2.5 * dir * stageScale, (5.0 + 4.0 * droop) * stageScale);
+    c.translate(-2.5 * dir * stageScale, (5.5 + 4.5 * droop) * stageScale);
     traceCurvedStripPath(c, localLeft, localRight, cw, halfH, arch, twistLift, droop, dir, jagPx, hasQuad);
-    c.fillStyle = "rgba(12,14,22,0.16)";
+    c.fillStyle = "rgba(10,12,20,0.22)";
     c.fill();
     c.restore();
   }
@@ -791,14 +786,14 @@ function paintTornStrip(c, packet, seamY, img, s, bodyOpts, p, direction, doneAt
       c.restore();
     }
 
-    // 封口条撕口下缘同步锯齿金属切口与深灰轮廓（无发白空隙带）
+  // 封口条撕口下缘互补对齐的同步锯齿金属切口与深灰轮廓（无发白空隙带）
     c.save();
-    c.strokeStyle = "rgba(32,34,40,0.62)";
-    c.lineWidth = Math.max(1.2, 1.5 * stageScale);
-    traceStripBottomJag(c, localLeft, localRight, cw, halfH, arch, freeLift, trailDrop, droop, dir, jagPx, 0.4);
+    c.strokeStyle = "rgba(28,30,36,0.68)";
+    c.lineWidth = Math.max(1.0, 1.25 * stageScale);
+    traceStripBottomJag(c, localLeft, localRight, cw, halfH, arch, freeLift, trailDrop, droop, dir, jagPx, 0.3);
     c.stroke();
-    c.strokeStyle = "rgba(224,228,234,0.80)";
-    c.lineWidth = Math.max(0.75, 0.95 * stageScale);
+    c.strokeStyle = "rgba(202,206,214,0.66)";
+    c.lineWidth = Math.max(0.55, 0.72 * stageScale);
     traceStripBottomJag(c, localLeft, localRight, cw, halfH, arch, freeLift, trailDrop, droop, dir, jagPx, 0);
     c.stroke();
     c.restore();
@@ -887,29 +882,29 @@ function paintTornStrip(c, packet, seamY, img, s, bodyOpts, p, direction, doneAt
 }
 
 var STACK_LAYER_TONES = [
-  "#f4efe2",
-  "#dfd7c5",
-  "#ede7d8",
-  "#d7cfbd",
-  "#f1ece0",
-  "#dbd3c1",
-  "#eae4d5",
-  "#d4cbb9",
-  "#e6dfd0",
+  "#f6f1e4",
+  "#cbc1ad",
+  "#efe9da",
+  "#c2b8a3",
+  "#f3ede0",
+  "#c6bca8",
+  "#ece5d6",
+  "#beb49f",
+  "#e7e0d0",
 ];
 var STACK_TOP_LAYER_TONES = [
-  "#f7f2e6",
-  "#e5decb",
-  "#f1ebe0",
-  "#ded6c4",
-  "#f4efe3",
-  "#e2dac8",
-  "#eee8da",
-  "#dad2c0",
-  "#eae3d4",
+  "#faf5e9",
+  "#d5cbb7",
+  "#f3ede0",
+  "#cbc1ad",
+  "#f6f0e4",
+  "#cfc5b1",
+  "#efe8da",
+  "#c7bda8",
+  "#ebe4d5",
 ];
 
-/** 绘制 9 张卡整叠滑出时的侧面与顶部逐张分层卡纸（9 张独立卡边 + 清晰暗缝分层线，绝非实心板）。 */
+/** 绘制 9 张卡整叠滑出时的侧面与顶部逐张分层卡纸（拉开层距 + 加深层间阴影，清晰可数出 9 层）。 */
 function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, strength) {
   if (!(strength > 0.02)) return;
   var fw = 92 * frontFrame.scaleX;
@@ -933,17 +928,19 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
   c.save();
   c.globalAlpha *= strength * frontFrame.opacity;
 
-  // 右侧 9 张独立卡边逐层绘制（每张卡有阶梯角、独立卡纸明暗与深色层间暗缝，杜绝实心板感）
+  // 右侧 9 张独立卡边逐层绘制（拉宽层距 + 明显层间暗影带 + 纸脊高光，一目了然数得出 9 层）
   if (dx > 0.6) {
+    var layerDx = dx / layers;
+    var shadowBandW = Math.max(0.75, Math.min(1.35, layerDx * 0.34));
     for (var li = layers - 1; li >= 0; li--) {
       var t0 = li / layers;
       var t1 = (li + 1) / layers;
       var x0 = rx0 + dx * t0 - (li === 0 ? 0.6 : 0);
       var x1 = rx0 + dx * t1;
-      var yTop0 = ty0 + dy * t0 + corner * 0.50;
-      var yTop1 = ty0 + dy * t1 + corner * 0.50;
-      var yBot0 = ty0 + fh + (ty1 + bh - (ty0 + fh)) * t0 - corner * 0.50;
-      var yBot1 = ty0 + fh + (ty1 + bh - (ty0 + fh)) * t1 - corner * 0.50;
+      var yTop0 = ty0 + dy * t0 + corner * 0.46;
+      var yTop1 = ty0 + dy * t1 + corner * 0.46;
+      var yBot0 = ty0 + fh + (ty1 + bh - (ty0 + fh)) * t0 - corner * 0.46;
+      var yBot1 = ty0 + fh + (ty1 + bh - (ty0 + fh)) * t1 - corner * 0.46;
       c.beginPath();
       c.moveTo(x0, yTop0);
       c.lineTo(x1, yTop1);
@@ -952,58 +949,72 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
       c.closePath();
       c.fillStyle = STACK_LAYER_TONES[li % STACK_LAYER_TONES.length];
       c.fill();
+
+      // 每张卡纸左侧（靠近前一张卡背的层间凹槽）叠加加深层间阴影带，增强 9 层独立立体分离。
+      if (li > 0) {
+        c.beginPath();
+        c.moveTo(x0, yTop0);
+        c.lineTo(x0 + shadowBandW, yTop0 + (yTop1 - yTop0) * (shadowBandW / Math.max(0.5, x1 - x0)));
+        c.lineTo(x0 + shadowBandW, yBot0 + (yBot1 - yBot0) * (shadowBandW / Math.max(0.5, x1 - x0)));
+        c.lineTo(x0, yBot0);
+        c.closePath();
+        c.fillStyle = "rgba(16,12,8,0.48)";
+        c.fill();
+      }
     }
 
-    // 每张卡边缘的细亮高光丝（增强 9 张独立卡纸纸脊立体感）
-    c.strokeStyle = "rgba(255,252,245,0.72)";
-    c.lineWidth = 0.55;
+    // 每张卡纸中间偏右的细亮纸脊高光丝（与深暗槽形成清晰交替，9 层清晰可数）
+    c.strokeStyle = "rgba(255,253,246,0.90)";
+    c.lineWidth = 0.74;
     c.beginPath();
     for (var hi = 0; hi < layers; hi++) {
-      var ht = (hi + 0.35) / layers;
+      var ht = (hi + 0.58) / layers;
       var hx = rx0 + dx * ht;
-      var hTop = ty0 + dy * ht + corner * 0.52;
-      var hBot = ty0 + fh + (ty1 + bh - (ty0 + fh)) * ht - corner * 0.52;
+      var hTop = ty0 + dy * ht + corner * 0.48;
+      var hBot = ty0 + fh + (ty1 + bh - (ty0 + fh)) * ht - corner * 0.48;
       c.moveTo(hx, hTop);
       c.lineTo(hx, hBot);
     }
     c.stroke();
 
-    // 9 张卡纸逐层侧面清晰深色分缝（8 条层间暗缝清晰可数）
-    c.strokeStyle = "rgba(32,26,20,0.76)";
-    c.lineWidth = 0.85;
+    // 9 张卡纸逐层侧面深色实线分缝（8 条加深层间阴影线清晰可数）
+    c.strokeStyle = "rgba(14,10,6,0.94)";
+    c.lineWidth = Math.max(1.08, Math.min(1.50, layerDx * 0.38));
     c.beginPath();
     for (var si = 1; si < layers; si++) {
       var st = si / layers;
       var lx = rx0 + dx * st;
-      var lyTop = ty0 + dy * st + corner * 0.50;
-      var lyBot = ty0 + fh + (ty1 + bh - (ty0 + fh)) * st - corner * 0.50;
+      var lyTop = ty0 + dy * st + corner * 0.46;
+      var lyBot = ty0 + fh + (ty1 + bh - (ty0 + fh)) * st - corner * 0.46;
       c.moveTo(lx, lyTop);
       c.lineTo(lx, lyBot);
     }
     c.stroke();
 
     // 最前一张卡与背后 8 张卡叠的深色立体接缝 + 背面末卡外轮廓
-    c.strokeStyle = "rgba(22,18,14,0.68)";
-    c.lineWidth = 0.95;
+    c.strokeStyle = "rgba(12,10,8,0.88)";
+    c.lineWidth = 1.20;
     c.beginPath();
-    c.moveTo(rx0, ty0 + corner * 0.50);
-    c.lineTo(rx0, ty0 + fh - corner * 0.50);
-    c.moveTo(rx1, ty1 + corner * 0.50);
-    c.lineTo(rx1, ty1 + bh - corner * 0.50);
+    c.moveTo(rx0, ty0 + corner * 0.46);
+    c.lineTo(rx0, ty0 + fh - corner * 0.46);
+    c.moveTo(rx1, ty1 + corner * 0.46);
+    c.lineTo(rx1, ty1 + bh - corner * 0.46);
     c.stroke();
   }
 
-  // 顶部 9 张独立卡边逐层绘制 + 清晰分层暗缝
+  // 顶部 9 张独立卡边逐层绘制 + 加深层间阴影带与阴影线
   if (dy < -0.6) {
-    var lx0 = fx - fw / 2 + corner * 0.58;
-    var lx1 = bx - bw / 2 + corner * 0.58;
+    var lx0 = fx - fw / 2 + corner * 0.54;
+    var lx1 = bx - bw / 2 + corner * 0.54;
+    var layerDy = Math.abs(dy) / layers;
+    var topShadowH = Math.max(0.50, Math.min(0.95, layerDy * 0.34));
     for (var ti = layers - 1; ti >= 0; ti--) {
       var tt0 = ti / layers;
       var tt1 = (ti + 1) / layers;
       var tLeft0 = lx0 + (lx1 - lx0) * tt0;
       var tLeft1 = lx0 + (lx1 - lx0) * tt1;
-      var tRight0 = rx0 + dx * tt0 - corner * 0.32;
-      var tRight1 = rx0 + dx * tt1 - corner * 0.32;
+      var tRight0 = rx0 + dx * tt0 - corner * 0.28;
+      var tRight1 = rx0 + dx * tt1 - corner * 0.28;
       var tY0 = ty0 + dy * tt0 + (ti === 0 ? 0.6 : 0);
       var tY1 = ty0 + dy * tt1;
       c.beginPath();
@@ -1014,17 +1025,50 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
       c.closePath();
       c.fillStyle = STACK_TOP_LAYER_TONES[ti % STACK_TOP_LAYER_TONES.length];
       c.fill();
+
+      if (ti > 0) {
+        var frac = topShadowH / Math.max(0.5, Math.abs(tY1 - tY0));
+        c.beginPath();
+        c.moveTo(tLeft0, tY0);
+        c.lineTo(tLeft0 + (tLeft1 - tLeft0) * frac, tY0 - topShadowH);
+        c.lineTo(tRight0 + (tRight1 - tRight0) * frac, tY0 - topShadowH);
+        c.lineTo(tRight0, tY0);
+        c.closePath();
+        c.fillStyle = "rgba(18,14,10,0.34)";
+        c.fill();
+      }
     }
 
-    c.strokeStyle = "rgba(32,26,20,0.64)";
-    c.lineWidth = 0.72;
+    c.strokeStyle = "rgba(255,253,246,0.82)";
+    c.lineWidth = 0.62;
+    c.beginPath();
+    for (var th = 0; th < layers; th++) {
+      var tht = (th + 0.56) / layers;
+      var thy = ty0 + dy * tht;
+      c.moveTo(lx0 + (lx1 - lx0) * tht, thy);
+      c.lineTo(rx0 + dx * tht - corner * 0.28, thy);
+    }
+    c.stroke();
+
+    c.strokeStyle = "rgba(14,10,6,0.90)";
+    c.lineWidth = Math.max(0.98, Math.min(1.30, layerDy * 0.44));
     c.beginPath();
     for (var tj = 1; tj < layers; tj++) {
       var tt = tj / layers;
       var ly = ty0 + dy * tt;
       c.moveTo(lx0 + (lx1 - lx0) * tt, ly);
-      c.lineTo(rx0 + dx * tt - corner * 0.32, ly);
+      c.lineTo(rx0 + dx * tt - corner * 0.28, ly);
     }
+    c.stroke();
+
+    // 顶部前缘与最末卡顶边深色收边线
+    c.strokeStyle = "rgba(12,10,8,0.78)";
+    c.lineWidth = 1.05;
+    c.beginPath();
+    c.moveTo(lx0, ty0);
+    c.lineTo(rx0 - corner * 0.28, ty0);
+    c.moveTo(lx1, ty1);
+    c.lineTo(rx1 - corner * 0.28, ty1);
     c.stroke();
   }
 
@@ -1150,49 +1194,64 @@ function paintPackInteriorLayer(c, packet, seamY, cx, drop, scale, tiltDeg, s, a
   c.restore();
 }
 
-/** 描绘卡包前壁非均匀撕裂锯齿边与撕后被卡叠撑开向外弯卷的敞口弧（Canvas 与 PAG 双路径共用）。 */
-function frontWallEdgeY(x, x0, cw, tornL, tornR, seamY, frontCurl, stageScale) {
+/** 非对称柔软前壁卷边弧（与 packet-surface.interior.frontCurlProfile 1:1 对齐，杜绝僵硬对称深V银碗）。 */
+function frontWallCurlProfile(segT, dir) {
+  var t = segT <= 0 ? 0 : segT >= 1 ? 1 : segT;
+  var s = dir > 0 ? t : (1 - t);
+  var bell = Math.pow(s, 1.55) * Math.pow(1 - s, 0.85) * 4.35;
+  var ripple = 1 + 0.07 * Math.sin(s * Math.PI * 3.0 - 0.8);
+  return Math.max(0, bell * ripple);
+}
+
+/** 描绘卡包前壁非均匀撕裂锯齿边与撕后被卡叠撑开的不对称柔软弯卷弧（Canvas 与 PAG 双路径共用）。 */
+function frontWallEdgeY(x, x0, cw, tornL, tornR, seamY, frontCurl, stageScale, dir) {
   var jNorm = (x - x0) / cw;
   var segT = (x - tornL) / Math.max(1, tornR - tornL);
-  var jPinch = Math.min(1, jNorm * 7, (1 - jNorm) * 7, (x - tornL) / Math.max(4, cw * 0.05), (tornR - x) / Math.max(4, cw * 0.05));
+  var jPinch = Math.min(1, jNorm * 7, (1 - jNorm) * 7, segT * 7, (1 - segT) * 7);
   var bowPx = frontCurl > 0.001
-    ? frontCurl * 25.0 * stageScale * Math.pow(Math.sin(Math.max(0, Math.min(1, segT)) * Math.PI), 0.74)
+    ? frontCurl * 13.0 * stageScale * frontWallCurlProfile(segT, dir === -1 ? -1 : 1)
     : 0;
-  var jagWeight = 1 - 0.72 * frontCurl;
+  var jagWeight = 1 - 0.56 * frontCurl;
   return seamY + bowPx + sampleTearBodyJag(jNorm) * (2.40 * stageScale) * jagWeight * jPinch;
 }
 
-function traceFrontBodyClip(c, packet, seamY, tornL, tornR, frontCurl, flare, stageScale) {
+function traceFrontBodyClip(c, packet, seamY, tornL, tornR, frontCurl, flare, stageScale, dir) {
   var x0 = packet.x, cw = packet.w, y0 = packet.y, ch = packet.h;
+  var d = dir === -1 ? -1 : 1;
   var flarePx = (flare || 0) * 3.8 * stageScale;
+  var leftFlare = flarePx * (d > 0 ? 0.82 : 1.18);
+  var rightFlare = flarePx * (d > 0 ? 1.18 : 0.82);
   var hasQuad = typeof c.quadraticCurveTo === "function";
   var shoulderY = seamY + (y0 + ch - seamY) * 0.44;
   c.beginPath();
-  c.moveTo(x0 - flarePx, seamY);
+  c.moveTo(x0 - leftFlare, seamY);
   if (tornR > tornL + 1) {
+    if (tornL > x0 + 0.5) c.lineTo(tornL, seamY);
     for (var ji = 1; ji < TEAR_FRACTURE.length - 1; ji++) {
       var jx = x0 + cw * TEAR_FRACTURE[ji][0];
       if (jx > tornL + 0.5 && jx < tornR - 0.5) {
-        c.lineTo(jx, frontWallEdgeY(jx, x0, cw, tornL, tornR, seamY, frontCurl, stageScale));
+        c.lineTo(jx, frontWallEdgeY(jx, x0, cw, tornL, tornR, seamY, frontCurl, stageScale, d));
       }
     }
+    if (tornR < x0 + cw - 0.5) c.lineTo(tornR, seamY);
   }
-  c.lineTo(x0 + cw + flarePx, seamY);
-  if (hasQuad && flarePx > 0.15) {
-    c.quadraticCurveTo(x0 + cw + flarePx * 0.55, shoulderY, x0 + cw, y0 + ch);
+  c.lineTo(x0 + cw + rightFlare, seamY);
+  if (hasQuad && rightFlare > 0.15) {
+    c.quadraticCurveTo(x0 + cw + rightFlare * 0.55, shoulderY, x0 + cw, y0 + ch);
   } else {
     c.lineTo(x0 + cw, y0 + ch);
   }
   c.lineTo(x0, y0 + ch);
-  if (hasQuad && flarePx > 0.15) {
-    c.quadraticCurveTo(x0 - flarePx * 0.55, shoulderY, x0 - flarePx, seamY);
+  if (hasQuad && leftFlare > 0.15) {
+    c.quadraticCurveTo(x0 - leftFlare * 0.55, shoulderY, x0 - leftFlare, seamY);
   }
   c.closePath();
 }
 
-/** 为 PAG 透明包身裁出前壁向外弯卷敞口筒开口（保留包身两侧纤维/投影，只挖空前壁弯曲弧以上开口）。 */
-function tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale) {
+/** 为 PAG 透明包身裁出前壁不对称柔软弯卷开口（保留包身两侧纤维/投影，只挖空前壁弯曲弧以上开口）。 */
+function tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale, dir) {
   var x0 = packet.x, cw = packet.w, y0 = packet.y, ch = packet.h;
+  var d = dir === -1 ? -1 : 1;
   var pad = 320;
   c.beginPath();
   c.moveTo(x0 - pad, seamY - pad);
@@ -1203,32 +1262,35 @@ function tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale) {
   c.lineTo(x0 + cw, seamY);
   for (var ji = TEAR_FRACTURE.length - 2; ji >= 1; ji--) {
     var jx = x0 + cw * TEAR_FRACTURE[ji][0];
-    c.lineTo(jx, frontWallEdgeY(jx, x0, cw, x0, x0 + cw, seamY, frontCurl, stageScale));
+    c.lineTo(jx, frontWallEdgeY(jx, x0, cw, x0, x0 + cw, seamY, frontCurl, stageScale, d));
   }
   c.lineTo(x0, seamY);
   c.lineTo(x0, seamY - pad);
   c.closePath();
 }
 
-/** 叠画前壁被卡叠向外撑开弯卷的 3D 立体明暗与翻卷投影（Canvas 与 PAG 双路径共用，消除平直矩形感）。 */
-function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScale) {
+/** 叠画前壁随不对称卷边弯曲鼓起过渡的 3D 柔性箔明暗与斜向张力折痕（Canvas 与 PAG 双路径共用）。 */
+function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScale, dir) {
   if (!(frontCurl > 0.02)) return;
   var x0 = packet.x, cw = packet.w, y0 = packet.y, ch = packet.h;
   var bodyH = y0 + ch - seamY;
   if (!(bodyH > 4)) return;
+  var d = dir === -1 ? -1 : 1;
   var hasQuad = typeof c.quadraticCurveTo === "function";
   var flarePx = (flare || frontCurl) * 3.8 * stageScale;
-  var bowCenterY = seamY + frontCurl * 25.0 * stageScale;
-  var castBotY = bowCenterY + (22.0 + 18.0 * frontCurl) * stageScale;
+  var peakU = d > 0 ? 0.66 : 0.34;
+  var peakX = x0 + cw * peakU;
+  var bowPeakY = seamY + frontCurl * 14.5 * stageScale;
+  var castBotY = bowPeakY + (15.0 + 13.0 * frontCurl) * stageScale;
 
-  // 1. 向下弯卷的前壁翻唇在正面印刷上投下的柔和立体阴影弧
+  // 1. 不对称卷边投在前壁印刷上的柔和弯曲过渡暗影（随实际卷边弧线高低起伏）
   c.save();
   c.beginPath();
   c.moveTo(x0 - flarePx, seamY);
   if (hasQuad) {
-    c.quadraticCurveTo(x0 + cw * 0.5, bowCenterY + 6 * stageScale * frontCurl, x0 + cw + flarePx, seamY);
-    c.lineTo(x0 + cw + flarePx * 0.5, seamY + 14 * stageScale * frontCurl);
-    c.quadraticCurveTo(x0 + cw * 0.5, castBotY + 12 * stageScale * frontCurl, x0 - flarePx * 0.5, seamY + 14 * stageScale * frontCurl);
+    c.quadraticCurveTo(peakX, bowPeakY + 4.5 * stageScale * frontCurl, x0 + cw + flarePx, seamY);
+    c.lineTo(x0 + cw + flarePx * 0.5, seamY + 11 * stageScale * frontCurl);
+    c.quadraticCurveTo(peakX, castBotY + 9 * stageScale * frontCurl, x0 - flarePx * 0.5, seamY + 11 * stageScale * frontCurl);
   } else {
     c.lineTo(x0 + cw + flarePx, seamY);
     c.lineTo(x0 + cw, castBotY);
@@ -1236,9 +1298,9 @@ function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScal
   }
   c.closePath();
   if (typeof c.createLinearGradient === "function") {
-    var sg = c.createLinearGradient(0, seamY, 0, castBotY + 10 * stageScale);
-    sg.addColorStop(0.00, "rgba(6,8,14," + (0.46 * frontCurl).toFixed(3) + ")");
-    sg.addColorStop(0.52, "rgba(8,10,18," + (0.28 * frontCurl).toFixed(3) + ")");
+    var sg = c.createLinearGradient(0, seamY, 0, castBotY + 12 * stageScale);
+    sg.addColorStop(0.00, "rgba(6,8,14," + (0.44 * frontCurl).toFixed(3) + ")");
+    sg.addColorStop(0.48, "rgba(8,10,18," + (0.24 * frontCurl).toFixed(3) + ")");
     sg.addColorStop(1.00, "rgba(8,10,18,0)");
     c.fillStyle = sg;
   } else {
@@ -1246,18 +1308,76 @@ function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScal
   }
   c.fill();
 
-  // 2. 卡叠从内侧撑起前壁产生的柔和凸面折光（与两侧弧面压暗共同构成向外弯卷立体感）
+  // 2. 紧贴不对称卷边下方的前壁柔软弯曲鼓起亮带（弧形跟随卷边，体现前壁一起弯折鼓起过渡）
+  if (hasQuad) {
+    c.beginPath();
+    c.moveTo(x0, seamY + 4 * stageScale * frontCurl);
+    c.quadraticCurveTo(peakX, bowPeakY + 9 * stageScale * frontCurl, x0 + cw, seamY + 4 * stageScale * frontCurl);
+    c.lineTo(x0 + cw, seamY + 24 * stageScale * frontCurl);
+    c.quadraticCurveTo(peakX, bowPeakY + 34 * stageScale * frontCurl, x0, seamY + 24 * stageScale * frontCurl);
+    c.closePath();
+    if (typeof c.createLinearGradient === "function") {
+      var cg = c.createLinearGradient(0, seamY + 4 * stageScale * frontCurl, 0, bowPeakY + 34 * stageScale * frontCurl);
+      cg.addColorStop(0.00, "rgba(244,248,255,0)");
+      cg.addColorStop(0.42, "rgba(246,250,255," + (0.18 * frontCurl).toFixed(3) + ")");
+      cg.addColorStop(0.75, "rgba(226,234,252," + (0.07 * frontCurl).toFixed(3) + ")");
+      cg.addColorStop(1.00, "rgba(255,255,255,0)");
+      c.fillStyle = cg;
+    } else {
+      c.fillStyle = "rgba(244,248,255," + (0.12 * frontCurl).toFixed(3) + ")";
+    }
+    c.fill();
+  }
+
+  // 3. 前壁随不对称卷边向外鼓起过渡的柔和弧面折光带（峰值偏移到 peakU，向下平滑融回包身）
   if (typeof c.createLinearGradient === "function") {
-    var bulgeY = Math.min(y0 + ch - 10, bowCenterY + 16 * stageScale * frontCurl);
-    var bulgeH = Math.max(8, Math.min(bodyH * 0.52, 64 * stageScale));
-    var bg = c.createLinearGradient(x0, bulgeY, x0 + cw, bulgeY);
-    bg.addColorStop(0.00, "rgba(6,8,16," + (0.26 * frontCurl).toFixed(3) + ")");
-    bg.addColorStop(0.18, "rgba(255,255,255," + (0.04 * frontCurl).toFixed(3) + ")");
-    bg.addColorStop(0.50, "rgba(232,238,252," + (0.13 * frontCurl).toFixed(3) + ")");
-    bg.addColorStop(0.82, "rgba(255,255,255," + (0.04 * frontCurl).toFixed(3) + ")");
-    bg.addColorStop(1.00, "rgba(6,8,16," + (0.26 * frontCurl).toFixed(3) + ")");
+    var bulgeTop = seamY + 4 * stageScale * frontCurl;
+    var bulgeH = Math.max(12, Math.min(bodyH * 0.62, 82 * stageScale));
+    var bg = c.createLinearGradient(x0, bulgeTop, x0 + cw, bulgeTop);
+    bg.addColorStop(0.00, "rgba(6,8,16," + (0.28 * frontCurl).toFixed(3) + ")");
+    bg.addColorStop(0.18, "rgba(255,255,255," + (0.05 * frontCurl).toFixed(3) + ")");
+    bg.addColorStop(peakU, "rgba(238,244,255," + (0.18 * frontCurl).toFixed(3) + ")");
+    bg.addColorStop(0.86, "rgba(255,255,255," + (0.05 * frontCurl).toFixed(3) + ")");
+    bg.addColorStop(1.00, "rgba(6,8,16," + (0.28 * frontCurl).toFixed(3) + ")");
     c.fillStyle = bg;
-    c.fillRect(x0, bulgeY, cw, bulgeH);
+    c.fillRect(x0, bulgeTop, cw, bulgeH);
+
+    // 纵向柔光过渡：卷边下方被卡叠顶起的柔软鼓起亮脊，向下渐隐
+    var vg = c.createLinearGradient(0, bowPeakY, 0, Math.min(y0 + ch, bowPeakY + bulgeH));
+    vg.addColorStop(0.00, "rgba(255,255,255,0)");
+    vg.addColorStop(0.28, "rgba(244,248,255," + (0.15 * frontCurl).toFixed(3) + ")");
+    vg.addColorStop(0.62, "rgba(220,228,248," + (0.05 * frontCurl).toFixed(3) + ")");
+    vg.addColorStop(1.00, "rgba(255,255,255,0)");
+    c.fillStyle = vg;
+    c.fillRect(x0, bowPeakY, cw, Math.min(y0 + ch - bowPeakY, bulgeH));
+  }
+
+  // 4. 两侧肩角随不对称前壁鼓起拉出的 2 组斜向柔软箔包张力折痕（深卷侧折痕更舒展）
+  if (hasQuad) {
+    c.lineCap = "round";
+    var folds = d > 0 ? [
+      [x0 + cw * 0.08, seamY + 4 * stageScale, x0 + cw * 0.22, bowPeakY + 14 * stageScale, x0 + cw * 0.34, bowPeakY + 34 * stageScale],
+      [x0 + cw * 0.92, seamY + 4 * stageScale, x0 + cw * 0.74, bowPeakY + 22 * stageScale, x0 + cw * 0.56, bowPeakY + 50 * stageScale],
+    ] : [
+      [x0 + cw * 0.08, seamY + 4 * stageScale, x0 + cw * 0.26, bowPeakY + 22 * stageScale, x0 + cw * 0.44, bowPeakY + 50 * stageScale],
+      [x0 + cw * 0.92, seamY + 4 * stageScale, x0 + cw * 0.78, bowPeakY + 14 * stageScale, x0 + cw * 0.66, bowPeakY + 34 * stageScale],
+    ];
+    for (var fi = 0; fi < folds.length; fi++) {
+      var fl = folds[fi];
+      c.beginPath();
+      c.moveTo(fl[0], fl[1]);
+      c.quadraticCurveTo(fl[2], fl[3], fl[4], fl[5]);
+      c.strokeStyle = "rgba(8,10,20," + (0.22 * frontCurl).toFixed(3) + ")";
+      c.lineWidth = Math.max(1.0, 1.4 * stageScale);
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(fl[0] + 1.0 * stageScale, fl[1] + 0.8 * stageScale);
+      c.quadraticCurveTo(fl[2] + 1.0 * stageScale, fl[3] + 0.8 * stageScale, fl[4] + 1.0 * stageScale, fl[5] + 0.8 * stageScale);
+      c.strokeStyle = "rgba(244,248,255," + (0.18 * frontCurl).toFixed(3) + ")";
+      c.lineWidth = Math.max(0.7, 0.95 * stageScale);
+      c.stroke();
+    }
   }
   c.restore();
 }
@@ -1375,10 +1495,10 @@ function renderTear(vp, state, anim, skipCards) {
       var tornL = anim.doneAt ? x0 : (direction > 0 ? x0 : tearX);
       var tornR = anim.doneAt ? x0 + cw : (direction > 0 ? tearX : x0 + cw);
       c.save();
-      traceFrontBodyClip(c, packet, seamY, tornL, tornR, frontCurl, frontFlare, stageScale);
+      traceFrontBodyClip(c, packet, seamY, tornL, tornR, frontCurl, frontFlare, stageScale, direction);
       c.clip();
       body(img);
-      paintFrontWallBendShading(c, packet, seamY, frontCurl, frontFlare, stageScale);
+      paintFrontWallBendShading(c, packet, seamY, frontCurl, frontFlare, stageScale, direction);
       c.restore();
 
       /* --- 撕口以上、还没撕到的那一段：底部微重叠加宽 0.8px 杜绝抗锯齿发白细缝 --- */
@@ -1386,10 +1506,11 @@ function renderTear(vp, state, anim, skipCards) {
         c.save();
         c.beginPath();
         var keepLeft = direction > 0 ? tearX : x0;
-        var keepRight = direction > 0 ? x0+cw : tearX;
-        c.moveTo(keepLeft,y0-2);c.lineTo(keepRight,y0-2);
-        c.lineTo(keepRight,seamY+0.8);
-        c.lineTo(keepLeft,seamY+0.8);
+        var keepRight = direction > 0 ? x0 + cw : tearX;
+        c.moveTo(keepLeft, y0 - 2);
+        c.lineTo(keepRight, y0 - 2);
+        c.lineTo(keepRight, seamY + 0.8);
+        c.lineTo(keepLeft, seamY + 0.8);
         c.closePath();
         c.clip();
         body(img);
@@ -1477,7 +1598,7 @@ function renderTearFinish(vp, state, anim) {
       if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
       if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
       c.translate(-cx, -cy);
-      tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale);
+      tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale, dir);
       c.clip();
       c.translate(cx, cy);
       if (exit.scale !== 1) c.scale(1 / exit.scale, 1 / exit.scale);
@@ -1497,9 +1618,9 @@ function renderTearFinish(vp, state, anim) {
           if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
           if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
           c.translate(-cx, -cy);
-          traceFrontBodyClip(c, packet, seamY, packet.x, packet.x + packet.w, frontCurl, frontFlare, stageScale);
+          traceFrontBodyClip(c, packet, seamY, packet.x, packet.x + packet.w, frontCurl, frontFlare, stageScale, dir);
           if (typeof c.clip === "function") c.clip();
-          paintFrontWallBendShading(c, packet, seamY, frontCurl, frontFlare, stageScale);
+          paintFrontWallBendShading(c, packet, seamY, frontCurl, frontFlare, stageScale, dir);
           c.restore();
         }
         paintPackInteriorLayer(

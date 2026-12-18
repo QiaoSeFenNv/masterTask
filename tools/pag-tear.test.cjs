@@ -70,8 +70,8 @@ test('card backs emerge together in slow stages as one cohesive thick stack with
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
   // Wide 3D deck thickness: back card offsets consistently right & up from front card for legible 9-card layers.
   const back=flight.sample(cards[0],.50),front=flight.sample(cards[cards.length-1],.50);
-  assert.ok(back.x-front.x>=12,'cohesive deck exposes wide right-side 9-card thickness');
-  assert.ok(front.y-back.y>=7,'cohesive deck exposes clear top-edge 9-card thickness');
+  assert.ok(back.x-front.x>=20,'cohesive deck exposes wide right-side 9-card thickness');
+  assert.ok(front.y-back.y>=12,'cohesive deck exposes clear top-edge 9-card thickness');
   assert.ok(front.stackStrength>0.9);
   assert.equal(flight.sample(cards[cards.length-1],1).stackStrength,0);
 });
@@ -208,7 +208,7 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
       save(){},restore(){},clearRect(){},beginPath(){},
       moveTo:(...a)=>ops.push(['moveTo',...a]),
       lineTo:(...a)=>ops.push(['lineTo',...a]),
-      quadraticCurveTo(){},closePath(){},clip(){},
+      quadraticCurveTo:(...a)=>ops.push(['quad',...a]),closePath(){},clip(){},
       stroke(){ops.push(['stroke',this.strokeStyle]);},
       fill(){ops.push(['fill',this.fillStyle]);},
       fillRect(...a){ops.push(['fillRect',...a,this.fillStyle]);},
@@ -220,15 +220,17 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
   const bodyCtx=makeCtx();
   isolated(bodyCtx,'packet-body',139,278,joy,null,()=>{},null,null,spec.packet);
   const seamLines=ops.filter(op=>op[0]==='lineTo'&&op[1]>5&&op[1]<134&&Math.abs(op[2]-spec.packet.seam)<4);
-  assert.ok(seamLines.some(op=>op[2]<spec.packet.seam-0.4)&&seamLines.some(op=>op[2]>spec.packet.seam+0.4),'packet-body traces irregular jagged foil cut along y=seam');
+  assert.ok(seamLines.some(op=>op[2]<spec.packet.seam-1.2)&&seamLines.some(op=>op[2]>spec.packet.seam+1.2),'packet-body traces irregular jagged foil cut matching strip tooth depth along y=seam');
   const hexStops=stopsList.flatMap(g=>g.stops.map(s=>s[1])).filter(c=>/^#[0-9a-f]{6}$/i.test(c));
   assert.ok(hexStops.length>=6,'packet-body cut-edge uses multi-band metallic silver gradient');
   for(const hex of hexStops){
     const n=parseInt(hex.slice(1),16),r=(n>>16)&255,b=n&255;
     assert.ok(b-r<=12,`packet-body silver stop ${hex} stays neutral gray without heavy blue tint`);
   }
-  assert.ok(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(24,26,30,')).length>=3,'packet-body cut-edge includes irregular dark crinkle facets');
-  assert.ok(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(255,255,255,')).length>=3,'packet-body cut-edge includes irregular white specular facets');
+  assert.ok(ops.filter(op=>op[0]==='quad').length>=12,'packet-body cut-edge uses curved flexible-foil micro-wrinkles instead of crystal triangles');
+  assert.ok(ops.filter(op=>op[0]==='stroke'&&op[1]==='rgba(26,28,33,0.30)').length>=6,'packet-body cut-edge draws subtle dark flexible-foil wrinkle ticks');
+  assert.ok(ops.filter(op=>op[0]==='stroke'&&op[1]==='rgba(246,248,252,0.36)').length>=6,'packet-body cut-edge draws paired satin highlight ticks');
+  assert.equal(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(24,26,30,')).length,0,'packet-body avoids hard crystal polygon fills');
   assert.equal(ops.filter(op=>op[0]==='fillRect').length,0,'packet-body cut-edge avoids uniform fillRect stripes');
 
   const mouthCtx=makeCtx();

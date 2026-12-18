@@ -71,62 +71,65 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     c.strokeStyle = 'rgba(10,11,16,0.68)'; c.lineWidth = 1.2; c.stroke();
     // Razor-thin opaque neutral-silver metallic cut edge hugging every jagged snag (no whitish gap band).
     c.save();
-    c.beginPath(); c.moveTo(0, seam - 0.1);
-    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.10);
-    c.lineTo(packetWidth, seam - 0.1);
-    c.lineTo(packetWidth, seam + 1.0);
+    c.beginPath(); c.moveTo(0, seam - 0.05);
+    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.05);
+    c.lineTo(packetWidth, seam - 0.05);
+    c.lineTo(packetWidth, seam + 0.72);
     for (var bi = fLen - 2; bi >= 1; bi--) {
-      var edgeTh = 0.95 + 0.35 * Math.abs(frontFracture[bi][1]);
+      var edgeTh = 0.62 + 0.22 * Math.abs(frontFracture[bi][1]);
       c.lineTo(packetWidth * frontFracture[bi][0], jagY(bi) + edgeTh);
     }
-    c.lineTo(0, seam + 1.0); c.closePath();
+    c.lineTo(0, seam + 0.72); c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
-      cutEdge.addColorStop(0.00, '#4a4d53');
-      cutEdge.addColorStop(0.13, '#8b8f96');
-      cutEdge.addColorStop(0.26, '#62666d');
-      cutEdge.addColorStop(0.41, '#b6bac0');
-      cutEdge.addColorStop(0.55, '#6e7279');
-      cutEdge.addColorStop(0.70, '#a8acb3');
-      cutEdge.addColorStop(0.84, '#5e6269');
-      cutEdge.addColorStop(0.93, '#898d94');
-      cutEdge.addColorStop(1.00, '#44474d');
+      cutEdge.addColorStop(0.00, '#505359');
+      cutEdge.addColorStop(0.14, '#8c9097');
+      cutEdge.addColorStop(0.28, '#73777e');
+      cutEdge.addColorStop(0.44, '#b5b9bf');
+      cutEdge.addColorStop(0.58, '#81858c');
+      cutEdge.addColorStop(0.74, '#a8acb2');
+      cutEdge.addColorStop(0.88, '#777b82');
+      cutEdge.addColorStop(1.00, '#4c4f55');
       c.fillStyle = cutEdge;
     } else {
       c.fillStyle = '#8e9299';
     }
     c.fill(); c.clip();
-    // Fine micro-crinkle shards (small 3-5px metallic flecks, never oversized low-poly blocks).
-    var cutMicro = [
-      [[9, -2, 13, -2, 11, 4], 'rgba(24,26,30,0.34)'],
-      [[17, -2, 20, -2, 19, 4], 'rgba(255,255,255,0.46)'],
-      [[26, -2, 31, -2, 29, 4], 'rgba(24,26,30,0.36)'],
-      [[37, -2, 41, -2, 39, 4], 'rgba(255,255,255,0.48)'],
-      [[48, -2, 53, -2, 51, 4], 'rgba(24,26,30,0.34)'],
-      [[59, -2, 63, -2, 61, 4], 'rgba(255,255,255,0.50)'],
-      [[70, -2, 75, -2, 73, 4], 'rgba(24,26,30,0.36)'],
-      [[81, -2, 85, -2, 83, 4], 'rgba(255,255,255,0.48)'],
-      [[92, -2, 97, -2, 95, 4], 'rgba(24,26,30,0.34)'],
-      [[104, -2, 108, -2, 106, 4], 'rgba(255,255,255,0.46)'],
-      [[115, -2, 120, -2, 118, 4], 'rgba(24,26,30,0.34)'],
-      [[125, -2, 129, -2, 127, 4], 'rgba(255,255,255,0.44)']
+    // Delicate curved flexible-foil micro-wrinkle ticks along the jagged cut rim (zero sharp crystal triangles).
+    var cutLines = [
+      [11, -1.6, 13, 0.8, 10, 3.0],
+      [24, -1.4, 22, 0.9, 25, 3.0],
+      [38, -1.6, 40, 0.8, 37, 3.0],
+      [53, -1.5, 51, 0.9, 54, 3.0],
+      [68, -1.6, 70, 0.8, 67, 3.0],
+      [84, -1.4, 82, 0.9, 85, 3.0],
+      [100, -1.6, 102, 0.8, 99, 3.0],
+      [116, -1.5, 114, 0.9, 117, 3.0],
+      [128, -1.5, 130, 0.8, 127, 3.0]
     ];
-    for (var cfi = 0; cfi < cutMicro.length; cfi++) {
-      var pts = cutMicro[cfi][0];
+    for (var cfi = 0; cfi < cutLines.length; cfi++) {
+      var cl = cutLines[cfi];
       c.beginPath();
-      c.moveTo(pts[0], seam + pts[1]);
-      c.lineTo(pts[2], seam + pts[3]);
-      c.lineTo(pts[4], seam + pts[5]);
-      c.closePath();
-      c.fillStyle = cutMicro[cfi][1];
-      c.fill();
+      c.moveTo(cl[0], seam + cl[1]);
+      if (typeof c.quadraticCurveTo === 'function') c.quadraticCurveTo(cl[2], seam + cl[3], cl[4], seam + cl[5]);
+      else c.lineTo(cl[4], seam + cl[5]);
+      c.strokeStyle = 'rgba(26,28,33,0.30)';
+      c.lineWidth = 0.65;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(cl[0] + 0.6, seam + cl[1] - 0.15);
+      if (typeof c.quadraticCurveTo === 'function') c.quadraticCurveTo(cl[2] + 0.6, seam + cl[3] - 0.15, cl[4] + 0.6, seam + cl[5] - 0.15);
+      else c.lineTo(cl[4] + 0.6, seam + cl[5] - 0.15);
+      c.strokeStyle = 'rgba(246,248,252,0.36)';
+      c.lineWidth = 0.45;
+      c.stroke();
     }
     c.restore();
     // Delicate metallic hairline catch-light tracing the jagged cut rim (no glaring white band).
-    c.beginPath(); c.moveTo(0, seam + 0.15);
-    for (var hi = 1; hi < fLen - 1; hi++) c.lineTo(packetWidth * frontFracture[hi][0], jagY(hi) + 0.28);
-    c.lineTo(packetWidth, seam + 0.15);
-    c.strokeStyle = 'rgba(224,228,234,0.74)'; c.lineWidth = 0.62; c.stroke();
+    c.beginPath(); c.moveTo(0, seam + 0.10);
+    for (var hi = 1; hi < fLen - 1; hi++) c.lineTo(packetWidth * frontFracture[hi][0], jagY(hi) + 0.22);
+    c.lineTo(packetWidth, seam + 0.10);
+    c.strokeStyle = 'rgba(202,206,214,0.62)'; c.lineWidth = 0.50; c.stroke();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;

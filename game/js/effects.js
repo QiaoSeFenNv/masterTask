@@ -283,17 +283,23 @@ function tearJagAt(t) {
 
 /** 沿 [left, right] 描绘与撕边同步的非均匀折线，端点精确落在 [left, right] 不越出包边。 */
 function traceTearPath(c, seamX, seamW, left, right, y, amp) {
+  var uL = (left - seamX) / seamW;
+  var uR = (right - seamX) / seamW;
+  var pL = Math.min(1, uL * 7, (1 - uL) * 7);
+  var pR = Math.min(1, uR * 7, (1 - uR) * 7);
   c.beginPath();
-  c.moveTo(left, y + tearJagAt((left - seamX) / seamW) * amp);
+  c.moveTo(left, y + tearJagAt(uL) * amp * Math.max(0, pL));
   if (amp > 0.01) {
     for (var i = 1; i < TEAR_LINE_JAG.length - 1; i++) {
-      var x = seamX + TEAR_LINE_JAG[i][0] * seamW;
+      var u = TEAR_LINE_JAG[i][0];
+      var x = seamX + u * seamW;
       if (x > left + 0.5 && x < right - 0.5) {
-        c.lineTo(x, y + TEAR_LINE_JAG[i][1] * amp);
+        var pinch = Math.min(1, u * 7, (1 - u) * 7);
+        c.lineTo(x, y + TEAR_LINE_JAG[i][1] * amp * pinch);
       }
     }
   }
-  c.lineTo(right, y + tearJagAt((right - seamX) / seamW) * amp);
+  c.lineTo(right, y + tearJagAt(uR) * amp * Math.max(0, pR));
 }
 
 /**
@@ -320,7 +326,7 @@ function tearLine(seam, p, direction, options) {
   var left = dir > 0 ? minX : tearX;
   var right = dir > 0 ? tearX : maxX;
   var y = seam.y;
-  var jagAmp = reduced ? 0 : 1.05 * s;
+  var jagAmp = reduced ? 0 : 1.85 * s;
 
   var fadeIn = progress < 0.05 ? progress / 0.05 : 1;
   var energy = (0.72 + 0.28 * progress) * fadeIn;
@@ -347,35 +353,35 @@ function tearLine(seam, p, direction, options) {
 
   // 1. 极克制微蓝大气外晕（退居次要辅助光，不抢银箔主体）
   if (!reduced) {
-    c.globalAlpha = Math.min(1, baseAlpha * (0.05 + 0.03 * progress));
+    c.globalAlpha = Math.min(1, baseAlpha * (0.04 + 0.025 * progress));
     c.strokeStyle = "#0066FF";
-    c.lineWidth = (4.6 + 1.6 * progress) * s;
+    c.lineWidth = (3.8 + 1.2 * progress) * s;
     traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
     c.stroke();
 
     // 2. 次外层极淡冷蓝边光
-    c.globalAlpha = Math.min(1, baseAlpha * (0.09 + 0.05 * progress));
+    c.globalAlpha = Math.min(1, baseAlpha * (0.08 + 0.04 * progress));
     c.strokeStyle = "#007AFF";
-    c.lineWidth = (2.8 + 1.0 * progress) * s;
+    c.lineWidth = (2.2 + 0.8 * progress) * s;
     traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
     c.stroke();
   }
   // 3. 中层冷银微蓝细线
-  c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.24 : 0.18 + 0.08 * progress));
+  c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.22 : 0.16 + 0.07 * progress));
   c.strokeStyle = reduced ? "#007AFF" : "#78B2DC";
-  c.lineWidth = (1.8 + 0.6 * progress) * s;
+  c.lineWidth = (1.35 + 0.45 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
   c.stroke();
-  // 4. 银白金属反光内丝
-  c.globalAlpha = Math.min(1, baseAlpha * (0.28 + 0.10 * progress));
-  c.strokeStyle = "#D8E0E8";
-  c.lineWidth = (0.90 + 0.28 * progress) * s;
+  // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
+  c.globalAlpha = Math.min(1, baseAlpha * (0.16 + 0.06 * progress));
+  c.strokeStyle = "#B8C0CA";
+  c.lineWidth = (0.64 + 0.16 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
-  // 5. 细锐纯白金属裂丝（克制不发白）
-  c.globalAlpha = Math.min(1, baseAlpha * (0.42 + 0.14 * progress));
+  // 5. 极细裂芯亮丝（克制不发白）
+  c.globalAlpha = Math.min(1, baseAlpha * (0.20 + 0.08 * progress));
   c.strokeStyle = "#FFFFFF";
-  c.lineWidth = (0.52 + 0.18 * progress) * s;
+  c.lineWidth = (0.36 + 0.12 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 
