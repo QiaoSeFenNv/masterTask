@@ -303,394 +303,492 @@ function interior(c, rect, series, opacity, options) {
   c.translate(rect.x, rect.y);
   c.scale(rect.w / 160, rect.h / 40);
 
-  // Align strictly inside the 139px pouch walls for both 149px PAG mouth and 149*scale Canvas mouth.
-  var uMin = 6.2, uMax = 153.8, fullSpan = uMax - uMin;
+  // Align 1:1 with the 139px pouch body inside the 149px mouth rect (5/149*160 = 5.37).
+  var uMin = 5.37, uMax = 154.63, fullSpan = uMax - uMin;
   var uL = dir > 0 ? uMin : uMax - fullSpan * tearP;
   var uR = dir > 0 ? uMin + fullSpan * tearP : uMax;
   var span = uR - uL;
   if (span <= 0.5) { c.restore(); return; }
 
-  // Non-uniform jagged aluminum foil tear teeth (33 asymmetric vertices, sharp snags & micro-notches).
-  var rearJag = [
-    0, 0.28, -0.46, 0.62, -0.18, -0.54, 0.78, -0.32,
-    0.44, -0.72, 0.22, 0.68, -0.48, 0.84, -0.26, -0.62,
-    0.58, -0.40, 0.74, -0.66, 0.30, 0.52, -0.78, 0.42,
-    -0.24, 0.70, -0.52, 0.36, -0.64, 0.48, -0.28, 0.20, 0
+  // Non-uniform irregular foil tear fracture ([u, dy]): varied horizontal runs,
+  // slanted diagonal rips, brief plateaus & asymmetric snags (never uniform sine/lace).
+  var frontFracture = [
+    [0.000,  0.00], [0.024,  0.14], [0.052,  0.48], [0.068,  0.20],
+    [0.118, -0.60], [0.146, -0.32], [0.165, -0.82], [0.212,  0.18],
+    [0.268,  0.34], [0.294,  0.94], [0.316,  0.12], [0.362, -0.20],
+    [0.398, -0.86], [0.422, -0.24], [0.478, -0.44], [0.515,  0.66],
+    [0.542,  0.90], [0.568,  0.22], [0.628, -0.14], [0.654, -0.70],
+    [0.682, -0.96], [0.714, -0.20], [0.768,  0.50], [0.796,  0.78],
+    [0.822,  0.16], [0.874, -0.48], [0.908, -0.74], [0.934, -0.16],
+    [0.968,  0.28], [1.000,  0.00]
   ];
-  var frontJag = [
-    0, -0.42, 0.86, -0.94, 0.34, 0.78, -0.82, 0.52,
-    -0.96, 0.70, -0.28, -0.84, 0.98, -0.46, 0.62, -0.92,
-    0.44, 0.84, -0.76, 0.38, -0.90, 0.88, -0.54, 0.66,
-    -0.86, 0.48, -0.34, 0.92, -0.74, 0.58, -0.62, 0.36, 0
+  // Subtle non-uniform secondary tear variation so rear wall stays complementary to front fracture without sine waves.
+  var rearResidual = [
+    [0.000,  0.00], [0.075, -0.18], [0.155,  0.14], [0.235, -0.22],
+    [0.340,  0.16], [0.455, -0.12], [0.555,  0.20], [0.665, -0.16],
+    [0.780,  0.12], [0.885, -0.18], [1.000,  0.00]
   ];
-  function sampleJag(arr, normU) {
-    var clamped = normU < 0 ? 0 : normU > 1 ? 1 : normU;
-    var last = arr.length - 1;
-    var pos = clamped * last;
-    var idx = Math.floor(pos);
-    if (idx >= last) return arr[last];
-    return arr[idx] + (arr[idx + 1] - arr[idx]) * (pos - idx);
+  function samplePoly(pts, normU) {
+    var clamped = normU <= 0 ? 0 : normU >= 1 ? 1 : normU;
+    var lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) {
+      var mid = (lo + hi) >> 1;
+      if (pts[mid][0] <= clamped) lo = mid; else hi = mid;
+    }
+    var a = pts[lo], b = pts[hi];
+    var du = b[0] - a[0];
+    if (du <= 1e-6) return a[1];
+    return a[1] + (b[1] - a[1]) * ((clamped - a[0]) / du);
   }
+  function frontJagAt(normU) {
+    return samplePoly(frontFracture, normU);
+  }
+  // Complementary upper/rear torn edge: mirrors the front tear relief in opposition plus tiny asymmetric fiber drift.
+  function rearJagAt(normU) {
+    return -0.72 * samplePoly(frontFracture, normU) + samplePoly(rearResidual, normU);
+  }
+
+  // Collect exact non-uniform knot u values inside (uL, uR) so sharp tear snags are never smoothed over.
+  var knotUs = [uL];
+  for (var ki = 1; ki < frontFracture.length - 1; ki++) {
+    var ku = uMin + frontFracture[ki][0] * fullSpan;
+    if (ku > uL + 0.4 && ku < uR - 0.4) knotUs.push(ku);
+  }
+  knotUs.push(uR);
 
   var centerBlend = tearP * tearP;
   var peakT = dir > 0 ? (0.36 + 0.14 * centerBlend) : (0.64 - 0.14 * centerBlend);
   var uPeak = uL + span * peakT;
   var lift = open * (0.56 + 0.44 * Math.min(1, tearP / 0.55));
   var seamY = 20.0;
-  // Soft, low, pliable rear foil wall (avoids a tall stiff domed metal-lid silhouette).
-  var maxBackRise = part === 'back' ? 11.0 : 8.5;
-  var rearJagScale = 1.65 * (0.50 + 0.50 * lift);
-  var frontJagScale = 2.45;
-  var steps = 32;
+  var maxBackRise = part === 'back' ? 10.6 : 8.2;
+  var rearJagScale = 1.85 * (0.55 + 0.45 * lift);
+  var frontJagScale = 2.40;
+  var flareX = frontCurl * 3.8 * tearP;
 
   function rearTopY(u) {
-    var segT = (u - uL) / span;
+    var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var normU = (u - uMin) / fullSpan;
-    var sCurve = Math.sin(Math.max(0, Math.min(1, segT)) * Math.PI);
-    // Gentle soft foil billow with subtle organic asymmetry rather than a stiff geometric dome.
-    var ripple = 1 + 0.14 * Math.sin(normU * 11.4 + 0.7) - 0.09 * Math.cos(normU * 19.2 - 0.4);
+    var arch = Math.pow(Math.sin(segT * Math.PI), 0.82);
     var freeBias = dir > 0 ? (1 - segT) : segT;
-    var shoulder = (1 - centerBlend) * 0.24 * Math.sin(Math.min(1, freeBias * 1.35) * Math.PI * 0.5) * Math.min(1, segT * 5) * Math.min(1, (1 - segT) * 5);
-    var rise = maxBackRise * lift * Math.min(1.08, (Math.pow(sCurve, 0.85) * 0.92 + shoulder) * ripple);
+    var shoulder = (1 - centerBlend) * 0.20 * Math.sin(Math.min(1, freeBias * 1.3) * Math.PI * 0.5) * Math.min(1, segT * 5, (1 - segT) * 5);
+    var rise = maxBackRise * lift * Math.min(1.06, arch * 0.90 + shoulder);
     var endPinch = Math.min(1, segT * 6, (1 - segT) * 6);
-    return seamY - rise + sampleJag(rearJag, normU) * rearJagScale * endPinch;
+    return seamY - rise + rearJagAt(normU) * rearJagScale * endPinch;
   }
 
   function frontBowY(u) {
     if (frontCurl <= 0.001) return 0;
     var segT = Math.max(0, Math.min(1, (u - uL) / span));
-    return frontCurl * 22.0 * Math.pow(Math.sin(segT * Math.PI), 0.78);
+    // Smooth outward-pushed open-mouth bow (card stack pushes front wall outward & downward).
+    return frontCurl * 25.0 * Math.pow(Math.sin(segT * Math.PI), 0.74);
+  }
+
+  function flaredU(u) {
+    if (flareX <= 0.01) return u;
+    var normC = ((u - uMin) / fullSpan) * 2 - 1; // -1..1
+    return u + normC * flareX * (0.35 + 0.65 * Math.abs(normC));
   }
 
   function frontTopY(u) {
-    var segT = (u - uL) / span;
+    var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var normU = (u - uMin) / fullSpan;
     var endPinch = Math.min(1, segT * 7, (1 - segT) * 7);
-    return seamY + frontBowY(u) + sampleJag(frontJag, normU) * frontJagScale * endPinch;
+    // When front wall curls outward, the upper crease ridge is a smooth curved fold; at rest it traces the sharp tear fracture.
+    var jagWeight = 1 - 0.72 * frontCurl;
+    return seamY + frontBowY(u) + frontJagAt(normU) * frontJagScale * jagWeight * endPinch;
   }
 
   function frontBotY(u) {
-    var segT = (u - uL) / span;
+    var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var normU = (u - uMin) / fullSpan;
-    var sCurve = Math.sin(Math.max(0, Math.min(1, segT)) * Math.PI);
+    var sCurve = Math.sin(segT * Math.PI);
     var endPinch = Math.min(1, segT * 7, (1 - segT) * 7);
-    // Crisp, thin opaque metallic cut-edge at rest (1.0-2.2u); rolls down into curled inner-foil flap when frontCurl > 0.
-    var curlFlap = frontCurl * 15.5 * Math.pow(sCurve, 0.68);
-    var thinEdge = (0.95 + 0.95 * sCurve + 0.35 * Math.abs(sampleJag(rearJag, normU))) * (0.65 + 0.35 * lift);
-    var jagAmp = frontCurl > 0.05 ? (1.85 + 0.70 * frontCurl) : 1.75;
-    return seamY + frontBowY(u) + thinEdge + curlFlap + sampleJag(frontJag, normU) * jagAmp * endPinch;
+    // Razor-thin metallic cut edge at rest (0.8-1.35u, zero whitish gap band);
+    // expands into a supple outward-curled silver inner-foil flap pushed open by cards when frontCurl > 0.
+    var curlFlap = frontCurl * 20.5 * Math.pow(sCurve, 0.66);
+    var thinEdge = (0.78 + 0.42 * sCurve + 0.16 * Math.abs(frontJagAt(normU))) * (0.72 + 0.28 * lift);
+    var jagAmp = frontJagScale * (0.85 + 0.18 * frontCurl);
+    return seamY + frontBowY(u) + thinEdge + curlFlap + frontJagAt(normU) * jagAmp * endPinch;
   }
 
-  // Neutral crinkled aluminum base stops (non-uniform spacing, zero heavy blue tint).
+  // Supple multi-band neutral aluminum foil stops (continuous bend waves, zero blue cast).
   var silverWallStops = [
-    [0.00, '#42454a'],
-    [0.05, '#7e8289'],
-    [0.14, '#a6aab1'],
-    [0.21, '#60646b'],
-    [0.36, '#969aa1'],
-    [0.44, '#c7cbd0'],
-    [0.53, '#686c73'],
-    [0.64, '#b6bac0'],
-    [0.71, '#585c63'],
-    [0.83, '#a1a5ac'],
-    [0.93, '#7b7f86'],
-    [1.00, '#3e4147'],
+    [0.00, '#44474d'],
+    [0.07, '#797d84'],
+    [0.15, '#9ea2a9'],
+    [0.22, '#6c7077'],
+    [0.31, '#93979e'],
+    [0.40, '#b9bdc3'],
+    [0.48, '#777b82'],
+    [0.57, '#adb1b8'],
+    [0.65, '#666a71'],
+    [0.74, '#9a9ea5'],
+    [0.83, '#b5b9bf'],
+    [0.92, '#73777e'],
+    [1.00, '#404349']
   ];
   var silverRimStops = [
     [0.00, '#4a4d53'],
-    [0.11, '#9ca0a7'],
-    [0.23, '#666a71'],
-    [0.41, '#ced2d7'],
-    [0.54, '#6f737a'],
-    [0.68, '#bec2c8'],
-    [0.81, '#5d6168'],
-    [0.92, '#999da4'],
-    [1.00, '#46494f'],
+    [0.12, '#8b8f96'],
+    [0.24, '#64686f'],
+    [0.39, '#b6bac0'],
+    [0.52, '#72767d'],
+    [0.66, '#a9adb4'],
+    [0.79, '#60646b'],
+    [0.91, '#8c9097'],
+    [1.00, '#46494f']
   ];
 
-  // Deterministic irregular crumpled-foil polygonal facets (non-uniform triangles & quads, no repeating grid).
-  // Format: [pts array [x0,y0,x1,y1,...], kind(0=dark crease,1=mid plane,2=bright specular), alpha]
-  function paintCrumpledFacets(facets, yShift, yScale) {
-    for (var fi = 0; fi < facets.length; fi++) {
-      var f = facets[fi];
+  // Fine tiny organic foil micro-wrinkles (small 3-7u shards at subtle alpha — never large low-poly slabs).
+  function paintMicroWrinkles(shards, wrinkles, yShift, yScale, alphaScale) {
+    var aScale = alphaScale == null ? 1 : alphaScale;
+    for (var fi = 0; fi < shards.length; fi++) {
+      var f = shards[fi];
       var pts = f[0];
       var minX = pts[0], maxX = pts[0];
       for (var pi = 2; pi < pts.length; pi += 2) {
         if (pts[pi] < minX) minX = pts[pi];
         if (pts[pi] > maxX) maxX = pts[pi];
       }
-      if (maxX < uL || minX > uR || pts[0] < uL - 2 || pts[0] > uR + 2) continue;
+      if (maxX < uL - 2 || minX > uR + 2) continue;
       c.beginPath();
       c.moveTo(pts[0], yShift + pts[1] * yScale);
       for (var pj = 2; pj < pts.length; pj += 2) {
         c.lineTo(pts[pj], yShift + pts[pj + 1] * yScale);
       }
       c.closePath();
+      var a = (f[2] * aScale).toFixed(3);
       c.fillStyle = f[1] === 2
-        ? 'rgba(255,255,255,' + f[2] + ')'
+        ? 'rgba(255,255,255,' + a + ')'
         : f[1] === 1
-          ? 'rgba(222,226,232,' + f[2] + ')'
-          : 'rgba(24,26,30,' + f[2] + ')';
+          ? 'rgba(220,224,230,' + a + ')'
+          : 'rgba(24,26,30,' + a + ')';
       c.fill();
+    }
+    // Delicate curved foil fold creases (paired soft shadow + hairline silver catch-light).
+    for (var wi = 0; wi < wrinkles.length; wi++) {
+      var w = wrinkles[wi];
+      if (Math.max(w[0], w[4]) < uL - 2 || Math.min(w[0], w[4]) > uR + 2) continue;
+      var y0 = yShift + w[1] * yScale;
+      var cy = yShift + w[3] * yScale;
+      var y1 = yShift + w[5] * yScale;
+      c.beginPath();
+      c.moveTo(w[0], y0);
+      quadTo(w[2], cy, w[4], y1);
+      c.strokeStyle = 'rgba(22,24,28,' + (0.28 * aScale).toFixed(3) + ')';
+      c.lineWidth = 0.62;
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(w[0] + 0.65, y0 - 0.22);
+      quadTo(w[2] + 0.65, cy - 0.22, w[4] + 0.65, y1 - 0.22);
+      c.strokeStyle = 'rgba(255,255,255,' + (0.34 * aScale).toFixed(3) + ')';
+      c.lineWidth = 0.46;
+      c.stroke();
     }
   }
 
-  var rearFacets = [
-    [[8, 9, 24, 5, 19, 19, 11, 24], 0, 0.36],
-    [[19, 19, 31, 8, 37, 16, 25, 29], 1, 0.38],
-    [[28, 7, 34, 6, 27, 23, 24, 21], 2, 0.64],
-    [[34, 14, 49, 6, 56, 17, 42, 26], 0, 0.44],
-    [[47, 5, 59, 9, 53, 21], 2, 0.56],
-    [[55, 17, 72, 11, 67, 27, 51, 31], 1, 0.34],
-    [[64, 7, 79, 12, 74, 24, 61, 18], 0, 0.46],
-    [[74, 9, 82, 8, 86, 22, 79, 25], 2, 0.72],
-    [[82, 19, 98, 10, 104, 24, 89, 33], 0, 0.40],
-    [[93, 6, 108, 11, 99, 21], 1, 0.42],
-    [[105, 8, 111, 10, 103, 26, 99, 24], 2, 0.66],
-    [[109, 16, 126, 8, 131, 21, 115, 29], 0, 0.42],
-    [[123, 6, 137, 12, 129, 23], 1, 0.36],
-    [[131, 11, 138, 10, 135, 24, 129, 21], 2, 0.58],
-    [[136, 14, 152, 9, 149, 27, 135, 30], 0, 0.38],
-    // Deeper open-sleeve irregular crumpled facets visible when front wall curls down
-    [[14, 23, 33, 20, 29, 38, 16, 41], 1, 0.30],
-    [[31, 26, 47, 22, 54, 39, 37, 44], 0, 0.42],
-    [[48, 25, 57, 23, 63, 40, 52, 38], 2, 0.48],
-    [[61, 24, 78, 28, 72, 46, 56, 41], 0, 0.46],
-    [[76, 25, 92, 21, 88, 39, 73, 42], 1, 0.34],
-    [[89, 27, 101, 24, 96, 43, 86, 39], 2, 0.52],
-    [[99, 24, 118, 27, 112, 45, 97, 40], 0, 0.44],
-    [[116, 23, 134, 28, 127, 43, 112, 38], 1, 0.32],
-    [[131, 25, 146, 22, 142, 40, 129, 43], 0, 0.40],
+  // Fine small micro-wrinkle facets across the supple rear silver inner wall (3-7u scale, low alpha).
+  var rearMicroFacets = [
+    [[10, 12, 16, 10, 14, 17], 0, 0.24],
+    [[15, 11, 21, 13, 18, 18], 2, 0.34],
+    [[22, 9, 27, 12, 24, 18, 20, 15], 0, 0.22],
+    [[28, 12, 33, 9, 31, 17], 1, 0.28],
+    [[34, 10, 40, 13, 37, 19], 2, 0.36],
+    [[41, 13, 47, 10, 45, 18], 0, 0.26],
+    [[48, 9, 53, 12, 50, 18], 2, 0.32],
+    [[54, 14, 60, 11, 58, 19, 53, 18], 0, 0.24],
+    [[61, 10, 66, 13, 63, 19], 1, 0.28],
+    [[67, 11, 72, 9, 71, 17], 2, 0.40],
+    [[73, 13, 79, 10, 77, 19], 0, 0.26],
+    [[80, 9, 85, 13, 82, 18], 2, 0.38],
+    [[86, 12, 92, 10, 90, 18], 0, 0.24],
+    [[93, 10, 98, 13, 96, 19], 1, 0.26],
+    [[99, 12, 105, 9, 103, 18], 2, 0.36],
+    [[106, 10, 112, 14, 109, 20], 0, 0.25],
+    [[113, 12, 118, 9, 116, 18], 2, 0.34],
+    [[120, 11, 126, 14, 123, 20], 0, 0.24],
+    [[127, 10, 132, 13, 130, 19], 1, 0.28],
+    [[133, 12, 139, 9, 137, 18], 2, 0.34],
+    [[140, 11, 146, 14, 143, 20], 0, 0.24],
+    [[146, 13, 151, 11, 149, 19], 1, 0.26],
+    // Fine deeper sleeve micro-crinkles revealed as front wall curls outward
+    [[16, 22, 22, 20, 20, 29], 0, 0.22],
+    [[26, 21, 31, 24, 29, 31], 2, 0.30],
+    [[37, 23, 43, 21, 41, 30], 0, 0.24],
+    [[48, 22, 54, 25, 51, 33], 1, 0.24],
+    [[57, 21, 62, 24, 60, 32], 2, 0.32],
+    [[66, 24, 73, 21, 70, 31], 0, 0.25],
+    [[78, 22, 84, 25, 81, 34], 2, 0.32],
+    [[89, 23, 95, 20, 92, 31], 0, 0.24],
+    [[101, 21, 107, 24, 104, 33], 1, 0.25],
+    [[112, 23, 118, 21, 115, 31], 2, 0.30],
+    [[123, 22, 129, 25, 126, 33], 0, 0.24],
+    [[134, 21, 140, 24, 138, 32], 1, 0.24]
+  ];
+  // Delicate curved organic foil wrinkle folds: [x0, y0, cx, cy, x1, y1]
+  var rearWrinkles = [
+    [13, 11, 16, 15, 12, 21],
+    [25, 10, 22, 15, 27, 22],
+    [36, 11, 40, 16, 38, 23],
+    [47, 10, 44, 16, 49, 22],
+    [59, 12, 62, 17, 57, 24],
+    [70, 10, 74, 15, 71, 23],
+    [82, 11, 79, 17, 84, 24],
+    [94, 10, 98, 16, 95, 23],
+    [106, 12, 103, 17, 108, 24],
+    [118, 10, 122, 16, 119, 23],
+    [131, 11, 128, 17, 133, 23],
+    [143, 12, 146, 17, 142, 23],
+    [29, 24, 33, 29, 28, 36],
+    [53, 23, 49, 29, 55, 36],
+    [76, 24, 80, 30, 75, 37],
+    [102, 23, 98, 29, 104, 36],
+    [127, 24, 131, 30, 126, 36]
   ];
 
-  // Irregular broken short crease hairlines (non-parallel, varying lengths & angles, no grid).
-  var rearCreases = [
-    [22, 10, 17, 22],
-    [39, 13, 48, 23],
-    [66, 9, 60, 20],
-    [83, 11, 91, 25],
-    [108, 10, 101, 24],
-    [127, 12, 135, 22],
-    [45, 27, 55, 38],
-    [95, 26, 87, 39],
-    [122, 27, 130, 38],
-  ];
+  var deepCtrlY = seamY + (17.5 + 29.0 * frontCurl) * lift;
 
-  var deepCtrlY = seamY + (16.5 + 24.0 * frontCurl) * lift;
-
-  // 1. Soft pliable crumpled-aluminum rear inner wall & open-cylinder sleeve cavity
+  // 1. Supple finely-crinkled silver rear inner wall & flared open-sleeve cavity
   if (part === 'back' || part === 'full') {
     var topMinY = seamY - maxBackRise * lift - 2.5;
-    var fillBotY = part === 'back' ? deepCtrlY + 4 : seamY + 7.5 * lift;
+    var fillBotY = part === 'back' ? deepCtrlY + 5 : seamY + 7.5 * lift;
+    var backLeft = uL - (dir > 0 || tearP > 0.9 ? flareX * 0.55 : 0);
+    var backRight = uR + (dir < 0 || tearP > 0.9 ? flareX * 0.55 : 0);
     c.save();
     c.beginPath();
-    c.moveTo(uL, seamY + 0.3);
-    for (var ri = 1; ri < steps; ri++) {
-      var ru = uL + (span * ri) / steps;
+    c.moveTo(backLeft, seamY + 0.3);
+    for (var ri = 1; ri < knotUs.length - 1; ri++) {
+      var ru = knotUs[ri];
       c.lineTo(ru, rearTopY(ru));
     }
-    c.lineTo(uR, seamY + 0.3);
+    c.lineTo(backRight, seamY + 0.3);
     if (part === 'back') {
-      c.lineTo(uR, seamY + 2.0 + frontCurl * 10.0);
-      quadTo(uPeak, deepCtrlY, uL, seamY + 2.0 + frontCurl * 10.0);
+      c.lineTo(backRight, seamY + 2.0 + frontCurl * 12.0);
+      quadTo(uPeak, deepCtrlY, backLeft, seamY + 2.0 + frontCurl * 12.0);
     } else {
-      quadTo(uPeak, seamY + 5.2 * lift, uL, seamY + 0.3);
+      quadTo(uPeak, seamY + 5.2 * lift, backLeft, seamY + 0.3);
     }
     c.closePath();
     c.fillStyle = linGrad(uMin, 0, uMax, 0, silverWallStops, '#888c93');
     c.fill();
     c.clip();
 
-    // Soft cylindrical pouch depth gradient: lit supple silver wall dropping softly into hollow sleeve.
+    // Soft cylindrical pouch depth gradient: supple lit silver inner wall descending softly into hollow sleeve.
     c.fillStyle = linGrad(0, topMinY, 0, fillBotY, [
-      [0.00, 'rgba(244,246,249,0.14)'],
+      [0.00, 'rgba(242,244,248,0.14)'],
       [0.24, 'rgba(138,142,149,0.06)'],
-      [0.54, 'rgba(34,36,41,0.22)'],
+      [0.52, 'rgba(34,36,41,0.22)'],
       [0.80, 'rgba(18,20,24,0.52)'],
-      [1.00, 'rgba(10,11,15,0.82)'],
+      [1.00, 'rgba(10,11,15,0.82)']
     ], 'rgba(24,26,30,0.34)');
-    c.fillRect(uMin - 2, topMinY - 2, fullSpan + 4, fillBotY - topMinY + 6);
+    c.fillRect(uMin - 6, topMinY - 2, fullSpan + 12, fillBotY - topMinY + 6);
 
-    // Randomized irregular crumpled aluminum foil facets.
-    paintCrumpledFacets(rearFacets, 0, 1);
+    // Fine flexible silver foil micro-wrinkles & curved fold creases (zero oversized low-poly facets).
+    paintMicroWrinkles(rearMicroFacets, rearWrinkles, 0, 1, 1);
 
-    // Subtle short broken irregular crease ridges (no repeating stripes or horizontal grid).
-    for (var li = 0; li < rearCreases.length; li++) {
-      var cl = rearCreases[li];
-      if (Math.max(cl[0], cl[2]) < uL - 2 || Math.min(cl[0], cl[2]) > uR + 2) continue;
-      if (cl[1] > fillBotY && cl[3] > fillBotY) continue;
-      c.beginPath();
-      c.moveTo(cl[0], cl[1]);
-      c.lineTo(cl[2], cl[3]);
-      c.strokeStyle = 'rgba(22,24,28,0.42)';
-      c.lineWidth = 0.85;
-      c.stroke();
-
-      c.beginPath();
-      c.moveTo(cl[0] + 1.0, cl[1] - 0.3);
-      c.lineTo(cl[2] + 1.0, cl[3] - 0.3);
-      c.strokeStyle = 'rgba(255,255,255,0.40)';
-      c.lineWidth = 0.65;
-      c.stroke();
-    }
-
-    // Soft left & right side-weld gusset inward curl shadows (reads as pliable hollow foil sleeve).
-    c.fillStyle = linGrad(uMin, 0, uMin + 20, 0, [
-      [0.00, 'rgba(16,18,22,0.62)'],
-      [0.45, 'rgba(22,24,28,0.22)'],
-      [1.00, 'rgba(22,24,28,0)'],
-    ], 'rgba(18,20,24,0.30)');
-    c.fillRect(uMin - 1, topMinY - 2, 21, fillBotY - topMinY + 6);
-    c.fillStyle = linGrad(uMax - 20, 0, uMax, 0, [
+    // Soft curved side-weld gusset inward shadows (reads as pliable hollow silver sleeve).
+    c.fillStyle = linGrad(uMin - flareX * 0.5, 0, uMin + 20, 0, [
+      [0.00, 'rgba(16,18,22,0.58)'],
+      [0.48, 'rgba(22,24,28,0.20)'],
+      [1.00, 'rgba(22,24,28,0)']
+    ], 'rgba(18,20,24,0.28)');
+    c.fillRect(uMin - 6, topMinY - 2, 27, fillBotY - topMinY + 6);
+    c.fillStyle = linGrad(uMax - 20, 0, uMax + flareX * 0.5, 0, [
       [0.00, 'rgba(22,24,28,0)'],
-      [0.55, 'rgba(22,24,28,0.22)'],
-      [1.00, 'rgba(16,18,22,0.62)'],
-    ], 'rgba(18,20,24,0.30)');
-    c.fillRect(uMax - 20, topMinY - 2, 21, fillBotY - topMinY + 6);
+      [0.52, 'rgba(22,24,28,0.20)'],
+      [1.00, 'rgba(16,18,22,0.58)']
+    ], 'rgba(18,20,24,0.28)');
+    c.fillRect(uMax - 20, topMinY - 2, 27, fillBotY - topMinY + 6);
 
-    // Subtle stacked card edges nestled inside the foil throat before extraction begins.
+    // Subtle stacked card edges nestled inside the silver foil throat before extraction begins.
     if (showCardEdge) {
       var cardL = Math.max(uL + 4, 24);
       var cardR = Math.min(uR - 4, 136);
       if (cardR > cardL + 6) {
         for (var k = 2; k >= 0; k--) {
-          var cy = 18.2 + k * 1.15;
+          var cy = 18.4 + k * 1.1;
           var inset = k * 0.9;
-          c.fillStyle = k === 0 ? 'rgba(226,224,218,0.52)' : k === 1 ? 'rgba(182,180,176,0.32)' : 'rgba(146,144,142,0.20)';
-          c.fillRect(cardL + inset, cy, Math.max(0, cardR - cardL - inset * 2), 0.72);
+          c.fillStyle = k === 0 ? 'rgba(226,224,218,0.50)' : k === 1 ? 'rgba(182,180,176,0.30)' : 'rgba(146,144,142,0.18)';
+          c.fillRect(cardL + inset, cy, Math.max(0, cardR - cardL - inset * 2), 0.70);
         }
       }
     }
     c.restore();
 
-    // Delicate pliable rear foil edge (thin soft shadow + fine foil glint — never a heavy metal-lid rim).
+    // Delicate pliable rear foil torn edge (soft micro-shadow + fine metallic catch-light).
     c.beginPath();
-    c.moveTo(uL, seamY);
-    for (var bi2 = 1; bi2 < steps; bi2++) {
-      var bu = uL + (span * bi2) / steps;
-      c.lineTo(bu, rearTopY(bu) - 0.35);
+    c.moveTo(backLeft, seamY);
+    for (var bi2 = 1; bi2 < knotUs.length - 1; bi2++) {
+      var bu = knotUs[bi2];
+      c.lineTo(bu, rearTopY(bu) - 0.30);
     }
-    c.lineTo(uR, seamY);
+    c.lineTo(backRight, seamY);
     c.strokeStyle = 'rgba(42,45,50,0.44)';
-    c.lineWidth = 0.80;
+    c.lineWidth = 0.72;
     c.stroke();
 
     c.beginPath();
-    c.moveTo(uL, seamY + 0.15);
-    for (var bi3 = 1; bi3 < steps; bi3++) {
-      var bu3 = uL + (span * bi3) / steps;
-      c.lineTo(bu3, rearTopY(bu3) + 0.30);
+    c.moveTo(backLeft, seamY + 0.12);
+    for (var bi3 = 1; bi3 < knotUs.length - 1; bi3++) {
+      var bu3 = knotUs[bi3];
+      c.lineTo(bu3, rearTopY(bu3) + 0.25);
     }
-    c.lineTo(uR, seamY + 0.15);
-    c.strokeStyle = 'rgba(234,237,242,0.72)';
-    c.lineWidth = 0.65;
+    c.lineTo(backRight, seamY + 0.12);
+    c.strokeStyle = 'rgba(228,232,238,0.68)';
+    c.lineWidth = 0.55;
     c.stroke();
   }
 
-  // 2. Front sharp jagged torn foil edge & downward-curling open-cylinder silver inner lip
+  // 2. Front complementary jagged torn edge & outward-curling silver inner-wall flap
   if (part === 'front' || part === 'full') {
-    var curlShadowW = frontCurl > 0.02 ? (2.2 + 3.4 * frontCurl) : 1.5;
-    // Tight contact shadow directly beneath the jagged front foil edge (deepens when curling down over pouch front).
-    c.beginPath();
-    c.moveTo(uL, seamY + 0.8);
-    for (var si = 1; si < steps; si++) {
-      var su = uL + (span * si) / steps;
-      c.lineTo(su, frontBotY(su) + (0.75 + 1.8 * frontCurl));
+    var fLeft = flaredU(uL), fRight = flaredU(uR);
+
+    // Multi-pass soft cast shadow thrown by the outward-curled front flap onto the printed pouch front below.
+    if (frontCurl > 0.04) {
+      c.beginPath();
+      c.moveTo(fLeft, seamY + 1.0);
+      for (var csi = 1; csi < knotUs.length - 1; csi++) {
+        var csu = knotUs[csi];
+        c.lineTo(flaredU(csu), frontBotY(csu) + 2.8 * frontCurl + 0.6);
+      }
+      c.lineTo(fRight, seamY + 1.0);
+      c.strokeStyle = 'rgba(6,8,14,' + (0.34 * frontCurl).toFixed(3) + ')';
+      c.lineWidth = 5.2 * frontCurl;
+      c.stroke();
     }
-    c.lineTo(uR, seamY + 0.8);
-    c.strokeStyle = frontCurl > 0.05 ? 'rgba(6,8,14,0.68)' : 'rgba(8,9,14,0.72)';
-    c.lineWidth = curlShadowW;
+
+    // Tight dark contact shadow directly under the jagged torn foil edge / curled tip.
+    c.beginPath();
+    c.moveTo(fLeft, seamY + 0.5);
+    for (var si = 1; si < knotUs.length - 1; si++) {
+      var su = knotUs[si];
+      c.lineTo(flaredU(su), frontBotY(su) + (0.55 + 1.2 * frontCurl));
+    }
+    c.lineTo(fRight, seamY + 0.5);
+    c.strokeStyle = frontCurl > 0.05 ? 'rgba(6,8,14,0.64)' : 'rgba(10,11,16,0.66)';
+    c.lineWidth = frontCurl > 0.02 ? (1.8 + 2.4 * frontCurl) : 1.15;
     c.stroke();
 
-    // Opaque metallic jagged torn edge (at frontCurl=0) expanding smoothly into downward-rolled crumpled-silver lip (at frontCurl>0).
+    // Razor-thin metallic torn edge at rest -> broad flexible outward-curled silver inner-foil flap when frontCurl > 0.
     c.save();
     c.beginPath();
-    c.moveTo(uL, seamY - 0.1);
-    for (var fi = 1; fi < steps; fi++) {
-      var fu = uL + (span * fi) / steps;
-      c.lineTo(fu, frontTopY(fu));
+    c.moveTo(fLeft, seamY - 0.05);
+    for (var fi = 1; fi < knotUs.length - 1; fi++) {
+      var fu = knotUs[fi];
+      c.lineTo(flaredU(fu), frontTopY(fu));
     }
-    c.lineTo(uR, seamY - 0.1);
-    c.lineTo(uR, seamY + 0.7);
-    for (var fi2 = steps - 1; fi2 >= 1; fi2--) {
-      var fu2 = uL + (span * fi2) / steps;
-      c.lineTo(fu2, frontBotY(fu2));
+    c.lineTo(fRight, seamY - 0.05);
+    c.lineTo(fRight, seamY + 0.55);
+    for (var fi2 = knotUs.length - 2; fi2 >= 1; fi2--) {
+      var fu2 = knotUs[fi2];
+      c.lineTo(flaredU(fu2), frontBotY(fu2));
     }
-    c.lineTo(uL, seamY + 0.7);
+    c.lineTo(fLeft, seamY + 0.55);
     c.closePath();
-    c.fillStyle = linGrad(uMin, 0, uMax, 0, silverRimStops, '#9a9ea5');
+    c.fillStyle = linGrad(uMin - flareX, 0, uMax + flareX, 0, silverRimStops, '#8e9299');
     c.fill();
     c.clip();
 
     var lipMinY = seamY - 3.5;
-    var lipMaxY = seamY + 22.0 * frontCurl + 15.5 * frontCurl + 6.0;
+    var lipMaxY = seamY + 25.0 * frontCurl + 20.5 * frontCurl + 6.0;
     if (frontCurl > 0.04) {
-      // Curled-down front wall cylindrical roll shading (bright bend crest -> crumpled silver face -> dark underside).
-      c.fillStyle = linGrad(0, seamY, 0, lipMaxY, [
-        [0.00, 'rgba(28,30,36,0.34)'],
-        [0.24, 'rgba(255,255,255,0.34)'],
-        [0.58, 'rgba(130,134,142,0.12)'],
-        [0.86, 'rgba(26,28,34,0.38)'],
-        [1.00, 'rgba(16,18,22,0.58)'],
-      ], 'rgba(180,184,190,0.22)');
-      c.fillRect(uMin - 1, lipMinY, fullSpan + 2, lipMaxY - lipMinY + 2);
+      // Continuous flexible cylindrical outward roll shading:
+      // inner fold trough -> bright specular bend crest -> supple silver inner face -> curled underside shadow.
+      c.fillStyle = linGrad(0, seamY + 2.0 * frontCurl, 0, lipMaxY, [
+        [0.00, 'rgba(24,26,32,0.36)'],
+        [0.20, 'rgba(255,255,255,0.38)'],
+        [0.36, 'rgba(232,235,240,0.18)'],
+        [0.62, 'rgba(116,120,128,0.10)'],
+        [0.86, 'rgba(24,26,32,0.36)'],
+        [1.00, 'rgba(14,16,20,0.56)']
+      ], 'rgba(176,180,186,0.20)');
+      c.fillRect(uMin - flareX - 2, lipMinY, fullSpan + flareX * 2 + 4, lipMaxY - lipMinY + 2);
+
+      // Gentle left/right cylindrical side roll-off along the flared curled flap.
+      c.fillStyle = linGrad(uMin - flareX, 0, uMax + flareX, 0, [
+        [0.00, 'rgba(14,16,22,0.44)'],
+        [0.12, 'rgba(255,255,255,0.12)'],
+        [0.50, 'rgba(255,255,255,0.06)'],
+        [0.88, 'rgba(255,255,255,0.12)'],
+        [1.00, 'rgba(14,16,22,0.44)']
+      ], 'rgba(0,0,0,0)');
+      c.fillRect(uMin - flareX - 2, lipMinY, fullSpan + flareX * 2 + 4, lipMaxY - lipMinY + 2);
     }
 
-    // Irregular crumpled aluminum polygonal facets along the jagged lip / downward-curled front flap.
-    var lipFacets = [
-      [[15, 0, 27, -1, 21, 9, 13, 8], 0, 0.44],
-      [[25, -1, 35, 1, 30, 10, 21, 8], 2, 0.72],
-      [[38, 1, 52, -2, 46, 11, 35, 9], 0, 0.46],
-      [[50, -1, 61, 1, 57, 10, 48, 8], 1, 0.40],
-      [[60, 0, 66, -1, 63, 10, 58, 9], 2, 0.78],
-      [[70, -1, 85, 2, 79, 11, 67, 9], 0, 0.48],
-      [[83, 0, 93, -2, 90, 10, 81, 9], 2, 0.74],
-      [[96, 1, 111, -1, 106, 11, 93, 9], 0, 0.44],
-      [[109, -1, 119, 1, 114, 10, 106, 8], 1, 0.38],
-      [[118, 0, 124, -2, 121, 10, 115, 9], 2, 0.70],
-      [[127, -1, 141, 1, 136, 11, 124, 9], 0, 0.42],
-      [[139, 0, 147, -1, 144, 9, 136, 8], 2, 0.62],
+    // Fine small micro-wrinkles & curved fold creases on the lip / curled-over silver inner flap.
+    var lipMicroFacets = [
+      [[12, 1, 17, 0, 15, 6], 0, 0.28],
+      [[19, 0, 24, 2, 21, 7], 2, 0.36],
+      [[27, 2, 33, 0, 31, 7], 0, 0.26],
+      [[35, 0, 40, 2, 38, 6], 1, 0.28],
+      [[42, 1, 47, 0, 45, 7], 2, 0.40],
+      [[50, 2, 56, 0, 54, 7], 0, 0.28],
+      [[58, 0, 63, 2, 61, 6], 2, 0.38],
+      [[66, 1, 72, 0, 69, 7], 0, 0.26],
+      [[74, 0, 79, 2, 77, 7], 1, 0.28],
+      [[81, 1, 86, 0, 84, 6], 2, 0.42],
+      [[89, 2, 95, 0, 92, 7], 0, 0.28],
+      [[97, 0, 102, 2, 100, 6], 2, 0.36],
+      [[105, 1, 111, 0, 108, 7], 0, 0.26],
+      [[113, 0, 118, 2, 116, 7], 1, 0.28],
+      [[121, 1, 126, 0, 124, 6], 2, 0.38],
+      [[129, 2, 135, 0, 132, 7], 0, 0.26],
+      [[137, 0, 143, 2, 140, 7], 2, 0.34],
+      [[144, 1, 149, 0, 147, 6], 0, 0.26]
     ];
-    var facetScale = 0.52 + 2.8 * frontCurl;
-    var facetBaseY = seamY - 1.2 + frontCurl * 10.5;
-    paintCrumpledFacets(lipFacets, facetBaseY, facetScale);
+    var lipWrinkles = [
+      [16, 1, 19, 4, 15, 7],
+      [31, 0, 28, 4, 33, 7],
+      [46, 1, 49, 4, 45, 7],
+      [62, 0, 59, 4, 64, 7],
+      [78, 1, 81, 4, 77, 7],
+      [93, 0, 90, 4, 95, 7],
+      [109, 1, 112, 4, 108, 7],
+      [125, 0, 122, 4, 127, 7],
+      [140, 1, 143, 4, 139, 7]
+    ];
+    var facetScale = 0.42 + 3.4 * frontCurl;
+    var facetBaseY = seamY - 0.6 + frontCurl * 13.5;
+    paintMicroWrinkles(lipMicroFacets, lipWrinkles, facetBaseY, facetScale, frontCurl > 0.05 ? 1 : 0.78);
     c.restore();
 
-    // Crisp inner throat rim shadow along the jagged upper edge.
+    // Subtle inner throat rim shadow along upper edge.
     c.beginPath();
-    c.moveTo(uL, seamY - 0.2);
-    for (var ti = 1; ti < steps; ti++) {
-      var tu = uL + (span * ti) / steps;
-      c.lineTo(tu, frontTopY(tu) - 0.35);
+    c.moveTo(fLeft, seamY - 0.15);
+    for (var ti = 1; ti < knotUs.length - 1; ti++) {
+      var tu = knotUs[ti];
+      c.lineTo(flaredU(tu), frontTopY(tu) - 0.25);
     }
-    c.lineTo(uR, seamY - 0.2);
-    c.strokeStyle = 'rgba(18,20,24,0.68)';
-    c.lineWidth = 0.90;
+    c.lineTo(fRight, seamY - 0.15);
+    c.strokeStyle = 'rgba(18,20,24,0.58)';
+    c.lineWidth = 0.72;
     c.stroke();
 
-    // Crisp bright opaque neutral-silver jagged cut-edge highlight tracing every tooth.
+    // Delicate metallic glint tracing the jagged cut edge (hairline silver, never a chalky white gap band).
     c.beginPath();
-    c.moveTo(uL, seamY + 0.1);
-    for (var hi = 1; hi < steps; hi++) {
-      var hu = uL + (span * hi) / steps;
-      c.lineTo(hu, frontCurl > 0.15 ? frontBotY(hu) - 0.35 : frontTopY(hu) + 0.35);
+    c.moveTo(fLeft, seamY + 0.08);
+    for (var hi = 1; hi < knotUs.length - 1; hi++) {
+      var hu = knotUs[hi];
+      c.lineTo(flaredU(hu), frontCurl > 0.15 ? frontBotY(hu) - 0.30 : frontTopY(hu) + 0.28);
     }
-    c.lineTo(uR, seamY + 0.1);
-    c.strokeStyle = 'rgba(244,246,248,0.92)';
-    c.lineWidth = 0.90;
+    c.lineTo(fRight, seamY + 0.08);
+    c.strokeStyle = frontCurl > 0.15 ? 'rgba(232,236,240,0.82)' : 'rgba(222,226,232,0.72)';
+    c.lineWidth = frontCurl > 0.15 ? 0.75 : 0.58;
     c.stroke();
 
-    // Soft metallic bend highlight along the top curve when front wall curls down like an open cylinder.
+    // Soft cylindrical bend highlight along the rolled upper crest when front wall curls outward.
     if (frontCurl > 0.08) {
       c.beginPath();
-      c.moveTo(uL, seamY + 0.2);
-      for (var ci2 = 1; ci2 < steps; ci2++) {
-        var cu2 = uL + (span * ci2) / steps;
-        c.lineTo(cu2, frontTopY(cu2) + 1.2 * frontCurl);
+      c.moveTo(fLeft, seamY + 0.15);
+      for (var ci2 = 1; ci2 < knotUs.length - 1; ci2++) {
+        var cu2 = knotUs[ci2];
+        c.lineTo(flaredU(cu2), frontTopY(cu2) + 1.6 * frontCurl);
       }
-      c.lineTo(uR, seamY + 0.2);
-      c.strokeStyle = 'rgba(250,252,255,' + (0.55 * frontCurl).toFixed(3) + ')';
-      c.lineWidth = 0.85;
+      c.lineTo(fRight, seamY + 0.15);
+      c.strokeStyle = 'rgba(248,250,254,' + (0.58 * frontCurl).toFixed(3) + ')';
+      c.lineWidth = 0.90;
       c.stroke();
     }
   }

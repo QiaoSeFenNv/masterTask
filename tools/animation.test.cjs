@@ -890,17 +890,32 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   assert.equal(pack.REVEAL_MS, 1000);
 });
 
-test("tear-flight slides all 9 cards upward as a cohesive thick deck, then unfolds smoothly into the ring while pouch curls open and fades", () => {
+test("tear-flight slides all 9 cards upward in slow stages from inside the pouch, then unfolds smoothly into the ring while pouch curls outward and fades", () => {
   const layout = require("../game/js/layout.js");
   const tearFlight = require("../game/js/tear-flight.js");
+  const packetSurface = require("../game/js/packet-surface.js");
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
   const top = layout.contentTop(vp);
   const pkt = pack.tearRect(top, vp);
   const localPkt = { x: pkt.x, y: pkt.y - top, w: pkt.w, h: pkt.h };
+  const seamLocalY = localPkt.y + localPkt.h * (packetSurface.SEAM / packetSurface.HEIGHT);
   const cards = tearFlight.plan(9);
   assert.equal(cards.length, 9);
 
-  // Every card slides monotonically straight upward during the 600ms deck emergence,
+  // Cards stay tucked inside the opening on frame 1 and peek out slowly during stage 1 (no frame-1 jump).
+  const front = cards[cards.length - 1];
+  const back = cards[0];
+  const frontStart = tearFlight.sample(front, 0, localPkt);
+  const frontEarly = tearFlight.sample(front, 200 / tearFlight.DURATION_MS, localPkt);
+  const frontMid = tearFlight.sample(front, 620 / tearFlight.DURATION_MS, localPkt);
+  const frontEndSlide = tearFlight.sample(front, (cards[0].start * tearFlight.DURATION_MS + tearFlight.SLIDE_MS) / tearFlight.DURATION_MS, localPkt);
+  const startTop = frontStart.y - (frontStart.scaleY * 138) / 2;
+  assert.ok(startTop > seamLocalY + 10, `cards start tucked inside pouch below seam (${startTop} <= ${seamLocalY})`);
+  const totalRise = frontStart.y - frontEndSlide.y;
+  assert.ok((frontStart.y - frontEarly.y) / totalRise < 0.08, "first 200ms only peeks gently instead of shooting high on frame 1");
+  assert.ok((frontStart.y - frontMid.y) / totalRise > 0.35 && (frontStart.y - frontMid.y) / totalRise < 0.72, "mid-slide glides steadily upward");
+
+  // Every card slides monotonically straight upward during staged emergence,
   // then unfolds cleanly into its exact ring slot without velocity jumps.
   const slideEndMs = Math.ceil(cards[0].start * tearFlight.DURATION_MS + tearFlight.SLIDE_MS);
   for (const card of cards) {
@@ -917,15 +932,14 @@ test("tear-flight slides all 9 cards upward as a cohesive thick deck, then unfol
     assert.ok(Math.abs(end.scaleY * 138 - card.slot.h * card.slot.scale) < 1e-9);
   }
 
-  // Cohesive 9-card stack shows clear 3D side/top thickness during vertical slide-out and hover.
-  const backAtHold = tearFlight.sample(cards[0], 780 / tearFlight.DURATION_MS, localPkt);
-  const frontAtHold = tearFlight.sample(cards[cards.length - 1], 780 / tearFlight.DURATION_MS, localPkt);
-  assert.ok(backAtHold.x - frontAtHold.x >= 7.5, "9-card deck shows clear right-side stack thickness");
-  assert.ok(frontAtHold.y - backAtHold.y >= 5.5, "9-card deck shows clear top-edge stack thickness");
+  // Cohesive 9-card stack exposes wide distinct right/top thickness during hover hold for legible 9-card layering.
+  const backAtHold = tearFlight.sample(back, 1120 / tearFlight.DURATION_MS, localPkt);
+  const frontAtHold = tearFlight.sample(front, 1120 / tearFlight.DURATION_MS, localPkt);
+  assert.ok(backAtHold.x - frontAtHold.x >= 12.5, "9-card deck shows wide right-side thickness for 9 distinct card layers");
+  assert.ok(frontAtHold.y - backAtHold.y >= 7.5, "9-card deck shows clear top-edge thickness for 9 distinct card layers");
   assert.equal(frontAtHold.stackStrength, 1);
 
   // Front card grows monotonically to 140x210 during slide-out and never shrinks during unfold.
-  const front = cards[cards.length - 1];
   let prevH = 0;
   for (let ms = Math.ceil(front.start * tearFlight.DURATION_MS) + 1; ms <= tearFlight.DURATION_MS; ms += 32) {
     const f = tearFlight.sample(front, ms / tearFlight.DURATION_MS, localPkt);
@@ -935,15 +949,17 @@ test("tear-flight slides all 9 cards upward as a cohesive thick deck, then unfol
   }
 
   // 9 cards unfold into the ring with per-card stagger rather than arriving identically.
-  const midSpreads = new Set(cards.map((c) => Number(tearFlight.sample(c, 1500 / tearFlight.DURATION_MS, localPkt).spread.toFixed(3))));
+  const midSpreads = new Set(cards.map((c) => Number(tearFlight.sample(c, 1650 / tearFlight.DURATION_MS, localPkt).spread.toFixed(3))));
   assert.ok(midSpreads.size >= 5, "expected staggered spread across cards, got " + midSpreads.size);
 
-  // Packet curls open promptly downward, then fades smoothly rather than disappearing on a single frame.
+  // Packet curls outward in two stages (tear release + card-stack push-open), flares open, then fades smoothly.
   assert.equal(tearFlight.packet(0).opacity, 1);
   assert.equal(tearFlight.packet(0).curl, 0);
-  assert.ok(tearFlight.packet(0.10).curl > 0.6 && tearFlight.packet(0.20).curl === 1);
-  assert.ok(tearFlight.packet(0.6).opacity > 0.2 && tearFlight.packet(0.6).opacity < 0.95);
-  assert.ok(tearFlight.packet(0.75).opacity > 0.05 && tearFlight.packet(0.75).opacity < 0.6);
+  assert.equal(tearFlight.packet(0).flare, 0);
+  assert.ok(tearFlight.packet(0.10).curl > 0.35 && tearFlight.packet(0.10).curl < 0.70, "early curl opens mouth while cards begin pushing out");
+  assert.ok(tearFlight.packet(0.36).curl >= 0.99 && tearFlight.packet(0.36).flare >= 0.99, "card stack pushes front wall fully curled and flared open");
+  assert.ok(tearFlight.packet(0.65).opacity > 0.2 && tearFlight.packet(0.65).opacity < 0.95);
+  assert.ok(tearFlight.packet(0.80).opacity > 0.05 && tearFlight.packet(0.80).opacity < 0.6);
   assert.equal(tearFlight.packet(1).opacity, 0);
 });
 
@@ -1505,18 +1521,20 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
     animation.withTime(doneAt + 620, () => packview.render(vp, state));
     assert.ok(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseTail.x) < 1e-6 && Math.abs(op[2] - poseTail.y) < 1e-6));
 
-    // Post-exit: strip has left viewport completely and is no longer drawn.
+    // Post-exit: strip has left viewport completely and is no longer drawn (only curled front wall remains).
     ops.length = 0; packetDraws = 0;
+    const poseEnd = packview.tearStripPose(packet, 1, 1, packview.TEAR_STRIP_FLY_MS + 20, true, 8, false);
+    assert.equal(poseEnd.active, false);
     animation.withTime(doneAt + packview.TEAR_STRIP_FLY_MS + 20, () => packview.render(vp, state));
     assert.equal(ctx.globalAlpha, 0.9);
     if (finishMode === "pag") {
       assert.equal(packetDraws, 0);
-      assert.equal(ops.filter((op) => op[0] === "quad").length, 0);
+      assert.equal(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseEnd.x) < 1e-6), false);
     }
   }
 });
 
-test("packet-surface.interior is self-contained and renders neutral crinkled silver foil inner wall, jagged torn edges, and front cut-edge thickness for full and partial tears", () => {
+test("packet-surface.interior is self-contained and renders neutral fine-crinkled silver foil inner wall, non-uniform complementary jagged torn edges, and outward-curling front flap", () => {
   const surface = require("../game/js/packet-surface.js");
   const isolated = vm.runInNewContext("(" + surface.interior.toString() + ")");
   function hexRgb(hex) {
@@ -1564,7 +1582,7 @@ test("packet-surface.interior is self-contained and renders neutral crinkled sil
   assert.equal(zero.ops.length, 0);
   assert.equal(zero.c.globalAlpha, 0.85);
 
-  // Full mouth: neutral medium-gray metallic stops (low blue tint), dark creases, white specular streaks, jagged torn edges, and wide rear wall.
+  // Full mouth: neutral silver metallic stops (no blue tint), fine micro-wrinkle facets (small scale, no giant low-poly slabs), curved wrinkle folds, and delicate metallic rim.
   const full = makeCtx(false);
   isolated(full.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1);
   assert.equal(full.c.globalAlpha, 0.85);
@@ -1576,51 +1594,58 @@ test("packet-surface.interior is self-contained and renders neutral crinkled sil
   }
   const avgLum = hexStops.reduce((acc, [r, g, b]) => acc + (r + g + b) / 3, 0) / hexStops.length;
   assert.ok(avgLum >= 95 && avgLum <= 170, `foil base average luminance stays neutral medium gray, got ${avgLum.toFixed(1)}`);
-  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 6, "silver foil draws crisp white specular streaks");
-  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(24,26,30,") || (op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(26,28,32,"))).length >= 6, "silver foil draws deep dark-gray crinkle creases");
-  assert.ok(full.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(244,246,248,0.92)"), "front silver jagged cut-edge draws bright ridge stroke");
+  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 10, "fine silver foil draws dense small specular micro-wrinkles");
+  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(24,26,30,")).length >= 10, "fine silver foil draws dense small dark micro-wrinkles");
+  assert.ok(full.ops.filter((op) => op[0] === "quad").length >= 12, "flexible silver foil draws organic curved wrinkle creases");
+  assert.ok(full.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(222,226,232,0.72)" && op[2] <= 0.7), "front jagged cut-edge draws delicate metallic glint without chalky white gap band");
 
-  // Soft pliable rear silver inner wall rises gently (not a tall stiff metal-lid dome) and uses thin pliable rim strokes.
+  // Soft pliable rear silver inner wall rises gently and uses non-uniform spacing (not a uniform sine wave).
   const backFull = makeCtx(false);
   isolated(backFull.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "back", tearP: 1, open: 1 });
-  const backRimStrokes = backFull.ops.filter((op) => op[0] === "stroke" && (op[1] === "rgba(42,45,50,0.44)" || op[1] === "rgba(234,237,242,0.72)"));
-  assert.equal(backRimStrokes.length, 2, "rear foil rim uses delicate pliable strokes instead of a heavy dark cap outline");
-  assert.ok(backRimStrokes.every((op) => op[2] <= 0.9), "rear foil rim stays thin and pliable");
+  const backRimStrokes = backFull.ops.filter((op) => op[0] === "stroke" && (op[1] === "rgba(42,45,50,0.44)" || op[1] === "rgba(228,232,238,0.68)"));
+  assert.equal(backRimStrokes.length, 2, "rear foil rim uses delicate pliable strokes");
+  assert.ok(backRimStrokes.every((op) => op[2] <= 0.8), "rear foil rim stays thin and pliable");
   const firstContourEnd = backFull.ops.findIndex((op) => op[0] === "closePath");
-  const contourYs = backFull.ops.slice(0, firstContourEnd).filter((op) => op[0] === "lineTo" && op[1] > 10 && op[1] < 150).map((op) => op[2]);
-  assert.ok(Math.min(...contourYs) >= 6.0 && Math.min(...contourYs) <= 13.5, `soft rear foil wall stays low and pliable (not a tall metal lid), got minY=${Math.min(...contourYs)}`);
+  const contourPts = backFull.ops.slice(0, firstContourEnd).filter((op) => op[0] === "lineTo" && op[1] > 10 && op[1] < 150);
+  const contourYs = contourPts.map((op) => op[2]);
+  assert.ok(Math.min(...contourYs) >= 6.0 && Math.min(...contourYs) <= 13.5, `soft rear foil wall stays low and pliable, got minY=${Math.min(...contourYs)}`);
+  // Verify non-uniform horizontal knot spacing (breaks uniform sine/lace rhythm).
+  const dxs = [];
+  for (let i = 1; i < contourPts.length; i++) dxs.push(contourPts[i][1] - contourPts[i - 1][1]);
+  assert.ok(Math.max(...dxs) / Math.min(...dxs) >= 2.2, "torn fracture knots use irregular non-uniform horizontal spacing");
 
-  // Front lip traces sharp jagged tear teeth along seamY=20 (no wide smooth gray band) and curls downward when frontCurl > 0.
+  // Front lip traces sharp irregular non-uniform tear fracture along seamY=20 (zero whitish gap band) and curls deeply outward when frontCurl > 0.
   const frontFull = makeCtx(false);
   isolated(frontFull.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "front", tearP: 1, open: 1, frontCurl: 0 });
   const frontTopPts = frontFull.ops.filter((op) => op[0] === "lineTo" && op[2] >= 16 && op[2] <= 24);
-  assert.ok(frontTopPts.some((op) => op[2] < 18.4) && frontTopPts.some((op) => op[2] > 21.5), "front torn foil lip has sharp pronounced jagged variation around seamY");
-  assert.equal(frontFull.ops.filter((op) => op[0] === "fillRect").length, 0, "front jagged edge at frontCurl=0 avoids smooth translucent gray overlay bands");
+  assert.ok(frontTopPts.some((op) => op[2] < 18.4) && frontTopPts.some((op) => op[2] > 21.5), "front torn foil lip has sharp pronounced irregular variation around seamY");
+  assert.equal(frontFull.ops.filter((op) => op[0] === "fillRect").length, 0, "front jagged edge at frontCurl=0 avoids smooth translucent whitish bands");
 
   const frontCurled = makeCtx(false);
   isolated(frontCurled.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "front", tearP: 1, open: 1, frontCurl: 1 });
   const curledYs = frontCurled.ops.filter((op) => op[0] === "lineTo").map((op) => op[2]);
-  assert.ok(Math.max(...curledYs) >= 48, `front wall curls deeply downward like an open cylinder when frontCurl=1, got maxY=${Math.max(...curledYs)}`);
+  const curledXs = frontCurled.ops.filter((op) => op[0] === "lineTo").map((op) => op[1]);
+  assert.ok(Math.max(...curledYs) >= 58, `front wall curls deeply outward exposing silver inner flap when frontCurl=1, got maxY=${Math.max(...curledYs)}`);
+  assert.ok(Math.min(...curledXs) < 5.0 && Math.max(...curledXs) > 155.0, "outward-curled front flap flares slightly wider than rest width");
 
-  // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [6.2, ~80].
+  // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [5.37, ~82].
   const partRight = makeCtx(false);
   isolated(partRight.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "back", tearP: 0.5, dir: 1 });
   assert.equal(partRight.c.globalAlpha, 0.85);
   const rightMoves = partRight.ops.filter((op) => op[0] === "moveTo" && op[2] >= 18);
-  assert.ok(rightMoves.length > 0 && rightMoves.every((op) => op[1] <= 82), "right swipe starts from left side");
+  assert.ok(rightMoves.length > 0 && rightMoves.every((op) => op[1] <= 84), "right swipe starts from left side");
   const rightQuads = partRight.ops.filter((op) => op[0] === "quad");
-  assert.equal(rightQuads.length, 1, "single cavity curve with zero repeating horizontal grid ripples");
-  assert.ok(rightQuads[0][3] <= 82, "right swipe pinches at tear tip near midpoint");
+  assert.ok(rightQuads.length >= 1 && rightQuads[0][3] <= 84, "right swipe cavity pinches at tear tip near midpoint");
   const rightEnd = partRight.ops.findIndex((op) => op[0] === "closePath");
   const rightContourXs = partRight.ops.slice(0, rightEnd).filter((op) => op[0] === "lineTo").map((op) => op[1]);
-  assert.ok(rightContourXs.length > 0 && rightContourXs.every((x) => x <= 82), "right swipe contour stays in left torn half");
+  assert.ok(rightContourXs.length > 0 && rightContourXs.every((x) => x <= 84), "right swipe contour stays in left torn half");
 
-  // Partial left swipe (dir=-1, tearP=0.5): stays within torn right half [~80, 153.8].
+  // Partial left swipe (dir=-1, tearP=0.5): stays within torn right half [~78, 154.63].
   const partLeft = makeCtx(false);
   isolated(partLeft.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "front", tearP: 0.5, dir: -1 });
   assert.equal(partLeft.c.globalAlpha, 0.85);
   const leftMoves = partLeft.ops.filter((op) => op[0] === "moveTo");
-  assert.ok(leftMoves.length > 0 && leftMoves.every((op) => op[1] >= 78), "left swipe stays in right torn half");
+  assert.ok(leftMoves.length > 0 && leftMoves.every((op) => op[1] >= 74), "left swipe stays in right torn half");
 
   // Minimal ctx without gradients or quadraticCurveTo still executes cleanly and restores alpha.
   const minimal = makeCtx(true);
@@ -1868,7 +1893,7 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
     assert.ok(b - r <= 12, `strip foil stop ${hex} must stay neutral gray without blue cast`);
   }
 
-  // 2. Post-tear mid-flight (380ms & 460ms): strip flips promptly onto full foil back inside viewport with dark outline for white-bg readability.
+  // 2. Post-tear mid-flight (380ms & 460ms): strip flips promptly onto full foil back inside viewport with dark outline, curved fine wrinkles, and synchronized jagged bottom tear edge.
   const pose380 = packview.tearStripPose(packet, 1, 1, 380, true, 8, false);
   const pose460 = packview.tearStripPose(packet, 1, 1, 460, true, 8, false);
   assert.equal(pose380.back, true, "strip flips to silver foil back early enough to read clearly inside viewport");
@@ -1880,15 +1905,19 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
     anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 500, finishMode: "pag", finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
   }));
   assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(36,38,44,0.68)"), "flipped foil back strokes dark outer contour for white-background readability");
+  assert.ok(ops.filter((op) => op[0] === "quad").length >= 16, "flipped foil back renders flexible curved micro-wrinkle creases");
+  const stripBotLines = ops.filter((op) => op[0] === "lineTo" && op[1] > -packet.w / 2 + 4 && op[1] < packet.w / 2 - 4 && op[2] > 0 && op[2] < 60);
+  assert.ok(stripBotLines.length >= 20, "torn strip bottom edge traces synchronized non-uniform jagged tear fracture");
 });
 
-test("both PAG and Canvas tearFinish curl front wall downward like an open cylinder and paint 9-card stack side thickness during vertical slide-out", () => {
+test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shading and paint 9 individual layered card edges during staged slide-out", () => {
   const layout = require("../game/js/layout.js");
   const tearTemplate = require("../game/js/pag-tear-template.js");
   const packetSurface = require("../game/js/packet-surface.js");
   const tearFlight = require("../game/js/tear-flight.js");
   const events = [];
   const strokeStyles = [];
+  const fillStyles = [];
   const saved = [];
   const ctx = {
     globalAlpha: 1,
@@ -1911,7 +1940,7 @@ test("both PAG and Canvas tearFinish curl front wall downward like an open cylin
     rect() {},
     fillRect() {},
     stroke() { strokeStyles.push(this.strokeStyle); },
-    fill() {},
+    fill() { fillStyles.push(this.fillStyle); },
     createLinearGradient: () => ({ addColorStop() {} }),
   };
   const noop = () => {};
@@ -1959,16 +1988,19 @@ test("both PAG and Canvas tearFinish curl front wall downward like an open cylin
       anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode, finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
     };
 
-    // During deck vertical slide-out (420ms): front wall is curled open (frontCurl=1), all 9 cards render with layered side thickness.
-    events.length = 0; strokeStyles.length = 0;
-    animation.withTime(doneAt + 420, () => packview.render(vp, state));
+    // During mid staged slide-out (780ms): front wall is fully curled outward (frontCurl=1), all 9 cards render with 9 distinct alternating layer fills + crisp parting lines.
+    events.length = 0; strokeStyles.length = 0; fillStyles.length = 0;
+    animation.withTime(doneAt + 780, () => packview.render(vp, state));
     const backEv = events.find((e) => e.kind === "interior" && e.part === "back");
     const frontEv = events.find((e) => e.kind === "interior" && e.part === "front");
     assert.ok(backEv && backEv.frontCurl >= 0.99, `${finishMode} opens rear foil throat with frontCurl=1`);
-    assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} curls front silver lip downward with frontCurl=1`);
-    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one deck`);
-    assert.ok(strokeStyles.includes("rgba(44,38,28,0.42)"), `${finishMode} draws 9-card side thickness striations while stacked`);
-    assert.ok(strokeStyles.includes("rgba(44,38,28,0.34)"), `${finishMode} draws 9-card top thickness striations while stacked`);
+    assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} curls front silver lip outward with frontCurl=1`);
+    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one layered deck`);
+    assert.ok(strokeStyles.includes("rgba(32,26,20,0.76)"), `${finishMode} draws crisp 9-card side parting grooves`);
+    assert.ok(strokeStyles.includes("rgba(32,26,20,0.64)"), `${finishMode} draws crisp 9-card top parting grooves`);
+    assert.ok(strokeStyles.includes("rgba(255,252,245,0.72)"), `${finishMode} highlights individual card paper spines`);
+    const sideCardTones = new Set(fillStyles.filter((s) => typeof s === "string" && s.startsWith("#")));
+    assert.ok(sideCardTones.size >= 6, `${finishMode} paints alternating distinct card-edge layers instead of a single solid slab`);
     if (finishMode === "pag") {
       const pagIdx = events.findIndex((e) => e.kind === "pag");
       const frontIdx = events.findIndex((e) => e.kind === "interior" && e.part === "front");
@@ -1980,7 +2012,7 @@ test("both PAG and Canvas tearFinish curl front wall downward like an open cylin
     events.length = 0; strokeStyles.length = 0;
     animation.withTime(doneAt + 2180, () => packview.render(vp, state));
     assert.equal(events.filter((e) => e.kind === "card").length, 9);
-    assert.equal(strokeStyles.includes("rgba(44,38,28,0.42)"), false, `${finishMode} clears stack thickness bevel once unfolded into ring`);
+    assert.equal(strokeStyles.includes("rgba(32,26,20,0.76)"), false, `${finishMode} clears stack thickness bevel once unfolded into ring`);
   }
 });
 

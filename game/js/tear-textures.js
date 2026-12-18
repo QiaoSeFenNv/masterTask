@@ -43,83 +43,90 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
   }
   c.clearRect(0,0,width,height);
   if (name === 'packet-body') {
-    // Crisp irregular 33-point jagged foil tear contour aligned with interior() front lip.
-    var frontJag = [
-      0, -0.42, 0.86, -0.94, 0.34, 0.78, -0.82, 0.52,
-      -0.96, 0.70, -0.28, -0.84, 0.98, -0.46, 0.62, -0.92,
-      0.44, 0.84, -0.76, 0.38, -0.90, 0.88, -0.54, 0.66,
-      -0.86, 0.48, -0.34, 0.92, -0.74, 0.58, -0.62, 0.36, 0
+    // Non-uniform irregular foil tear fracture aligned 1:1 with packet-surface.interior & packview.
+    var frontFracture = [
+      [0.000,  0.00], [0.024,  0.14], [0.052,  0.48], [0.068,  0.20],
+      [0.118, -0.60], [0.146, -0.32], [0.165, -0.82], [0.212,  0.18],
+      [0.268,  0.34], [0.294,  0.94], [0.316,  0.12], [0.362, -0.20],
+      [0.398, -0.86], [0.422, -0.24], [0.478, -0.44], [0.515,  0.66],
+      [0.542,  0.90], [0.568,  0.22], [0.628, -0.14], [0.654, -0.70],
+      [0.682, -0.96], [0.714, -0.20], [0.768,  0.50], [0.796,  0.78],
+      [0.822,  0.16], [0.874, -0.48], [0.908, -0.74], [0.934, -0.16],
+      [0.968,  0.28], [1.000,  0.00]
     ];
-    var jagSteps = frontJag.length - 1;
+    var fLen = frontFracture.length;
     function jagY(i) {
-      var t = i / jagSteps;
-      var pinch = Math.min(1, t * 7, (1 - t) * 7);
-      return seam + frontJag[i] * 2.35 * pinch;
+      var u = frontFracture[i][0];
+      var pinch = Math.min(1, u * 7, (1 - u) * 7);
+      return seam + frontFracture[i][1] * 2.40 * pinch;
     }
     c.save(); c.beginPath(); c.moveTo(0, seam);
-    for (var ji = 1; ji < jagSteps; ji++) c.lineTo(packetWidth * (ji / jagSteps), jagY(ji));
+    for (var ji = 1; ji < fLen - 1; ji++) c.lineTo(packetWidth * frontFracture[ji][0], jagY(ji));
     c.lineTo(packetWidth, seam);
     c.lineTo(packetWidth, packetHeight); c.lineTo(0, packetHeight); c.closePath(); c.clip(); packetArtwork();
     // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth.
-    c.beginPath(); c.moveTo(0, seam + 2.0);
-    for (var si = 1; si < jagSteps; si++) c.lineTo(packetWidth * (si / jagSteps), jagY(si) + 2.1);
-    c.lineTo(packetWidth, seam + 2.0);
-    c.strokeStyle = 'rgba(10,11,16,0.74)'; c.lineWidth = 1.5; c.stroke();
-    // Thin opaque neutral-silver metallic cut edge hugging every jagged tooth (no wide smooth gray band).
-    c.save();
-    c.beginPath(); c.moveTo(0, seam - 0.2);
-    for (var ei = 1; ei < jagSteps; ei++) c.lineTo(packetWidth * (ei / jagSteps), jagY(ei) - 0.15);
-    c.lineTo(packetWidth, seam - 0.2);
+    c.beginPath(); c.moveTo(0, seam + 1.5);
+    for (var si = 1; si < fLen - 1; si++) c.lineTo(packetWidth * frontFracture[si][0], jagY(si) + 1.55);
     c.lineTo(packetWidth, seam + 1.5);
-    for (var bi = jagSteps - 1; bi >= 1; bi--) {
-      var edgeTh = 1.35 + 0.55 * Math.abs(frontJag[bi]);
-      c.lineTo(packetWidth * (bi / jagSteps), jagY(bi) + edgeTh);
+    c.strokeStyle = 'rgba(10,11,16,0.68)'; c.lineWidth = 1.2; c.stroke();
+    // Razor-thin opaque neutral-silver metallic cut edge hugging every jagged snag (no whitish gap band).
+    c.save();
+    c.beginPath(); c.moveTo(0, seam - 0.1);
+    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.10);
+    c.lineTo(packetWidth, seam - 0.1);
+    c.lineTo(packetWidth, seam + 1.0);
+    for (var bi = fLen - 2; bi >= 1; bi--) {
+      var edgeTh = 0.95 + 0.35 * Math.abs(frontFracture[bi][1]);
+      c.lineTo(packetWidth * frontFracture[bi][0], jagY(bi) + edgeTh);
     }
-    c.lineTo(0, seam + 1.5); c.closePath();
+    c.lineTo(0, seam + 1.0); c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
-      cutEdge.addColorStop(0.00, '#46494f');
-      cutEdge.addColorStop(0.11, '#9ca0a7');
-      cutEdge.addColorStop(0.23, '#62666d');
-      cutEdge.addColorStop(0.41, '#cfd3d8');
+      cutEdge.addColorStop(0.00, '#4a4d53');
+      cutEdge.addColorStop(0.13, '#8b8f96');
+      cutEdge.addColorStop(0.26, '#62666d');
+      cutEdge.addColorStop(0.41, '#b6bac0');
       cutEdge.addColorStop(0.55, '#6e7279');
-      cutEdge.addColorStop(0.70, '#bec2c8');
+      cutEdge.addColorStop(0.70, '#a8acb3');
       cutEdge.addColorStop(0.84, '#5e6269');
-      cutEdge.addColorStop(0.93, '#9599a0');
-      cutEdge.addColorStop(1.00, '#42454b');
+      cutEdge.addColorStop(0.93, '#898d94');
+      cutEdge.addColorStop(1.00, '#44474d');
       c.fillStyle = cutEdge;
     } else {
-      c.fillStyle = '#9a9ea5';
+      c.fillStyle = '#8e9299';
     }
     c.fill(); c.clip();
-    // Irregular non-uniform polygonal crinkle facets (no evenly-spaced rectangles).
-    var cutFacets = [
-      [[14, -3, 25, -3, 21, 5, 11, 5], 'rgba(24,26,30,0.44)'],
-      [[27, -3, 33, -3, 30, 5, 24, 5], 'rgba(255,255,255,0.68)'],
-      [[43, -3, 56, -3, 51, 5, 39, 5], 'rgba(24,26,30,0.46)'],
-      [[61, -3, 66, -3, 64, 5, 58, 5], 'rgba(255,255,255,0.74)'],
-      [[75, -3, 86, -3, 82, 5, 72, 5], 'rgba(24,26,30,0.44)'],
-      [[90, -3, 98, -3, 95, 5, 88, 5], 'rgba(255,255,255,0.68)'],
-      [[109, -3, 121, -3, 117, 5, 106, 5], 'rgba(24,26,30,0.42)'],
-      [[123, -3, 129, -3, 127, 5, 120, 5], 'rgba(255,255,255,0.66)'],
+    // Fine micro-crinkle shards (small 3-5px metallic flecks, never oversized low-poly blocks).
+    var cutMicro = [
+      [[9, -2, 13, -2, 11, 4], 'rgba(24,26,30,0.34)'],
+      [[17, -2, 20, -2, 19, 4], 'rgba(255,255,255,0.46)'],
+      [[26, -2, 31, -2, 29, 4], 'rgba(24,26,30,0.36)'],
+      [[37, -2, 41, -2, 39, 4], 'rgba(255,255,255,0.48)'],
+      [[48, -2, 53, -2, 51, 4], 'rgba(24,26,30,0.34)'],
+      [[59, -2, 63, -2, 61, 4], 'rgba(255,255,255,0.50)'],
+      [[70, -2, 75, -2, 73, 4], 'rgba(24,26,30,0.36)'],
+      [[81, -2, 85, -2, 83, 4], 'rgba(255,255,255,0.48)'],
+      [[92, -2, 97, -2, 95, 4], 'rgba(24,26,30,0.34)'],
+      [[104, -2, 108, -2, 106, 4], 'rgba(255,255,255,0.46)'],
+      [[115, -2, 120, -2, 118, 4], 'rgba(24,26,30,0.34)'],
+      [[125, -2, 129, -2, 127, 4], 'rgba(255,255,255,0.44)']
     ];
-    for (var cfi = 0; cfi < cutFacets.length; cfi++) {
-      var pts = cutFacets[cfi][0];
+    for (var cfi = 0; cfi < cutMicro.length; cfi++) {
+      var pts = cutMicro[cfi][0];
       c.beginPath();
       c.moveTo(pts[0], seam + pts[1]);
       c.lineTo(pts[2], seam + pts[3]);
       c.lineTo(pts[4], seam + pts[5]);
-      c.lineTo(pts[6], seam + pts[7]);
       c.closePath();
-      c.fillStyle = cutFacets[cfi][1];
+      c.fillStyle = cutMicro[cfi][1];
       c.fill();
     }
     c.restore();
-    // Crisp bright neutral-silver jagged cut-edge glint.
-    c.beginPath(); c.moveTo(0, seam + 0.25);
-    for (var hi = 1; hi < jagSteps; hi++) c.lineTo(packetWidth * (hi / jagSteps), jagY(hi) + 0.40);
-    c.lineTo(packetWidth, seam + 0.25);
-    c.strokeStyle = 'rgba(244,246,248,0.90)'; c.lineWidth = 0.80; c.stroke();
+    // Delicate metallic hairline catch-light tracing the jagged cut rim (no glaring white band).
+    c.beginPath(); c.moveTo(0, seam + 0.15);
+    for (var hi = 1; hi < fLen - 1; hi++) c.lineTo(packetWidth * frontFracture[hi][0], jagY(hi) + 0.28);
+    c.lineTo(packetWidth, seam + 0.15);
+    c.strokeStyle = 'rgba(224,228,234,0.74)'; c.lineWidth = 0.62; c.stroke();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;

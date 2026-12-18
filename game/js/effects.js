@@ -23,10 +23,16 @@ var TEAR_FLASH_HALO_STOPS = [
   [0.82, "rgba(0,112,235,0.02)"],
   [1, "rgba(0,102,255,0)"],
 ];
-// 沿撕口归一化的微小撕裂起伏（0..1，两端平滑归零，打破笔直激光感，零每帧分配）。
+// 沿撕口归一化的非均匀不规则撕裂折线（[u, dy]，与 packet-surface / packview 撕裂锯齿同步，零每帧分配）。
 var TEAR_LINE_JAG = [
-  0, 0.35, -0.55, 0.72, -0.40, 0.85, -0.68, 0.45,
-  -0.80, 0.62, -0.48, 0.78, -0.60, 0.50, -0.32, 0.22, 0,
+  [0.000,  0.00], [0.024,  0.14], [0.052,  0.48], [0.068,  0.20],
+  [0.118, -0.60], [0.146, -0.32], [0.165, -0.82], [0.212,  0.18],
+  [0.268,  0.34], [0.294,  0.94], [0.316,  0.12], [0.362, -0.20],
+  [0.398, -0.86], [0.422, -0.24], [0.478, -0.44], [0.515,  0.66],
+  [0.542,  0.90], [0.568,  0.22], [0.628, -0.14], [0.654, -0.70],
+  [0.682, -0.96], [0.714, -0.20], [0.768,  0.50], [0.796,  0.78],
+  [0.822,  0.16], [0.874, -0.48], [0.908, -0.74], [0.934, -0.16],
+  [0.968,  0.28], [1.000,  0.00],
 ];
 // 撕裂前沿飞溅微粒：[backPx, offY, radius, colorKind]
 var TEAR_TIP_SPARKS = [
@@ -263,24 +269,27 @@ function fillRadialUnit(c, x, y, rx, ry, stops, alpha) {
 }
 
 function tearJagAt(t) {
-  var last = TEAR_LINE_JAG.length - 1;
-  var pos = animation.clamp01(t) * last;
-  var i = Math.floor(pos);
-  if (i >= last) return TEAR_LINE_JAG[last];
-  var frac = pos - i;
-  return TEAR_LINE_JAG[i] + (TEAR_LINE_JAG[i + 1] - TEAR_LINE_JAG[i]) * frac;
+  var u = animation.clamp01(t);
+  var lo = 0, hi = TEAR_LINE_JAG.length - 1;
+  while (hi - lo > 1) {
+    var mid = (lo + hi) >> 1;
+    if (TEAR_LINE_JAG[mid][0] <= u) lo = mid; else hi = mid;
+  }
+  var a = TEAR_LINE_JAG[lo], b = TEAR_LINE_JAG[hi];
+  var du = b[0] - a[0];
+  if (du <= 1e-6) return a[1];
+  return a[1] + (b[1] - a[1]) * ((u - a[0]) / du);
 }
 
-/** 沿 [left, right] 描绘带轻微箔袋撕裂起伏的折线，端点精确落在 [left, right] 不越出包边。 */
+/** 沿 [left, right] 描绘与撕边同步的非均匀折线，端点精确落在 [left, right] 不越出包边。 */
 function traceTearPath(c, seamX, seamW, left, right, y, amp) {
-  var last = TEAR_LINE_JAG.length - 1;
   c.beginPath();
   c.moveTo(left, y + tearJagAt((left - seamX) / seamW) * amp);
   if (amp > 0.01) {
-    for (var i = 1; i < last; i++) {
-      var x = seamX + (i / last) * seamW;
+    for (var i = 1; i < TEAR_LINE_JAG.length - 1; i++) {
+      var x = seamX + TEAR_LINE_JAG[i][0] * seamW;
       if (x > left + 0.5 && x < right - 0.5) {
-        c.lineTo(x, y + TEAR_LINE_JAG[i] * amp);
+        c.lineTo(x, y + TEAR_LINE_JAG[i][1] * amp);
       }
     }
   }
@@ -358,15 +367,15 @@ function tearLine(seam, p, direction, options) {
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
   c.stroke();
   // 4. 银白金属反光内丝
-  c.globalAlpha = Math.min(1, baseAlpha * (0.34 + 0.12 * progress));
+  c.globalAlpha = Math.min(1, baseAlpha * (0.28 + 0.10 * progress));
   c.strokeStyle = "#D8E0E8";
-  c.lineWidth = (1.05 + 0.35 * progress) * s;
+  c.lineWidth = (0.90 + 0.28 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
-  // 5. 细锐纯白金属裂丝
-  c.globalAlpha = Math.min(1, baseAlpha * (0.56 + 0.16 * progress));
+  // 5. 细锐纯白金属裂丝（克制不发白）
+  c.globalAlpha = Math.min(1, baseAlpha * (0.42 + 0.14 * progress));
   c.strokeStyle = "#FFFFFF";
-  c.lineWidth = (0.65 + 0.22 * progress) * s;
+  c.lineWidth = (0.52 + 0.18 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 

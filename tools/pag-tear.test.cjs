@@ -61,16 +61,17 @@ test('tear-only packaging matches its raw file and rejects a reveal contract or 
   assert.ok(spec.textures.every(texture=>texture.name!=='card'),'No editable role face is required');
 });
 
-test('card backs emerge together as one cohesive thick stack with immediate response after tear',()=>{
+test('card backs emerge together in slow stages as one cohesive thick stack with distinct 9-card offset',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9);
   const born=p=>cards.filter(card=>flight.sample(card,p).opacity>0).length;
-  assert.deepEqual([born(0),born(.03),born(.12),born(.30)],[0,9,9,9]);
+  // Tucked inside opening during initial tear-release beat (0..100ms), then all 9 emerge smoothly together.
+  assert.deepEqual([born(0),born(.03),born(.08),born(.30)],[0,0,9,9]);
   assert.equal(new Set(cards.map(card=>card.slot.i)).size,9);
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
-  // Visible 3D deck thickness: back card offsets consistently right & up from front card while stacked.
-  const back=flight.sample(cards[0],.34),front=flight.sample(cards[cards.length-1],.34);
-  assert.ok(back.x-front.x>=6,'cohesive deck exposes visible right-side card-stack thickness');
-  assert.ok(front.y-back.y>=4,'cohesive deck exposes visible top-edge card-stack thickness');
+  // Wide 3D deck thickness: back card offsets consistently right & up from front card for legible 9-card layers.
+  const back=flight.sample(cards[0],.50),front=flight.sample(cards[cards.length-1],.50);
+  assert.ok(back.x-front.x>=12,'cohesive deck exposes wide right-side 9-card thickness');
+  assert.ok(front.y-back.y>=7,'cohesive deck exposes clear top-edge 9-card thickness');
   assert.ok(front.stackStrength>0.9);
   assert.equal(flight.sample(cards[cards.length-1],1).stackStrength,0);
 });
@@ -86,11 +87,12 @@ test('card flight rises monotonically behind the dropping wrapper and ends on th
     assert.ok(Math.abs(end.rotation)<1e-9 && Math.abs(end.opacity-slot.alpha)<1e-9);
   }
 });
-test('spent wrapper curls open downward then clears the final card layout while the original finish timings remain intact',()=>{
+test('spent wrapper curls outward as cards push through then clears the final card layout while original finish timings remain intact',()=>{
   const flight=require('../game/js/tear-flight.js');
-  assert.equal(flight.packet(0).opacity,1);assert.equal(flight.packet(0).curl,0);
-  assert.ok(flight.packet(.08).curl>0.5 && flight.packet(.20).curl===1);
-  assert.equal(flight.packet(.40).opacity,1);
+  assert.equal(flight.packet(0).opacity,1);assert.equal(flight.packet(0).curl,0);assert.equal(flight.packet(0).flare,0);
+  assert.ok(flight.packet(.08).curl>0.30 && flight.packet(.08).curl<0.65);
+  assert.ok(flight.packet(.36).curl>=0.99 && flight.packet(.36).flare>=0.99);
+  assert.equal(flight.packet(.45).opacity,1);
   assert.ok(flight.packet(.80).opacity>0 && flight.packet(.80).opacity<1);assert.equal(flight.packet(1).opacity,0);
   assert.equal(pack.TEAR_SWIPE,150);assert.equal(pack.TEAR_FINISH_MS,480);assert.equal(spec.durationMs,2200);assert.equal(flight.DURATION_MS,2200);
 });
@@ -111,11 +113,11 @@ test('pouch seal and PAG clipping share the same upper opening, keeping the prin
   assert.equal(spec.textures.find(t=>t.name==='packet-mouth').height,40);
 });
 
-test('each card slides for 600ms, holds as a stack, then spreads without a velocity jump',()=>{
+test('each card slides in slow stages for 960ms, holds as a stack, then spreads without a velocity jump',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9),first=cards[0];
-  const before=flight.sample(first,.32),held=flight.sample(first,.42);
+  const before=flight.sample(first,.50),held=flight.sample(first,.54);
   assert.equal(before.progress,1);assert.equal(held.progress,1);assert.equal(before.spread,0);assert.equal(held.spread,0);
-  assert.equal(before.y,held.y);assert.equal(before.x,held.x);assert.equal(flight.SLIDE_MS,600);
+  assert.equal(before.y,held.y);assert.equal(before.x,held.x);assert.equal(flight.SLIDE_MS,960);
   for(const card of cards){
     let previous=flight.sample(card,0);
     for(let ms=1000/60;ms<=flight.DURATION_MS;ms+=1000/60){
