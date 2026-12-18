@@ -187,7 +187,7 @@ test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image sl
   mod.exports.destroy(resource);
 });
 
-test('tear-textures paints silver cut-edge on packet-body and front silver lip on packet-mouth while staying self-contained',()=>{
+test('tear-textures paints jagged neutral-silver cut-edge on packet-body and front silver lip on packet-mouth while staying self-contained',()=>{
   const vm=require('node:vm');
   const textures=require('../game/js/tear-textures.js');
   const isolated=vm.runInNewContext('('+textures.paint.toString()+')');
@@ -196,8 +196,13 @@ test('tear-textures paints silver cut-edge on packet-body and front silver lip o
     ops.length=0;stopsList.length=0;
     return {
       fillStyle:'',strokeStyle:'',lineWidth:1,
-      save(){},restore(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},closePath(){},clip(){},stroke(){},fill(){},
-      fillRect:(...a)=>ops.push(['fillRect',...a,null]),
+      save(){},restore(){},clearRect(){},beginPath(){},
+      moveTo:(...a)=>ops.push(['moveTo',...a]),
+      lineTo:(...a)=>ops.push(['lineTo',...a]),
+      quadraticCurveTo(){},closePath(){},clip(){},
+      stroke(){ops.push(['stroke',this.strokeStyle]);},
+      fill(){ops.push(['fill',this.fillStyle]);},
+      fillRect(...a){ops.push(['fillRect',...a,this.fillStyle]);},
       drawImage(){},
       createLinearGradient:(...a)=>{const stops=[];stopsList.push({a,stops});return {addColorStop:(p,col)=>stops.push([p,col])};},
       createRadialGradient:()=>({addColorStop(){}}),
@@ -205,8 +210,16 @@ test('tear-textures paints silver cut-edge on packet-body and front silver lip o
   };
   const bodyCtx=makeCtx();
   isolated(bodyCtx,'packet-body',139,278,joy,null,()=>{},null,null,spec.packet);
-  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[1]===0&&op[2]===spec.packet.seam&&op[3]===139),'packet-body paints silver cut-edge along y=seam');
-  assert.ok(stopsList.some(g=>g.stops.some(s=>s[1]==='#f6f9ff')),'packet-body cut-edge uses metallic silver gradient');
+  const seamLines=ops.filter(op=>op[0]==='lineTo'&&op[1]>5&&op[1]<134&&Math.abs(op[2]-spec.packet.seam)<4);
+  assert.ok(seamLines.some(op=>op[2]<spec.packet.seam-0.4)&&seamLines.some(op=>op[2]>spec.packet.seam+0.4),'packet-body traces irregular jagged foil cut along y=seam');
+  const hexStops=stopsList.flatMap(g=>g.stops.map(s=>s[1])).filter(c=>/^#[0-9a-f]{6}$/i.test(c));
+  assert.ok(hexStops.length>=6,'packet-body cut-edge uses multi-band metallic silver gradient');
+  for(const hex of hexStops){
+    const n=parseInt(hex.slice(1),16),r=(n>>16)&255,b=n&255;
+    assert.ok(b-r<=12,`packet-body silver stop ${hex} stays neutral gray without heavy blue tint`);
+  }
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[5]==='rgba(24,26,30,0.44)'),'packet-body cut-edge includes dark crinkle creases');
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[5]==='rgba(255,255,255,0.68)'),'packet-body cut-edge includes crisp white specular streaks');
 
   const mouthCtx=makeCtx();
   isolated(mouthCtx,'packet-mouth',149,40,joy,null,null,(c,rect,s,op,opts)=>interiorCalls.push({rect:{...rect},op,opts:{...opts}}),null,spec.packet);

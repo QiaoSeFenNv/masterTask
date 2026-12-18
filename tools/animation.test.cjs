@@ -624,13 +624,14 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(strokes.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with refined 5-layer glow, rounded/tapered left end (no hard block overhang), organic tear jag, and no shadowBlur.
+  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with restrained 5-layer metallic/subtle-blue glow (not overpowering neon), rounded/tapered left end, organic tear jag, and no shadowBlur.
   effects.tearLine(seam, 0.5, 1, { showTip: true });
   assert.ok(strokes.length >= 5, "tearLine draws 5 layered glow strokes");
   assert.ok(strokes.some((s) => s.style === "#007AFF"));
   assert.ok(strokes.some((s) => s.style === "#FFFFFF"));
   const maxLw = Math.max(...strokes.map((s) => s.lw));
-  assert.ok(maxLw >= 12 && maxLw <= 19, "outer glow stays refined rather than overly thick, got " + maxLw);
+  assert.ok(maxLw >= 5 && maxLw <= 10, "outer glow stays slim and restrained so foil interior reads clearly, got " + maxLw);
+  assert.ok(strokes[0].alpha <= 0.12, "outer blue halo stays subtle instead of overpowering neon, got " + strokes[0].alpha);
   // Outer glow strokes inset further from the left edge than the core to eliminate hard vertical block overhang.
   assert.ok(strokes[0].pts[0][0] > strokes[strokes.length - 1].pts[0][0], "outer glow tapers inside left seam edge");
   assert.ok(arcs.length >= 2, "tear tip emits sparkling particles");
@@ -1486,9 +1487,15 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
   }
 });
 
-test("packet-surface.interior is self-contained and renders metallic silver foil inner wall, crinkles, and front cut-edge for full and partial tears", () => {
+test("packet-surface.interior is self-contained and renders neutral crinkled silver foil inner wall, jagged torn edges, and front cut-edge thickness for full and partial tears", () => {
   const surface = require("../game/js/packet-surface.js");
   const isolated = vm.runInNewContext("(" + surface.interior.toString() + ")");
+  function hexRgb(hex) {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
   function makeCtx(minimal) {
     const ops = [];
     const stopsList = [];
@@ -1528,15 +1535,33 @@ test("packet-surface.interior is self-contained and renders metallic silver foil
   assert.equal(zero.ops.length, 0);
   assert.equal(zero.c.globalAlpha, 0.85);
 
-  // Full mouth: metallic silver stops, crinkle highlights, and bright silver cut-edge rim.
+  // Full mouth: neutral medium-gray metallic stops (low blue tint), dark creases, white specular streaks, jagged torn edges, and wide rear wall.
   const full = makeCtx(false);
   isolated(full.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1);
   assert.equal(full.c.globalAlpha, 0.85);
   const allStopColors = full.stopsList.flatMap((g) => g.stops.map((s) => s[1]));
-  assert.ok(allStopColors.includes("#eef3fa") && allStopColors.includes("#fbfdff"), "rear silver wall has bright metallic silver highlights");
-  assert.ok(allStopColors.includes("#f7faff"), "front cut-edge uses bright metallic silver gradient");
-  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 4, "silver foil inner wall draws fine crinkle highlight facets");
-  assert.ok(full.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(248,252,255,0.95)"), "front silver cut-edge draws bright ridge stroke");
+  const hexStops = allStopColors.map(hexRgb).filter(Boolean);
+  assert.ok(hexStops.length >= 16, "foil gradients define rich multi-band metallic stops");
+  for (const [r, g, b] of hexStops) {
+    assert.ok(b - r <= 12, `foil stop rgb(${r},${g},${b}) must stay neutral silver without heavy blue tint`);
+  }
+  const avgLum = hexStops.reduce((acc, [r, g, b]) => acc + (r + g + b) / 3, 0) / hexStops.length;
+  assert.ok(avgLum >= 95 && avgLum <= 170, `foil base average luminance stays neutral medium gray, got ${avgLum.toFixed(1)}`);
+  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 6, "silver foil draws crisp white specular streaks");
+  assert.ok(full.ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(24,26,30,") || (op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(26,28,32,"))).length >= 6, "silver foil draws deep dark-gray crinkle creases");
+  assert.ok(full.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(244,246,248,0.92)"), "front silver jagged cut-edge draws bright ridge stroke");
+
+  // Rear back wall rises generously (>= 18 design units above seamY=20) with jagged irregular top teeth.
+  const backFull = makeCtx(false);
+  isolated(backFull.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "back", tearP: 1, open: 1 });
+  const backLineYs = backFull.ops.filter((op) => op[0] === "lineTo" && op[1] > 10 && op[1] < 150).map((op) => op[2]);
+  assert.ok(Math.min(...backLineYs) <= 2.0, `rear silver inner wall rises high above seamY=20 for clear readability, got minY=${Math.min(...backLineYs)}`);
+
+  // Front lip traces organic irregular jagged tear teeth along seamY=20 (both above and below seamY).
+  const frontFull = makeCtx(false);
+  isolated(frontFull.c, { x: 0, y: 0, w: 149, h: 40 }, pack.SERIES[0], 1, { part: "front", tearP: 1, open: 1 });
+  const frontTopPts = frontFull.ops.filter((op) => op[0] === "lineTo" && op[2] >= 16 && op[2] <= 22.5);
+  assert.ok(frontTopPts.some((op) => op[2] < 19.2) && frontTopPts.some((op) => op[2] > 20.1), "front torn foil lip has organic jagged height variation around seamY");
 
   // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [6.2, ~80].
   const partRight = makeCtx(false);
@@ -1704,6 +1729,114 @@ test("both PAG and Canvas paths render silver foil pouch interior during drag an
   }));
   assert.equal(log.filter((e) => e.kind === "interior").length, 0);
   assert.equal(ctx.globalAlpha, 0.9);
+});
+
+test("torn strip curls wide neutral-gray aluminum underside during drag, flips onto full foil back in-frame, and Canvas body clips jagged tear edge", () => {
+  const layout = require("../game/js/layout.js");
+  const tearTemplate = require("../game/js/pag-tear-template.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+  const ops = [];
+  const gradientStops = [];
+  const saved = [];
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    save() { saved.push(this.globalAlpha); },
+    restore() { this.globalAlpha = saved.pop(); },
+    translate() {},
+    rotate() {},
+    transform() {},
+    scale() {},
+    beginPath() {},
+    moveTo(...a) { ops.push(["moveTo", ...a]); },
+    lineTo(...a) { ops.push(["lineTo", ...a]); },
+    quadraticCurveTo(...a) { ops.push(["quad", ...a]); },
+    closePath() {},
+    clip() {},
+    rect() {},
+    fillRect() {},
+    stroke() { ops.push(["stroke", this.strokeStyle, this.lineWidth]); },
+    fill() { ops.push(["fill", this.fillStyle]); },
+    createLinearGradient: () => {
+      const stops = [];
+      gradientStops.push(stops);
+      return { addColorStop: (p, col) => stops.push([p, col]) };
+    },
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": {
+      getCtx: () => ctx,
+      text: noop,
+      image: () => false,
+      fillGradientRect: noop,
+      gradient: (x0, y0, x1, y1, stops) => { gradientStops.push(stops); return {}; },
+    },
+    "./theme.js": { bodyBright: "#000" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null, cardBack: () => null },
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop, tearLine: noop, tearFlash: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": { paint: () => true },
+    "./pag-tear-template.js": tearTemplate,
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: noop,
+      interior: noop,
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": tearFlight,
+    "./role-lines.js": require("../game/js/role-lines.js"),
+    "./cardface.js": { paint: noop },
+  });
+
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const packet = pack.tearRect(layout.contentTop(vp), vp);
+  const seamY = packet.y + packetSurface.SEAM * packet.h / packetSurface.HEIGHT;
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
+
+  // 1. Drag peel at p = 0.65: lifts strip high, curls wide neutral-gray aluminum underside with dark creases + white streaks, and clips Canvas body with jagged tear edge.
+  const dragPose = packview.tearStripPose(packet, 0.65, 1, 0, false, 5.2, false);
+  assert.ok(dragPose.curl >= 0.34, "drag peel curls deeply enough to expose wide foil underside, got " + dragPose.curl);
+  ops.length = 0; gradientStops.length = 0;
+  animation.withTime(BASE + 120, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tear", series: "joy", p: 0.65, doneAt: 0, tearDirection: 1, tilt: 5.2 },
+  }));
+  const bodyJagLines = ops.filter((op) => op[0] === "lineTo" && op[1] > packet.x + 2 && op[1] < packet.x + packet.w - 2 && Math.abs(op[2] - seamY) < 6);
+  assert.ok(bodyJagLines.some((op) => op[2] < seamY - 0.5) && bodyJagLines.some((op) => op[2] > seamY + 0.5), "Canvas packet body clips along irregular jagged tear edge");
+  assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(10,12,18,0.62)"), "curled foil underside casts dark fold shadow onto strip front");
+  assert.ok(ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(24,26,30,")).length >= 4, "curled foil underside draws dark charcoal crinkle creases");
+  assert.ok(ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(255,255,255,")).length >= 3, "curled foil underside draws crisp white specular streaks");
+  const hexStops = gradientStops.flat().map((s) => s[1]).filter((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
+  assert.ok(hexStops.length >= 6);
+  for (const hex of hexStops) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, b = n & 255;
+    assert.ok(b - r <= 12, `strip foil stop ${hex} must stay neutral gray without blue cast`);
+  }
+
+  // 2. Post-tear mid-flight (380ms & 460ms): strip flips promptly onto full foil back inside viewport with dark outline for white-bg readability.
+  const pose380 = packview.tearStripPose(packet, 1, 1, 380, true, 8, false);
+  const pose460 = packview.tearStripPose(packet, 1, 1, 460, true, 8, false);
+  assert.equal(pose380.back, true, "strip flips to silver foil back early enough to read clearly inside viewport");
+  assert.equal(pose460.back, true);
+  assert.ok(pose460.scaleY >= 0.70, "flipped silver foil back opens wide inside viewport, got scaleY=" + pose460.scaleY);
+  ops.length = 0;
+  animation.withTime(BASE + 500 + 460, () => packview.render(vp, {
+    offer,
+    anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 500, finishMode: "pag", finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
+  }));
+  assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(36,38,44,0.68)"), "flipped foil back strokes dark outer contour for white-background readability");
 });
 
 

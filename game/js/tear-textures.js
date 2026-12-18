@@ -43,29 +43,57 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
   }
   c.clearRect(0,0,width,height);
   if (name === 'packet-body') {
-    // Straight horizontal tear line, no jagged edge.
-    c.save(); c.beginPath(); c.moveTo(0,seam);
-    c.lineTo(packetWidth,seam);
-    c.lineTo(packetWidth,packetHeight);c.lineTo(0,packetHeight);c.closePath();c.clip();packetArtwork();
-    // Exposed laminated silver aluminum foil inner-layer thickness edge along the tear cut.
+    // Organic irregular jagged foil tear contour aligned with interior() front lip.
+    var frontJag = [0, -0.34, 0.64, -0.76, 0.45, -0.52, 0.88, -0.38, 0.68, -0.86, 0.32, -0.60, 0.82, -0.44, 0.56, -0.72, 0.40, -0.28, 0];
+    var jagSteps = frontJag.length - 1;
+    function jagY(i) {
+      var t = i / jagSteps;
+      var pinch = Math.min(1, t * 6, (1 - t) * 6);
+      return seam + frontJag[i] * 1.55 * pinch;
+    }
+    c.save(); c.beginPath(); c.moveTo(0, seam);
+    for (var ji = 1; ji < jagSteps; ji++) c.lineTo(packetWidth * (ji / jagSteps), jagY(ji));
+    c.lineTo(packetWidth, seam);
+    c.lineTo(packetWidth, packetHeight); c.lineTo(0, packetHeight); c.closePath(); c.clip(); packetArtwork();
+    // Dark laminate contact shadow under the exposed silver inner-layer cut edge.
+    c.beginPath(); c.moveTo(0, seam + 3.2);
+    for (var si = 1; si < jagSteps; si++) c.lineTo(packetWidth * (si / jagSteps), jagY(si) + 3.4);
+    c.lineTo(packetWidth, seam + 3.2);
+    c.strokeStyle = 'rgba(10,11,16,0.72)'; c.lineWidth = 2.0; c.stroke();
+    // Exposed neutral medium-gray aluminum foil inner-layer thickness band following the jagged tear.
+    c.save();
+    c.beginPath(); c.moveTo(0, seam - 0.5);
+    for (var ei = 1; ei < jagSteps; ei++) c.lineTo(packetWidth * (ei / jagSteps), jagY(ei) - 0.3);
+    c.lineTo(packetWidth, seam - 0.5);
+    c.lineTo(packetWidth, seam + 2.8);
+    for (var bi = jagSteps - 1; bi >= 1; bi--) c.lineTo(packetWidth * (bi / jagSteps), jagY(bi) + 3.0);
+    c.lineTo(0, seam + 2.8); c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
-      cutEdge.addColorStop(0.00, '#78849a');
-      cutEdge.addColorStop(0.15, '#dbe3f0');
-      cutEdge.addColorStop(0.34, '#aab6ca');
-      cutEdge.addColorStop(0.52, '#f6f9ff');
-      cutEdge.addColorStop(0.70, '#b6c2d5');
-      cutEdge.addColorStop(0.86, '#e2eaf5');
-      cutEdge.addColorStop(1.00, '#707b91');
+      cutEdge.addColorStop(0.00, '#46494f');
+      cutEdge.addColorStop(0.14, '#9a9ea5');
+      cutEdge.addColorStop(0.28, '#5f636a');
+      cutEdge.addColorStop(0.44, '#cfd3d8');
+      cutEdge.addColorStop(0.58, '#6c7077');
+      cutEdge.addColorStop(0.74, '#bcc0c6');
+      cutEdge.addColorStop(0.88, '#8d9198');
+      cutEdge.addColorStop(1.00, '#42454b');
       c.fillStyle = cutEdge;
     } else {
-      c.fillStyle = '#cfd9e8';
+      c.fillStyle = '#9a9ea5';
     }
-    c.fillRect(0, seam, packetWidth, 1.9);
-    c.fillStyle = 'rgba(250,253,255,0.88)';
-    c.fillRect(0, seam, packetWidth, 0.65);
-    c.fillStyle = 'rgba(10,9,24,0.56)';
-    c.fillRect(0, seam + 1.9, packetWidth, 1.0);
+    c.fill(); c.clip();
+    // Subtle dark crinkle creases and crisp white specular streaks along the cut thickness.
+    c.fillStyle = 'rgba(24,26,30,0.44)';
+    c.fillRect(22, seam - 2, 7, 7); c.fillRect(62, seam - 2, 8, 7); c.fillRect(102, seam - 2, 7, 7);
+    c.fillStyle = 'rgba(255,255,255,0.68)';
+    c.fillRect(36, seam - 2, 5, 7); c.fillRect(78, seam - 2, 6, 7); c.fillRect(114, seam - 2, 5, 7);
+    c.restore();
+    // Crisp neutral-silver cut-edge highlight tracing the jagged top edge.
+    c.beginPath(); c.moveTo(0, seam + 0.3);
+    for (var hi = 1; hi < jagSteps; hi++) c.lineTo(packetWidth * (hi / jagSteps), jagY(hi) + 0.55);
+    c.lineTo(packetWidth, seam + 0.3);
+    c.strokeStyle = 'rgba(244,246,248,0.90)'; c.lineWidth = 0.85; c.stroke();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;
@@ -75,10 +103,10 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     packetArtwork();
     c.restore();
     if(fold){
-      var g=c.createLinearGradient(0,seam-10,0,seam+12);g.addColorStop(0,'rgba(248,252,255,0)');g.addColorStop(.28,'rgba(222,230,242,.74)');g.addColorStop(.64,'rgba(156,168,188,.68)');g.addColorStop(1,'rgba(88,98,118,.42)');
-      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*12,packetWidth,seam);
+      var g=c.createLinearGradient(0,seam-14,0,seam+12);g.addColorStop(0,'rgba(220,224,228,0)');g.addColorStop(.26,'rgba(168,172,178,.86)');g.addColorStop(.60,'rgba(116,120,126,.88)');g.addColorStop(1,'rgba(68,72,78,.72)');
+      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*16,packetWidth,seam);
       c.quadraticCurveTo(82,seam+9-fold*4,0,seam);c.fillStyle=g;c.fill();
-      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*12,packetWidth,seam);c.strokeStyle='rgba(248,252,255,.52)';c.lineWidth=.8;c.stroke();
+      c.beginPath();c.moveTo(0,seam);c.quadraticCurveTo(72,seam-fold*16,packetWidth,seam);c.strokeStyle='rgba(240,242,245,.72)';c.lineWidth=.85;c.stroke();
     }
   } else if(name==='series-glow') {
     c.save();c.translate(width/2,height/2);c.scale(1,height/width);
@@ -86,12 +114,12 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     c.fillStyle=glow;c.fillRect(-width/2,-width/2,width,width);c.restore();
   } else if(name==='packet-mouth') {
     if(interiorPainter)interiorPainter(c,{x:0,y:0,w:width,h:height},series,1,{part:'front'});
-    else { c.fillStyle='rgba(208,218,234,.92)';round(6,height/2-1,width-12,4,2);c.fill(); }
+    else { c.fillStyle='rgba(154,158,165,.92)';round(6,height/2-1,width-12,5,2);c.fill(); }
   } else if(name==='card-back') {
     c.save();round(1,1,width-2,height-2,9);c.clip();cardBackArt(width,height);c.restore();
 
   } else if(name==='fiber') {
-    c.strokeStyle='rgba(232,240,252,.56)';c.lineWidth=.75;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
+    c.strokeStyle='rgba(184,188,194,.62)';c.lineWidth=.8;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
   } else throw new Error('Unknown PAG tear texture: '+name);
 }
 module.exports = {paint:paint};
