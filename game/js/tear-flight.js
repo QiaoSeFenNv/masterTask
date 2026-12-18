@@ -49,10 +49,10 @@ function sample(flight,p,rectangle){
   var maxInsideY=packetRect.y+packetRect.h-fitHalfH-6;
   var originBaseY=Math.min(maxInsideY,Math.max(hoverY+46,seamLocalY+fitHalfH+14));
   // Distinct 9-card 3D stack thickness offset (wide right & top layered pitch so all 9 individual cards are clearly countable).
-  var stackStep=0.65+0.35*slide;
-  var stackOffX=fromFront*3.15*stackStep;
-  var stackOffY=-fromFront*2.00*stackStep;
-  var originX=cx+fromFront*1.55;
+  var stackStep=0.82+0.18*slide;
+  var stackOffX=fromFront*4.50*stackStep;
+  var stackOffY=-fromFront*2.95*stackStep;
+  var originX=cx+fromFront*3.10;
   var stackX=pack.RING.cx+stackOffX;
   var stackY=hoverY+stackOffY;
   var originY=originBaseY+stackOffY;

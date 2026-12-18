@@ -45,14 +45,14 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
   if (name === 'packet-body') {
     // Non-uniform irregular foil tear fracture aligned 1:1 with packet-surface.interior & packview.
     var frontFracture = [
-      [0.000,  0.00], [0.024,  0.14], [0.052,  0.48], [0.068,  0.20],
-      [0.118, -0.60], [0.146, -0.32], [0.165, -0.82], [0.212,  0.18],
-      [0.268,  0.34], [0.294,  0.94], [0.316,  0.12], [0.362, -0.20],
-      [0.398, -0.86], [0.422, -0.24], [0.478, -0.44], [0.515,  0.66],
-      [0.542,  0.90], [0.568,  0.22], [0.628, -0.14], [0.654, -0.70],
-      [0.682, -0.96], [0.714, -0.20], [0.768,  0.50], [0.796,  0.78],
-      [0.822,  0.16], [0.874, -0.48], [0.908, -0.74], [0.934, -0.16],
-      [0.968,  0.28], [1.000,  0.00]
+      [0.000,  0.00], [0.028,  0.22], [0.056,  0.64], [0.074,  0.14],
+      [0.128, -0.42], [0.151, -0.88], [0.172, -0.22], [0.226,  0.10],
+      [0.258,  0.76], [0.281,  0.92], [0.304,  0.08], [0.376, -0.34],
+      [0.402, -0.90], [0.428, -0.18], [0.494,  0.46], [0.522,  0.86],
+      [0.548,  0.20], [0.586, -0.52], [0.648, -0.16], [0.674, -0.94],
+      [0.706, -0.24], [0.764,  0.58], [0.790,  0.80], [0.818,  0.12],
+      [0.882, -0.68], [0.910, -0.38], [0.946,  0.34], [0.974,  0.14],
+      [1.000,  0.00]
     ];
     var fLen = frontFracture.length;
     function jagY(i) {
@@ -82,30 +82,26 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     c.lineTo(0, seam + 0.72); c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
-      cutEdge.addColorStop(0.00, '#505359');
-      cutEdge.addColorStop(0.14, '#8c9097');
-      cutEdge.addColorStop(0.28, '#73777e');
-      cutEdge.addColorStop(0.44, '#b5b9bf');
-      cutEdge.addColorStop(0.58, '#81858c');
-      cutEdge.addColorStop(0.74, '#a8acb2');
-      cutEdge.addColorStop(0.88, '#777b82');
-      cutEdge.addColorStop(1.00, '#4c4f55');
+      cutEdge.addColorStop(0.00, '#55585e');
+      cutEdge.addColorStop(0.18, '#90949b');
+      cutEdge.addColorStop(0.39, '#b2b6bc');
+      cutEdge.addColorStop(0.61, '#84888f');
+      cutEdge.addColorStop(0.83, '#a4a8ae');
+      cutEdge.addColorStop(1.00, '#505359');
       c.fillStyle = cutEdge;
     } else {
       c.fillStyle = '#8e9299';
     }
     c.fill(); c.clip();
-    // Delicate curved flexible-foil micro-wrinkle ticks along the jagged cut rim (zero sharp crystal triangles).
+    // Irregular oblique micro-crinkle ticks clustered near torn snags (zero equally-spaced vertical lines).
     var cutLines = [
-      [11, -1.6, 13, 0.8, 10, 3.0],
-      [24, -1.4, 22, 0.9, 25, 3.0],
-      [38, -1.6, 40, 0.8, 37, 3.0],
-      [53, -1.5, 51, 0.9, 54, 3.0],
-      [68, -1.6, 70, 0.8, 67, 3.0],
-      [84, -1.4, 82, 0.9, 85, 3.0],
-      [100, -1.6, 102, 0.8, 99, 3.0],
-      [116, -1.5, 114, 0.9, 117, 3.0],
-      [128, -1.5, 130, 0.8, 127, 3.0]
+      [8, -1.2, 14, 0.5, 19, 2.2],
+      [21, 0.6, 26, -0.4, 30, 1.8],
+      [35, -1.0, 41, 0.4, 48, 1.9],
+      [62, -0.8, 56, 0.7, 51, 2.1],
+      [74, -1.1, 82, 0.3, 88, 2.0],
+      [105, -0.9, 98, 0.6, 93, 2.2],
+      [117, -1.0, 123, 0.5, 130, 2.1]
     ];
     for (var cfi = 0; cfi < cutLines.length; cfi++) {
       var cl = cutLines[cfi];
@@ -113,15 +109,15 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
       c.moveTo(cl[0], seam + cl[1]);
       if (typeof c.quadraticCurveTo === 'function') c.quadraticCurveTo(cl[2], seam + cl[3], cl[4], seam + cl[5]);
       else c.lineTo(cl[4], seam + cl[5]);
-      c.strokeStyle = 'rgba(26,28,33,0.30)';
-      c.lineWidth = 0.65;
+      c.strokeStyle = 'rgba(26,28,33,0.22)';
+      c.lineWidth = 0.58;
       c.stroke();
       c.beginPath();
-      c.moveTo(cl[0] + 0.6, seam + cl[1] - 0.15);
-      if (typeof c.quadraticCurveTo === 'function') c.quadraticCurveTo(cl[2] + 0.6, seam + cl[3] - 0.15, cl[4] + 0.6, seam + cl[5] - 0.15);
-      else c.lineTo(cl[4] + 0.6, seam + cl[5] - 0.15);
-      c.strokeStyle = 'rgba(246,248,252,0.36)';
-      c.lineWidth = 0.45;
+      c.moveTo(cl[0] + 0.5, seam + cl[1] - 0.35);
+      if (typeof c.quadraticCurveTo === 'function') c.quadraticCurveTo(cl[2] + 0.5, seam + cl[3] - 0.35, cl[4] + 0.5, seam + cl[5] - 0.35);
+      else c.lineTo(cl[4] + 0.5, seam + cl[5] - 0.35);
+      c.strokeStyle = 'rgba(246,248,252,0.28)';
+      c.lineWidth = 0.42;
       c.stroke();
     }
     c.restore();

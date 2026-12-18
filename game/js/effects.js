@@ -5,9 +5,9 @@ var MAX_PARTICLES = 24;
 var TAU = Math.PI * 2;
 var SWEEP_STOPS = [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.52)"], [1, "rgba(255,255,255,0)"]];
 var TEAR_TIP_STOPS = [
-  [0, "rgba(255,255,255,0.88)"],
-  [0.28, "rgba(214,228,242,0.52)"],
-  [0.62, "rgba(92,162,224,0.18)"],
+  [0, "rgba(232,238,246,0.40)"],
+  [0.34, "rgba(182,208,234,0.24)"],
+  [0.68, "rgba(92,162,224,0.10)"],
   [1, "rgba(0,122,255,0)"],
 ];
 var TEAR_FLASH_FLARE_STOPS = [
@@ -25,14 +25,14 @@ var TEAR_FLASH_HALO_STOPS = [
 ];
 // 沿撕口归一化的非均匀不规则撕裂折线（[u, dy]，与 packet-surface / packview 撕裂锯齿同步，零每帧分配）。
 var TEAR_LINE_JAG = [
-  [0.000,  0.00], [0.024,  0.14], [0.052,  0.48], [0.068,  0.20],
-  [0.118, -0.60], [0.146, -0.32], [0.165, -0.82], [0.212,  0.18],
-  [0.268,  0.34], [0.294,  0.94], [0.316,  0.12], [0.362, -0.20],
-  [0.398, -0.86], [0.422, -0.24], [0.478, -0.44], [0.515,  0.66],
-  [0.542,  0.90], [0.568,  0.22], [0.628, -0.14], [0.654, -0.70],
-  [0.682, -0.96], [0.714, -0.20], [0.768,  0.50], [0.796,  0.78],
-  [0.822,  0.16], [0.874, -0.48], [0.908, -0.74], [0.934, -0.16],
-  [0.968,  0.28], [1.000,  0.00],
+  [0.000,  0.00], [0.028,  0.22], [0.056,  0.64], [0.074,  0.14],
+  [0.128, -0.42], [0.151, -0.88], [0.172, -0.22], [0.226,  0.10],
+  [0.258,  0.76], [0.281,  0.92], [0.304,  0.08], [0.376, -0.34],
+  [0.402, -0.90], [0.428, -0.18], [0.494,  0.46], [0.522,  0.86],
+  [0.548,  0.20], [0.586, -0.52], [0.648, -0.16], [0.674, -0.94],
+  [0.706, -0.24], [0.764,  0.58], [0.790,  0.80], [0.818,  0.12],
+  [0.882, -0.68], [0.910, -0.38], [0.946,  0.34], [0.974,  0.14],
+  [1.000,  0.00],
 ];
 // 撕裂前沿飞溅微粒：[backPx, offY, radius, colorKind]
 var TEAR_TIP_SPARKS = [
@@ -373,39 +373,39 @@ function tearLine(seam, p, direction, options) {
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
   c.stroke();
   // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
-  c.globalAlpha = Math.min(1, baseAlpha * (0.16 + 0.06 * progress));
-  c.strokeStyle = "#B8C0CA";
-  c.lineWidth = (0.64 + 0.16 * progress) * s;
+  c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
+  c.strokeStyle = "#AEB6C0";
+  c.lineWidth = (0.58 + 0.14 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
-  // 5. 极细裂芯亮丝（克制不发白）
-  c.globalAlpha = Math.min(1, baseAlpha * (0.20 + 0.08 * progress));
+  // 5. 极细裂芯微芒（克制不发白，避免撕裂点亮白缺口）
+  c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
   c.strokeStyle = "#FFFFFF";
-  c.lineWidth = (0.36 + 0.12 * progress) * s;
+  c.lineWidth = (0.32 + 0.10 * progress) * s;
   traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
   c.stroke();
 
-  // 6. 划动前沿克制银白撕裂火花 + 细碎微粒（点缀裂口点，不遮盖银箔与折边）
+  // 6. 划动前沿克制冷银微光与细碎微粒（无亮白大缺口光斑，不遮盖咬合撕边）
   if (showTip && !reduced) {
     var tipY = y + tearJagAt((tearX - seam.x) / seam.w) * jagAmp;
-    c.globalAlpha = baseAlpha * 0.72;
-    fillRadialUnit(c, tearX, tipY, (10 + 5 * progress) * s, (7 + 3 * progress) * s, TEAR_TIP_STOPS, 1);
-    var tipR = (3.6 + 2.0 * progress) * s;
-    c.globalAlpha = Math.min(1, baseAlpha * 0.44);
+    c.globalAlpha = baseAlpha * 0.42;
+    fillRadialUnit(c, tearX, tipY, (5.5 + 2.5 * progress) * s, (4.0 + 1.8 * progress) * s, TEAR_TIP_STOPS, 1);
+    var tipR = (2.2 + 1.1 * progress) * s;
+    c.globalAlpha = Math.min(1, baseAlpha * 0.28);
     c.fillStyle = "#9AC8E8";
-    paintStar4(c, tearX, tipY, tipR * 1.35, tipR * 0.95, Math.max(0.7, tipR * 0.25));
-    c.globalAlpha = Math.min(1, baseAlpha * 0.78);
-    c.fillStyle = "#FFFFFF";
-    paintStar4(c, tearX, tipY, tipR * 0.95, tipR * 0.72, Math.max(0.55, tipR * 0.20));
+    paintStar4(c, tearX, tipY, tipR * 1.25, tipR * 0.85, Math.max(0.5, tipR * 0.22));
+    c.globalAlpha = Math.min(1, baseAlpha * 0.36);
+    c.fillStyle = "#DCE6F0";
+    paintStar4(c, tearX, tipY, tipR * 0.82, tipR * 0.60, Math.max(0.4, tipR * 0.18));
     for (var ti = 0; ti < TEAR_TIP_SPARKS.length; ti++) {
       var tsp = TEAR_TIP_SPARKS[ti];
       var jitter = Math.sin(progress * 26 + ti * 2.1);
       var sx = tearX - dir * (tsp[0] + jitter * 3) * s;
       if (sx < minX || sx > maxX) continue;
       var sy = tipY + (tsp[1] + Math.cos(progress * 22 + ti * 1.7) * 2.5) * s;
-      var sr = tsp[2] * (0.58 + 0.22 * progress) * s;
-      c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.68 : 0.48));
-      c.fillStyle = tsp[3] === 0 ? "#FFFFFF" : "#C6D8E8";
+      var sr = tsp[2] * (0.48 + 0.18 * progress) * s;
+      c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.44 : 0.32));
+      c.fillStyle = tsp[3] === 0 ? "#E6ECF2" : "#B6CCE0";
       c.beginPath();
       c.arc(sx, sy, sr, 0, TAU);
       c.fill();
