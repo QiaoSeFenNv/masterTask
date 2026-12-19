@@ -1284,9 +1284,9 @@ test("packet-surface paint stays self-contained, uncropped horizontally, and car
   assert.ok(frontTexts.includes("随机抽 1 张 · 当天有效"));
   // Clean 1px gold seal lines count stays 2.
   assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[4] === 1).length, 2);
-  // Cover artwork speckle cleanup radial overlays + clean champagne-gold starlight accents.
-  assert.ok(front.ops.filter((op) => op[0] === "fillRect" && op[1] === -1 && op[3] === 2).length >= 5, "cover print applies soft radial indigo speckle cleanup around archway");
-  assert.ok(front.ops.filter((op) => op[0] === "closePath").length >= 10, "cover print preserves clean starlight accents after quieting speckles");
+  // Cover artwork speckle cleanup radial overlays + targeted side noise masks + clean champagne-gold starlight accents.
+  assert.ok(front.ops.filter((op) => op[0] === "fillRect" && op[1] === -1 && op[3] === 2).length >= 10, "cover print applies soft radial indigo speckle cleanup and targeted side noise masks around archway");
+  assert.ok(front.ops.filter((op) => op[0] === "closePath").length >= 16, "cover print preserves clean starlight accents after quieting side noise");
 
   // materialOnly stays text-free and clean (zero corner crease smudges or bright side brush streaks).
   const mat = makeCtx();
@@ -2144,6 +2144,172 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     assert.equal(strokeStyles.includes("rgba(72,58,42,0.46)"), false, `${finishMode} clears stack thickness once unfolded into ring`);
   }
 });
+
+test("mid-tear lifted flap uses continuous affine-sheared slices, silver interior tucks strictly inside flap edge with tapered ends, and archway noise masks stay clear of golden pillars", () => {
+  const layout = require("../game/js/layout.js");
+  const tearTemplate = require("../game/js/pag-tear-template.js");
+  const packetSurface = require("../game/js/packet-surface.js");
+  const tearFlight = require("../game/js/tear-flight.js");
+
+  // 1. Self-contained packetSurface.paint targeted noise masks cover right quadrilateral, right circle, and lower-left speckles strictly outside golden arch pillars (x in [34, 105]).
+  const isolatedPaint = vm.runInNewContext("(" + packetSurface.paint.toString() + ")");
+  const maskEllipses = [];
+  let pStack = [];
+  let pMat = [1, 0, 0, 1, 0, 0];
+  function mul(m, n) {
+    return [
+      m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+      m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+    ];
+  }
+  const paintCtx = new Proxy({
+    globalAlpha: 1,
+    fillStyle: "",
+    save() { pStack.push({ m: pMat.slice(), a: this.globalAlpha }); },
+    restore() { const s = pStack.pop(); pMat = s.m; this.globalAlpha = s.a; },
+    translate(x, y) { pMat = mul(pMat, [1, 0, 0, 1, x, y]); },
+    scale(sx, sy) { pMat = mul(pMat, [sx, 0, 0, sy, 0, 0]); },
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => {
+      const stops = [];
+      return { stops, addColorStop(p, col) { stops.push([p, col]); } };
+    },
+    fillRect(x, y, w, h) {
+      if (x === -1 && y === -1 && w === 2 && h === 2 && this.fillStyle && Array.isArray(this.fillStyle.stops) && this.fillStyle.stops.length === 4) {
+        maskEllipses.push({ cx: pMat[4], cy: pMat[5], rx: Math.abs(pMat[0]), ry: Math.abs(pMat[3]), stops: this.fillStyle.stops });
+      }
+    },
+    measureText: (s) => ({ width: String(s).length * 6 }),
+  }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  isolatedPaint(paintCtx, { width: 900, height: 1350 }, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
+  assert.equal(maskEllipses.length, 5, "expected 5 targeted dense-core deep-indigo noise masks");
+  for (const m of maskEllipses) {
+    assert.ok(m.cx + m.rx <= 34.2 || m.cx - m.rx >= 105.0, `noise mask (${m.cx.toFixed(1)}±${m.rx.toFixed(1)}) must stay strictly outside golden arch pillars [34, 105]`);
+  }
+  assert.ok(maskEllipses.some((m) => m.cx > 110 && m.cy > 78 && m.cy < 89), "cleans right pale quadrilateral blotch");
+  assert.ok(maskEllipses.some((m) => m.cx > 108 && m.cy > 114 && m.cy < 124), "cleans right lower circle motif");
+  assert.ok(maskEllipses.filter((m) => m.cx < 32 && m.cy > 130 && m.cy < 166).length >= 3, "cleans lower-left golden speckle spray and clutter");
+
+  // 2. Mid-tear lifted strip continuous affine-sheared slices (< 0.1px C0 step error) + silver interior tucked strictly inside lifted flap free edge with round-cap tapered ends.
+  let mStack = [];
+  let cMat = [1, 0, 0, 1, 0, 0];
+  function mapPt(m, x, y) { return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
+  const sliceDraws = [];
+  const intFills = [];
+  const intStrokes = [];
+  let intTag = "";
+  let intClipDepth = 0;
+  let curPath = [];
+  let lastClip = null;
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
+    save() { mStack.push({ m: cMat.slice(), a: this.globalAlpha, cl: intClipDepth, clip: lastClip }); },
+    restore() { const s = mStack.pop(); cMat = s.m; this.globalAlpha = s.a; intClipDepth = s.cl; lastClip = s.clip; },
+    translate(x, y) { cMat = mul(cMat, [1, 0, 0, 1, x, y]); },
+    rotate(r) { const co = Math.cos(r), si = Math.sin(r); cMat = mul(cMat, [co, si, -si, co, 0, 0]); },
+    scale(sx, sy) { cMat = mul(cMat, [sx, 0, 0, sy, 0, 0]); },
+    transform(a, b, c, d, e, f) { cMat = mul(cMat, [a, b, c, d, e, f]); },
+    beginPath() { curPath = []; },
+    moveTo(x, y) { curPath.push(["M", ...mapPt(cMat, x, y)]); },
+    lineTo(x, y) { curPath.push(["L", ...mapPt(cMat, x, y)]); },
+    quadraticCurveTo(cx, cy, x, y) { curPath.push(["Q", ...mapPt(cMat, cx, cy), ...mapPt(cMat, x, y)]); },
+    rect(x, y, w, h) { lastClip = [x, y, w, h, cMat.slice()]; },
+    closePath() {},
+    clip() { if (intTag) intClipDepth++; },
+    fill() { if (intTag) intFills.push({ tag: intTag, pts: curPath.slice() }); },
+    fillRect() {},
+    stroke() { if (intTag && intClipDepth <= 1) intStrokes.push({ tag: intTag, cap: this.lineCap, pts: curPath.slice() }); },
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  };
+  const noop = () => {};
+  const packview = loadModule("game/js/packview.js", {
+    "./draw.js": { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop, gradient: () => ({}) },
+    "./theme.js": { bodyBright: "#000" },
+    "./layout.js": layout,
+    "./pack.js": pack,
+    "./assets.js": { pack: () => null, cardBack: () => null },
+    "./animation.js": animation,
+    "./effects.js": { halo: noop, sweep: noop, burst: noop, tearLine: noop, tearFlash: noop },
+    "./pag-reveal.js": { paint: () => false },
+    "./pag-tear.js": { paint: () => true },
+    "./pag-tear-template.js": tearTemplate,
+    "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
+    "./packet-surface.js": {
+      WIDTH: packetSurface.WIDTH,
+      HEIGHT: packetSurface.HEIGHT,
+      SEAM: packetSurface.SEAM,
+      DISPLAY_H: packetSurface.DISPLAY_H,
+      draw: (c, img, rect, s, opts) => {
+        if (!opts || !opts.shadowOnly) sliceDraws.push({ mat: cMat.slice(), clip: lastClip });
+      },
+      interior: (c, rect, s, op, opts) => {
+        intTag = opts && opts.part || "full";
+        intClipDepth = 0;
+        packetSurface.interior(c, rect, s, op, opts);
+        intTag = "";
+      },
+    },
+    "./pack-motion.js": { reduced: () => false, sample: () => ({ rx: 0, ry: 0, mx: 0.5, my: 0.5, glow: 0 }), leave: noop, reset: noop, busy: () => false },
+    "./tear-flight.js": tearFlight,
+    "./role-lines.js": require("../game/js/role-lines.js"),
+    "./cardface.js": { paint: noop },
+  });
+
+  const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  const packet = pack.tearRect(layout.contentTop(vp), vp);
+  const stageScale = packet.h / packetSurface.HEIGHT;
+  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
+  const goldSrcY = packet.y + 21.24 * stageScale;
+
+  for (const dir of [1, -1]) {
+    for (const p of [0.45, 0.65, 0.80]) {
+      sliceDraws.length = 0; intFills.length = 0; intStrokes.length = 0;
+      animation.withTime(BASE + 120, () => packview.render(vp, {
+        offer,
+        anim: { kind: "tear", series: "joy", p, doneAt: 0, tearDirection: dir, tilt: 0 },
+      }));
+      // First 2 draws are body + untorn seal; lifted flap draws continuous sheared slices.
+      const stripSlices = sliceDraws.slice(2);
+      assert.ok(stripSlices.length >= 16, `dir=${dir} p=${p} uses fine continuous sheared slices`);
+      assert.ok(stripSlices.some((s) => Math.abs(s.mat[1]) > 0.05), `dir=${dir} p=${p} applies vertical affine shear so seal stripes bend continuously without stair-steps`);
+      for (let i = 0; i < stripSlices.length - 1; i++) {
+        const a = stripSlices[i], b = stripSlices[i + 1];
+        const boundaryScreenX = mapPt(b.clip[4], b.clip[0] + 0.25, 0)[0];
+        const srcXa = (boundaryScreenX - a.mat[4]) / a.mat[0];
+        const srcXb = (boundaryScreenX - b.mat[4]) / b.mat[0];
+        const ya = mapPt(a.mat, srcXa, goldSrcY)[1];
+        const yb = mapPt(b.mat, srcXb, goldSrcY)[1];
+        assert.ok(Math.abs(ya - yb) < 0.1, `seal stripe C0 step error at slice ${i} must stay <0.1px, got ${Math.abs(ya - yb).toFixed(4)}`);
+      }
+      // Silver inner layer (both back wall and front burr) stays strictly inside lifted strip free edge, with round caps and pinched zero-thickness front burr tips.
+      const rawSegW = packet.w * p;
+      const freeInset = Math.min(rawSegW * 0.30, (3.8 + 8.4 * p) * stageScale);
+      const botFreeTuck = Math.min((rawSegW - freeInset) * 0.14, 2.2 * stageScale);
+      const stripFreeBotX = dir > 0 ? packet.x + freeInset + botFreeTuck : packet.x + packet.w - freeInset - botFreeTuck;
+      const contourXs = [...intFills, ...intStrokes].flatMap((poly) => poly.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
+      assert.ok(contourXs.length > 0);
+      if (dir > 0) {
+        assert.ok(Math.min(...contourXs) >= stripFreeBotX, `silver interior left end (${Math.min(...contourXs).toFixed(1)}) must stay inside lifted flap edge (${stripFreeBotX.toFixed(1)})`);
+      } else {
+        assert.ok(Math.max(...contourXs) <= stripFreeBotX, `silver interior right end (${Math.max(...contourXs).toFixed(1)}) must stay inside lifted flap edge (${stripFreeBotX.toFixed(1)})`);
+      }
+      assert.ok(intStrokes.length > 0 && intStrokes.every((st) => st.cap === "round"), "silver interior strokes use round caps instead of blunt stacked butt ends");
+      const frontFill = intFills.find((f) => f.tag === "front");
+      assert.ok(frontFill && frontFill.pts.length >= 4);
+      const firstPt = frontFill.pts[0];
+      const lastPt = frontFill.pts[frontFill.pts.length - 1];
+      assert.ok(Math.hypot(firstPt[1] - lastPt[1], firstPt[2] - lastPt[2]) > 0.1, "front burr polygon closes cleanly back to its single pinched start vertex");
+    }
+  }
+});
+
 
 
 
