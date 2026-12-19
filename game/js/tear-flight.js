@@ -48,11 +48,15 @@ function sample(flight,p,rectangle){
   var hoverY=Math.min(pack.RING.cyOff-76,seamLocalY+74);
   var maxInsideY=packetRect.y+packetRect.h-fitHalfH-6;
   var originBaseY=Math.min(maxInsideY,Math.max(hoverY+46,seamLocalY+fitHalfH+14));
-  // Distinct 9-card 3D stack thickness offset (wide right & top layered pitch so all 9 individual cards are clearly countable).
-  var stackStep=0.82+0.18*slide;
-  var stackOffX=fromFront*4.50*stackStep;
-  var stackOffY=-fromFront*2.95*stackStep;
-  var originX=cx+fromFront*3.10;
+  // Centered, proportionate 9-card 3D stack thickness so the full deck stays strictly inside the pouch mouth.
+  var spanCount=Math.max(1,flight.count-1);
+  var midFront=spanCount*0.5;
+  var stackStep=0.84+0.16*slide;
+  var pitchX=Math.min(1.85,(packetRect.w*0.088)/spanCount);
+  var originPitchX=Math.min(1.35,(packetRect.w*0.068)/spanCount);
+  var stackOffX=(fromFront-midFront)*pitchX*stackStep;
+  var stackOffY=-fromFront*1.25*stackStep;
+  var originX=cx+(fromFront-midFront)*originPitchX;
   var stackX=pack.RING.cx+stackOffX;
   var stackY=hoverY+stackOffY;
   var originY=originBaseY+stackOffY;

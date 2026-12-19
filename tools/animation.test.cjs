@@ -680,12 +680,14 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.ok(strokes.length >= 40, "boosted tearFlash emits slit glow, shockwaves, diagonals, and flying light shards");
   assert.ok(fills.length >= 25, "boosted tearFlash emits layered starbursts and star sparks");
   assert.ok(arcs.length >= 50, "boosted tearFlash emits dual shockwaves and 16 flying sparks per frame");
-  // Horizontal white slit glint stays within packet width (no full-screen wash / edge overhang).
+  // Horizontal white slit glint stays within packet width, and sparks stay above/along seam (no downward dust dots on archway).
   for (const st of strokes.filter((s) => s.style === "#FFFFFF")) {
     for (const [px] of st.pts) {
       assert.ok(px >= seam.x && px <= seam.x + seam.w, "flash slit must stay inside packet width, got " + px);
     }
   }
+  const sparkArcs = arcs.filter(([, , r]) => r < 10);
+  assert.ok(sparkArcs.length >= 40 && sparkArcs.every(([, y]) => y <= seam.y + 4), "flash sparks stay above/along seam instead of littering archway below");
   assert.equal(ctx.globalAlpha, 0.85);
   // Only 2 additional cached unit radial gradients (halo + flare) across all flash frames.
   assert.equal(radialCreated, 3);
@@ -1218,10 +1220,12 @@ test("packet-surface paint stays self-contained, uncropped horizontally, and car
   // Clean 1px gold seal lines count stays 2.
   assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[4] === 1).length, 2);
 
-  // materialOnly stays text-free.
+  // materialOnly stays text-free and clean (zero corner crease smudges or bright side brush streaks).
   const mat = makeCtx();
   isolated(mat.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, materialOnly: true, sheen: false });
   assert.equal(mat.ops.filter((op) => op[0] === "fillText").length, 0);
+  // Only face(), plate(), and pouchRim() stroke (zero corner crease smudge strokes).
+  assert.ok(mat.ops.filter((op) => op[0] === "stroke").length <= 5, "materialOnly avoids corner crease smudge strokes");
 
   // Back paints cream seal strip, wax seal, and real editorial copy instead of wireframe placeholders.
   const back = makeCtx();
@@ -1326,8 +1330,9 @@ test("tearStripPose detaches cleanly, flips early to silver back, arcs upper-rig
       assert.ok(Math.abs(Number(launch[k]) - Number(peelEnd[k])) < 1e-9, `handoff mismatch on ${k}: ${launch[k]} vs ${peelEnd[k]}`);
     }
 
-    // Default / right swipe tumbles prominently to the bottom-left (0.7-0.9s), stays fully opaque inside viewport,
-    // flips promptly onto silver foil back (staying silver-back through exit), and exits off left-bottom edge.
+    // Default / right swipe arcs cleanly up and right (never dropping down across the archway or title typography),
+    // flips promptly onto brushed dark-silver foil back inside upper-right viewport, and exits cleanly off right edge.
+    const seamY = packet.y + packet.h * (46.5 / 278);
     let prevX = launch.x;
     let prevRot = launch.rotDeg;
     let sawBackInFrame = false;
@@ -1339,13 +1344,14 @@ test("tearStripPose detaches cleanly, flips early to silver back, arcs upper-rig
       const f = packview.tearStripPose(packet, 1, 1, ms, true, 8, false);
       assert.equal(f.active, true);
       assert.equal(f.offscreen, false);
-      if (ms / flyMs < 0.88) {
+      if (ms / flyMs < 0.85) {
         assert.equal(f.opacity, 1, `strip must stay fully opaque without premature fade at ${ms}ms`);
       } else {
-        assert.ok(f.opacity >= 0.35 && f.opacity <= 1, `strip keeps soft tail opacity near screen edge at ${ms}ms`);
+        assert.ok(f.opacity >= 0.25 && f.opacity <= 1, `strip keeps soft tail opacity near screen edge at ${ms}ms`);
       }
-      assert.ok(f.x < prevX, `strip x must move leftward toward bottom-left at ${ms}ms`);
-      assert.ok(f.rotDeg < prevRot, `strip rotDeg must tumble counter-clockwise at ${ms}ms`);
+      assert.ok(f.x > prevX, `strip x must move rightward along swipe momentum at ${ms}ms`);
+      assert.ok(f.rotDeg > prevRot, `strip rotDeg must rotate smoothly outward at ${ms}ms`);
+      assert.ok(f.y <= seamY + 12, `strip must stay above archway and title instead of dropping across packet at ${ms}ms, got y=${f.y} vs seamY=${seamY}`);
       assert.ok(f.curl >= peelEnd.curl - 1e-9 && f.curl <= 1 + 1e-9);
       assert.ok(f.twist >= peelEnd.twist - 1e-9 && f.twist <= 1 + 1e-9);
       assert.ok(f.scaleY >= 0.44 - 1e-9 && f.scaleY <= 1 + 1e-9);
@@ -1357,58 +1363,44 @@ test("tearStripPose detaches cleanly, flips early to silver back, arcs upper-rig
       prevX = f.x;
       prevRot = f.rotDeg;
     }
-    const atMid = packview.tearStripPose(packet, 1, 1, 450, true, 8, false);
+    const atMid = packview.tearStripPose(packet, 1, 1, 260, true, 8, false);
     const atTail = packview.tearStripPose(packet, 1, 1, flyMs - 60, true, 8, false);
-    assert.ok(atMid.x > 0 && atMid.x < launch.x - 40 && atMid.y > launch.y + 40, `strip tumbles visibly down-left inside frame at 450ms, got (${atMid.x}, ${atMid.y})`);
-    assert.ok(atTail.y > atMid.y + 80 && atTail.droop > 0.7, "strip continues clear downward tumble arc in tail frames");
-    assert.equal(flyMs, 900, "detached strip tumbles out for full 0.9s (900ms)");
-    const at800 = packview.tearStripPose(packet, 1, 1, 800, true, 8, false);
-    assert.equal(at800.active, true);
-    assert.equal(at800.back, true);
-    assert.equal(at800.opacity, 1);
-    const rad800 = at800.rotDeg * Math.PI / 180;
-    const hw800 = at800.w * at800.scaleX / 2;
-    const hh800 = at800.h * at800.scaleY / 2;
-    const maxX800 = Math.max(
-      at800.x - hw800 * Math.cos(rad800) - hh800 * Math.sin(rad800),
-      at800.x + hw800 * Math.cos(rad800) - hh800 * Math.sin(rad800),
-      at800.x + hw800 * Math.cos(rad800) + hh800 * Math.sin(rad800),
-      at800.x - hw800 * Math.cos(rad800) + hh800 * Math.sin(rad800)
-    );
-    assert.ok(maxX800 >= 30, `strip remains visibly inside lower-left viewport at 800ms instead of vanishing early, got maxX=${maxX800.toFixed(1)}`);
-    assert.ok(visibleFrames >= 40, `strip should remain visibly inside viewport for >= 640ms, got ${visibleFrames} frames`);
-    assert.equal(sawBackInFrame, true, "strip should visibly flip over to show silver foil back while inside viewport");
-    assert.equal(stayedBackAfterFlip, true, "strip stays silver-back through its bottom-left tumble exit");
-    assert.equal(sawSkew, true, "strip should carry aerodynamic skew while tumbling");
+    assert.ok(atMid.x > launch.x + 80 && atMid.y < launch.y, `strip arcs cleanly upper-right above mouth at 260ms, got (${atMid.x}, ${atMid.y})`);
+    assert.ok(atTail.y > atMid.y && atTail.droop > 0.7, "strip has a gentle gravity-droop tail after clearing packet");
+    assert.equal(flyMs, 780, "detached strip clears cleanly in 780ms");
+    assert.ok(visibleFrames >= 14, `strip remains visibly inside upper-right viewport while flipping, got ${visibleFrames} frames`);
+    assert.equal(sawBackInFrame, true, "strip should visibly flip over to show brushed foil back while inside viewport");
+    assert.equal(stayedBackAfterFlip, true, "strip stays foil-back through its upper-right exit");
+    assert.equal(sawSkew, true, "strip should carry aerodynamic skew while flying");
 
-    // Fully exits viewport left-bottom edge by flyMs and stops drawing.
+    // Fully exits viewport right edge by flyMs and stops drawing.
     const end = packview.tearStripPose(packet, 1, 1, flyMs, true, 8, false);
     assert.equal(end.active, false);
     assert.equal(end.offscreen, true);
     assert.equal(end.back, true);
-    assert.ok(end.x < -packet.w * 0.45, `strip must exit left edge, got x=${end.x}`);
-    assert.ok(end.y > launch.y + 180, `strip must fall downward toward bottom-left, got y=${end.y}`);
+    assert.ok(end.x > layout.W + packet.w * 0.45, `strip must exit right edge, got x=${end.x}`);
+    assert.ok(end.y <= seamY + 24, `strip stays well clear of lower packet title through exit, got y=${end.y}`);
   }
 
-  // Left swipe mirrors cleanly to bottom-right off right edge.
+  // Left swipe mirrors cleanly to upper-left off left edge.
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
   const packet = pack.tearRect(layout.contentTop(vp), vp);
   const leftStart = packview.tearStripPose(packet, 1, -1, 0, true, -8, false);
-  const leftMid = packview.tearStripPose(packet, 1, -1, 320, true, -8, false);
+  const leftMid = packview.tearStripPose(packet, 1, -1, 260, true, -8, false);
   const leftEnd = packview.tearStripPose(packet, 1, -1, flyMs, true, -8, false);
-  assert.ok(leftMid.x > leftStart.x && leftMid.y > leftStart.y);
-  assert.ok(leftMid.rotDeg > leftStart.rotDeg);
-  assert.ok(leftEnd.x > layout.W + packet.w * 0.45);
+  assert.ok(leftMid.x < leftStart.x && leftMid.y < leftStart.y);
+  assert.ok(leftMid.rotDeg < leftStart.rotDeg);
+  assert.ok(leftEnd.x < -packet.w * 0.45);
 
-  // Reduced motion glides off-screen gently to bottom-left without rapid 3D tumble or skew.
+  // Reduced motion glides off-screen gently to upper-right without rapid 3D tumble or skew.
   const redStart = packview.tearStripPose(packet, 1, 1, 0, true, 8, true);
-  const redMid = packview.tearStripPose(packet, 1, 1, 320, true, 8, true);
+  const redMid = packview.tearStripPose(packet, 1, 1, 260, true, 8, true);
   assert.equal(redMid.active, true);
   assert.equal(redMid.opacity, 1);
   assert.equal(redMid.rollRad, 0);
   assert.equal(redMid.back, false);
   assert.equal(redMid.skewX, 0);
-  assert.ok(redMid.x < redStart.x && redMid.y > redStart.y);
+  assert.ok(redMid.x > redStart.x && redMid.y < redStart.y);
 });
 
 test("both PAG and Canvas fallback render the curling upper-right flying strip above seam flash while keeping seam blue line and flash", () => {
@@ -1516,33 +1508,33 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
     assert.ok(packetDraws >= 5, `${finishMode} bends real packet top artwork along curved front strip`);
     assert.ok(events.some((e) => e.kind === "line") && events.some((e) => e.kind === "flash"), `${finishMode} preserves seam blue line and flash`);
 
-    // Mid-flight (320ms): strip has promptly flipped to silver foil underside while tumbling toward bottom-left.
+    // Mid-flight (240ms): strip has promptly flipped to brushed dark-silver foil underside while arcing upper-right above pouch.
     ops.length = 0; events.length = 0; packetDraws = 0;
-    const poseMid = packview.tearStripPose(packet, 1, 1, 320, true, 8, false);
+    const poseMid = packview.tearStripPose(packet, 1, 1, 240, true, 8, false);
     assert.equal(poseMid.back, true);
     assert.ok(poseMid.x > 0 && poseMid.x < layout.W && poseMid.y > 0, "mid-flight flipped strip stays inside phone frame");
-    animation.withTime(doneAt + 320, () => packview.render(vp, state));
+    animation.withTime(doneAt + 240, () => packview.render(vp, state));
     assert.equal(ctx.globalAlpha, 0.9);
     const midStripTranslate = ops.find((op) => op[0] === "translate" && Math.abs(op[1] - poseMid.x) < 1e-6 && Math.abs(op[2] - poseMid.y) < 1e-6);
-    assert.ok(midStripTranslate, `${finishMode} must draw flipped foil strip tumbling toward bottom-left`);
-    assert.ok(midStripTranslate[1] < earlyStripTranslate[1] && midStripTranslate[2] > earlyStripTranslate[2]);
+    assert.ok(midStripTranslate, `${finishMode} must draw flipped foil strip arcing upper-right`);
+    assert.ok(midStripTranslate[1] > earlyStripTranslate[1] && midStripTranslate[2] < earlyStripTranslate[2]);
     assert.ok(ops.some((op) => op[0] === "quad"), `${finishMode} keeps curved silhouette on foil back`);
     if (finishMode === "pag") assert.equal(packetDraws, 0, "flipped foil back paints silver lining instead of front artwork");
 
-    // Tail droop frame (620ms & 780ms): silver foil back stays visible on topmost layer above emerging cards before exiting left edge at 900ms.
+    // Tail droop frame (580ms & 680ms): brushed foil back stays clear of archway/title before exiting right edge at 780ms.
     ops.length = 0;
-    const poseTail = packview.tearStripPose(packet, 1, 1, 620, true, 8, false);
+    const poseTail = packview.tearStripPose(packet, 1, 1, 580, true, 8, false);
     assert.equal(poseTail.back, true);
-    assert.ok(poseTail.x < poseMid.x && poseTail.y > poseMid.y && poseTail.droop > 0.45, "tail frame shows bottom-left silver-back tumble arc");
-    animation.withTime(doneAt + 620, () => packview.render(vp, state));
+    assert.ok(poseTail.x > poseMid.x && poseTail.y > poseMid.y && poseTail.droop > 0.35, "tail frame shows upper-right exit with gentle gravity droop");
+    animation.withTime(doneAt + 580, () => packview.render(vp, state));
     assert.ok(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseTail.x) < 1e-6 && Math.abs(op[2] - poseTail.y) < 1e-6));
 
     ops.length = 0;
-    const poseLate = packview.tearStripPose(packet, 1, 1, 780, true, 8, false);
+    const poseLate = packview.tearStripPose(packet, 1, 1, 680, true, 8, false);
     assert.equal(poseLate.active, true);
     assert.equal(poseLate.back, true);
-    animation.withTime(doneAt + 780, () => packview.render(vp, state));
-    assert.ok(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseLate.x) < 1e-6 && Math.abs(op[2] - poseLate.y) < 1e-6), `${finishMode} keeps flying strip on topmost layer at 780ms while cards emerge`);
+    animation.withTime(doneAt + 680, () => packview.render(vp, state));
+    assert.ok(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseLate.x) < 1e-6 && Math.abs(op[2] - poseLate.y) < 1e-6), `${finishMode} keeps flying strip on topmost layer at 680ms while clearing right edge`);
 
     // Post-exit: strip has left viewport completely and is no longer drawn (only curled front wall remains).
     ops.length = 0; packetDraws = 0;
@@ -1652,11 +1644,17 @@ test("packet-surface.interior is self-contained and renders neutral fine-crinkle
   const curledYs = curledPts.map((op) => op[2]);
   const curledXs = curledPts.map((op) => op[1]);
   const maxCurledY = Math.max(...curledYs);
-  assert.ok(maxCurledY >= 36 && maxCurledY <= 48, `soft broad front curl avoids deep stiff V-notch bowl, got maxY=${maxCurledY}`);
-  const leftQuarterYs = curledPts.filter((op) => op[1] >= 30 && op[1] <= 55).map((op) => op[2]);
-  const rightQuarterYs = curledPts.filter((op) => op[1] >= 105 && op[1] <= 130).map((op) => op[2]);
-  assert.ok(Math.max(...rightQuarterYs) - Math.max(...leftQuarterYs) >= 2.0, "front wall curl has gentle natural asymmetry without stiff origami cliff");
-  assert.ok(Math.min(...curledXs) < 5.0 && Math.max(...curledXs) > 155.0, "outward-curled front lip flares slightly wider than rest width");
+  assert.ok(maxCurledY >= 26 && maxCurledY <= 33, `crisp torn-foil lip avoids thick liquid-metal wave, got maxY=${maxCurledY}`);
+  assert.ok(Math.min(...curledXs) >= 5.37 && Math.max(...curledXs) <= 154.63, `torn front lip stays strictly inside pouch silhouette without protruding corner horns, got [${Math.min(...curledXs)}, ${Math.max(...curledXs)}]`);
+  // Retains crisp jagged foil tear variation even when frontCurl=1 (not smoothed into liquid wave).
+  const curledTopPts = curledPts.slice(0, 28);
+  let signFlips = 0;
+  for (let i = 2; i < curledTopPts.length; i++) {
+    const d1 = curledTopPts[i - 1][2] - curledTopPts[i - 2][2];
+    const d2 = curledTopPts[i][2] - curledTopPts[i - 1][2];
+    if (d1 * d2 < -0.15) signFlips++;
+  }
+  assert.ok(signFlips >= 6, `curled front lip retains torn-foil jagged texture instead of smooth wave, got ${signFlips} flips`);
 
   // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [5.37, ~82].
   const partRight = makeCtx(false);
@@ -1903,9 +1901,9 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
   const seamY = packet.y + packetSurface.SEAM * packet.h / packetSurface.HEIGHT;
   const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "R" + i, accent: "#fff" }));
 
-  // 1. Drag peel at p = 0.65: lifts strip high, curls wide neutral-gray aluminum underside with dark creases + white streaks, and clips Canvas body with jagged tear edge.
+  // 1. Drag peel at p = 0.65: curls compact brushed aluminum underside along torn edge while keeping top seal unified, and clips Canvas body with jagged tear edge strictly inside packet bounds.
   const dragPose = packview.tearStripPose(packet, 0.65, 1, 0, false, 5.2, false);
-  assert.ok(dragPose.curl >= 0.34, "drag peel curls deeply enough to expose wide foil underside, got " + dragPose.curl);
+  assert.ok(dragPose.curl >= 0.28, "drag peel curls noticeably to show torn foil edge, got " + dragPose.curl);
   ops.length = 0; gradientStops.length = 0;
   animation.withTime(BASE + 120, () => packview.render(vp, {
     offer,
@@ -1919,30 +1917,31 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
   assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(26,28,33,0.1")).length >= 8, "curled foil underside draws delicate irregular oblique foil micro-wrinkles");
   assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(250,252,255,")).length >= 8, "curled foil underside draws paired oblique satin wrinkle highlights");
   const hexStops = gradientStops.flat().map((s) => s[1]).filter((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
-  assert.ok(hexStops.length >= 6);
+  assert.ok(hexStops.length >= 5);
   for (const hex of hexStops) {
     const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, b = n & 255;
-    assert.ok(b - r <= 12, `strip foil stop ${hex} must stay neutral gray without blue cast`);
+    assert.ok(b - r <= 12, `strip foil stop ${hex} must stay neutral metallic without pale blue cast`);
   }
 
-  // 2. Post-tear mid-flight (380ms & 460ms): strip flips promptly onto full foil back inside viewport with dark outline, curved fine wrinkles, and synchronized jagged bottom tear edge.
-  const pose380 = packview.tearStripPose(packet, 1, 1, 380, true, 8, false);
-  const pose460 = packview.tearStripPose(packet, 1, 1, 460, true, 8, false);
-  assert.equal(pose380.back, true, "strip flips to silver foil back early enough to read clearly inside viewport");
-  assert.equal(pose460.back, true);
-  assert.ok(pose460.scaleY >= 0.70, "flipped silver foil back opens wide inside viewport, got scaleY=" + pose460.scaleY);
+  // 2. Post-tear mid-flight (240ms & 340ms): strip flips promptly onto brushed dark-pewter foil back with reverse crimp ribs and synchronized jagged bottom tear edge.
+  const pose240 = packview.tearStripPose(packet, 1, 1, 240, true, 8, false);
+  const pose340 = packview.tearStripPose(packet, 1, 1, 340, true, 8, false);
+  assert.equal(pose240.back, true, "strip flips to brushed foil back early enough to read clearly inside viewport");
+  assert.equal(pose340.back, true);
+  assert.ok(pose340.scaleY >= 0.70, "flipped foil back opens wide inside viewport, got scaleY=" + pose340.scaleY);
   ops.length = 0;
-  animation.withTime(BASE + 500 + 460, () => packview.render(vp, {
+  animation.withTime(BASE + 500 + 340, () => packview.render(vp, {
     offer,
     anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 500, finishMode: "pag", finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
   }));
-  assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(34,36,44,0.78)"), "flipped foil back strokes crisp dark outer contour for readability over both card stack and light backdrop");
+  assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(34,36,44,0.78)"), "flipped foil back strokes crisp dark outer contour for readability");
+  assert.ok(ops.some((op) => op[0] === "fill" && op[1] === "rgba(12,14,20,0.22)"), "flipped foil back includes reverse vertical crimp ribs proving seal and flap are one foil piece");
   assert.ok(ops.filter((op) => op[0] === "quad").length >= 16, "flipped foil back renders flexible curved micro-wrinkle creases");
   const stripBotLines = ops.filter((op) => op[0] === "lineTo" && op[1] > -packet.w / 2 + 4 && op[1] < packet.w / 2 - 4 && op[2] > 0 && op[2] < 60);
   assert.ok(stripBotLines.length >= 20, "torn strip bottom edge traces synchronized non-uniform jagged tear fracture");
 });
 
-test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shading and paint 9 individual layered card edges during staged slide-out", () => {
+test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack inside mouth, and paint soft low-contrast rounded-corner card edges", () => {
   const layout = require("../game/js/layout.js");
   const tearTemplate = require("../game/js/pag-tear-template.js");
   const packetSurface = require("../game/js/packet-surface.js");
@@ -1950,6 +1949,8 @@ test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shadin
   const events = [];
   const strokeStyles = [];
   const fillStyles = [];
+  const fillRects = [];
+  const quads = [];
   const saved = [];
   const ctx = {
     globalAlpha: 1,
@@ -1957,6 +1958,7 @@ test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shadin
     strokeStyle: "",
     lineWidth: 1,
     lineCap: "butt",
+    lineJoin: "miter",
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
     translate() {},
@@ -1966,11 +1968,11 @@ test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shadin
     beginPath() {},
     moveTo() {},
     lineTo() {},
-    quadraticCurveTo() {},
+    quadraticCurveTo(...a) { quads.push(a); },
     closePath() {},
     clip() { events.push({ kind: "clip" }); },
     rect() {},
-    fillRect() {},
+    fillRect(...a) { fillRects.push(a); },
     stroke() { strokeStyles.push(this.strokeStyle); },
     fill() { fillStyles.push(this.fillStyle); },
     createLinearGradient: () => ({ addColorStop() {} }),
@@ -2020,34 +2022,38 @@ test("both PAG and Canvas tearFinish curl front wall outward with 3D bend shadin
       anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode, finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
     };
 
-    // During mid staged slide-out (780ms): front wall is fully curled outward (frontCurl=1), all 9 cards render with 9 distinct alternating layer fills + crisp parting lines.
-    events.length = 0; strokeStyles.length = 0; fillStyles.length = 0;
-    animation.withTime(doneAt + 780, () => packview.render(vp, state));
+    // During mid staged slide-out (820ms, after strip exits at 780ms): soft low-contrast rounded-corner stack edges,
+    // T-shaped mouth clip, zero high-contrast barcode grooves, and zero grey-blue mist fillRect over the archway.
+    events.length = 0; strokeStyles.length = 0; fillStyles.length = 0; fillRects.length = 0; quads.length = 0;
+    animation.withTime(doneAt + 820, () => packview.render(vp, state));
     const backEv = events.find((e) => e.kind === "interior" && e.part === "back");
     const frontEv = events.find((e) => e.kind === "interior" && e.part === "front");
     assert.ok(backEv && backEv.frontCurl >= 0.99, `${finishMode} opens rear foil throat with frontCurl=1`);
-    assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} curls front silver lip outward with frontCurl=1`);
-    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one layered deck`);
-    assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.95)").length, 8, `${finishMode} draws 8 deep inter-layer side parting grooves separating all 9 cards`);
-    assert.equal(fillStyles.filter((s) => s === "rgba(20,14,8,0.38)").length, 8, `${finishMode} draws 8 soft adjacent side shadow bands for crisp 9-layer depth`);
-    assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.93)").length, 8, `${finishMode} draws 8 deep inter-layer top parting grooves separating all 9 cards`);
-    assert.ok(strokeStyles.includes("rgba(255,254,248,0.94)"), `${finishMode} highlights individual side card paper spines`);
-    assert.ok(strokeStyles.includes("rgba(255,254,248,0.90)"), `${finishMode} highlights individual top card paper spines`);
-    assert.ok(strokeStyles.includes("rgba(12,9,6,0.95)"), `${finishMode} outlines front & back stack boundaries`);
-    const sideCardTones = new Set(fillStyles.filter((s) => typeof s === "string" && s.startsWith("#")));
-    assert.ok(sideCardTones.size >= 9, `${finishMode} paints 9 distinct alternating card-edge layers instead of a merged slab`);
+    assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} renders torn front lip with frontCurl=1`);
+    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one centered deck`);
+    // T-shaped pouch clip runs before the 9 cards so side stripes never hang outside the pouch walls.
+    const firstCardIdx = events.findIndex((e) => e.kind === "card");
+    assert.ok(events.slice(0, firstCardIdx).some((e) => e.kind === "clip"), `${finishMode} clips emerging card stack cleanly inside pouch mouth`);
+    // Soft low-contrast stack layer lines + rounded top-right corner hull (zero harsh black barcode grooves).
+    assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.95)").length, 0, `${finishMode} avoids harsh black barcode grooves`);
+    assert.ok(strokeStyles.includes("rgba(92,80,62,0.24)"), `${finishMode} draws soft low-contrast card layer lines`);
+    assert.ok(strokeStyles.includes("rgba(255,252,244,0.28)"), `${finishMode} draws subtle warm paper highlights`);
+    assert.ok(strokeStyles.includes("rgba(58,50,40,0.34)"), `${finishMode} outlines stack with clean low-contrast edge`);
+    assert.ok(quads.length >= 18, `${finishMode} wraps stack hull and layer lines smoothly around top-right corner without staircase notches`);
+    // Zero translucent mist fillRect bands washing out the pouch archway below the tear seam.
+    assert.equal(fillRects.length, 0, `${finishMode} paintFrontWallBendShading avoids washing out archway with grey-blue mist fillRects`);
     if (finishMode === "pag") {
       const pagIdx = events.findIndex((e) => e.kind === "pag");
       const frontIdx = events.findIndex((e) => e.kind === "interior" && e.part === "front");
-      assert.ok(pagIdx > 0 && frontIdx > pagIdx, "PAG paints curled front silver lip over open-mouth-clipped PAG body");
-      assert.ok(events.slice(0, pagIdx).some((e) => e.kind === "clip"), "PAG clips bowed open-cylinder mouth before pagTear.paint");
+      assert.ok(pagIdx > 0 && frontIdx > pagIdx, "PAG paints torn front lip over open-mouth-clipped PAG body");
+      assert.ok(events.slice(0, pagIdx).some((e) => e.kind === "clip"), "PAG clips open mouth before pagTear.paint");
     }
 
-    // Once unfolded into ring (2180ms): stack thickness bevel is completely gone.
+    // Once unfolded into ring (2180ms): stack thickness hull is completely gone.
     events.length = 0; strokeStyles.length = 0;
     animation.withTime(doneAt + 2180, () => packview.render(vp, state));
     assert.equal(events.filter((e) => e.kind === "card").length, 9);
-    assert.equal(strokeStyles.includes("rgba(14,10,6,0.94)"), false, `${finishMode} clears stack thickness bevel once unfolded into ring`);
+    assert.equal(strokeStyles.includes("rgba(92,80,62,0.24)"), false, `${finishMode} clears stack thickness once unfolded into ring`);
   }
 });
 

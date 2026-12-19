@@ -61,17 +61,22 @@ test('tear-only packaging matches its raw file and rejects a reveal contract or 
   assert.ok(spec.textures.every(texture=>texture.name!=='card'),'No editable role face is required');
 });
 
-test('card backs emerge together in slow stages as one cohesive thick stack with distinct 9-card offset',()=>{
+test('card backs emerge together in slow stages as one cohesive centered stack strictly inside pouch mouth',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9);
   const born=p=>cards.filter(card=>flight.sample(card,p).opacity>0).length;
   // Tucked inside opening during initial tear-release beat (0..100ms), then all 9 emerge smoothly together.
   assert.deepEqual([born(0),born(.03),born(.08),born(.30)],[0,0,9,9]);
   assert.equal(new Set(cards.map(card=>card.slot.i)).size,9);
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
-  // Wide 3D deck thickness: back card offsets consistently right & up from front card for legible 9-card layers.
-  const back=flight.sample(cards[0],.50),front=flight.sample(cards[cards.length-1],.50);
-  assert.ok(back.x-front.x>=32,'cohesive deck exposes wide right-side 9-card thickness (~4px per layer)');
-  assert.ok(front.y-back.y>=20,'cohesive deck exposes clear top-edge 9-card thickness');
+  // Centered compact 3D deck thickness: centered around pouch cx and strictly inside pouch mouth width.
+  const pkt=pack.tearRect(0,{width:375,height:812,safeTop:44,safeBottom:34});
+  const back=flight.sample(cards[0],.50,pkt),front=flight.sample(cards[cards.length-1],.50,pkt);
+  const stackCenter=(front.x+back.x)/2;
+  assert.ok(Math.abs(stackCenter-(pkt.x+pkt.w/2))<1e-6,'cohesive deck stays horizontally centered inside pouch mouth');
+  assert.ok(back.x-front.x>=12&&back.x-front.x<=18,'cohesive deck exposes proportionate right-side 9-card thickness');
+  assert.ok(front.y-back.y>=8&&front.y-back.y<=14,'cohesive deck exposes clean top-edge 9-card thickness');
+  assert.ok(back.x+(back.scaleX*92)/2<=pkt.x+pkt.w-10,'card stack right edge stays well inside pouch right boundary');
+  assert.ok(front.x-(front.scaleX*92)/2>=pkt.x+10,'card stack left edge stays well inside pouch left boundary');
   assert.ok(front.stackStrength>0.9);
   assert.equal(flight.sample(cards[cards.length-1],1).stackStrength,0);
 });

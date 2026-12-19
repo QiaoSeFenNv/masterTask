@@ -151,7 +151,7 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     c.save();round(1,1,width-2,height-2,9);c.clip();cardBackArt(width,height);c.restore();
 
   } else if(name==='fiber') {
-    c.strokeStyle='rgba(184,188,194,.62)';c.lineWidth=.8;c.beginPath();c.moveTo(1,9);c.quadraticCurveTo(8,1,17,4);c.moveTo(5,11);c.lineTo(11,3);c.stroke();
+    c.strokeStyle='rgba(208,214,224,.28)';c.lineWidth=.7;c.beginPath();c.moveTo(2,8);c.quadraticCurveTo(8,2,16,5);c.stroke();
   } else throw new Error('Unknown PAG tear texture: '+name);
 }
 module.exports = {paint:paint};
