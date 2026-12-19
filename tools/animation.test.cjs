@@ -1219,6 +1219,9 @@ test("packet-surface paint stays self-contained, uncropped horizontally, and car
   assert.ok(frontTexts.includes("随机抽 1 张 · 当天有效"));
   // Clean 1px gold seal lines count stays 2.
   assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[4] === 1).length, 2);
+  // Cover artwork speckle cleanup radial overlays + clean champagne-gold starlight accents.
+  assert.ok(front.ops.filter((op) => op[0] === "fillRect" && op[1] === -1 && op[3] === 2).length >= 5, "cover print applies soft radial indigo speckle cleanup around archway");
+  assert.ok(front.ops.filter((op) => op[0] === "closePath").length >= 10, "cover print preserves clean starlight accents after quieting speckles");
 
   // materialOnly stays text-free and clean (zero corner crease smudges or bright side brush streaks).
   const mat = makeCtx();
@@ -1644,8 +1647,8 @@ test("packet-surface.interior is self-contained and renders neutral fine-crinkle
   const curledYs = curledPts.map((op) => op[2]);
   const curledXs = curledPts.map((op) => op[1]);
   const maxCurledY = Math.max(...curledYs);
-  assert.ok(maxCurledY >= 26 && maxCurledY <= 33, `crisp torn-foil lip avoids thick liquid-metal wave, got maxY=${maxCurledY}`);
-  assert.ok(Math.min(...curledXs) >= 5.37 && Math.max(...curledXs) <= 154.63, `torn front lip stays strictly inside pouch silhouette without protruding corner horns, got [${Math.min(...curledXs)}, ${Math.max(...curledXs)}]`);
+  assert.ok(maxCurledY >= 23.0 && maxCurledY <= 28.0, `compact torn-foil burr rim avoids thick smooth wave, got maxY=${maxCurledY}`);
+  assert.ok(Math.min(...curledXs) >= 6.5 && Math.max(...curledXs) <= 153.5, `torn front burr stays strictly inset inside pouch width without side wings, got [${Math.min(...curledXs)}, ${Math.max(...curledXs)}]`);
   // Retains crisp jagged foil tear variation even when frontCurl=1 (not smoothed into liquid wave).
   const curledTopPts = curledPts.slice(0, 28);
   let signFlips = 0;
@@ -1654,7 +1657,8 @@ test("packet-surface.interior is self-contained and renders neutral fine-crinkle
     const d2 = curledTopPts[i][2] - curledTopPts[i - 1][2];
     if (d1 * d2 < -0.15) signFlips++;
   }
-  assert.ok(signFlips >= 6, `curled front lip retains torn-foil jagged texture instead of smooth wave, got ${signFlips} flips`);
+  assert.ok(signFlips >= 8, `curled front lip retains sharp torn-foil burr jaggedness instead of smooth wave, got ${signFlips} flips`);
+  assert.ok(frontCurled.ops.some((op) => op[0] === "stroke" && op[1] === "rgba(240,243,248,0.58)"), "front torn burr adds discontinuous foil micro-burr glints");
 
   // Partial right swipe (dir=1, tearP=0.5): stays within torn left half [5.37, ~82].
   const partRight = makeCtx(false);
@@ -1912,10 +1916,16 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
   const bodyJagLines = ops.filter((op) => op[0] === "lineTo" && op[1] > packet.x + 2 && op[1] < packet.x + packet.w - 2 && Math.abs(op[2] - seamY) < 6);
   assert.ok(bodyJagLines.some((op) => op[2] < seamY - 1.5) && bodyJagLines.some((op) => op[2] > seamY + 1.5), "Canvas packet body clips along irregular jagged tear edge matching strip tooth depth");
   assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(10,12,18,0.62)"), "curled foil underside casts dark fold shadow onto strip front");
+  assert.ok(ops.some((op) => op[0] === "stroke" && op[1] === "rgba(10,12,20,0.52)"), "un-torn top seal draws crisp vertical tear-split seam at tearX");
   assert.equal(ops.filter((op) => op[0] === "fill" && typeof op[1] === "string" && op[1].startsWith("rgba(24,26,30,")).length, 0, "curled foil underside avoids crystal triangle polygon fills");
-  assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(246,248,252,")).length >= 3, "curled foil underside draws continuous curved bend sheen waves");
+  assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(246,248,252,")).length >= 6, "curled foil underside draws crinkled multi-angle bend sheen bands");
   assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(26,28,33,0.1")).length >= 8, "curled foil underside draws delicate irregular oblique foil micro-wrinkles");
-  assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(250,252,255,")).length >= 8, "curled foil underside draws paired oblique satin wrinkle highlights");
+  assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && (op[1].startsWith("rgba(26,28,33,0.2") || op[1].startsWith("rgba(26,28,33,0.3"))).length >= 10, "curled foil underside adds pronounced primary crinkle creases (not smooth silver tape)");
+  assert.ok(ops.filter((op) => op[0] === "stroke" && typeof op[1] === "string" && op[1].startsWith("rgba(250,252,255,")).length >= 18, "curled foil underside draws paired satin wrinkle ridge highlights");
+  const halfStripH = (seamY - packet.y) / 2;
+  const stripLocalMoves = ops.filter((op) => op[0] === "moveTo" && op[1] > -packet.w / 2 && op[1] < packet.w / 2 && op[2] < -halfStripH - 8);
+  assert.ok(stripLocalMoves.length >= 1, "mid-tear torn strip lifts top purple seal noticeably upward so seal splits as one piece");
+  assert.ok(stripLocalMoves.every((op) => op[1] >= -packet.w / 2 + 5), "mid-tear torn strip free left end stays inset inside pouch left edge without grey corner nub");
   const hexStops = gradientStops.flat().map((s) => s[1]).filter((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
   assert.ok(hexStops.length >= 5);
   for (const hex of hexStops) {
@@ -2034,11 +2044,12 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     // T-shaped pouch clip runs before the 9 cards so side stripes never hang outside the pouch walls.
     const firstCardIdx = events.findIndex((e) => e.kind === "card");
     assert.ok(events.slice(0, firstCardIdx).some((e) => e.kind === "clip"), `${finishMode} clips emerging card stack cleanly inside pouch mouth`);
-    // Soft low-contrast stack layer lines + rounded top-right corner hull (zero harsh black barcode grooves).
+    // Soft yet clearly legible card stack layer lines + rounded top-right corner hull (neither harsh barcode moire nor flat eraser spine).
     assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.95)").length, 0, `${finishMode} avoids harsh black barcode grooves`);
-    assert.ok(strokeStyles.includes("rgba(92,80,62,0.24)"), `${finishMode} draws soft low-contrast card layer lines`);
-    assert.ok(strokeStyles.includes("rgba(255,252,244,0.28)"), `${finishMode} draws subtle warm paper highlights`);
-    assert.ok(strokeStyles.includes("rgba(58,50,40,0.34)"), `${finishMode} outlines stack with clean low-contrast edge`);
+    assert.ok(strokeStyles.includes("rgba(72,58,42,0.46)"), `${finishMode} draws soft yet legible card layer lines`);
+    assert.ok(strokeStyles.includes("rgba(255,252,244,0.44)"), `${finishMode} draws paired single-period warm paper bevel highlights`);
+    assert.ok(strokeStyles.includes("rgba(52,42,30,0.28)"), `${finishMode} separates front card from stack thickness softly`);
+    assert.ok(strokeStyles.includes("rgba(58,50,40,0.42)"), `${finishMode} outlines stack with clean low-contrast edge`);
     assert.ok(quads.length >= 18, `${finishMode} wraps stack hull and layer lines smoothly around top-right corner without staircase notches`);
     // Zero translucent mist fillRect bands washing out the pouch archway below the tear seam.
     assert.equal(fillRects.length, 0, `${finishMode} paintFrontWallBendShading avoids washing out archway with grey-blue mist fillRects`);
@@ -2053,7 +2064,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     events.length = 0; strokeStyles.length = 0;
     animation.withTime(doneAt + 2180, () => packview.render(vp, state));
     assert.equal(events.filter((e) => e.kind === "card").length, 9);
-    assert.equal(strokeStyles.includes("rgba(92,80,62,0.24)"), false, `${finishMode} clears stack thickness once unfolded into ring`);
+    assert.equal(strokeStyles.includes("rgba(72,58,42,0.46)"), false, `${finishMode} clears stack thickness once unfolded into ring`);
   }
 });
 

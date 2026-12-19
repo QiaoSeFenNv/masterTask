@@ -144,9 +144,9 @@ test('main Canvas composites a stable PAG snapshot while the next GL flush is in
   gate.resolve();await c.settled();await c.release();
 });
 
-test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image slots and 5 pose controls intact',async()=>{
+test('pag-tear-runtime skips baked strip-* and packet-mouth textures and syncs baked body drop/scale to current tear-flight while keeping all 8 image slots and 5 pose controls intact',async()=>{
   const vm=require('node:vm');
-  const painted=[],replaced=[];
+  const painted=[],replaced=[],matrixOps=[];
   const make2dCtx=(w,h)=>({
     globalCompositeOperation:'source-over',
     save(){},restore(){},setTransform(){},beginPath(){},rect(){},clip(){},drawImage(){},clearRect(){},
@@ -156,8 +156,15 @@ test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image sl
     width:w,height:h,
     getContext:()=>type==='webgl'?{getExtension:()=>null}:make2dCtx(w,h),
   });
-  const makeMatrix=()=>({reset(){},setTranslate(){},setRotate(){},destroy(){}});
-  const makeLayer=name=>({layerName:()=>name,matrix:makeMatrix,setMatrix(){},destroy(){}});
+  const makeMatrix=(name)=>({
+    reset(){matrixOps.push([name,'reset']);},
+    setTranslate(dx,dy){matrixOps.push([name,'setTranslate',dx,dy]);},
+    postScale(sx,sy,px,py){matrixOps.push([name,'postScale',sx,sy,px,py]);},
+    postRotate(deg,px,py){matrixOps.push([name,'postRotate',deg,px,py]);},
+    setRotate(deg,px,py){matrixOps.push([name,'setRotate',deg,px,py]);},
+    destroy(){},
+  });
+  const makeLayer=name=>({layerName:()=>name,matrix:()=>makeMatrix(name),setMatrix(){},destroy(){}});
   const fakeFile={
     width:()=>spec.width,height:()=>spec.height,duration:()=>spec.durationMs*1000,frameRate:()=>spec.frameRate,
     numImages:()=>spec.textures.length,
@@ -194,10 +201,18 @@ test('pag-tear-runtime skips baked strip-* textures while keeping all 8 image sl
   };
   vm.runInNewContext('(function(require,module,exports){'+src+'\n})',{Promise,Uint8Array,ArrayBuffer,Math,Error,setTimeout,clearTimeout})(stubRequire,mod,mod.exports);
   const resource=await mod.exports.create(joy);
-  assert.deepEqual(painted.sort(),['fiber','packet-body','packet-mouth']);
+  assert.deepEqual(painted.sort(),['fiber','packet-body']);
   assert.equal(painted.some(n=>n.startsWith('strip-')),false,'baked PAG strips stay transparent so main Canvas owns the flying curling strip');
+  assert.equal(painted.includes('packet-mouth'),false,'baked PAG packet-mouth stays transparent so main Canvas owns the single torn foil rim');
   assert.deepEqual(replaced,[0,1,2,3,4,5,6,7]);
   assert.equal(resource.poseControls.length,5);
+  // At 600ms (p = 600/2200), baked baseline drop differs from current tear-flight drop; setDirection compensates dy & scale so only ONE tear seam appears.
+  matrixOps.length=0;
+  await mod.exports.flush(resource,600/2200,1);
+  const bodyTranslate=matrixOps.find(op=>op[0]==='packet-body'&&op[1]==='setTranslate');
+  const bodyScale=matrixOps.find(op=>op[0]==='packet-body'&&op[1]==='postScale');
+  assert.ok(bodyTranslate&&bodyTranslate[3]<-10,`packet-body compensates vertical drop delta to match main-Canvas lip, got ${JSON.stringify(bodyTranslate)}`);
+  assert.ok(bodyScale&&Math.abs(bodyScale[2]-1)<0.05,'packet-body compensates scale ratio cleanly');
   mod.exports.destroy(resource);
 });
 

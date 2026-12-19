@@ -72,8 +72,8 @@ function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
   if(!c)throw new Error('PAG tear atlas 2D context is unavailable');
   slots.forEach(function(slot){
     var texture=slot.texture;
-    // 卡牌抽出、封口条甩飞与撕口闪光统一由主 Canvas 屏幕坐标绘制，避免舞台裁剪、尺码跳变或旧版淡出。
-    if(texture.name==='card-back'||texture.name==='series-glow'||texture.name.indexOf('strip-')===0)return;
+    // 卡牌抽出、封口条甩飞、撕口闪光与撕口唇边统一由主 Canvas 屏幕坐标绘制，避免舞台裁剪、双层唇边或超宽侧片。
+    if(texture.name==='card-back'||texture.name==='series-glow'||texture.name==='packet-mouth'||texture.name.indexOf('strip-')===0)return;
     c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
     c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
     textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap,cardBack);
@@ -171,6 +171,7 @@ function create(series) {
   });
 }
 function out(value){value=value<0?0:value>1?1:value;var k=1-value;return 1-k*k*k;}
+function smooth(value){value=value<0?0:value>1?1:value;return value*value*(3-2*value);}
 var SMOOTH_RETURN_MS=420;
 function setDirection(resource,progress,direction){
   var controls=resource.poseControls;
@@ -181,19 +182,34 @@ function setDirection(resource,progress,direction){
   var smoothTilt=p.tiltDegrees*(1-out(ms/SMOOTH_RETURN_MS));
   var dir=direction===-1?-1:1;
   var tiltDelta=dir*smoothTilt-baked;
-  if(dir!==-1 && Math.abs(tiltDelta)<0.001){
+  // Sync baked packet-body drop/scale (baseline tear-flight: smooth((ms-110)/1210)) to current flight.packet(progress)
+  // so the PAG body and main-Canvas torn foil rim share one exact tear seam without vertical split or card-back gap.
+  var bakedQ=smooth((ms-110)/1210);
+  var bakedDrop=bakedQ*96;
+  var bakedScale=1-bakedQ*0.035;
+  var exit=flight.packet(progress);
+  var dy=exit.drop-bakedDrop;
+  var sRatio=bakedScale>1e-4?exit.scale/bakedScale:1;
+  if(dir!==-1 && Math.abs(tiltDelta)<0.001 && Math.abs(dy)<0.01 && Math.abs(sRatio-1)<0.0005){
     if(!resource.poseDirty)return;
     for(var r=0;r<controls.length;r++){controls[r].matrix.reset();controls[r].layer.setMatrix(controls[r].matrix);}
     resource.poseDirty=false;
     return;
   }
   resource.poseDirty=true;
-  var exit=flight.packet(progress);
   var stripTx=dir===-1?-2*(28+32*out(ms/480/.85)):0;
+  var pivotY=cy+exit.drop;
   for(var i=0;i<controls.length;i++){
     var control=controls[i],m=control.matrix;m.reset();
     if(control.index<=2){if(stripTx)m.setTranslate(stripTx,0);}
-    else if(control.index===4||control.index===5){if(Math.abs(tiltDelta)>=0.001)m.setRotate(tiltDelta,cx,cy+exit.drop);}
+    else if(control.index===4||control.index===5){
+      if(Math.abs(dy)>=0.01)m.setTranslate(0,dy);
+      if(Math.abs(sRatio-1)>=0.0005 && typeof m.postScale==='function')m.postScale(sRatio,sRatio,cx,pivotY);
+      if(Math.abs(tiltDelta)>=0.001){
+        if(typeof m.postRotate==='function')m.postRotate(tiltDelta,cx,pivotY);
+        else m.setRotate(tiltDelta,cx,pivotY);
+      }
+    }
     control.layer.setMatrix(m);
   }
 }
