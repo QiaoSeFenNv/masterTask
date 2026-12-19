@@ -262,6 +262,8 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
   assert.ok(ops.filter(op=>op[0]==='stroke'&&op[1]==='rgba(246,248,252,0.28)').length>=6,'packet-body cut-edge draws paired satin highlight ticks');
   assert.equal(ops.filter(op=>op[0]==='fill'&&typeof op[1]==='string'&&op[1].startsWith('rgba(24,26,30,')).length,0,'packet-body avoids hard crystal polygon fills');
   assert.equal(ops.filter(op=>op[0]==='fillRect').length,0,'packet-body cut-edge avoids uniform fillRect stripes');
+  assert.equal(ops.filter(op=>op[0]==='lineTo'&&op[1]===0&&Math.abs(op[2]-spec.packet.seam)>0.2&&Math.abs(op[2]-spec.packet.seam)<10).length,0,'packet-body silver cut-edge pinches cleanly at x=0 without a blunt vertical end-cap');
+  assert.equal(ops.filter(op=>op[0]==='lineTo'&&op[1]===spec.packet.width&&Math.abs(op[2]-spec.packet.seam)>0.2&&Math.abs(op[2]-spec.packet.seam)<10).length,0,'packet-body silver cut-edge pinches cleanly at x=width without a blunt vertical end-cap');
 
   const mouthCtx=makeCtx();
   isolated(mouthCtx,'packet-mouth',149,40,joy,null,null,(c,rect,s,op,opts)=>interiorCalls.push({rect:{...rect},op,opts:{...opts}}),null,spec.packet);

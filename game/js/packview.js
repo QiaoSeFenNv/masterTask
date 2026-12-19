@@ -198,7 +198,7 @@ var TEAR_FLASH_MS = 380; // 撕开瞬间强爆发闪光与碎光飞散时长，�
 var TEAR_STRIP_FLY_MS = 780; // 撕通后封口条顺划动方向向上外侧翻转飘出（绝不遮挡包面拱门与主字样，不改流程常量）
 var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
-var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false };
+var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false, freeInset: 0 };
 var tearFlashOptsScratch = { scale: 1, reduced: false };
 var localPacketScratch = { x: 0, y: 0, w: 0, h: 0 };
 var tearStripPoseScratch = {
@@ -227,8 +227,8 @@ var pagStripBodyOptsScratch = { shadow: false, pose: null, softTilt: false };
 var packInteriorRectScratch = { x: 0, y: 0, w: 0, h: 0 };
 var packInteriorOptsScratch = { part: "back", open: 1, tearP: 1, dir: 1, showCardEdge: true, frontCurl: 0, freeInset: 0 };
 var stripFreeInsetScratch = { freeInset: 0, botFreeTuck: 0, frac: 0 };
-/** 计算划动中掀起片自由端相对包身外缘的内收量，供掀起片与银色内层共用，保证银色内层严格收齐在掀起片边缘内。 */
-function sampleStripFreeInset(out, cw, p, stageScale, reduced) {
+/** 计算划动中掀起片自由端相对包身外缘的内收量，供掀起片、银色内层与撕口蓝线共用，保证银色内层与能量线在任意倾角下都严格收齐在掀起片边缘以内。 */
+function sampleStripFreeInset(out, cw, p, stageScale, reduced, tiltDeg, dir, stripH) {
   var clampedP = pack.clamp01(p || 0);
   var rawSegW = cw * clampedP;
   if (reduced || !(rawSegW > 0.8)) {
@@ -241,8 +241,24 @@ function sampleStripFreeInset(out, cw, p, stageScale, reduced) {
   var botFreeTuck = Math.min((rawSegW - freeInset) * 0.14, 2.2 * stageScale);
   out.freeInset = freeInset;
   out.botFreeTuck = botFreeTuck;
-  // 比掀起片下缘自由端再多内收 0.012*cw，确保银色内层左/右端完整收进掀起片边缘内绝不探出。
-  out.frac = cw > 0.5 ? Math.min(0.36, (freeInset + botFreeTuck) / cw + 0.012) : 0;
+  // 按掀起片自由端抬升高度、倾斜角投影与微错切反推撕口线上对应的屏幕齐平位置，再多内收安全余量，
+  // 确保银色内层与撕口蓝线左/右端在任意进度与倾角下都完整收进掀起片边缘以内绝不探进缺口。
+  var segW = Math.max(0.5, rawSegW - freeInset);
+  var segRatio = Math.min(1, segW / Math.max(1, cw));
+  var halfH = (stripH || ((packetSurface.SEAM || 46.5) * stageScale)) * 0.5;
+  var peelCurl = 0.28 * clampedP + 0.38 * clampedP * clampedP;
+  var peelTwist = clampedP * 0.78;
+  var arch = peelCurl * halfH * 0.46 * (0.35 + 0.65 * segRatio);
+  var twistLift = peelTwist * halfH * 1.62 * (0.46 + 0.54 * segRatio);
+  var liftDy = arch * 0.44 + twistLift * 0.56;
+  var yBotLocal = halfH - liftDy;
+  var skewShift = -clampedP * 0.028 * yBotLocal;
+  var d = dir === -1 ? -1 : 1;
+  var tiltRad = Math.max(0, ((tiltDeg || 0) * d) * Math.PI / 180);
+  var tiltProj = tiltRad > 1e-4 ? liftDy * Math.tan(tiltRad) : 0;
+  var safeMargin = Math.max(2.6 * stageScale, 0.018 * cw);
+  var totalInset = freeInset + botFreeTuck + Math.max(0, skewShift) + tiltProj + safeMargin;
+  out.frac = cw > 0.5 ? Math.min(0.42, clampedP * 0.68, totalInset / cw) : 0;
   return out;
 }
 // 封口条深调中性拉丝铝箔内衬渐变（与深蓝金包面协调，杜绝平坦浅灰蓝布片感，零每帧分配）
@@ -1253,7 +1269,7 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
 }
 
 /** 在卡包撕口坐标系内叠画发光蓝线与撕开闪光，供 Canvas 回退与 PAG 两条路径共用。 */
-function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, direction, doneAt, reduced) {
+function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, direction, doneAt, reduced, freeInset) {
   var lineAlpha = 0;
   var showTip = false;
   var flashP = 0;
@@ -1286,6 +1302,7 @@ function paintTearSeamEffects(c, packet, seamY, cx, drop, scale, tiltDeg, p, dir
     tearLineOptsScratch.scale = seamScale;
     tearLineOptsScratch.reduced = reduced;
     tearLineOptsScratch.showTip = showTip;
+    tearLineOptsScratch.freeInset = !doneAt && freeInset > 0 ? freeInset : 0;
     effects.tearLine(tearSeamScratch, doneAt ? 1 : p, direction, tearLineOptsScratch);
   }
   if (flashP > 0 && flashP < 1 && typeof effects.tearFlash === "function") {
@@ -1458,9 +1475,9 @@ function renderTear(vp, state, anim, skipCards) {
     ? 0.90 + 0.10 * animation.easing.outCubic(pack.clamp01(Math.max(0, now() - anim.doneAt) / 216))
     : 0.62 + 0.38 * p;
   var img = assets.pack(s.id);
-  // 划动中银色内层自由端严格收齐到掀起片边缘内，避免在掀起片外侧探出钝口；撕通飞离后归零展开整口。
+  // 划动中银色内层与撕口蓝线自由端严格收齐到掀起片边缘内，避免在掀起片与包身缺口探出钝口；撕通飞离后归零展开整口。
   var interiorFreeInset = !anim.doneAt && tearP > 0.004
-    ? sampleStripFreeInset(stripFreeInsetScratch, cw, tearP, stageScale, packMotion.reduced()).frac
+    ? sampleStripFreeInset(stripFreeInsetScratch, cw, tearP, stageScale, packMotion.reduced(), tiltDeg, direction, seamY - y0).frac
     : 0;
 
   // 1. 包身投影与细碎褶皱银箔后内壁（绘于抽出卡叠之后，撕通后前壁向外弯卷露出银色内壁；下沉期严控在底部导航栏上方）
@@ -1498,8 +1515,9 @@ function renderTear(vp, state, anim, skipCards) {
   /* 撕口处极克制冷银微光：大幅弱化蓝色背光，绝不把银箔内腔染成深蓝发光空腔 */
   var seamGlowFade = anim.doneAt ? 1 - animation.progress(anim.doneAt, 220) : 1;
   if (p > 0.01 && seamGlowFade > 0.01 && typeof c.createRadialGradient === "function") {
-    var gx = x0 + cw * (direction > 0 ? 0.5 * p : 1 - 0.5 * p);
-    var radX = cw * (0.36 + p * 0.16);
+    var glowStartFrac = !anim.doneAt ? interiorFreeInset : 0;
+    var gx = x0 + cw * (direction > 0 ? 0.5 * (glowStartFrac + p) : 1 - 0.5 * (glowStartFrac + p));
+    var radX = cw * Math.max(0.18, 0.36 + (p - glowStartFrac) * 0.16);
     var radY = radX * 0.24;
     c.save();
     c.globalAlpha = opacity * (0.04 + p * 0.05) * seamGlowFade * exit.opacity;
@@ -1597,7 +1615,7 @@ function renderTear(vp, state, anim, skipCards) {
   if (p > 0.005 || anim.doneAt) {
     c.save();
     c.globalAlpha = opacity * exit.opacity;
-    paintTearSeamEffects(c, packet, seamY, cx, dropPx, exit.scale, tiltDeg, p, direction, anim.doneAt, packMotion.reduced());
+    paintTearSeamEffects(c, packet, seamY, cx, dropPx, exit.scale, tiltDeg, p, direction, anim.doneAt, packMotion.reduced(), interiorFreeInset);
     c.restore();
   }
 

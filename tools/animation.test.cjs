@@ -2198,7 +2198,10 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
   const sliceDraws = [];
   const intFills = [];
   const intStrokes = [];
+  const tearLineStrokes = [];
+  const otherClips = [];
   let intTag = "";
+  let inTearLine = false;
   let intClipDepth = 0;
   let curPath = [];
   let lastClip = null;
@@ -2219,24 +2222,48 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
     moveTo(x, y) { curPath.push(["M", ...mapPt(cMat, x, y)]); },
     lineTo(x, y) { curPath.push(["L", ...mapPt(cMat, x, y)]); },
     quadraticCurveTo(cx, cy, x, y) { curPath.push(["Q", ...mapPt(cMat, cx, cy), ...mapPt(cMat, x, y)]); },
+    arc() {},
     rect(x, y, w, h) { lastClip = [x, y, w, h, cMat.slice()]; },
     closePath() {},
-    clip() { if (intTag) intClipDepth++; },
+    clip() {
+      if (intTag) intClipDepth++;
+      else if (!inTearLine && curPath.length >= 4) otherClips.push(curPath.slice());
+    },
     fill() { if (intTag) intFills.push({ tag: intTag, pts: curPath.slice() }); },
     fillRect() {},
-    stroke() { if (intTag && intClipDepth <= 1) intStrokes.push({ tag: intTag, cap: this.lineCap, pts: curPath.slice() }); },
+    stroke() {
+      if (intTag && intClipDepth <= 1) intStrokes.push({ tag: intTag, cap: this.lineCap, style: this.strokeStyle, pts: curPath.slice() });
+      else if (inTearLine && curPath.length >= 2) tearLineStrokes.push({ cap: this.lineCap, style: this.strokeStyle, pts: curPath.slice() });
+    },
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };
   const noop = () => {};
+  const drawMock = { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop, gradient: () => ({}), radialGradient: () => ({}) };
+  const realEffects = loadModule("game/js/effects.js", {
+    "./draw.js": drawMock,
+    "./animation.js": animation,
+    "./theme.js": { accent: "#007AFF" },
+    "./layout.js": layout,
+  });
   const packview = loadModule("game/js/packview.js", {
-    "./draw.js": { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop, gradient: () => ({}) },
+    "./draw.js": drawMock,
     "./theme.js": { bodyBright: "#000" },
     "./layout.js": layout,
     "./pack.js": pack,
     "./assets.js": { pack: () => null, cardBack: () => null },
     "./animation.js": animation,
-    "./effects.js": { halo: noop, sweep: noop, burst: noop, tearLine: noop, tearFlash: noop },
+    "./effects.js": {
+      halo: noop,
+      sweep: noop,
+      burst: noop,
+      tearLine: (seam, prog, d, opts) => {
+        inTearLine = true;
+        realEffects.tearLine(seam, prog, d, opts);
+        inTearLine = false;
+      },
+      tearFlash: noop,
+    },
     "./pag-reveal.js": { paint: () => false },
     "./pag-tear.js": { paint: () => true },
     "./pag-tear-template.js": tearTemplate,
@@ -2269,43 +2296,55 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
   const goldSrcY = packet.y + 21.24 * stageScale;
 
   for (const dir of [1, -1]) {
-    for (const p of [0.45, 0.65, 0.80]) {
-      sliceDraws.length = 0; intFills.length = 0; intStrokes.length = 0;
-      animation.withTime(BASE + 120, () => packview.render(vp, {
-        offer,
-        anim: { kind: "tear", series: "joy", p, doneAt: 0, tearDirection: dir, tilt: 0 },
-      }));
-      // First 2 draws are body + untorn seal; lifted flap draws continuous sheared slices.
-      const stripSlices = sliceDraws.slice(2);
-      assert.ok(stripSlices.length >= 16, `dir=${dir} p=${p} uses fine continuous sheared slices`);
-      assert.ok(stripSlices.some((s) => Math.abs(s.mat[1]) > 0.05), `dir=${dir} p=${p} applies vertical affine shear so seal stripes bend continuously without stair-steps`);
-      for (let i = 0; i < stripSlices.length - 1; i++) {
-        const a = stripSlices[i], b = stripSlices[i + 1];
-        const boundaryScreenX = mapPt(b.clip[4], b.clip[0] + 0.25, 0)[0];
-        const srcXa = (boundaryScreenX - a.mat[4]) / a.mat[0];
-        const srcXb = (boundaryScreenX - b.mat[4]) / b.mat[0];
-        const ya = mapPt(a.mat, srcXa, goldSrcY)[1];
-        const yb = mapPt(b.mat, srcXb, goldSrcY)[1];
-        assert.ok(Math.abs(ya - yb) < 0.1, `seal stripe C0 step error at slice ${i} must stay <0.1px, got ${Math.abs(ya - yb).toFixed(4)}`);
+    for (const p of [0.45, 0.65, 0.80, 0.92]) {
+      for (const tilt of [0, p * 8 * dir]) {
+        sliceDraws.length = 0; intFills.length = 0; intStrokes.length = 0; tearLineStrokes.length = 0; otherClips.length = 0;
+        animation.withTime(BASE + 120, () => packview.render(vp, {
+          offer,
+          anim: { kind: "tear", series: "joy", p, doneAt: 0, tearDirection: dir, tilt },
+        }));
+        if (tilt === 0) {
+          // First 2 draws are body + untorn seal; lifted flap draws continuous sheared slices.
+          const stripSlices = sliceDraws.slice(2);
+          assert.ok(stripSlices.length >= 16, `dir=${dir} p=${p} uses fine continuous sheared slices`);
+          assert.ok(stripSlices.some((s) => Math.abs(s.mat[1]) > 0.05), `dir=${dir} p=${p} applies vertical affine shear so seal stripes bend continuously without stair-steps`);
+          for (let i = 0; i < stripSlices.length - 1; i++) {
+            const a = stripSlices[i], b = stripSlices[i + 1];
+            const boundaryScreenX = mapPt(b.clip[4], b.clip[0] + 0.25, 0)[0];
+            const srcXa = (boundaryScreenX - a.mat[4]) / a.mat[0];
+            const srcXb = (boundaryScreenX - b.mat[4]) / b.mat[0];
+            const ya = mapPt(a.mat, srcXa, goldSrcY)[1];
+            const yb = mapPt(b.mat, srcXb, goldSrcY)[1];
+            assert.ok(Math.abs(ya - yb) < 0.1, `seal stripe C0 step error at slice ${i} must stay <0.1px, got ${Math.abs(ya - yb).toFixed(4)}`);
+          }
+        }
+        // Real lifted strip free-edge corner in screen space (otherClips[2] is traceCurvedStripPath).
+        const stripClip = otherClips[2];
+        assert.ok(stripClip && stripClip.length >= 6, "captured lifted strip clip contour");
+        const stripBotFreeX = dir > 0 ? stripClip[stripClip.length - 1][1] : stripClip.find((q) => q[0] === "L")[1];
+        // Both silver inner layer (back + front) AND seam tearLine stay strictly inside lifted strip free edge even under full swipe tilt.
+        const contourXs = [...intFills, ...intStrokes].flatMap((poly) => poly.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
+        const tearLineXs = tearLineStrokes.flatMap((st) => st.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
+        assert.ok(contourXs.length > 0 && tearLineXs.length > 0);
+        if (dir > 0) {
+          assert.ok(Math.min(...contourXs) >= stripBotFreeX + 1.5, `dir=1 p=${p} tilt=${tilt.toFixed(1)} silver interior left end (${Math.min(...contourXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+          assert.ok(Math.min(...tearLineXs) >= stripBotFreeX + 1.0, `dir=1 p=${p} tilt=${tilt.toFixed(1)} tearLine left end (${Math.min(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+        } else {
+          assert.ok(Math.max(...contourXs) <= stripBotFreeX - 1.5, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} silver interior right end (${Math.max(...contourXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+          assert.ok(Math.max(...tearLineXs) <= stripBotFreeX - 1.0, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} tearLine right end (${Math.max(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+        }
+        assert.ok(intStrokes.length > 0 && intStrokes.every((st) => st.cap === "round"), "silver interior strokes use round caps instead of blunt stacked butt ends");
+        // Verify front & rear edge strokes stagger their free ends organically rather than stacking flush at one X like book pages.
+        const frontEdgeStarts = intStrokes
+          .filter((st) => st.tag === "front" && st.style !== "rgba(240,243,248,0.58)")
+          .map((st) => (dir > 0 ? st.pts[0][1] : st.pts[st.pts.length - 1][1]));
+        assert.ok(frontEdgeStarts.length >= 3 && Math.max(...frontEdgeStarts) - Math.min(...frontEdgeStarts) >= 2.0, "front burr strokes stagger organically at free end instead of stacking flush");
+        const frontFill = intFills.find((f) => f.tag === "front");
+        assert.ok(frontFill && frontFill.pts.length >= 4);
+        const firstPt = frontFill.pts[0];
+        const lastPt = frontFill.pts[frontFill.pts.length - 1];
+        assert.ok(Math.hypot(firstPt[1] - lastPt[1], firstPt[2] - lastPt[2]) > 0.1, "front burr polygon closes cleanly back to its single pinched start vertex");
       }
-      // Silver inner layer (both back wall and front burr) stays strictly inside lifted strip free edge, with round caps and pinched zero-thickness front burr tips.
-      const rawSegW = packet.w * p;
-      const freeInset = Math.min(rawSegW * 0.30, (3.8 + 8.4 * p) * stageScale);
-      const botFreeTuck = Math.min((rawSegW - freeInset) * 0.14, 2.2 * stageScale);
-      const stripFreeBotX = dir > 0 ? packet.x + freeInset + botFreeTuck : packet.x + packet.w - freeInset - botFreeTuck;
-      const contourXs = [...intFills, ...intStrokes].flatMap((poly) => poly.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
-      assert.ok(contourXs.length > 0);
-      if (dir > 0) {
-        assert.ok(Math.min(...contourXs) >= stripFreeBotX, `silver interior left end (${Math.min(...contourXs).toFixed(1)}) must stay inside lifted flap edge (${stripFreeBotX.toFixed(1)})`);
-      } else {
-        assert.ok(Math.max(...contourXs) <= stripFreeBotX, `silver interior right end (${Math.max(...contourXs).toFixed(1)}) must stay inside lifted flap edge (${stripFreeBotX.toFixed(1)})`);
-      }
-      assert.ok(intStrokes.length > 0 && intStrokes.every((st) => st.cap === "round"), "silver interior strokes use round caps instead of blunt stacked butt ends");
-      const frontFill = intFills.find((f) => f.tag === "front");
-      assert.ok(frontFill && frontFill.pts.length >= 4);
-      const firstPt = frontFill.pts[0];
-      const lastPt = frontFill.pts[frontFill.pts.length - 1];
-      assert.ok(Math.hypot(firstPt[1] - lastPt[1], firstPt[2] - lastPt[2]) > 0.1, "front burr polygon closes cleanly back to its single pinched start vertex");
     }
   }
 });

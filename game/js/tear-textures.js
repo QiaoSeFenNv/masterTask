@@ -64,22 +64,31 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     for (var ji = 1; ji < fLen - 1; ji++) c.lineTo(packetWidth * frontFracture[ji][0], jagY(ji));
     c.lineTo(packetWidth, seam);
     c.lineTo(packetWidth, packetHeight); c.lineTo(0, packetHeight); c.closePath(); c.clip(); packetArtwork();
-    // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth.
-    c.beginPath(); c.moveTo(0, seam + 1.5);
-    for (var si = 1; si < fLen - 1; si++) c.lineTo(packetWidth * frontFracture[si][0], jagY(si) + 1.55);
-    c.lineTo(packetWidth, seam + 1.5);
-    c.strokeStyle = 'rgba(10,11,16,0.68)'; c.lineWidth = 1.2; c.stroke();
-    // Razor-thin opaque neutral-silver metallic cut edge hugging every jagged snag (no whitish gap band).
+    // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth (feathered inward from edges).
     c.save();
-    c.beginPath(); c.moveTo(0, seam - 0.05);
-    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.05);
-    c.lineTo(packetWidth, seam - 0.05);
-    c.lineTo(packetWidth, seam + 0.72);
-    for (var bi = fLen - 2; bi >= 1; bi--) {
-      var edgeTh = 0.62 + 0.22 * Math.abs(frontFracture[bi][1]);
-      c.lineTo(packetWidth * frontFracture[bi][0], jagY(bi) + edgeTh);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(2.4, seam + 1.15);
+    for (var si = 1; si < fLen - 1; si++) {
+      var sx = packetWidth * frontFracture[si][0];
+      if (sx > 2.8 && sx < packetWidth - 2.8) c.lineTo(sx, jagY(si) + 1.55);
     }
-    c.lineTo(0, seam + 0.72); c.closePath();
+    c.lineTo(packetWidth - 2.4, seam + 1.15);
+    c.strokeStyle = 'rgba(10,11,16,0.68)'; c.lineWidth = 1.2; c.stroke();
+    c.restore();
+    // Razor-thin opaque neutral-silver metallic cut edge hugging every jagged snag, tapering to 0px at both ends.
+    c.save();
+    c.beginPath(); c.moveTo(0, seam);
+    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.05);
+    c.lineTo(packetWidth, seam);
+    for (var bi = fLen - 2; bi >= 1; bi--) {
+      var bu = frontFracture[bi][0];
+      var bTip = Math.min(1, bu * 7, (1 - bu) * 7);
+      var bEase = bTip * bTip * (3 - 2 * bTip);
+      var edgeTh = (0.62 + 0.22 * Math.abs(frontFracture[bi][1])) * bEase;
+      c.lineTo(packetWidth * bu, jagY(bi) + edgeTh);
+    }
+    c.closePath();
     if (typeof c.createLinearGradient === 'function') {
       var cutEdge = c.createLinearGradient(0, 0, packetWidth, 0);
       cutEdge.addColorStop(0.00, '#55585e');
@@ -121,11 +130,18 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
       c.stroke();
     }
     c.restore();
-    // Delicate metallic hairline catch-light tracing the jagged cut rim (no glaring white band).
-    c.beginPath(); c.moveTo(0, seam + 0.10);
-    for (var hi = 1; hi < fLen - 1; hi++) c.lineTo(packetWidth * frontFracture[hi][0], jagY(hi) + 0.22);
-    c.lineTo(packetWidth, seam + 0.10);
+    // Delicate metallic hairline catch-light tracing the jagged cut rim (feathered inward from edges, no blunt ends).
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(1.6, seam + 0.10);
+    for (var hi = 1; hi < fLen - 1; hi++) {
+      var hx = packetWidth * frontFracture[hi][0];
+      if (hx > 2.0 && hx < packetWidth - 2.0) c.lineTo(hx, jagY(hi) + 0.22);
+    }
+    c.lineTo(packetWidth - 1.6, seam + 0.10);
     c.strokeStyle = 'rgba(202,206,214,0.62)'; c.lineWidth = 0.50; c.stroke();
+    c.restore();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {
     var fold=name==='strip-flat'?0:name==='strip-curl'?.5:1;

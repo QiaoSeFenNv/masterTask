@@ -363,7 +363,7 @@ function interior(c, rect, series, opacity, options) {
   var bodyRight = 144 / 149 * 160;
   var bodySpan = bodyRight - bodyLeft;
   var uMin = 6.80, uMax = 153.20, fullSpan = uMax - uMin;
-  var freeInsetFrac = options.freeInset == null ? 0 : Math.max(0, Math.min(0.38, options.freeInset));
+  var freeInsetFrac = options.freeInset == null ? 0 : Math.max(0, Math.min(0.45, options.freeInset));
   var rawL = dir > 0 ? uMin : uMax - fullSpan * tearP;
   var rawR = dir > 0 ? uMin + fullSpan * tearP : uMax;
   var targetFreeL = bodyLeft + freeInsetFrac * bodySpan;
@@ -373,8 +373,10 @@ function interior(c, rect, series, opacity, options) {
   var span = uR - uL;
   if (span <= 0.5) { c.restore(); return; }
   if (typeof c.rect === 'function' && typeof c.clip === 'function') {
+    var clipL = dir > 0 && freeInsetFrac > 0 ? Math.max(bodyLeft + 0.65, uL - 0.25) : (bodyLeft + 0.65);
+    var clipR = dir < 0 && freeInsetFrac > 0 ? Math.min(bodyRight - 0.65, uR + 0.25) : (bodyRight - 0.65);
     c.beginPath();
-    c.rect(bodyLeft + 0.65, -4, bodySpan - 1.30, 48);
+    c.rect(clipL, -4, Math.max(0.5, clipR - clipL), 48);
     c.clip();
   }
 
@@ -449,15 +451,18 @@ function interior(c, rect, series, opacity, options) {
   function rearTopY(u) {
     var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var bU = bodyNormU(u);
-    // Gentle bell arch (pow 1.50) tucks smoothly down into the torn endpoints so sides never flare up or form blunt steps.
-    var arch = Math.pow(Math.sin(segT * Math.PI), 1.50);
-    var freeBias = dir > 0 ? (1 - segT) : segT;
-    var freeEdgeRamp = Math.min(1, (dir > 0 ? segT : (1 - segT)) * 6);
-    var tipRamp = Math.min(1, (dir > 0 ? (1 - segT) : segT) * 5);
-    var shoulder = (1 - centerBlend * 0.78) * 0.20 * Math.sin(Math.min(1, freeBias * 1.25) * Math.PI * 0.5) * freeEdgeRamp * tipRamp;
-    var rise = maxBackRise * lift * Math.min(1.02, arch * 0.92 + shoulder);
-    var endPinch = Math.min(1, segT * 6, (1 - segT) * 6, bU * 7, (1 - bU) * 7);
-    return seamY - rise + rearJagAt(bU) * rearJagScale * endPinch;
+    // Gentle bell arch (pow 1.55) with smooth free-end ramp emerges organically from behind frontTopY without a blunt wedge.
+    var arch = Math.pow(Math.sin(segT * Math.PI), 1.55);
+    var freeT = dir > 0 ? segT : (1 - segT);
+    var freeBias = 1 - freeT;
+    var freeRamp = Math.min(1, freeT * 4.5);
+    var freeEase = freeRamp * freeRamp * (3 - 2 * freeRamp);
+    var tipRamp = Math.min(1, (1 - freeT) * 5);
+    var shoulder = (1 - centerBlend * 0.78) * 0.20 * Math.sin(Math.min(1, freeBias * 1.25) * Math.PI * 0.5) * freeEase * tipRamp;
+    var rise = maxBackRise * lift * Math.min(1.02, arch * 0.92 + shoulder) * freeEase;
+    var endPinch = Math.min(1, freeT * 5, (1 - freeT) * 6, bU * 7, (1 - bU) * 7);
+    var baseY = freeInsetFrac > 0 ? (frontTopY(u) * (1 - freeEase) + seamY * freeEase) : seamY;
+    return baseY - rise + rearJagAt(bU) * rearJagScale * endPinch;
   }
 
   // Restrained central pouch-mouth sag when cards push through; aligned 1:1 with packview.frontWallEdgeY
@@ -480,7 +485,9 @@ function interior(c, rect, series, opacity, options) {
   function frontTopY(u) {
     var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var bU = bodyNormU(u);
-    var endPinch = Math.min(1, segT * 7, (1 - segT) * 7, bU * 7, (1 - bU) * 7);
+    // Lock 1:1 to pouch-body fracture at the tucked free end (no flattened double-edge step), pinching cleanly at body edges & advancing tip.
+    var tipPinch = dir > 0 ? (1 - segT) * 7 : segT * 7;
+    var endPinch = Math.min(1, tipPinch, bU * 7, (1 - bU) * 7);
     // Keep full crisp torn-foil jagged amplitude even when open (zero smooth-wave softening).
     return seamY + frontBowY(u) + frontJagAt(bU) * frontJagScale * endPinch;
   }
@@ -489,9 +496,11 @@ function interior(c, rect, series, opacity, options) {
     var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var bU = bodyNormU(u);
     var sCurve = Math.sin(segT * Math.PI);
-    var endPinch = Math.min(1, segT * 7, (1 - segT) * 7, bU * 7, (1 - bU) * 7);
-    // Taper burr thickness smoothly to 0 at both endpoints so torn foil finishes cleanly without blunt square caps.
-    var tipPinch = Math.min(1, segT * 6, (1 - segT) * 6);
+    var freeT = dir > 0 ? segT : (1 - segT);
+    var advT = 1 - freeT;
+    var endPinch = Math.min(1, freeT * 7, advT * 7, bU * 7, (1 - bU) * 7);
+    // Taper burr thickness smoothly to 0 at both endpoints (longer organic feather at free end) so torn foil finishes cleanly without blunt caps.
+    var tipPinch = Math.min(1, freeT * 4.2, advT * 6.0);
     var tipEase = tipPinch * tipPinch * (3 - 2 * tipPinch);
     // Irregular thin torn-foil burr thickness (varies organically per snag instead of a thick smooth ribbon).
     var burr = rearJagAt((bU * 1.73 + 0.19) % 1);
@@ -526,8 +535,10 @@ function interior(c, rect, series, opacity, options) {
     // 1. Broad continuous soft rolling surface undulations (sweeping satin highlight & soft shadow ribbons).
     c.save();
     c.lineCap = 'round';
-    var texL = uL + Math.min(1.5, span * 0.08);
-    var texR = uR - Math.min(1.5, span * 0.08);
+    var texPadL = dir > 0 ? Math.min(4.8, span * 0.11) : Math.min(2.0, span * 0.06);
+    var texPadR = dir > 0 ? Math.min(2.0, span * 0.06) : Math.min(4.8, span * 0.11);
+    var texL = uL + texPadL;
+    var texR = uR - texPadR;
     for (var bi = 0; bi < grainLines.length; bi++) {
       var b = grainLines[bi];
       if (b[4] < texL || b[0] > texR) continue;
@@ -623,19 +634,21 @@ function interior(c, rect, series, opacity, options) {
     var fillBotY = part === 'back' ? deepCtrlY + 4 : seamY + 7.5 * lift;
     var backLeft = uL;
     var backRight = uR;
+    var backLeftY = freeInsetFrac > 0 && dir > 0 ? frontTopY(backLeft) : seamY;
+    var backRightY = freeInsetFrac > 0 && dir < 0 ? frontTopY(backRight) : seamY;
     c.save();
     c.beginPath();
-    c.moveTo(backLeft, seamY);
+    c.moveTo(backLeft, backLeftY);
     for (var ri = 1; ri < rearKnotUs.length - 1; ri++) {
       var ru = rearKnotUs[ri];
       c.lineTo(ru, rearTopY(ru));
     }
-    c.lineTo(backRight, seamY);
+    c.lineTo(backRight, backRightY);
     if (part === 'back') {
-      // Pinch both corners cleanly to a single point at seamY so no stacked blunt edges hang at the ends.
-      quadTo(uPeak, deepCtrlY, backLeft, seamY);
+      // Pinch both corners cleanly to a single point so no stacked blunt edges hang at the ends.
+      quadTo(uPeak, deepCtrlY, backLeft, backLeftY);
     } else {
-      quadTo(uPeak, seamY + 5.2 * lift, backLeft, seamY);
+      quadTo(uPeak, seamY + 5.2 * lift, backLeft, backLeftY);
     }
     c.closePath();
     c.fillStyle = linGrad(uMin, 0, uMax, 0, silverWallStops, '#888c93');
@@ -684,61 +697,79 @@ function interior(c, rect, series, opacity, options) {
     }
     c.restore();
 
-    // Delicate pliable rear foil torn edge (soft micro-shadow + fine metallic catch-light, feathered at tips).
+    // Delicate pliable rear foil torn edge (soft micro-shadow + fine metallic catch-light, staggered & feathered so lines never stack blunt).
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    var rearTipPad = Math.min(span * 0.04, 1.4);
-    var rStrokeL = backLeft + rearTipPad;
-    var rStrokeR = backRight - rearTipPad;
-    c.beginPath();
-    c.moveTo(rStrokeL, rearTopY(rStrokeL) - 0.15);
-    for (var bi2 = 1; bi2 < rearKnotUs.length - 1; bi2++) {
-      var bu = rearKnotUs[bi2];
-      if (bu > rStrokeL + 0.3 && bu < rStrokeR - 0.3) c.lineTo(bu, rearTopY(bu) - 0.25);
+    var rearFreeDarkPad = Math.min(span * 0.08, 3.2);
+    var rearFreeLightPad = Math.min(span * 0.11, 4.4);
+    var rearAdvPad = Math.min(span * 0.04, 1.4);
+    var rDarkL = backLeft + (dir > 0 ? rearFreeDarkPad : rearAdvPad);
+    var rDarkR = backRight - (dir > 0 ? rearAdvPad : rearFreeDarkPad);
+    var rLightL = backLeft + (dir > 0 ? rearFreeLightPad : rearAdvPad);
+    var rLightR = backRight - (dir > 0 ? rearAdvPad : rearFreeLightPad);
+    if (rDarkR > rDarkL + 0.8) {
+      c.beginPath();
+      c.moveTo(rDarkL, rearTopY(rDarkL) - 0.15);
+      for (var bi2 = 1; bi2 < rearKnotUs.length - 1; bi2++) {
+        var bu = rearKnotUs[bi2];
+        if (bu > rDarkL + 0.3 && bu < rDarkR - 0.3) c.lineTo(bu, rearTopY(bu) - 0.25);
+      }
+      c.lineTo(rDarkR, rearTopY(rDarkR) - 0.15);
+      c.strokeStyle = 'rgba(42,45,50,0.44)';
+      c.lineWidth = 0.68;
+      c.stroke();
     }
-    c.lineTo(rStrokeR, rearTopY(rStrokeR) - 0.15);
-    c.strokeStyle = 'rgba(42,45,50,0.44)';
-    c.lineWidth = 0.68;
-    c.stroke();
 
-    c.beginPath();
-    c.moveTo(rStrokeL, rearTopY(rStrokeL) + 0.14);
-    for (var bi3 = 1; bi3 < rearKnotUs.length - 1; bi3++) {
-      var bu3 = rearKnotUs[bi3];
-      if (bu3 > rStrokeL + 0.3 && bu3 < rStrokeR - 0.3) c.lineTo(bu3, rearTopY(bu3) + 0.22);
+    if (rLightR > rLightL + 0.8) {
+      c.beginPath();
+      c.moveTo(rLightL, rearTopY(rLightL) + 0.14);
+      for (var bi3 = 1; bi3 < rearKnotUs.length - 1; bi3++) {
+        var bu3 = rearKnotUs[bi3];
+        if (bu3 > rLightL + 0.3 && bu3 < rLightR - 0.3) c.lineTo(bu3, rearTopY(bu3) + 0.22);
+      }
+      c.lineTo(rLightR, rearTopY(rLightR) + 0.14);
+      c.strokeStyle = 'rgba(228,232,238,0.68)';
+      c.lineWidth = 0.52;
+      c.stroke();
     }
-    c.lineTo(rStrokeR, rearTopY(rStrokeR) + 0.14);
-    c.strokeStyle = 'rgba(228,232,238,0.68)';
-    c.lineWidth = 0.52;
-    c.stroke();
     c.restore();
   }
 
   // 2. Front torn-foil burr rim: single crisp jagged foil edge strictly inside pouch width with naturally tapered tips
   if (part === 'front' || part === 'full') {
     var fLeft = uL, fRight = uR;
-    var fTipPad = Math.min(span * 0.05, 1.8);
-    var fShadowL = fLeft + fTipPad, fShadowR = fRight - fTipPad;
-    var fRimL = fLeft + fTipPad * 0.5, fRimR = fRight - fTipPad * 0.5;
+    // Stagger each front stroke at the free end so contact shadow, dark rim, and metallic hairline taper organically instead of stacking flush like book pages.
+    var fAdvPad = Math.min(span * 0.05, 1.8);
+    var fFreeShadowPad = Math.min(span * 0.11, 4.4);
+    var fFreeDarkPad = Math.min(span * 0.075, 3.0);
+    var fFreeLightPad = Math.min(span * 0.045, 1.8);
+    var fShadowL = fLeft + (dir > 0 ? fFreeShadowPad : fAdvPad);
+    var fShadowR = fRight - (dir > 0 ? fAdvPad : fFreeShadowPad);
+    var fDarkL = fLeft + (dir > 0 ? fFreeDarkPad : fAdvPad * 0.6);
+    var fDarkR = fRight - (dir > 0 ? fAdvPad * 0.6 : fFreeDarkPad);
+    var fLightL = fLeft + (dir > 0 ? fFreeLightPad : fAdvPad * 0.45);
+    var fLightR = fRight - (dir > 0 ? fAdvPad * 0.45 : fFreeLightPad);
 
     // Tight dark contact shadow directly tucked under the jagged torn foil burr (feathered in from tips so layers never stack blunt).
-    c.save();
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(fShadowL, frontBotY(fShadowL) + 0.25);
-    for (var si = 1; si < frontKnotUs.length - 1; si++) {
-      var su = frontKnotUs[si];
-      if (su > fShadowL + 0.3 && su < fShadowR - 0.3) {
-        c.lineTo(su, frontBotY(su) + (0.35 + 0.30 * frontCurl));
+    if (fShadowR > fShadowL + 0.8) {
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(fShadowL, frontBotY(fShadowL) + 0.25);
+      for (var si = 1; si < frontKnotUs.length - 1; si++) {
+        var su = frontKnotUs[si];
+        if (su > fShadowL + 0.3 && su < fShadowR - 0.3) {
+          c.lineTo(su, frontBotY(su) + (0.35 + 0.30 * frontCurl));
+        }
       }
+      c.lineTo(fShadowR, frontBotY(fShadowR) + 0.25);
+      c.strokeStyle = frontCurl > 0.05 ? 'rgba(8,10,16,0.52)' : 'rgba(10,11,16,0.66)';
+      c.lineWidth = frontCurl > 0.02 ? (0.95 + 0.45 * frontCurl) : 0.95;
+      c.stroke();
+      c.restore();
     }
-    c.lineTo(fShadowR, frontBotY(fShadowR) + 0.25);
-    c.strokeStyle = frontCurl > 0.05 ? 'rgba(8,10,16,0.52)' : 'rgba(10,11,16,0.66)';
-    c.lineWidth = frontCurl > 0.02 ? (0.95 + 0.45 * frontCurl) : 0.95;
-    c.stroke();
-    c.restore();
 
     // Crisp torn aluminum foil burr hugging the exact front-wall fracture, tapering to a razor-thin tip at both ends.
     c.save();
@@ -790,32 +821,36 @@ function interior(c, rect, series, opacity, options) {
     paintFlexibleFoilTexture(lipWrinkles, lipBendWaves, facetBaseY, facetScale, frontCurl > 0.05 ? 0.85 : 0.68);
     c.restore();
 
-    // Sharp torn-foil inner rim shadow & fragmented metallic burr catch-lights (feathered tips, zero blunt square cliff).
+    // Sharp torn-foil inner rim shadow & fragmented metallic burr catch-lights (staggered feathered tips, zero blunt square cliff).
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(fRimL, frontTopY(fRimL) - 0.10);
-    for (var ti = 1; ti < frontKnotUs.length - 1; ti++) {
-      var tu = frontKnotUs[ti];
-      if (tu > fRimL + 0.3 && tu < fRimR - 0.3) c.lineTo(tu, frontTopY(tu) - 0.16);
+    if (fDarkR > fDarkL + 0.8) {
+      c.beginPath();
+      c.moveTo(fDarkL, frontTopY(fDarkL) - 0.10);
+      for (var ti = 1; ti < frontKnotUs.length - 1; ti++) {
+        var tu = frontKnotUs[ti];
+        if (tu > fDarkL + 0.3 && tu < fDarkR - 0.3) c.lineTo(tu, frontTopY(tu) - 0.16);
+      }
+      c.lineTo(fDarkR, frontTopY(fDarkR) - 0.10);
+      c.strokeStyle = 'rgba(18,20,24,0.46)';
+      c.lineWidth = 0.58;
+      c.stroke();
     }
-    c.lineTo(fRimR, frontTopY(fRimR) - 0.10);
-    c.strokeStyle = 'rgba(18,20,24,0.46)';
-    c.lineWidth = 0.58;
-    c.stroke();
 
     // Crisp jagged metallic hairline tracing the upper torn foil teeth.
-    c.beginPath();
-    c.moveTo(fRimL, frontTopY(fRimL) + 0.14);
-    for (var hi = 1; hi < frontKnotUs.length - 1; hi++) {
-      var hu = frontKnotUs[hi];
-      if (hu > fRimL + 0.3 && hu < fRimR - 0.3) c.lineTo(hu, frontTopY(hu) + 0.22);
+    if (fLightR > fLightL + 0.8) {
+      c.beginPath();
+      c.moveTo(fLightL, frontTopY(fLightL) + 0.14);
+      for (var hi = 1; hi < frontKnotUs.length - 1; hi++) {
+        var hu = frontKnotUs[hi];
+        if (hu > fLightL + 0.3 && hu < fLightR - 0.3) c.lineTo(hu, frontTopY(hu) + 0.22);
+      }
+      c.lineTo(fLightR, frontTopY(fLightR) + 0.14);
+      c.strokeStyle = 'rgba(202,206,214,0.62)';
+      c.lineWidth = 0.50;
+      c.stroke();
     }
-    c.lineTo(fRimR, frontTopY(fRimR) + 0.14);
-    c.strokeStyle = 'rgba(202,206,214,0.62)';
-    c.lineWidth = 0.50;
-    c.stroke();
 
     // Tiny discontinuous silver foil micro-burr glints on upward tear snags (reads as torn laminate, not smooth wave).
     c.strokeStyle = 'rgba(240,243,248,0.58)';

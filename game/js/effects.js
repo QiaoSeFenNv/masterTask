@@ -316,15 +316,19 @@ function tearLine(seam, p, direction, options) {
   var s = Math.max(0.65, Math.min(1.25, (options && options.scale) || (seam.w / 139)));
   var reduced = Boolean(options && options.reduced);
   var showTip = options && options.showTip != null ? Boolean(options.showTip) : progress < 1;
+  var freeInset = options && options.freeInset > 0 ? Math.min(0.45, options.freeInset) : 0;
 
-  // 内缩像素并按方向收紧起始端，彻底杜绝粗辉光在包身左右缘形成直角硬块探出。
+  // 内缩像素并按方向收紧起始端（划动中同步收进掀起片自由端以内），彻底杜绝叠层蓝银线向左探进掀起片与包身缺口。
   var edgePad = Math.min(3.0 * s, seam.w * 0.025);
   var minX = seam.x + edgePad;
   var maxX = seam.x + seam.w - edgePad;
   var spanW = Math.max(1, maxX - minX);
   var tearX = minX + spanW * (dir > 0 ? progress : 1 - progress);
-  var left = dir > 0 ? minX : tearX;
-  var right = dir > 0 ? tearX : maxX;
+  var freeEdgeL = freeInset > 0 ? Math.max(minX, seam.x + seam.w * freeInset) : minX;
+  var freeEdgeR = freeInset > 0 ? Math.min(maxX, seam.x + seam.w * (1 - freeInset)) : maxX;
+  var left = dir > 0 ? Math.min(tearX, freeEdgeL) : tearX;
+  var right = dir > 0 ? tearX : Math.max(tearX, freeEdgeR);
+  var lineSpan = right - left;
   var y = seam.y;
   var jagAmp = reduced ? 0 : 1.85 * s;
 
@@ -334,56 +338,66 @@ function tearLine(seam, p, direction, options) {
   if (!(baseAlpha > 0.002)) return;
 
   c.save();
-  // 严格限制在卡包内缘（左右内缩 1.5px），彻底消除端帽/外辉光探出包身左缘或右缘。
+  // 严格限制在卡包内缘（划动中同时裁齐到掀起片自由端以内），彻底消除端帽/外辉光探进掀起片外侧缺口。
   if (typeof c.rect === "function" && typeof c.clip === "function") {
     var clipPad = Math.min(1.5 * s, seam.w * 0.015);
+    var clipL = dir > 0 && freeInset > 0 ? Math.max(seam.x + clipPad, freeEdgeL - 0.5) : seam.x + clipPad;
+    var clipR = dir < 0 && freeInset > 0 ? Math.min(seam.x + seam.w - clipPad, freeEdgeR + 0.5) : seam.x + seam.w - clipPad;
     c.beginPath();
-    c.rect(seam.x + clipPad, y - 28 * s, Math.max(1, seam.w - clipPad * 2), 56 * s);
+    c.rect(clipL, y - 28 * s, Math.max(1, clipR - clipL), 56 * s);
     c.clip();
   }
   c.lineJoin = "round";
   c.lineCap = "round";
-  // 外层辉光起始端多内缩一段（随线宽衰减），避免在包身左/右缘裁出竖直硬直角块。
-  var outerInset = Math.min(5.0 * s, Math.max(0, (right - left) * 0.14));
-  var midInset = Math.min(3.0 * s, Math.max(0, (right - left) * 0.09));
-  var outerLeft = dir > 0 ? left + outerInset : left;
-  var outerRight = dir > 0 ? right : right - outerInset;
-  var midLeft = dir > 0 ? left + midInset : left;
-  var midRight = dir > 0 ? right : right - midInset;
+  if (lineSpan > 1.2) {
+    // 各层辉光起始端按线宽逐级错开内收，彻底杜绝多层在自由端齐平叠成书页状钝口。
+    var outerInset = Math.min(5.2 * s, Math.max(0, lineSpan * 0.16));
+    var midInset = Math.min(3.4 * s, Math.max(0, lineSpan * 0.11));
+    var subInset = reduced ? 0 : Math.min(1.8 * s, Math.max(0, lineSpan * 0.06));
+    var silverInset = reduced ? 0 : Math.min(0.8 * s, Math.max(0, lineSpan * 0.03));
+    var outerLeft = dir > 0 ? left + outerInset : left;
+    var outerRight = dir > 0 ? right : right - outerInset;
+    var midLeft = dir > 0 ? left + midInset : left;
+    var midRight = dir > 0 ? right : right - midInset;
+    var subLeft = dir > 0 ? left + subInset : left;
+    var subRight = dir > 0 ? right : right - subInset;
+    var silverLeft = dir > 0 ? left + silverInset : left;
+    var silverRight = dir > 0 ? right : right - silverInset;
 
-  // 1. 极克制微蓝大气外晕（退居次要辅助光，不抢银箔主体）
-  if (!reduced) {
-    c.globalAlpha = Math.min(1, baseAlpha * (0.04 + 0.025 * progress));
-    c.strokeStyle = "#0066FF";
-    c.lineWidth = (3.8 + 1.2 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
+    // 1. 极克制微蓝大气外晕（退居次要辅助光，不抢银箔主体）
+    if (!reduced) {
+      c.globalAlpha = Math.min(1, baseAlpha * (0.04 + 0.025 * progress));
+      c.strokeStyle = "#0066FF";
+      c.lineWidth = (3.8 + 1.2 * progress) * s;
+      traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
+      c.stroke();
+
+      // 2. 次外层极淡冷蓝边光
+      c.globalAlpha = Math.min(1, baseAlpha * (0.08 + 0.04 * progress));
+      c.strokeStyle = "#007AFF";
+      c.lineWidth = (2.2 + 0.8 * progress) * s;
+      traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
+      c.stroke();
+    }
+    // 3. 中层冷银微蓝细线
+    c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.22 : 0.16 + 0.07 * progress));
+    c.strokeStyle = reduced ? "#007AFF" : "#78B2DC";
+    c.lineWidth = (1.35 + 0.45 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, subLeft, subRight, y, jagAmp * 0.92);
     c.stroke();
-
-    // 2. 次外层极淡冷蓝边光
-    c.globalAlpha = Math.min(1, baseAlpha * (0.08 + 0.04 * progress));
-    c.strokeStyle = "#007AFF";
-    c.lineWidth = (2.2 + 0.8 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
+    // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
+    c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
+    c.strokeStyle = "#AEB6C0";
+    c.lineWidth = (0.58 + 0.14 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, silverLeft, silverRight, y, jagAmp);
+    c.stroke();
+    // 5. 极细裂芯微芒（克制不发白，避免撕裂点亮白缺口）
+    c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
+    c.strokeStyle = "#FFFFFF";
+    c.lineWidth = (0.32 + 0.10 * progress) * s;
+    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
     c.stroke();
   }
-  // 3. 中层冷银微蓝细线
-  c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.22 : 0.16 + 0.07 * progress));
-  c.strokeStyle = reduced ? "#007AFF" : "#78B2DC";
-  c.lineWidth = (1.35 + 0.45 * progress) * s;
-  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp * 0.92);
-  c.stroke();
-  // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
-  c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
-  c.strokeStyle = "#AEB6C0";
-  c.lineWidth = (0.58 + 0.14 * progress) * s;
-  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
-  c.stroke();
-  // 5. 极细裂芯微芒（克制不发白，避免撕裂点亮白缺口）
-  c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
-  c.strokeStyle = "#FFFFFF";
-  c.lineWidth = (0.32 + 0.10 * progress) * s;
-  traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
-  c.stroke();
 
   // 6. 划动前沿克制冷银微光与细碎微粒（无亮白大缺口光斑，不遮盖咬合撕边）
   if (showTip && !reduced) {
@@ -401,7 +415,7 @@ function tearLine(seam, p, direction, options) {
       var tsp = TEAR_TIP_SPARKS[ti];
       var jitter = Math.sin(progress * 26 + ti * 2.1);
       var sx = tearX - dir * (tsp[0] + jitter * 3) * s;
-      if (sx < minX || sx > maxX) continue;
+      if (sx < freeEdgeL || sx > freeEdgeR) continue;
       var sy = tipY + (tsp[1] + Math.cos(progress * 22 + ti * 1.7) * 2.5) * s;
       var sr = tsp[2] * (0.48 + 0.18 * progress) * s;
       c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.44 : 0.32));
