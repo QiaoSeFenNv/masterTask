@@ -892,12 +892,13 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   assert.equal(pack.REVEAL_MS, 1000);
 });
 
-test("tear-flight executes 3-beat choreography: solid vertical slide-out, detached showcase hold with sinking pouch, then 3D orbital ring unfold", () => {
+test("tear-flight executes 3-beat choreography: unhurried readable slide-out, extended showcase hold with early-fading pouch above nav bar, and direct final-height ring unfold", () => {
   const layout = require("../game/js/layout.js");
   const tearFlight = require("../game/js/tear-flight.js");
   const packetSurface = require("../game/js/packet-surface.js");
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
   const top = layout.contentTop(vp);
+  const contentBottom = layout.contentBottom(vp);
   const pkt = pack.tearRect(top, vp);
   const localPkt = { x: pkt.x, y: pkt.y - top, w: pkt.w, h: pkt.h };
   const stageScale = pkt.h / packetSurface.HEIGHT;
@@ -908,20 +909,33 @@ test("tear-flight executes 3-beat choreography: solid vertical slide-out, detach
   const front = cards[cards.length - 1];
   const back = cards[0];
   const backRight = cards.find((c) => c.slot.i === 4);
+  const sideRight = cards.find((c) => c.slot.i === 2);
   const slideEndMs = Math.ceil(cards[0].start * tearFlight.DURATION_MS + tearFlight.SLIDE_MS);
   const holdEndMs = slideEndMs + tearFlight.HOLD_MS;
 
-  // Beat 1 (80..860ms): cards start tucked inside pouch, glide monotonically straight up,
-  // and completely clear the SOLID pouch mouth before Beat 2 begins.
+  // Beat 1 (40..940ms): cards start tucked just inside pouch mouth, glide monotonically straight up,
+  // and spend a clear readable window half-emerged from the mouth instead of jumping out in one frame.
   const frontStart = tearFlight.sample(front, 0, localPkt);
-  const frontEarly = tearFlight.sample(front, 200 / tearFlight.DURATION_MS, localPkt);
-  const frontMid = tearFlight.sample(front, 520 / tearFlight.DURATION_MS, localPkt);
+  const frontEarly = tearFlight.sample(front, 180 / tearFlight.DURATION_MS, localPkt);
+  const frontMid = tearFlight.sample(front, 580 / tearFlight.DURATION_MS, localPkt);
   const frontEndSlide = tearFlight.sample(front, slideEndMs / tearFlight.DURATION_MS, localPkt);
   const startTop = frontStart.y - (frontStart.scaleY * 138) / 2;
-  assert.ok(startTop > seamLocalY + 10, `cards start tucked inside pouch below seam (${startTop} <= ${seamLocalY})`);
+  assert.ok(startTop > seamLocalY + 2, `cards start tucked inside pouch below seam (${startTop} <= ${seamLocalY})`);
   const totalRise = frontStart.y - frontEndSlide.y;
-  assert.ok((frontStart.y - frontEarly.y) / totalRise < 0.08, "first 200ms only peeks gently instead of shooting high on frame 1");
-  assert.ok((frontStart.y - frontMid.y) / totalRise > 0.35 && (frontStart.y - frontMid.y) / totalRise < 0.72, "mid-slide glides steadily upward");
+  assert.ok((frontStart.y - frontEarly.y) / totalRise < 0.12, "early Beat 1 only peeks gently instead of shooting out on frame 1");
+  assert.ok((frontStart.y - frontMid.y) / totalRise > 0.40 && (frontStart.y - frontMid.y) / totalRise < 0.72, "mid-slide glides steadily upward");
+
+  // Half-emerged intermediate state (30%..70% exposed out of the mouth) remains clearly readable for >= 220ms.
+  let halfEmergedMs = 0;
+  for (let ms = 40; ms <= slideEndMs; ms += 10) {
+    const f = tearFlight.sample(front, ms / tearFlight.DURATION_MS, localPkt);
+    const ex = tearFlight.packet(ms / tearFlight.DURATION_MS);
+    const ch = f.scaleY * 138;
+    const mouthY = seamLocalY + ex.drop * stageScale;
+    const exposed = (mouthY - (f.y - ch / 2)) / ch;
+    if (exposed >= 0.30 && exposed <= 0.70) halfEmergedMs += 10;
+  }
+  assert.ok(halfEmergedMs >= 220, `half-emerged slide-out state should read clearly for >=220ms, got ${halfEmergedMs}ms`);
 
   for (const card of cards) {
     let prevY = Infinity;
@@ -939,33 +953,39 @@ test("tear-flight executes 3-beat choreography: solid vertical slide-out, detach
     assert.ok(Math.abs(end.scaleY * 138 - card.slot.h * card.slot.scale) < 1e-9);
   }
 
-  // Pouch stays 100% solid throughout Beat 1 until card stack bottom has completely cleared the tear seam.
+  // Pouch stays solid during half-emerged mid-slide well above the tabbar, converges drop distance,
+  // clears card bottom by Beat 1 end, and fades cleanly before pressing into the bottom nav bar.
+  const exitMidSlide = tearFlight.packet(640 / tearFlight.DURATION_MS);
+  assert.equal(exitMidSlide.opacity, 1, "pouch stays 100% solid while stack is half-emerged");
+  assert.ok(pkt.y + pkt.h + exitMidSlide.drop * stageScale < contentBottom - 30, "solid pouch stays well above bottom nav bar");
+
   const exitAtSlideEnd = tearFlight.packet(slideEndMs / tearFlight.DURATION_MS);
   const mouthAtSlideEnd = seamLocalY + exitAtSlideEnd.drop * stageScale;
   const frontBottomAtSlideEnd = frontEndSlide.y + (frontEndSlide.scaleY * 138) / 2;
-  assert.equal(exitAtSlideEnd.opacity, 1, "pouch remains 100% solid until the whole stack clears the tear mouth");
-  assert.ok(mouthAtSlideEnd > frontBottomAtSlideEnd + 20, `solid pouch mouth (${mouthAtSlideEnd}) must clear card bottom (${frontBottomAtSlideEnd})`);
+  assert.ok(mouthAtSlideEnd > frontBottomAtSlideEnd, `pouch mouth (${mouthAtSlideEnd}) clears card bottom (${frontBottomAtSlideEnd}) by Beat 1 end`);
+  assert.ok(exitAtSlideEnd.opacity < 0.25, `pouch fades early before hitting bottom nav bar, got opacity=${exitAtSlideEnd.opacity}`);
 
-  // Beat 2 (860..1340ms): independent detached hold with subtle tilt/yaw showcasing 9-card side thickness,
-  // while the pouch actively plunges off-screen downward (never evaporating in place behind the stack).
-  const peakHoldMs = slideEndMs + tearFlight.HOLD_MS / 2;
+  // Beat 2 (940..1560ms, extended 620ms hold): stronger tilt/yaw showcasing 9-card side thickness,
+  // while the converged pouch finishes vanishing cleanly (max drop <= 115) and stack seats at final ring height before Beat 3.
+  assert.ok(tearFlight.HOLD_MS >= 600, `Beat 2 hold is extended by half a beat, got ${tearFlight.HOLD_MS}ms`);
+  const peakHoldMs = slideEndMs + tearFlight.HOLD_MS * 0.45;
   const backAtHold = tearFlight.sample(back, peakHoldMs / tearFlight.DURATION_MS, localPkt);
   const frontAtHold = tearFlight.sample(front, peakHoldMs / tearFlight.DURATION_MS, localPkt);
   assert.equal(frontAtHold.spread, 0, "Beat 2 holds full cohesive stack before spreading");
   assert.equal(backAtHold.spread, 0, "Beat 2 holds back card inside stack before spreading");
-  assert.ok(frontAtHold.rotation < -4 && frontAtHold.rotation > -8, `Beat 2 tilts deck subtly to show thickness, got ${frontAtHold.rotation}`);
-  assert.ok(backAtHold.x - frontAtHold.x >= 18, `Beat 2 showcase yaw exposes clear 9-card side thickness, got ${backAtHold.x - frontAtHold.x}`);
-  assert.ok(frontAtHold.y - backAtHold.y >= 10, "Beat 2 exposes clear top-edge 9-card thickness");
+  assert.ok(frontAtHold.rotation <= -8 && frontAtHold.rotation >= -10, `Beat 2 tilts deck noticeably to expose thickness, got ${frontAtHold.rotation}`);
+  assert.ok(backAtHold.x - frontAtHold.x >= 24, `Beat 2 showcase yaw exposes clear 9-card side thickness, got ${backAtHold.x - frontAtHold.x}`);
+  assert.ok(frontAtHold.y - backAtHold.y >= 15, "Beat 2 exposes clear top-edge 9-card thickness");
   assert.equal(frontAtHold.stackStrength, 1);
 
   const exitMidHold = tearFlight.packet(peakHoldMs / tearFlight.DURATION_MS);
-  const exitEndHold = tearFlight.packet((holdEndMs + 20) / tearFlight.DURATION_MS);
-  assert.equal(exitMidHold.opacity, 1, "pouch stays solid while actively plunging downward past the cards");
-  assert.ok(exitMidHold.drop > exitAtSlideEnd.drop + 100, "pouch sinks rapidly downward during Beat 2");
-  assert.ok(exitEndHold.drop >= 450 && exitEndHold.opacity === 0, "pouch exits cleanly off-screen before Beat 3 ring spread");
+  const exitEndHold = tearFlight.packet(holdEndMs / tearFlight.DURATION_MS);
+  assert.equal(exitMidHold.opacity, 0, "pouch has already faded out cleanly before mid Beat 2");
+  assert.ok(exitEndHold.drop <= 115 && exitEndHold.opacity === 0, `pouch descent converges above nav bar instead of plunging 476du, got drop=${exitEndHold.drop}`);
 
-  // Front card reaches full 140x210 height during Beat 1 and NEVER enlarges again during Beat 2 or Beat 3.
+  // Front card reaches full 140x210 height during Beat 1, NEVER enlarges again, and sits at exact final ring height throughout Beat 3 (no post-ring rise/enlarge tail).
   assert.ok(Math.abs(frontEndSlide.scaleY * 138 - pack.RING.cardH) < 1e-6, "front card reaches full final height by end of Beat 1");
+  const finalFrontY = pack.RING.cyOff + pack.RING.ry;
   let prevH = 0;
   for (let ms = Math.ceil(front.start * tearFlight.DURATION_MS) + 1; ms <= tearFlight.DURATION_MS; ms += 32) {
     const f = tearFlight.sample(front, ms / tearFlight.DURATION_MS, localPkt);
@@ -974,27 +994,39 @@ test("tear-flight executes 3-beat choreography: solid vertical slide-out, detach
     if (ms >= slideEndMs) {
       assert.ok(Math.abs(h - pack.RING.cardH) < 1e-6, `front card must not undergo secondary enlargement at ${ms}ms (${h})`);
     }
+    if (ms >= holdEndMs) {
+      assert.ok(Math.abs(f.y - finalFrontY) < 1e-6, `front card lands directly at final ring height without Beat 3 vertical drift at ${ms}ms (${f.y} vs ${finalFrontY})`);
+    }
     prevH = h;
   }
 
-  // Beat 3 (1340..2200ms): cards orbit along the 3D ring circumference (back-right sweeps past x>310 around outer rim),
-  // stay solid (no gray fade-in), and avoid harsh mid-orbit squashing.
-  const b4MidOrbit = tearFlight.sample(backRight, 1800 / tearFlight.DURATION_MS, localPkt);
+  // Beat 3 (1560..2200ms): cards orbit along the 3D ring circumference directly at final height/size,
+  // back-row cards stay tucked below front card top (zero gray cap), and side cards avoid harsh squashing.
+  const b4MidOrbit = tearFlight.sample(backRight, 1920 / tearFlight.DURATION_MS, localPkt);
   assert.ok(b4MidOrbit.x > backRight.slot.x + 65, `back-right card orbits around outer ring rim (${b4MidOrbit.x} vs final ${backRight.slot.x})`);
   assert.equal(b4MidOrbit.opacity, 1, "orbiting cards stay solid instead of fading in gray behind the front card");
-  assert.ok(b4MidOrbit.scaleX * 92 >= 38, `orbiting card avoids flat mid-turn squashing, got width ${(b4MidOrbit.scaleX * 92).toFixed(1)}`);
+  assert.ok(b4MidOrbit.scaleX * 92 >= 40, `orbiting card avoids flat mid-turn squashing, got width ${(b4MidOrbit.scaleX * 92).toFixed(1)}`);
 
-  const midSpreads = new Set(cards.map((c) => Number(tearFlight.sample(c, 1650 / tearFlight.DURATION_MS, localPkt).spread.toFixed(3))));
+  const sideFinal = tearFlight.sample(sideRight, 1, localPkt);
+  assert.ok(sideFinal.scaleX * 92 >= 42, `final side card reduces horizontal squashing, got width ${(sideFinal.scaleX * 92).toFixed(1)}`);
+
+  const frontFinal = tearFlight.sample(front, 1, localPkt);
+  const backFinal = tearFlight.sample(back, 1, localPkt);
+  const frontTopFinal = frontFinal.y - (frontFinal.scaleY * 138) / 2;
+  const backTopFinal = backFinal.y - (backFinal.scaleY * 138) / 2;
+  assert.ok(backTopFinal > frontTopFinal + 10, `back-row card top (${backTopFinal}) stays cleanly tucked below front card top (${frontTopFinal}) without gray cap`);
+
+  const midSpreads = new Set(cards.map((c) => Number(tearFlight.sample(c, 1750 / tearFlight.DURATION_MS, localPkt).spread.toFixed(3))));
   assert.ok(midSpreads.size >= 5, "expected staggered orbital peel-out across cards, got " + midSpreads.size);
 
-  // Packet curls outward cleanly in Beat 1, stays solid until exit plunge, then clears completely.
+  // Packet curls outward cleanly in Beat 1, stays solid through half-emerged slide, then fades out early.
   assert.equal(tearFlight.packet(0).opacity, 1);
   assert.equal(tearFlight.packet(0).curl, 0);
   assert.equal(tearFlight.packet(0).flare, 0);
   assert.ok(tearFlight.packet(0.08).curl > 0.35 && tearFlight.packet(0.08).curl < 0.70, "early curl opens mouth while cards begin pushing out");
   assert.ok(tearFlight.packet(0.32).curl >= 0.99 && tearFlight.packet(0.32).flare >= 0.99, "card stack pushes front wall fully curled and flared open");
-  assert.equal(tearFlight.packet(0.45).opacity, 1, "pouch remains solid after cards emerge");
-  assert.ok(tearFlight.packet(0.56).opacity > 0.2 && tearFlight.packet(0.56).opacity < 0.95, "pouch fades only as it exits bottom edge");
+  assert.equal(tearFlight.packet(0.30).opacity, 1, "pouch remains solid during mid-slide");
+  assert.ok(tearFlight.packet(0.38).opacity > 0.2 && tearFlight.packet(0.38).opacity < 0.95, "pouch fades out smoothly before reaching bottom nav bar");
   assert.equal(tearFlight.packet(1).opacity, 0);
 });
 
@@ -1995,6 +2027,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
   const fillRects = [];
   const quads = [];
   const rotates = [];
+  const clipRects = [];
   const saved = [];
   const ctx = {
     globalAlpha: 1,
@@ -2015,7 +2048,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     quadraticCurveTo(...a) { quads.push(a); },
     closePath() {},
     clip() { events.push({ kind: "clip" }); },
-    rect() {},
+    rect(...a) { clipRects.push(a); },
     fillRect(...a) { fillRects.push(a); },
     stroke() { strokeStyles.push(this.strokeStyle); },
     fill() { fillStyles.push(this.fillStyle); },
@@ -2067,14 +2100,17 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     };
 
     // During mid staged slide-out (820ms, after strip exits at 780ms): soft low-contrast rounded-corner stack edges,
-    // T-shaped mouth clip, zero high-contrast barcode grooves, and zero grey-blue mist fillRect over the archway.
-    events.length = 0; strokeStyles.length = 0; fillStyles.length = 0; fillRects.length = 0; quads.length = 0;
+    // T-shaped mouth clip, bottom nav-bar clip guard for descending pouch, zero high-contrast barcode grooves, and zero grey-blue mist fillRect over the archway.
+    events.length = 0; strokeStyles.length = 0; fillStyles.length = 0; fillRects.length = 0; quads.length = 0; clipRects.length = 0;
     animation.withTime(doneAt + 820, () => packview.render(vp, state));
     const backEv = events.find((e) => e.kind === "interior" && e.part === "back");
     const frontEv = events.find((e) => e.kind === "interior" && e.part === "front");
     assert.ok(backEv && backEv.frontCurl >= 0.99, `${finishMode} opens rear foil throat with frontCurl=1`);
     assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} renders torn front lip with frontCurl=1`);
     assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one centered deck`);
+    // Descending pouch is clipped strictly above the bottom navigation bar on both PAG and Canvas paths.
+    const bottomClips = clipRects.filter((r) => r[0] === 0 && r[1] === 0 && r[2] === layout.W && r[3] === layout.contentBottom(vp));
+    assert.ok(bottomClips.length >= 2, `${finishMode} clips descending pouch strictly above bottom nav bar`);
     // T-shaped pouch clip runs before the 9 cards so side stripes never hang outside the pouch walls.
     const firstCardIdx = events.findIndex((e) => e.kind === "card");
     assert.ok(events.slice(0, firstCardIdx).some((e) => e.kind === "clip"), `${finishMode} clips emerging card stack cleanly inside pouch mouth`);
@@ -2094,12 +2130,12 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
       assert.ok(events.slice(0, pagIdx).some((e) => e.kind === "clip"), "PAG clips open mouth before pagTear.paint");
     }
 
-    // Beat 2 showcase hold (1100ms): detached 9-card stack rotates together with its rounded-corner thickness hull on both paths.
+    // Beat 2 showcase hold (1240ms): detached 9-card stack rotates together with its rounded-corner thickness hull on both paths.
     events.length = 0; strokeStyles.length = 0; rotates.length = 0;
-    animation.withTime(doneAt + 1100, () => packview.render(vp, state));
+    animation.withTime(doneAt + 1240, () => packview.render(vp, state));
     assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} renders all 9 cards during Beat 2 showcase hold`);
     assert.ok(strokeStyles.includes("rgba(72,58,42,0.46)"), `${finishMode} renders soft layered side thickness during Beat 2 showcase`);
-    assert.ok(rotates.filter((r) => r < -0.05 && r > -0.15).length >= 10, `${finishMode} rotates both the thickness hull and all 9 cards together during Beat 2`);
+    assert.ok(rotates.filter((r) => r < -0.10 && r > -0.20).length >= 10, `${finishMode} rotates both the thickness hull and all 9 cards together during Beat 2`);
 
     // Once unfolded into ring (2180ms): stack thickness hull is completely gone and pouch has already exited.
     events.length = 0; strokeStyles.length = 0;

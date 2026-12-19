@@ -1121,8 +1121,9 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
   var backFrame = frames[0];
   var stackStrength = frontFrame && frontFrame.stackStrength != null ? frontFrame.stackStrength : 0;
 
-  // 第三拍沿 3D 环轨迹绕行时按实时深度排序，确保绕向后排的卡自然转到前排之后，零穿帮。
-  if (stackStrength <= 0.02) {
+  // 第三拍沿 3D 环轨迹绕行时按实时深度排序，确保绕向后排的卡第一时间转到前排之后，零穿帮。
+  var spreading = stackStrength <= 0.02 || (backFrame && backFrame.spread > 0.001) || (frontFrame && frontFrame.spread > 0.001);
+  if (spreading) {
     order.sort(function (a, b) {
       var da = frames[a].depth != null ? frames[a].depth : 0;
       var db = frames[b].depth != null ? frames[b].depth : 0;
@@ -1158,14 +1159,15 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
     var di = order[oi];
     var frame = frames[di];
     if (frame.opacity <= 0.002) continue;
-    // 在最前一张卡背之前绘出 9 张卡叠的平滑侧面/顶部纸边厚度，完整包覆后方卡片边缘。
-    if (di === frames.length - 1 && frames.length > 1 && stackStrength > 0.02) {
+    // 在最前一张卡背之前绘出 9 张卡叠的平滑侧面/顶部纸边厚度，完整包覆后方卡片边缘（展开分离后不再拉伸）。
+    if (di === frames.length - 1 && frames.length > 1 && stackStrength > 0.02 && !(backFrame && backFrame.spread > 0.01)) {
       paintCardStackThickness(c, frontFrame, backFrame, top, frames.length, stackStrength);
     }
     var cw = 92 * frame.scaleX;
     var ch = 138 * frame.scaleY;
     var sp = frame.spread || 0;
     var cr = Math.min(14, ch * 0.067) * (1 - sp) + 14 * sp;
+    var safeCr = Math.min(cr, cw / 2, ch / 2);
     c.save();
     c.translate(frame.x, top + frame.y);
     if (frame.rotation) c.rotate(frame.rotation * Math.PI / 180);
@@ -1182,13 +1184,13 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
       c.strokeStyle = "rgba(238,229,210," + (0.42 * sinA * turnFade).toFixed(3) + ")";
       c.lineWidth = Math.max(1.0, 1.8 * sinA);
       c.beginPath();
-      c.moveTo(edgeX, -ch / 2 + cr);
-      c.lineTo(edgeX, ch / 2 - cr);
+      c.moveTo(edgeX, -ch / 2 + safeCr);
+      c.lineTo(edgeX, ch / 2 - safeCr);
       c.stroke();
 
       c.fillStyle = "rgba(12,18,30," + (0.14 * sinA * sinA * turnFade).toFixed(3) + ")";
       if (typeof c.quadraticCurveTo === "function") {
-        tracePackFacePath(c, -cw / 2, -ch / 2, cw, ch, cr);
+        tracePackFacePath(c, -cw / 2, -ch / 2, cw, ch, safeCr);
         c.fill();
       } else {
         c.fillRect(-cw / 2 + 1, -ch / 2 + 1, Math.max(0, cw - 2), Math.max(0, ch - 2));
@@ -1406,8 +1408,16 @@ function renderTear(vp, state, anim, skipCards) {
     : 0.62 + 0.38 * p;
   var img = assets.pack(s.id);
 
-  // 1. 包身投影与细碎褶皱银箔后内壁（绘于抽出卡叠之后，撕通后前壁向外弯卷露出银色内壁）
+  // 1. 包身投影与细碎褶皱银箔后内壁（绘于抽出卡叠之后，撕通后前壁向外弯卷露出银色内壁；下沉期严控在底部导航栏上方）
+  var pouchClipBottom = Boolean(anim.doneAt) && typeof c.clip === "function";
+  var contentBot = pouchClipBottom ? layout.contentBottom(vp) : 0;
   if (exit.opacity > 0.002 && !skipCards) {
+    if (pouchClipBottom) {
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, contentBot);
+      c.clip();
+    }
     c.save();
     c.translate(cx, y0 + ch / 2 + dropPx);
     if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
@@ -1422,6 +1432,7 @@ function renderTear(vp, state, anim, skipCards) {
         s, exit.opacity * Math.min(1, tearP * 3.0), "back", mouthOpen, tearP, direction, fin < 0.08, frontCurl
       );
     }
+    if (pouchClipBottom) c.restore();
   }
 
   // 2. 9 张卡整叠居中从包装开口内逐步分段探出（T 形包口裁切绝不垂挂包外），再自然展开成现有卡环。
@@ -1464,8 +1475,14 @@ function renderTear(vp, state, anim, skipCards) {
     packetSurface.draw(c,img,packet,s,bodyOpts);
   }
 
-  // 3. 包身前壁：沿非均匀不规则撕边裁切，撕后被卡叠撑开向外弯卷并露出银色内壁，绝非平直矩形。
+  // 3. 包身前壁：沿非均匀不规则撕边裁切，撕后被卡叠撑开向外弯卷并露出银色内壁，绝非平直矩形（下沉期严控在底部导航栏上方）。
   if (exit.opacity > 0.002) {
+    if (pouchClipBottom) {
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, contentBot);
+      c.clip();
+    }
     c.save();
     c.translate(cx, y0 + ch / 2 + dropPx);
     if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
@@ -1518,6 +1535,7 @@ function renderTear(vp, state, anim, skipCards) {
         s, exit.opacity * Math.min(1, tearP * 3.0), "front", mouthOpen, tearP, direction, false, frontCurl
       );
     }
+    if (pouchClipBottom) c.restore();
   }
 
   /* --- 沿撕口的发光蓝线（划动中延伸增强）与撕开瞬间聚焦闪光 --- */
@@ -1577,15 +1595,29 @@ function renderTearFinish(vp, state, anim) {
     var pagMouthOpen = 0.90 + 0.10 * animation.easing.outCubic(pack.clamp01(pagElapsed / 216));
     var cx = packet.x + packet.w / 2;
     var cy = packet.y + packet.h / 2;
+    var pagClipBottom = typeof c.clip === "function";
+    var pagContentBot = pagClipBottom ? layout.contentBottom(vp) : 0;
     if (exit.opacity > 0.002) {
+      if (pagClipBottom) {
+        c.save();
+        c.beginPath();
+        c.rect(0, 0, W, pagContentBot);
+        c.clip();
+      }
       paintPackInteriorLayer(
         c, packet, seamY, cx, dropPx, exit.scale, tiltDeg,
         s, exit.opacity, "back", pagMouthOpen, 1, dir, finish < 0.08, frontCurl
       );
+      if (pagClipBottom) c.restore();
     }
     paintExtractedCards(c, state, packet, top, finish, s, dropPx, exit.opacity, exit.scale, seamY);
     c.save();
-    if (exit.scale > 0.001 && typeof c.clip === "function") {
+    if (pagClipBottom) {
+      c.beginPath();
+      c.rect(0, 0, W, pagContentBot);
+      c.clip();
+    }
+    if (exit.scale > 0.001 && pagClipBottom) {
       c.translate(cx, cy + dropPx);
       if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
       if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
@@ -1601,8 +1633,14 @@ function renderTearFinish(vp, state, anim) {
     var painted = pagTear.paint(c, anim.doneAt, s, rect, finish);
     c.restore();
     if (painted) {
-      // PAG 路径同步叠画前壁向外弯卷的 3D 凸面折光/阴影与弯卷银色内壁前唇，与 Canvas 路径完全一致。
+      // PAG 路径同步叠画前壁向外弯卷的 3D 凸面折光/阴影与弯卷银色内壁前唇，与 Canvas 路径完全一致（严控在底部导航栏上方）。
       if (exit.opacity > 0.002) {
+        if (pagClipBottom) {
+          c.save();
+          c.beginPath();
+          c.rect(0, 0, W, pagContentBot);
+          c.clip();
+        }
         if (frontCurl > 0.02) {
           c.save();
           c.globalAlpha *= exit.opacity;
@@ -1619,6 +1657,7 @@ function renderTearFinish(vp, state, anim) {
           c, packet, seamY, cx, dropPx, exit.scale, tiltDeg,
           s, exit.opacity, "front", pagMouthOpen, 1, dir, false, frontCurl
         );
+        if (pagClipBottom) c.restore();
       }
       // PAG 烘焙包身之上叠画与撕口几何对齐的克制冷银微光、细撕线余辉和克制闪光（不抢银箔内壁与封口条背面）。
       var pagGlowFade = 1 - animation.progress(anim.doneAt, 220);

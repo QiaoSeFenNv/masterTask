@@ -64,13 +64,13 @@ test('tear-only packaging matches its raw file and rejects a reveal contract or 
 test('card backs emerge together as one cohesive centered stack strictly inside pouch mouth, then showcase thickness in Beat 2',()=>{
   const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9);
   const born=p=>cards.filter(card=>flight.sample(card,p).opacity>0).length;
-  // Tucked inside opening during initial tear-release beat (0..80ms), then all 9 emerge smoothly together.
-  assert.deepEqual([born(0),born(.03),born(.08),born(.30)],[0,0,9,9]);
+  // Tucked inside opening during initial tear-release beat (0..40ms), then all 9 emerge smoothly together.
+  assert.deepEqual([born(0),born(.015),born(.04),born(.30)],[0,0,9,9]);
   assert.equal(new Set(cards.map(card=>card.slot.i)).size,9);
   for(const card of cards)assert.equal(flight.sample(card,card.start).opacity,0);
   // Beat 1: centered compact 3D deck thickness strictly inside pouch mouth width.
   const pkt=pack.tearRect(0,{width:375,height:812,safeTop:44,safeBottom:34});
-  const backB1=flight.sample(cards[0],860/flight.DURATION_MS,pkt),frontB1=flight.sample(cards[cards.length-1],860/flight.DURATION_MS,pkt);
+  const backB1=flight.sample(cards[0],940/flight.DURATION_MS,pkt),frontB1=flight.sample(cards[cards.length-1],940/flight.DURATION_MS,pkt);
   const stackCenter=(frontB1.x+backB1.x)/2;
   assert.ok(Math.abs(stackCenter-(pkt.x+pkt.w/2))<1e-6,'cohesive deck stays horizontally centered inside pouch mouth');
   assert.ok(backB1.x-frontB1.x>=11&&backB1.x-frontB1.x<=16,'Beat 1 deck exposes proportionate right-side 9-card thickness inside mouth');
@@ -78,10 +78,10 @@ test('card backs emerge together as one cohesive centered stack strictly inside 
   assert.ok(backB1.x+(backB1.scaleX*92)/2<=pkt.x+pkt.w-10,'card stack right edge stays well inside pouch right boundary');
   assert.ok(frontB1.x-(frontB1.scaleX*92)/2>=pkt.x+10,'card stack left edge stays well inside pouch left boundary');
   assert.ok(frontB1.stackStrength>0.9);
-  // Beat 2: detached showcase tilt/yaw widens side thickness clearly after pouch clears.
-  const backB2=flight.sample(cards[0],1100/flight.DURATION_MS,pkt),frontB2=flight.sample(cards[cards.length-1],1100/flight.DURATION_MS,pkt);
-  assert.ok(frontB2.rotation<-4,'Beat 2 tilts deck subtly to show side thickness');
-  assert.ok(backB2.x-frontB2.x>=18,'Beat 2 showcase yaw widens 9-card side thickness');
+  // Beat 2: extended detached showcase tilt/yaw widens side thickness clearly after pouch fades.
+  const backB2=flight.sample(cards[0],1240/flight.DURATION_MS,pkt),frontB2=flight.sample(cards[cards.length-1],1240/flight.DURATION_MS,pkt);
+  assert.ok(frontB2.rotation<=-8,'Beat 2 tilts deck noticeably to show side thickness');
+  assert.ok(backB2.x-frontB2.x>=24,'Beat 2 showcase yaw widens 9-card side thickness');
   assert.equal(flight.sample(cards[cards.length-1],1).stackStrength,0);
 });
 test('card flight rises monotonically behind the solid pouch and ends on the existing ring without a position cut',()=>{
@@ -96,14 +96,14 @@ test('card flight rises monotonically behind the solid pouch and ends on the exi
     assert.ok(Math.abs(end.rotation)<1e-9 && Math.abs(end.opacity-slot.alpha)<1e-9);
   }
 });
-test('spent wrapper stays solid until stack clears, then actively plunges off-screen while original finish timings remain intact',()=>{
+test('spent wrapper stays solid through mid-slide, then converges and fades cleanly before bottom nav bar while original finish timings remain intact',()=>{
   const flight=require('../game/js/tear-flight.js');
   assert.equal(flight.packet(0).opacity,1);assert.equal(flight.packet(0).curl,0);assert.equal(flight.packet(0).flare,0);
   assert.ok(flight.packet(.08).curl>0.30 && flight.packet(.08).curl<0.70);
   assert.ok(flight.packet(.32).curl>=0.99 && flight.packet(.32).flare>=0.99);
-  assert.equal(flight.packet(.45).opacity,1);
-  assert.ok(flight.packet(.56).opacity>0 && flight.packet(.56).opacity<1);
-  assert.ok(flight.packet(.62).drop>=460 && flight.packet(.62).opacity===0);
+  assert.equal(flight.packet(.30).opacity,1);
+  assert.ok(flight.packet(.38).opacity>0.2 && flight.packet(.38).opacity<0.95);
+  assert.ok(flight.packet(.50).drop<=115 && flight.packet(.50).opacity===0);
   assert.equal(flight.packet(1).opacity,0);
   assert.equal(pack.TEAR_SWIPE,150);assert.equal(pack.TEAR_FINISH_MS,480);assert.equal(spec.durationMs,2200);assert.equal(flight.DURATION_MS,2200);
 });
@@ -124,20 +124,21 @@ test('pouch seal and PAG clipping share the same upper opening, keeping the prin
   assert.equal(spec.textures.find(t=>t.name==='packet-mouth').height,40);
 });
 
-test('each card slides vertically for 780ms, holds with showcase tilt for 480ms, then orbits into the ring smoothly',()=>{
-  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9),first=cards[0];
-  const holdStart=flight.sample(first,860/flight.DURATION_MS),holdPeak=flight.sample(first,1100/flight.DURATION_MS),holdEnd=flight.sample(first,1340/flight.DURATION_MS);
+test('each card slides vertically for 900ms, holds with showcase tilt for 620ms, then orbits directly at final ring height for 640ms',()=>{
+  const flight=require('../game/js/tear-flight.js'),cards=flight.plan(9),first=cards[0],front=cards[cards.length-1];
+  const holdStart=flight.sample(first,940/flight.DURATION_MS),holdPeak=flight.sample(first,1240/flight.DURATION_MS),holdEnd=flight.sample(first,1560/flight.DURATION_MS);
   assert.equal(holdStart.progress,1);assert.equal(holdPeak.progress,1);assert.equal(holdEnd.progress,1);
   assert.equal(holdStart.spread,0);assert.equal(holdPeak.spread,0);assert.equal(holdEnd.spread,0);
-  assert.equal(holdStart.rotation,0);assert.ok(holdPeak.rotation<-4);assert.equal(holdEnd.rotation,0);
-  assert.equal(holdStart.x,holdEnd.x);assert.equal(holdStart.y,holdEnd.y);
-  assert.equal(flight.SLIDE_MS,780);assert.equal(flight.HOLD_MS,480);assert.equal(flight.SPREAD_MS,860);
+  assert.equal(holdStart.rotation,0);assert.ok(holdPeak.rotation<=-8);assert.equal(holdEnd.rotation,0);
+  assert.equal(holdStart.x,holdEnd.x);
+  assert.ok(Math.abs(flight.sample(front,1560/flight.DURATION_MS).y-(pack.RING.cyOff+pack.RING.ry))<1e-9,'stack seats at exact final front-card height before Beat 3 blooms');
+  assert.equal(flight.SLIDE_MS,900);assert.equal(flight.HOLD_MS,620);assert.equal(flight.SPREAD_MS,640);
   for(const card of cards){
     let previous=flight.sample(card,0);
     for(let ms=1000/60;ms<=flight.DURATION_MS;ms+=1000/60){
       const current=flight.sample(card,ms/flight.DURATION_MS);
-      assert.ok(Math.hypot(current.x-previous.x,current.y-previous.y)<11,'No per-frame position cut');
-      if(ms<=860||ms>=1340)assert.equal(current.rotation,0,'Cards stay upright outside Beat 2 showcase tilt');
+      assert.ok(Math.hypot(current.x-previous.x,current.y-previous.y)<14,'No per-frame position cut');
+      if(ms<=940||ms>=1560)assert.equal(current.rotation,0,'Cards stay upright outside Beat 2 showcase tilt');
       previous=current;
     }
   }
@@ -215,9 +216,9 @@ test('pag-tear-runtime skips baked strip-* and packet-mouth textures and syncs b
   assert.equal(painted.includes('packet-mouth'),false,'baked PAG packet-mouth stays transparent so main Canvas owns the single torn foil rim');
   assert.deepEqual(replaced,[0,1,2,3,4,5,6,7]);
   assert.equal(resource.poseControls.length,5);
-  // At 600ms (p = 600/2200), baked baseline drop differs from current tear-flight drop; setDirection compensates dy & scale so only ONE tear seam appears.
+  // At 940ms (p = 940/2200), baked baseline drop differs from current tear-flight drop; setDirection compensates dy & scale so only ONE tear seam appears.
   matrixOps.length=0;
-  await mod.exports.flush(resource,600/2200,1);
+  await mod.exports.flush(resource,940/2200,1);
   const bodyTranslate=matrixOps.find(op=>op[0]==='packet-body'&&op[1]==='setTranslate');
   const bodyScale=matrixOps.find(op=>op[0]==='packet-body'&&op[1]==='postScale');
   assert.ok(bodyTranslate&&Math.abs(bodyTranslate[3])>15,`packet-body compensates vertical drop delta to match main-Canvas lip, got ${JSON.stringify(bodyTranslate)}`);
