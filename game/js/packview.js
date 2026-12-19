@@ -965,7 +965,7 @@ function paintTornStrip(c, packet, seamY, img, s, bodyOpts, p, direction, doneAt
   return true;
 }
 
-/** 绘制 9 张卡整叠滑出时的侧面与顶部柔和分层卡纸（平滑包覆右上圆角绝无阶梯黑缺口，柔和但清晰可辨的层线，既不糊成书脊橡皮也绝无条码摩尔纹）。 */
+/** 绘制 9 张卡整叠滑出与倾斜展示时的侧面与顶部柔和分层卡纸（随卡叠同步旋转，平滑包覆右上圆角绝无阶梯黑缺口，层线柔和清晰）。 */
 function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, strength) {
   if (!(strength > 0.02)) return;
   var fw = 92 * frontFrame.scaleX;
@@ -974,21 +974,30 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
   var bh = 138 * backFrame.scaleY;
   var fx = frontFrame.x;
   var fy = top + frontFrame.y;
-  var bx = backFrame.x;
-  var by = top + backFrame.y;
-  var lx0 = fx - fw / 2;
+  var rotRad = (frontFrame.rotation || 0) * Math.PI / 180;
+  var rawDx = backFrame.x - frontFrame.x;
+  var rawDy = backFrame.y - frontFrame.y;
+  var bx = rawDx;
+  var by = rawDy;
+  if (rotRad) {
+    var cosR = Math.cos(-rotRad);
+    var sinR = Math.sin(-rotRad);
+    bx = rawDx * cosR - rawDy * sinR;
+    by = rawDx * sinR + rawDy * cosR;
+  }
+  var lx0 = -fw / 2;
   var lx1 = bx - bw / 2;
-  var rx0 = fx + fw / 2;
+  var rx0 = fw / 2;
   var rx1 = bx + bw / 2;
-  var ty0 = fy - fh / 2;
+  var ty0 = -fh / 2;
   var ty1 = by - bh / 2;
-  var by0 = fy + fh / 2;
+  var by0 = fh / 2;
   var by1 = by + bh / 2;
   var dx = rx1 - rx0;
   var dy = ty1 - ty0;
   if (!(dx > 0.6) && !(dy < -0.6)) return;
   var layers = Math.max(2, Math.min(12, cardCount || 9));
-  var corner = Math.min(9 * frontFrame.scaleX, fw * 0.14);
+  var corner = Math.min(14, fh * 0.067, fw * 0.14);
   var hasQuad = typeof c.quadraticCurveTo === "function";
   var padOut = 0.4;
   var outerR = rx1 + padOut;
@@ -1023,6 +1032,8 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
 
   c.save();
   c.globalAlpha *= strength * frontFrame.opacity;
+  c.translate(fx, fy);
+  if (rotRad) c.rotate(rotRad);
 
   // 1. 统一平滑外轮廓基底：完整覆盖顶面、右上过渡圆角与右侧面，彻底杜绝后方卡片圆角露出阶梯锯齿黑缺口。
   traceStackHull();
@@ -1090,7 +1101,7 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
   c.restore();
 }
 
-/** 屏幕坐标统一绘制 9 张卡整叠滑出（居中装入包口、T形包口裁切绝不垂挂包外）与展开进卡环（Canvas 回退与 PAG 路径共用）。 */
+/** 屏幕坐标统一绘制 9 张卡整叠滑出（居中装入包口、T形包口裁切绝不垂挂包外）、脱离微倾展示与沿环轨迹绕成环（Canvas 回退与 PAG 路径共用）。 */
 function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity, exitScale, seamY) {
   if (!(fin > 0)) return;
   var flights = tearFlightsFor(state && state.offer ? state.offer.length : 0);
@@ -1101,12 +1112,23 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
   localPacketScratch.h = packet.h;
 
   var frames = new Array(flights.length);
+  var order = new Array(flights.length);
   for (var fi = 0; fi < flights.length; fi++) {
     frames[fi] = tearFlight.sample(flights[fi], fin, localPacketScratch);
+    order[fi] = fi;
   }
   var frontFrame = frames[frames.length - 1];
   var backFrame = frames[0];
   var stackStrength = frontFrame && frontFrame.stackStrength != null ? frontFrame.stackStrength : 0;
+
+  // 第三拍沿 3D 环轨迹绕行时按实时深度排序，确保绕向后排的卡自然转到前排之后，零穿帮。
+  if (stackStrength <= 0.02) {
+    order.sort(function (a, b) {
+      var da = frames[a].depth != null ? frames[a].depth : 0;
+      var db = frames[b].depth != null ? frames[b].depth : 0;
+      return da !== db ? da - db : a - b;
+    });
+  }
 
   // 卡叠在包口内滑出时采用 T 形包口裁切：撕口以上完整露空，撕口以下严格收进包身左右内壁与包底之内，杜绝任何侧面层线垂挂包外。
   var clipPouch = (exitOpacity == null ? 1 : exitOpacity) > 0.02 && stackStrength > 0.02 && typeof c.clip === "function";
@@ -1132,19 +1154,46 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
     c.clip();
   }
 
-  for (var di = 0; di < frames.length; di++) {
+  for (var oi = 0; oi < order.length; oi++) {
+    var di = order[oi];
     var frame = frames[di];
     if (frame.opacity <= 0.002) continue;
     // 在最前一张卡背之前绘出 9 张卡叠的平滑侧面/顶部纸边厚度，完整包覆后方卡片边缘。
     if (di === frames.length - 1 && frames.length > 1 && stackStrength > 0.02) {
       paintCardStackThickness(c, frontFrame, backFrame, top, frames.length, stackStrength);
     }
+    var cw = 92 * frame.scaleX;
+    var ch = 138 * frame.scaleY;
+    var sp = frame.spread || 0;
+    var cr = Math.min(14, ch * 0.067) * (1 - sp) + 14 * sp;
     c.save();
     c.translate(frame.x, top + frame.y);
     if (frame.rotation) c.rotate(frame.rotation * Math.PI / 180);
-    c.scale(frame.scaleX, frame.scaleY);
     c.globalAlpha *= frame.opacity;
-    cardBack(-46, -69, 92, 138, 9, s, 1);
+    cardBack(-cw / 2, -ch / 2, cw, ch, cr, s, 1);
+
+    // 第三拍沿环侧转时叠极克制的 3D 侧转纸边与柔暗（收尾渐隐归零，与 renderRing 零跳变交接）。
+    var orbitA = frame.orbitAngle || 0;
+    var sinA = Math.abs(Math.sin(orbitA));
+    var turnFade = 1 - pack.clamp01(((frame.spread || 0) - 0.82) / 0.18);
+    if (sinA > 0.14 && turnFade > 0.02 && cw > 4 && ch > 8) {
+      var edgeSign = orbitA >= 0 ? -1 : 1;
+      var edgeX = edgeSign * (cw / 2 - 0.5);
+      c.strokeStyle = "rgba(238,229,210," + (0.42 * sinA * turnFade).toFixed(3) + ")";
+      c.lineWidth = Math.max(1.0, 1.8 * sinA);
+      c.beginPath();
+      c.moveTo(edgeX, -ch / 2 + cr);
+      c.lineTo(edgeX, ch / 2 - cr);
+      c.stroke();
+
+      c.fillStyle = "rgba(12,18,30," + (0.14 * sinA * sinA * turnFade).toFixed(3) + ")";
+      if (typeof c.quadraticCurveTo === "function") {
+        tracePackFacePath(c, -cw / 2, -ch / 2, cw, ch, cr);
+        c.fill();
+      } else {
+        c.fillRect(-cw / 2 + 1, -ch / 2 + 1, Math.max(0, cw - 2), Math.max(0, ch - 2));
+      }
+    }
     c.restore();
   }
 
