@@ -1230,10 +1230,12 @@ test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
   assert.equal(store.state.anim.tiltAt, 0);
 });
 
-test("all 9 roles have client-side reveal and today lines without touching shared/roles.json", () => {
+test("all 18 fairytale roles (9 heroes + 9 villains) have client-side reveal/today lines and 18->9 random ring pool works", async () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
-  assert.equal(shared.roles.length, 9);
+  assert.equal(shared.roles.length, 18);
+  assert.equal(shared.roles.filter((r) => r.camp === "hero").length, 9);
+  assert.equal(shared.roles.filter((r) => r.camp === "villain").length, 9);
   for (const role of shared.roles) {
     const reveal = roleLines.revealOf(role);
     const today = roleLines.todayOf(role);
@@ -1241,12 +1243,47 @@ test("all 9 roles have client-side reveal and today lines without touching share
     assert.ok(today && today.length >= 10, `missing today line for ${role.id}`);
     assert.equal(roleLines.revealOf(role.id), reveal);
     assert.equal(roleLines.todayOf(role.id), today);
+    assert.ok(Array.isArray(role.tasks) && role.tasks.length >= 4, `missing tasks for ${role.id}`);
   }
   assert.equal(roleLines.revealOf("unknown"), "");
   assert.equal(roleLines.todayOf(null), "");
+
+  // Preview mock API deals random 9 distinct cards from the 18-card pool and lets user draw 1.
+  const { pathToFileURL } = require("node:url");
+  const { createPreviewAPI } = await import(pathToFileURL(path.resolve(__dirname, "../web/preview-api.js")).href);
+  const prevStorage = globalThis.localStorage;
+  const prevLocation = globalThis.location;
+  const kv = new Map();
+  globalThis.localStorage = { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => kv.set(k, String(v)) };
+  globalThis.location = { href: "http://127.0.0.1/" };
+  try {
+    const preview = createPreviewAPI(shared.roles);
+    const todayRes = preview.request("GET", "/api/draw/today");
+    assert.equal(todayRes.statusCode, 200);
+    const offer = todayRes.data.data.offer;
+    assert.equal(offer.length, 9, "preview mock deals 9 cards out of 18 for the ring");
+    assert.equal(new Set(offer.map((r) => r.id)).size, 9, "all 9 ring cards are distinct");
+    const drawRes = preview.request("POST", "/api/draw", { roleId: offer[0].id });
+    assert.equal(drawRes.statusCode, 200);
+    assert.equal(drawRes.data.data.role.id, offer[0].id);
+  } finally {
+    globalThis.localStorage = prevStorage;
+    globalThis.location = prevLocation;
+  }
+
+  // Store caps server offers > 9 to 9 cards cleanly so the ring always renders 9 cards.
+  const st = storeWith({
+    get: (url) => {
+      if (url === "/api/draw/today") return Promise.resolve({ date: "2026-12-19", drawn: false, offer: shared.roles });
+      return Promise.resolve({ streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] });
+    },
+    post: () => Promise.resolve({}),
+  });
+  await st.loadToday();
+  assert.equal(st.state.offer.length, 9);
 });
 
-test("packet-surface paint stays self-contained, with full-bleed cover art and back-only editorial copy", () => {
+test("packet-surface paint stays self-contained, with full-bleed fairytale cover art and concise back copy", () => {
   const surface = require("../game/js/packet-surface.js");
   function makeCtx() {
     const ops = [], stack = [];
@@ -1266,26 +1303,13 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   isolated(front.c, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
   assert.equal(front.c.globalAlpha, 1);
   const drawImages = front.ops.filter((op) => op[0] === "drawImage");
-  assert.equal(drawImages.length, 5);
+  assert.equal(drawImages.length, 1, "single full-bleed drawImage embeds fairytale cover without text duplication");
   const [, , csx, csy, csw, csh, cdx, cdy, cdw, cdh] = drawImages[0];
   assert.equal(csx, 0);
   assert.equal(csw, 900);
-  assert.equal(cdx, 0);
-  assert.equal(cdw, 139);
-  assert.ok(Math.abs(csw / csh - cdw / cdh) < 1e-9, "cover artwork keeps exact 1:1 unstretched ratio");
-  assert.ok(csy >= 108 && csy + csh <= 1645 && csy * (139 / 900) - cdy >= 8, "cover artwork shifts up without double-printing baked header/footer");
-  const topMarks = drawImages.slice(1).filter((op) => op[3] < 120);
-  const botMarks = drawImages.slice(1).filter((op) => op[3] > 1600);
-  assert.equal(topMarks.length, 2);
-  assert.equal(botMarks.length, 2);
-  for (const m of topMarks) {
-    assert.ok(m[7] > 278 * 0.08 + 1.5 && m[7] <= 278 * 0.08 + 5, "header marks hug the bottom edge of the top seal");
-    assert.ok(m[7] + m[9] < surface.SEAM - 8, "header marks stay clear above the tear seam");
-    assert.ok(m[6] >= 4.5 && m[6] + m[8] <= 134.5, "header marks stay clear of narrow side flanges");
-  }
-  for (const m of botMarks) {
-    assert.ok(m[7] > 220 && m[7] + m[9] <= 278 * 0.90 - 4, "footer marks stay clear above the bottom seal");
-  }
+  assert.ok(csy >= 0 && csy <= 20 && csy + csh >= 1760 && csy + csh <= 1800);
+  assert.ok(cdx >= 2.5 && cdx <= 3.5 && cdx + cdw >= 135.5 && cdx + cdw <= 136.5);
+  assert.ok(cdy <= 278 * 0.08 && cdy + cdh >= 278 * 0.90);
   assert.ok(!front.ops.some(op => op[0] === "fillText"));
   assert.ok(!front.ops.some(op => op[0] === "fillRect" && op[3] === 139 && op[4] > 28));
   assert.equal(front.ops.filter(op => op[0] === "fillRect" && op[4] === 1).length, 2);
@@ -1303,7 +1327,7 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   assert.ok(mat.ops.filter((op) => op[0] === "stroke").length <= 5, "materialOnly avoids corner crease smudge strokes");
   assert.equal(mat.ops.filter((op) => op[0] === "scale" && op[1] >= 10 && op[2] >= 50).length, 0);
 
-  // Back paints graphite seal strip, silver seal, and real editorial copy instead of wireframe placeholders.
+  // Back paints fairytale blue-gold seal strip, warm-gold wax seal, and concise fairytale copy.
   const back = makeCtx();
   isolated(back.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, back: true });
   assert.equal(back.c.globalAlpha, 1);
@@ -1312,11 +1336,11 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   const backTexts = back.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
   assert.ok(backTexts.includes("每日角色"));
   assert.ok(backTexts.includes("今天先不当自己了"));
-  assert.ok(backTexts.includes("一共 9 个人，今天借一个过"));
+  assert.ok(backTexts.includes("9 位主角 · 9 位反派"));
   assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
-  assert.ok(backTexts.includes("收容弹") && backTexts.includes("18 张/包"));
+  assert.ok(backTexts.includes("童话弹") && backTexts.includes("18 张/包"));
 
-  // Directional studio foil lighting: top-left lit -> translucent center -> cool pewter shadow, top seal brighter than bottom seal, hover angle-responsive sheen.
+  // Directional studio foil lighting: top-left lit -> translucent center -> marine shadow + warm gold bounce, top seal brighter than bottom seal, hover angle-responsive sheen.
   const grads = [];
   const lightCtx = new Proxy({
     globalAlpha: 1,
@@ -1329,7 +1353,7 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   assert.ok(grads.some(([a, st]) => a[0] > 0 && a[0] < 10 && a[2] > 130 && a[3] > 240 && st.length >= 5), "inner body has restrained diagonal light-to-shadow gradient");
   const topSeal = grads.find(([a, st]) => a[0] === 0 && a[1] === 0 && a[2] === 0 && Math.abs(a[3] - 278 * 0.08) < 1 && /^#[0-9a-f]{6}$/i.test(st[0]?.[1] || ""));
   const botSeal = grads.find(([a, st]) => a[0] === 0 && Math.abs(a[1] - 278 * 0.90) < 1 && a[2] === 0 && Math.abs(a[3] - 278) < 1 && /^#[0-9a-f]{6}$/i.test(st[0]?.[1] || ""));
-  assert.ok(topSeal && botSeal && parseInt(topSeal[1][0][1].slice(1, 3), 16) > parseInt(botSeal[1][0][1].slice(1, 3), 16) + 20, "top seal is visibly brighter than bottom seal");
+  assert.ok(topSeal && botSeal && parseInt(topSeal[1][0][1].slice(5, 7), 16) > parseInt(botSeal[1][0][1].slice(5, 7), 16) + 20, "top seal is visibly brighter than bottom seal");
   const hoverCountBefore = grads.length;
   surface.draw(lightCtx, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, pose: { rx: 8, ry: -10, mx: 0.2, my: 0.2, glow: 1 } });
   const hoverCountMid = grads.length;
@@ -1361,17 +1385,17 @@ test("reveal stage and today card render role lines and fill the lower half of t
 
   // Check packview reveal renders new copy + role reveal quote.
   const packview = require("../game/js/packview.js");
-  const shenhuo = shared.roles[0];
+  const alice = shared.roles[0];
   textOps.length = 0;
   animation.withTime(BASE + pack.REVEAL_FOCUS_MS + 10, () => {
-    packview.render(vp, { offer: [], draw: { role: shenhuo }, anim: { kind: "reveal", at: BASE, series: "joy" } });
+    packview.render(vp, { offer: [], draw: { role: alice }, anim: { kind: "reveal", at: BASE, series: "joy" } });
   });
   const revealStrs = textOps.map((op) => op[0]);
-  assert.ok(revealStrs.includes("今天你是沈火"));
+  assert.ok(revealStrs.includes("今天你是爱丽丝"));
   assert.ok(revealStrs.includes("点一下，开始今天"));
-  assert.ok(revealStrs.join("").includes(roleLines.revealOf(shenhuo)));
+  assert.ok(revealStrs.join("").includes(roleLines.revealOf(alice)));
 
-  // Check today-card front and back for all 9 roles.
+  // Check today-card front and back for all 18 fairytale roles.
   const todayCard = require("../game/js/today-card.js");
   for (const role of shared.roles) {
     todayCard.reset();
@@ -1391,7 +1415,7 @@ test("reveal stage and today card render role lines and fill the lower half of t
     assert.ok(backStrs.includes("今天可以试试"), `missing lower note header for ${role.id}`);
     assert.ok(backStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
     assert.ok(backStrs.join("").includes(roleLines.todayOf(role)), `missing back today line for ${role.id}`);
-    // Lower card-back content sits cleanly above footer 每日角色 (y = 396) and fills y > 260.
+    // Lower card-back content sits cleanly above footer 每日角色 (y = 396) and fills y > 240.
     const footerOp = textOps.find((op) => op[0] === "每日角色");
     const noteHeaderOp = textOps.find((op) => op[0] === "今天可以试试");
     assert.ok(footerOp && noteHeaderOp);

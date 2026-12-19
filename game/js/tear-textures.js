@@ -28,9 +28,20 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     else { var g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,series.top);g.addColorStop(.5,series.mid);g.addColorStop(1,series.bottom);c.fillStyle=g;c.fillRect(0,0,w,h); }
   }
   function cardBackArt(w, h) {
-    var source=cropFor(cardBackImage, w, h);
-    if (source) c.drawImage(cardBackImage,source.x,source.y,source.w,source.h,0,0,w,h);
-    else { var g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,series.top);g.addColorStop(.5,series.mid);g.addColorStop(1,series.bottom);c.fillStyle=g;c.fillRect(0,0,w,h); }
+    var g=c.createLinearGradient(0,0,w*.35,h);
+    g.addColorStop(0,'#eaf6fb');g.addColorStop(.5,'#cfeaf5');g.addColorStop(1,'#b2dcf0');
+    c.fillStyle=g;c.fillRect(0,0,w,h);
+    var bandH=h*.175,bandY=(h-bandH)*.5;
+    var bg=c.createLinearGradient(0,bandY,w,bandY+bandH);
+    bg.addColorStop(0,'#2f789d');bg.addColorStop(.5,'#1f5b80');bg.addColorStop(1,'#18496a');
+    c.fillStyle=bg;c.fillRect(0,bandY,w,bandH);
+    c.fillStyle='#efd28a';c.fillRect(0,bandY,w,1.1);c.fillRect(0,bandY+bandH-1.1,w,1.1);
+    if (typeof c.fillText==='function') {
+      c.textAlign='center';c.textBaseline='middle';
+      c.font='600 '+Math.max(8,h*.078).toFixed(1)+'px "Songti SC", "STSong", serif';
+      c.fillStyle='rgba(255,250,240,.96)';
+      c.fillText('童话弹',w*.5,bandY+bandH*.5+.4);
+    }
   }
   function packetArtwork() {
     if(packetBitmap) {

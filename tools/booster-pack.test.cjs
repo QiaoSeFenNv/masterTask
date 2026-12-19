@@ -75,38 +75,30 @@ test('Pouch has a clean straight outline and matte foil top, bottom and narrow s
   // No tall wide smooth gray vertical side reflection ovals (plastic tube artifact).
   assert.equal(ops.filter(op=>op[0]==='scale'&&op[1]>=10&&op[2]>=50).length,0);
 });
-test('SCP-049 shifts artwork up toward the top seal with header marks snug under the crimp, clear of the tear seam, and footer clear above the bottom crimp',()=>{
+test('Fairytale 900x1800 cover fills inside the seals in one pass with top text snug below the top seal, subjects uncropped, zero text duplication, and fresh blue-cyan/warm-gold foil seals',()=>{
   const {c,ops}=context(),image={width:900,height:1800};
   surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
-  const [cover,...marks]=ops.filter(op=>op[0]==='drawImage');
-  assert.equal(cover[1],image);
-  const [, ,csx,csy,csw,csh,cdx,cdy,cdw,cdh]=cover;
-  assert.equal(csx,0);assert.equal(csw,900);assert.equal(cdx,0);assert.equal(cdw,139);
-  assert.ok(Math.abs(csw/csh-cdw/cdh)<1e-9,'cover artwork keeps exact 1:1 ratio');
-  // Excludes baked original header/footer and shifts upward to eliminate the top black band while keeping 049 uncropped.
-  assert.ok(csy>=108&&csy+csh<=1645);
-  const unit=139/900,shiftUp=csy*unit-cdy;
-  assert.ok(shiftUp>=8&&shiftUp<=16,'artwork shifts up toward the top seal without clipping 049 hat/mask/hand');
-  assert.ok(cdy+cdh<=278*.90&&310*unit-shiftUp>278*.08+10&&1480*unit-shiftUp<224);
-  assert.equal(marks.length,4);
-  const headers=marks.filter(op=>op[3]<120),footers=marks.filter(op=>op[3]>1600);
-  assert.equal(headers.length,2);assert.equal(footers.length,2);
-  const badge=headers.find(op=>op[2]<=736&&op[2]+op[4]>=870&&op[3]<=46&&op[3]+op[5]>=94);
-  assert.ok(badge&&badge[6]>108&&badge[6]+badge[8]<=134.5);
-  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of headers){
-    assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-    assert.ok(dx>=4.5&&dx+dw<=134.5,'header marks stay clear of narrow side heat-seal flanges');
-    assert.ok(dy>278*.08+1.5&&dy<=278*.08+5,'header marks sit snug below the top seal with no black void');
-    assert.ok(dy+dh<surface.SEAM-8,'header marks stay cleanly above the tear seam jagged zone');
-    assert.ok((sy+sh)*unit<278*.08);
-  }
-  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of footers){
-    assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-    assert.ok(dx>=4.5&&dx+dw<=134.5,'footer marks stay clear of narrow side heat-seal flanges');
-    assert.ok(dy>220&&dy+dh<=278*.90-4,'footer logo and series caption sit clear above the bottom seal');
-    assert.ok(sy*unit>278*.90);
-  }
+  const imgs=ops.filter(op=>op[0]==='drawImage');
+  assert.equal(imgs.length,1,'single full-bleed cover draw prevents duplicated header/footer text');
+  const [,img,sx,sy,sw,sh,dx,dy,dw,dh]=imgs[0];
+  assert.equal(img,image);
+  assert.equal(sx,0);assert.equal(sw,900);
+  assert.ok(sy>=0&&sy<=20&&sy+sh>=1760&&sy+sh<=1800,'keeps full vertical fairytale artwork and text without cropping subjects');
+  assert.ok(dx>=2.5&&dx<=3.5&&dx+dw>=135.5&&dx+dw<=136.5,'fits full-bleed cleanly between the 3.4u narrow side heat-seal flanges');
+  assert.ok(dy<=278*.08&&dy+dh>=278*.90,'spans full inner height seamlessly between top and bottom seals');
+  // Map top text (y=18..148px) and bottom text (y=1595..1748px) into pouch units.
+  const mapY=py=>dy+(py-sy)/sh*dh;
+  assert.ok(mapY(18)>278*.08&&mapY(18)<=278*.08+3,'top header sits snug below the top seal');
+  assert.ok(mapY(148)<surface.SEAM-5,'top header stays cleanly above the tear seam');
+  assert.ok(mapY(310)>surface.SEAM+10,'Alice/Red Riding Hood/Wolf sit safely below the tear seam');
+  assert.ok(mapY(1748)<278*.90-2,'bottom title and series ribbon stay clear above the bottom seal');
   assert.ok(!ops.some(op=>op[0]==='fillText'));
+  // Fresh blue-cyan seals (blue channel > red channel, not dark black/charcoal).
+  const topSealGrad=ops.find(op=>op[0]==='gradient'&&op[1][0]===0&&op[1][1]===0&&op[1][2]===0&&Math.abs(op[1][3]-278*.08)<1&&/^#[0-9a-f]{6}$/i.test(op[2][0]?.[1]||''));
+  assert.ok(topSealGrad,'top seal base gradient present');
+  const hex=topSealGrad[2][0][1];
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  assert.ok(b>r+40&&g>r+20,'top seal shifts to fresh blue-cyan instead of dark charcoal/black');
 });
 test('Painter and flattened opening remain self-contained for the PAG texture builder',()=>{
   for(const painter of [surface.paint,surface.interior]) {
@@ -211,7 +203,7 @@ test('Short-screen packets shrink without stretching and extraction still ends i
   }
 });
 
-test('Pack back paints a paper seal band and real editorial copy instead of wireframe placeholders',()=>{
+test('Pack back paints a fairytale blue-gold seal band and concise series copy instead of wireframe placeholders',()=>{
   const {c,ops}=context();
   surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
   // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the wax-seal arc
@@ -220,8 +212,24 @@ test('Pack back paints a paper seal band and real editorial copy instead of wire
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(texts.includes('每日角色'));
   assert.ok(texts.includes('今天先不当自己了'));
-  assert.ok(texts.includes('收容弹 · SCP-049'));
+  assert.ok(texts.includes('童话弹 · 正反派'));
+  assert.ok(texts.includes('童话弹'));
+  assert.ok(texts.includes('18 张/包'));
   assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
+  assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')));
+});
+
+test('Minimalist fairytale card back renders fresh sky background, one horizontal band with 童话弹, and minimal text',()=>{
+  const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
+  state.offer=roles.slice(0,9);
+  state.anim={kind:'ring',series:'joy',at:0};
+  view.render(vp,state);
+  const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(backTexts.includes('童话弹'),'card back horizontal seal band displays 童话弹');
+  assert.ok(backTexts.includes('每日角色'),'card back retains minimal quiet footer caption');
+  // Each card back prints at most 2 short text elements (童话弹 + 每日角色), never full-bleed paragraphs.
+  const tonghuaCount=backTexts.filter(t=>t==='童话弹').length;
+  assert.equal(tonghuaCount,9,'all 9 ring cards paint the minimalist 童话弹 band');
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{

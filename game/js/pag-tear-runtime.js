@@ -104,8 +104,8 @@ function onArtworkLoad(){
   for(var i=artworkWaiters.length-1;i>=0;i--)artworkWaiters[i]();
 }
 function waitForArtwork(series) {
-  var artwork=assets.pack(series.id),cardBack=assets.cardBack();
-  if (artwork && cardBack) return Promise.resolve();
+  var artwork=assets.pack(series.id);
+  if (artwork) return Promise.resolve();
   if(!artworkListenerBound){artworkListenerBound=true;assets.onLoad(onArtworkLoad);}
   return new Promise(function(resolve) {
     var done=false,timer=null;
@@ -117,7 +117,7 @@ function waitForArtwork(series) {
       if(idx>=0)artworkWaiters.splice(idx,1);
       resolve();
     }
-    function check(){if(assets.pack(series.id) && assets.cardBack())finish();}
+    function check(){if(assets.pack(series.id))finish();}
     artworkWaiters.push(check);
     timer=setTimeout(finish, 2500);
     if(timer && typeof timer.unref==='function')timer.unref();

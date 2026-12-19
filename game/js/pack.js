@@ -15,11 +15,11 @@ var SERIES = [
   {
     id: "joy",
     name: "每日角色",
-    desc: "一共 9 个人，今天借一个过",
-    top: "#fde8e8",
-    mid: "#f7b8c4",
-    bottom: "#e88ca0",
-    accent: "#ff8fab",
+    desc: "童话弹 18 位正反派，今天借一个过",
+    top: "#d8f0f8",
+    mid: "#7ec4de",
+    bottom: "#2a6f96",
+    accent: "#e8c468",
   },
 ];
 

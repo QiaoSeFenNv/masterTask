@@ -39,8 +39,8 @@ export function createPreviewAPI(roles) {
   save();
   function offer(date) {
     return shuffled(roles, seeded(profile.visitor + ':' + date + ':' + (profile.rounds[date] || 0)))
-      .slice(0, 10).map(({id, name, emoji, tagline, intro, gradient, accent}) =>
-        ({id, name, emoji, tagline, intro, gradient, accent}));
+      .slice(0, 9).map(({id, name, camp, emoji, tagline, intro, gradient, accent}) =>
+        ({id, name, camp, emoji, tagline, intro, gradient, accent}));
   }
   function streak() {
     let date = today();
@@ -62,8 +62,9 @@ export function createPreviewAPI(roles) {
       completionRate: totalTasks ? Math.round(doneTasks / totalTasks * 100) : 0,
       collected: [...counts].map(([roleId, times]) => {
         const role = roles.find(item => item.id === roleId);
+        if (!role) return null;
         return {roleId, name: role.name, emoji: role.emoji, gradient: role.gradient, tagline: role.tagline, times};
-      }).sort((a, b) => b.times - a.times)};
+      }).filter(Boolean).sort((a, b) => b.times - a.times)};
   }
   function route(method, url, data) {
     const date = today();

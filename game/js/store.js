@@ -90,7 +90,8 @@ function loadToday() {
       }
       state.date = res.date;
       state.draw = layout.normalizeDraw(res.drawn ? res.draw : null);
-      state.offer = state.draw ? [] : res.offer || [];
+      var rawOffer = state.draw ? [] : res.offer || [];
+      state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
       state.picked = [];
       state.pickedAt = {};
       stopRing();
@@ -642,6 +643,7 @@ function loadCollection() {
           return {
             id: r.id,
             name: r.name,
+            camp: r.camp || "",
             emoji: r.emoji,
             tagline: r.tagline,
             intro: r.intro,

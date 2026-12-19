@@ -142,6 +142,9 @@ function createHarness(opts = {}) {
 
   const config = require("../game/js/config.js");
   const roleLines = require("../game/js/role-lines.js");
+  if (Array.isArray(opts.videoRoles)) {
+    for (const id of opts.videoRoles) roleLines.VIDEO_ROLE_IDS[id] = true;
+  }
   const roleVideo = require("../game/js/role-video.js");
   const store = require("../game/js/store.js");
   const view = require("../game/js/render.js");
@@ -162,43 +165,42 @@ function createHarness(opts = {}) {
 test("config.js centralizes VIDEO_BASE_URL and formats role-{roleId}.mp4", () => {
   const { config } = createHarness();
   assert.equal(config.VIDEO_BASE_URL, "https://roles-api.keyseek.online/videos/");
-  assert.equal(config.videoUrl("shenhuo"), "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
+  assert.equal(config.videoUrl("alice"), "https://roles-api.keyseek.online/videos/role-alice.mp4");
   assert.equal(config.videoUrl(""), "");
-  assert.equal(config.videoUrl("bailu", "https://cdn.example.com/v"), "https://cdn.example.com/v/role-bailu.mp4");
+  assert.equal(config.videoUrl("snowwhite", "https://cdn.example.com/v"), "https://cdn.example.com/v/role-snowwhite.mp4");
   const prev = config.VIDEO_BASE_URL;
   config.VIDEO_BASE_URL = "http://127.0.0.1:8080/videos";
-  assert.equal(config.videoUrl("mowen"), "http://127.0.0.1:8080/videos/role-mowen.mp4");
+  assert.equal(config.videoUrl("wolf"), "http://127.0.0.1:8080/videos/role-wolf.mp4");
   config.VIDEO_BASE_URL = prev;
 });
 
-test("role-lines.js provides pronouns for all 9 roles; video hints only for the 6 roles with generated videos", () => {
+test("role-lines.js provides pronouns for all 18 fairytale roles and hides video hints when no videos are configured", () => {
   const { roleLines, roleVideo } = createHarness();
   const expected = {
-    shenhuo: "她", bailu: "她", guyishun: "他", shenmo: "他", zhongjiu: "他",
-    gubei: "她", mowen: "她", tieniu: "他", bairi: "她",
+    alice: "她", snowwhite: "她", thumbelina: "她", sleepingbeauty: "她", cinderella: "她",
+    peaprincess: "她", redhood: "她", mermaid: "她", swan: "它",
+    rosequeen: "她", wolf: "他", seawitch: "她", evilqueen: "她", stepmother: "她",
+    darkfairy: "她", towerwitch: "她", bluebeard: "他", snowqueen: "她",
   };
-  assert.equal(roles.length, 9);
-  const withVideo = new Set(["shenhuo", "bailu", "guyishun", "shenmo", "zhongjiu", "mowen"]);
+  assert.equal(roles.length, 18);
   for (const role of roles) {
     assert.equal(roleLines.pronounOf(role), expected[role.id], role.id);
-    assert.equal(roleLines.hasVideo(role), withVideo.has(role.id), role.id);
-    assert.equal(
-      roleLines.videoHintOf(role),
-      withVideo.has(role.id) ? `长按3秒，看看${expected[role.id]}动起来` : "",
-      role.id,
-    );
-    // 无视频角色即使已解锁也不能长按播放（顾北/铁牛/白日）。
-    assert.equal(roleVideo.canPlay({ ...role, owned: true }), withVideo.has(role.id), role.id);
+    assert.equal(roleLines.hasVideo(role), false, role.id);
+    assert.equal(roleLines.videoHintOf(role), "", role.id);
+    assert.equal(roleVideo.canPlay({ ...role, owned: true }), false, role.id);
   }
+  // Enabling a video id activates pronoun-specific hint cleanly.
+  roleLines.VIDEO_ROLE_IDS.wolf = true;
+  assert.equal(roleLines.videoHintOf("wolf"), "长按3秒，看看他动起来");
   assert.equal(roleLines.pronounOf("unknown"), "这位");
   assert.equal(roleLines.videoHintOf({ id: "unknown" }), "");
 });
 
 test("today card: 3s long-press accumulates rainbow charge, bursts then plays video with haptic, pauses holo, ignores release flip, and tap dismisses & resumes holo", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = createHarness();
+  const h = createHarness({ videoRoles: ["alice"] });
   const vp = h.env.viewport();
-  const shenhuo = roles[0];
+  const alice = roles[0];
 
   assert.equal(h.roleVideo.LONG_PRESS_MS, 3000);
   assert.ok(h.roleVideo.CHARGE_BURST_MS > 0);
@@ -207,7 +209,7 @@ test("today card: 3s long-press accumulates rainbow charge, bursts then plays vi
   Object.assign(h.store.state, {
     tab: "today",
     status: "ready",
-    draw: { date: "2026-12-16", seed: "vid-1", role: shenhuo, tasks: [] },
+    draw: { date: "2026-12-16", seed: "vid-1", role: alice, tasks: [] },
     anim: { kind: "" },
     selected: null,
   });
@@ -312,7 +314,7 @@ test("today card: 3s long-press accumulates rainbow charge, bursts then plays vi
   assert.equal(h.roleVideo.preloadSnapshot().active, false, "preload consumed into active session");
   assert.equal(h.createdVideos.length, 3, "reuses preloaded player instead of recreating");
 
-  assert.equal(v.options.src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
+  assert.equal(v.options.src, "https://roles-api.keyseek.online/videos/role-alice.mp4");
   assert.equal(v.options.controls, false);
   assert.equal(v.options.loop, false);
   assert.equal(v.options.muted, true);
@@ -368,9 +370,10 @@ test("today card: 3s long-press accumulates rainbow charge, bursts then plays vi
 
 test("collection detail sheet: unlocked role plays video on 3s long-press + burst & pauses sheetHolo; locked role cannot play or show hint", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = createHarness();
+  const wolfBase = roles.find((r) => r.id === "wolf");
+  const h = createHarness({ videoRoles: ["wolf", roles[3].id] });
   const vp = h.env.viewport();
-  const guyishun = { ...roles[2], owned: true, times: 3 };
+  const wolf = { ...wolfBase, owned: true, times: 3 };
   const cardRect = h.layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2;
   const cy = cardRect.y + cardRect.h / 2;
@@ -378,7 +381,7 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
   Object.assign(h.store.state, {
     tab: "collection",
     status: "ready",
-    selected: guyishun,
+    selected: wolf,
   });
 
   h.ops.length = 0;
@@ -394,7 +397,7 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
   h.animation.withTime(4050, () => h.app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 10, clientX: cx, clientY: cy }] }));
   t.mock.timers.tick(h.roleVideo.CHARGE_BURST_MS);
   assert.equal(h.roleVideo.isActive(), true);
-  assert.equal(h.createdVideos[0].options.src, "https://roles-api.keyseek.online/videos/role-guyishun.mp4");
+  assert.equal(h.createdVideos[0].options.src, "https://roles-api.keyseek.online/videos/role-wolf.mp4");
   h.animation.withTime(4550, () => h.app.render(4550));
   assert.equal(h.view.sheetHolo.snapshot().nx, 0);
   assert.equal(h.view.sheetHolo.snapshot().busy, false);
@@ -408,7 +411,7 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
   assert.equal(h.createdVideos[0].destroyed, 1);
 
   // Closing sheet mid-burst cancels burst, destroys preloaded video, and never opens video.
-  h.store.state.selected = guyishun;
+  h.store.state.selected = wolf;
   h.animation.withTime(5000, () => h.app.render(5000));
   h.animation.withTime(5000, () => h.app.onTouchStart({ touches: [{ identifier: 15, clientX: cx, clientY: cy }] }));
   t.mock.timers.tick(3000);
@@ -441,7 +444,7 @@ test("collection detail sheet: unlocked role plays video on 3s long-press + burs
 
 test("video load error retries once, ignores AbortError/empty-src, relaxes ready to loadeddata/canplay, and timeout retries once before failing", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = createHarness();
+  const h = createHarness({ videoRoles: [roles[0].id, roles[1].id, roles[2].id] });
   const rect = { x: 47, y: 196, w: 280, h: 420, r: 18 };
   const toasts = [];
 
@@ -539,6 +542,7 @@ test("video load error retries once, ignores AbortError/empty-src, relaxes ready
 
   // 4) play() rejection retries muted without immediately failing.
   const hPlayReject = createHarness({
+    videoRoles: [roles[0].id],
     playResult(video) {
       if (video.played === 1) {
         video.muted = false;
@@ -565,7 +569,7 @@ test("video load error retries once, ignores AbortError/empty-src, relaxes ready
   hPlayReject.roleVideo.close();
 
   // 5) Runtime without wx.createVideo or wx.vibrateShort fails gracefully.
-  const noVideo = createHarness({ video: false, vibrate: false });
+  const noVideo = createHarness({ video: false, vibrate: false, videoRoles: [roles[0].id] });
   assert.equal(noVideo.roleVideo.vibrateLight(), false);
   const fallbackToasts = [];
   assert.equal(noVideo.roleVideo.open({
@@ -580,21 +584,21 @@ test("video load error retries once, ignores AbortError/empty-src, relaxes ready
 
 test("charge preload: buffered ready state transfers immediately on open, preload errors fail silently with fresh fallback, and onHide cleans up preload", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = createHarness();
+  const h = createHarness({ videoRoles: [roles[0].id] });
   const rect = { x: 47, y: 196, w: 280, h: 420, r: 18 };
   const toasts = [];
-  const shenhuo = roles[0];
+  const alice = roles[0];
 
   Object.assign(h.store.state, {
     tab: "today",
     status: "ready",
-    draw: { date: "2026-12-16", seed: "preload-1", role: shenhuo, tasks: [] },
+    draw: { date: "2026-12-16", seed: "preload-1", role: alice, tasks: [] },
     anim: { kind: "" },
     selected: null,
   });
 
   // 1) Preload becomes ready during 3s hold -> open() adopts it with ready=true immediately and ended auto-closes.
-  h.roleVideo.beginCharge({ role: shenhuo, source: "today", rect }, 1000);
+  h.roleVideo.beginCharge({ role: alice, source: "today", rect }, 1000);
   t.mock.timers.tick(h.roleVideo.PRELOAD_DELAY_MS - 1);
   assert.equal(h.createdVideos.length, 0, "no preload before delay threshold");
   t.mock.timers.tick(1);
@@ -609,10 +613,10 @@ test("charge preload: buffered ready state transfers immediately on open, preloa
   assert.equal(h.roleVideo.preloadSnapshot().ready, true);
   assert.equal(h.roleVideo.isActive(), false);
 
-  h.roleVideo.burstCharge({ role: shenhuo, source: "today", rect }, 4000);
+  h.roleVideo.burstCharge({ role: alice, source: "today", rect }, 4000);
   h.roleVideo.finishBurst();
   assert.equal(h.roleVideo.open({
-    role: shenhuo,
+    role: alice,
     source: "today",
     rect,
     onErrorToast: (msg) => toasts.push(msg),
@@ -632,7 +636,7 @@ test("charge preload: buffered ready state transfers immediately on open, preloa
   assert.equal(toasts.length, 0);
 
   // 2) Preload error during charge silently discards broken preload (no toast) and open() falls back to fresh player.
-  h.roleVideo.beginCharge({ role: shenhuo, source: "today", rect }, 5000);
+  h.roleVideo.beginCharge({ role: alice, source: "today", rect }, 5000);
   t.mock.timers.tick(h.roleVideo.PRELOAD_DELAY_MS);
   assert.equal(h.createdVideos.length, 2);
   const preErr = h.createdVideos[1];
@@ -642,7 +646,7 @@ test("charge preload: buffered ready state transfers immediately on open, preloa
   assert.equal(toasts.length, 0, "preload error never shows toast during charge");
 
   assert.equal(h.roleVideo.open({
-    role: shenhuo,
+    role: alice,
     source: "today",
     rect,
     onErrorToast: (msg) => toasts.push(msg),
@@ -659,7 +663,7 @@ test("charge preload: buffered ready state transfers immediately on open, preloa
   Object.assign(h.store.state, {
     tab: "today",
     status: "ready",
-    draw: { date: "2026-12-16", seed: "hide-preload", role: shenhuo, tasks: [] },
+    draw: { date: "2026-12-16", seed: "hide-preload", role: alice, tasks: [] },
     anim: { kind: "" },
     selected: null,
   });
@@ -680,7 +684,7 @@ test("charge preload: buffered ready state transfers immediately on open, preloa
 
 test("app.start triggers one-time unlock toast on reveal finish and onHide destroys active video", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = createHarness();
+  const h = createHarness({ videoRoles: [roles[0].id, roles[2].id] });
   const rect = { x: 47, y: 196, w: 280, h: 420, r: 18 };
   const started = h.app.start();
   assert.ok(started);
@@ -713,12 +717,12 @@ test("app.start triggers one-time unlock toast on reveal finish and onHide destr
 });
 
 test("first unlock shows a one-time hint persisted in storage and does not repeat", () => {
-  const h = createHarness();
+  const h = createHarness({ videoRoles: [roles[0].id, roles[2].id, "bluebeard"] });
   const first = h.roleVideo.consumeFirstUnlockHint(roles[0]);
   assert.equal(first, "试试长按3秒，看看她动起来");
   assert.equal(h.storage[h.roleVideo.HINT_SEEN_KEY], "1");
   assert.equal(h.roleVideo.consumeFirstUnlockHint(roles[2]), "");
-  assert.equal(h.roleVideo.consumeFirstUnlockHint({ id: "shenmo", owned: false }), "");
+  assert.equal(h.roleVideo.consumeFirstUnlockHint({ id: "bluebeard", owned: false }), "");
 });
 
 test("today card renders long-press video hint on front and back without overflowing short viewports", () => {
@@ -1062,6 +1066,8 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     const env = require("../game/js/env.js");
     const store = require("../game/js/store.js");
     const layout = require("../game/js/layout.js");
+    const roleLines = require("../game/js/role-lines.js");
+    roleLines.VIDEO_ROLE_IDS[roles[0].id] = true;
     const roleVideo = require("../game/js/role-video.js");
     const animation = require("../game/js/animation.js");
     const app = require("../game/js/app.js");
@@ -1073,8 +1079,8 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     globalThis.wx.onTouchMove(app.onTouchMove);
     globalThis.wx.onTouchEnd(app.onTouchEnd);
 
-    const shenhuo = { ...roles[0], owned: true, times: 1 };
-    Object.assign(store.state, { tab: "collection", status: "ready", selected: shenhuo });
+    const alice = { ...roles[0], owned: true, times: 1 };
+    Object.assign(store.state, { tab: "collection", status: "ready", selected: alice });
     animation.withTime(1000, () => app.render(1000));
 
     const rect = layout.sheetCardRect(env.viewport());
@@ -1100,9 +1106,9 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
     assert.equal(roleVideo.isActive(), false, "enters burst phase before opening video");
     assert.equal(roleVideo.chargeSnapshot().phase, "bursting");
     t.mock.timers.tick(roleVideo.CHARGE_BURST_MS);
-    assert.equal(roleVideo.isActive(), true, "mouse pointerdown 3s + burst opens Shenhuo video");
+    assert.equal(roleVideo.isActive(), true, "mouse pointerdown 3s + burst opens Alice video");
     assert.equal(roleVideo.snapshot().ready, true, "preloaded video opens immediately ready");
-    assert.equal(roleVideo.snapshot().src, "https://roles-api.keyseek.online/videos/role-shenhuo.mp4");
+    assert.equal(roleVideo.snapshot().src, "https://roles-api.keyseek.online/videos/role-alice.mp4");
     const layer = surface.children.find((c) => c.className === "role-video-layer");
     assert.equal(layer, preloadLayer, "reuses the exact preloaded DOM layer");
     assert.equal(layer.classList.has("is-hidden"), false);
@@ -1158,7 +1164,7 @@ test("serve-web CSP allows role videos from https://roles-api.keyseek.online", a
 });
 
 test("redline constants remain untouched and resize updates active video bounds", () => {
-  const h = createHarness({ width: 375, height: 812 });
+  const h = createHarness({ width: 375, height: 812, videoRoles: [roles[0].id] });
   const pack = require("../game/js/pack.js");
   const holo = require("../game/js/holo-card.js");
   assert.equal(pack.TEAR_SWIPE, 150);

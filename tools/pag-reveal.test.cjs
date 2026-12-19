@@ -228,10 +228,10 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   const assets=load('game/js/assets.js',{'./env.js':fakeEnv});
 
   // preloadRole loads only the portrait without pulling bg-joy.
-  assert.equal(assets.preloadRole('shenhuo'),null);
+  assert.equal(assets.preloadRole('alice'),null);
   assert.equal(requests.length,1);
-  assert.match(requests[0].source,/role-shenhuo\.jpg$/);
-  assert.equal(assets.peekRole('shenhuo'),null);
+  assert.match(requests[0].source,/role-alice\.jpg$/);
+  assert.equal(assets.peekRole('alice'),null);
 
   const paintedWith=[];
   const fakeDraw={
@@ -265,7 +265,7 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
     '../data/reveal-pag.js':{encoding:'base64',data:'AAAA',byteLength:3},
   },{WXWebAssembly:{instantiate(){}}});
 
-  const creating=runtime.create(role('shenhuo','沈火'));
+  const creating=runtime.create(role('alice','爱丽丝'));
   await turn();
   // Still waiting for portrait onload; roleBitmap must not bake the unloaded fallback yet.
   assert.equal(paintedWith.length,0);
@@ -273,19 +273,19 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   const res=await creating;
   assert.equal(paintedWith.length,1);
   assert.equal(paintedWith[0],requests[0],'roleBitmap baked after real portrait loaded');
-  assert.equal(runtime.isStale(res,role('shenhuo','沈火')),false);
-  assert.equal(runtime.isStale({...res,portraitImage:null},role('shenhuo','沈火')),true);
+  assert.equal(runtime.isStale(res,role('alice','爱丽丝')),false);
+  assert.equal(runtime.isStale({...res,portraitImage:null},role('alice','爱丽丝')),true);
   runtime.destroy(res);
 
   // Portrait error settles waitRole immediately without stalling the 620ms reveal window.
-  const failing=runtime.create(role('bailu','白露'));
+  const failing=runtime.create(role('snowwhite','白雪公主'));
   await turn();
-  const bailuImg=requests.find(r=>/role-bailu\.jpg$/.test(r.source));
-  assert.ok(bailuImg);
-  bailuImg.onerror();
+  const snowwhiteImg=requests.find(r=>/role-snowwhite\.jpg$/.test(r.source));
+  assert.ok(snowwhiteImg);
+  snowwhiteImg.onerror();
   const resFail=await failing;
   assert.equal(paintedWith.length,2);
   assert.equal(paintedWith[1],null);
-  assert.equal(runtime.isStale(resFail,role('bailu','白露')),false);
+  assert.equal(runtime.isStale(resFail,role('snowwhite','白雪公主')),false);
   runtime.destroy(resFail);
 });

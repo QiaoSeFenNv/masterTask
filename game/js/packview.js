@@ -65,38 +65,137 @@ function pickedRolesOf(state) {
 
 /* ---------------- 卡背 / 卡面 ---------------- */
 
-/** 卡背：图自带金框，不再另画内描边；图没到就用系列渐变兜底 */
+var CARD_BACK_BG = ["#eaf6fb", "#cfeaf5", "#b2dcf0"];
+var CARD_BACK_SERIF = '"Songti SC", "STSong", "Noto Serif CJK SC", serif';
+var CARD_BACK_SANS = '-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
+
+function cardBackStar4(c, cx, cy, rad) {
+  c.beginPath();
+  c.moveTo(cx, cy - rad);
+  c.lineTo(cx + rad * 0.28, cy - rad * 0.28);
+  c.lineTo(cx + rad, cy);
+  c.lineTo(cx + rad * 0.28, cy + rad * 0.28);
+  c.lineTo(cx, cy + rad);
+  c.lineTo(cx - rad * 0.28, cy + rad * 0.28);
+  c.lineTo(cx - rad, cy);
+  c.lineTo(cx - rad * 0.28, cy - rad * 0.28);
+  c.closePath();
+  c.fill();
+}
+
+/** 极简童话弹卡背：清新天蓝底色 + 一条居中横向青金封条（带「童话弹」字样）+ 极少文字，不满版。 */
 function cardBack(x, y, w, h, r, series, alpha) {
   var c = draw.getCtx();
   var a = (alpha == null ? 1 : alpha) * c.globalAlpha;
+  var safeR = Math.max(0, Math.min(r || 0, w / 2, h / 2));
   c.save();
+  c.globalAlpha = a;
 
-  var img = assets.cardBack();
-  // 翻面动画会把卡横向压扁，这时按比例裁切就变成「放大」了，得改成拉伸
-  var iw = img ? img.width || img.naturalWidth || 0 : 0;
-  var ih = img ? img.height || img.naturalHeight || 0 : 0;
-  var fit = "cover";
-  if (iw > 0 && ih > 0 && h > 0) {
-    var want = w / h;
-    var have = iw / ih;
-    if (want / have < 0.85 || want / have > 1.18) fit = "stretch";
-  }
-  if (!draw.image(img, x, y, w, h, r, a, fit)) {
-    // 兜底：还是原来那套渐变 + 中央菱形
-    c.globalAlpha = a;
-    draw.fillGradientRect(x, y, w, h, [series.top, series.mid, series.bottom], 160, r);
-    var cx = x + w / 2;
-    var cy = y + h / 2;
-    var d = Math.min(w, h) * 0.2;
+  // 1. 清新天蓝渐变底色
+  draw.fillGradientRect(x, y, w, h, CARD_BACK_BG, 160, safeR);
+
+  // 裁剪在圆角卡面内绘制横向封条与细框（不调用 c.translate，保持外层坐标统计纯净）
+  c.save();
+  if (typeof c.quadraticCurveTo === "function") {
+    tracePackFacePath(c, x, y, w, h, safeR);
+  } else {
     c.beginPath();
-    c.moveTo(cx, cy - d);
-    c.lineTo(cx + d * 0.62, cy);
-    c.lineTo(cx, cy + d);
-    c.lineTo(cx - d * 0.62, cy);
-    c.closePath();
-    c.fillStyle = series.accent;
-    c.globalAlpha = a * 0.5;
+    c.rect(x, y, w, h);
+  }
+  c.clip();
+
+  // 2. 极克制的暖金内细框（保留大片清新留白）
+  var inset = Math.max(3, Math.min(7, w * 0.055, h * 0.04));
+  if (w > inset * 3 && h > inset * 3 && typeof c.quadraticCurveTo === "function") {
+    tracePackFacePath(c, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, safeR - inset * 0.6));
+    c.strokeStyle = "rgba(198,160,84,0.42)";
+    c.lineWidth = 0.8;
+    c.stroke();
+  }
+
+  // 3. 横向背条（居中封条带「童话弹」字样）
+  var bandH = h * 0.175;
+  var bandY = y + h * 0.5 - bandH * 0.5;
+  var bandMidY = bandY + bandH * 0.5;
+  var cx = x + w * 0.5;
+  var hasLin = typeof c.createLinearGradient === "function";
+
+  // 封条下方柔和微投影
+  if (hasLin) {
+    var dropH = Math.max(3, h * 0.03);
+    var sh = c.createLinearGradient(0, bandY + bandH, 0, bandY + bandH + dropH);
+    sh.addColorStop(0, "rgba(18,56,82,0.16)");
+    sh.addColorStop(1, "rgba(18,56,82,0)");
+    c.beginPath();
+    c.rect(x, bandY + bandH, w, dropH);
+    c.fillStyle = sh;
     c.fill();
+  }
+
+  // 封条主体：清新青蓝渐变
+  if (hasLin) {
+    var bg = c.createLinearGradient(x, bandY, x + w, bandY + bandH);
+    bg.addColorStop(0, "#2f789d");
+    bg.addColorStop(0.5, "#1f5b80");
+    bg.addColorStop(1, "#18496a");
+    c.fillStyle = bg;
+  } else {
+    c.fillStyle = "#1f5b80";
+  }
+  c.beginPath();
+  c.rect(x, bandY, w, bandH);
+  c.fill();
+
+  // 封条上下暖金细边线
+  var edgeH = Math.max(0.85, Math.min(1.4, h * 0.007));
+  if (hasLin) {
+    var gold = c.createLinearGradient(x, 0, x + w, 0);
+    gold.addColorStop(0, "#cca354");
+    gold.addColorStop(0.5, "#f5df9c");
+    gold.addColorStop(1, "#c2984a");
+    c.fillStyle = gold;
+  } else {
+    c.fillStyle = "#e8c878";
+  }
+  c.beginPath();
+  c.rect(x, bandY, w, edgeH);
+  c.rect(x, bandY + bandH - edgeH, w, edgeH);
+  c.fill();
+
+  // 封条文字：「童话弹」+ 两侧微小暖金星点（极扁翻面态自动隐去，不挤字）
+  if (typeof c.fillText === "function" && w >= 28 && h >= 44) {
+    var titleSize = Math.max(8, Math.min(16, Math.min(h * 0.078, w * 0.19)));
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = "600 " + titleSize.toFixed(1) + "px " + CARD_BACK_SERIF;
+    c.fillStyle = "rgba(255,250,240,0.96)";
+    c.fillText("童话弹", cx, bandMidY + 0.4);
+
+    if (w >= 54) {
+      var starOff = Math.min(w * 0.34, titleSize * 2.15);
+      var starR = Math.max(1.6, Math.min(3.0, bandH * 0.085));
+      c.fillStyle = "rgba(246,224,162,0.84)";
+      cardBackStar4(c, cx - starOff, bandMidY, starR);
+      cardBackStar4(c, cx + starOff, bandMidY, starR);
+    }
+
+    // 底部极简小字：仅保留「每日角色」，其余大面积留白
+    if (w >= 46 && h >= 88) {
+      var footSize = Math.max(6.5, Math.min(9.5, Math.min(h * 0.043, w * 0.10)));
+      c.font = "400 " + footSize.toFixed(1) + "px " + CARD_BACK_SANS;
+      c.fillStyle = "rgba(32,86,120,0.56)";
+      c.fillText("每日角色", cx, y + h * 0.875);
+    }
+  }
+
+  c.restore();
+
+  // 4. 干净外描边
+  if (typeof c.quadraticCurveTo === "function") {
+    tracePackFacePath(c, x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0, safeR - 0.5));
+    c.strokeStyle = "rgba(36,96,130,0.34)";
+    c.lineWidth = 1;
+    c.stroke();
   }
 
   c.restore();
@@ -1953,28 +2052,28 @@ var PACK_SIDE_RIGHT_NORM = PACK_SIDE_RIGHT_HALF.map(function (h) { return h / PA
 var PACK_CORNER_INSETS = PACK_SIDE_YS.map(function (y) {
   return packCornerInset(y, packetSurface.HEIGHT || 278);
 });
-// 真实箔包哑光侧面基底（以厚实向内包覆的冷锡石墨箔层为主，占 ~76%；中央仅露 ~21% 压暗去饱和的冷灰细卡叠槽），
-// 前后两层箔明度有受光层次差（正面侧受光略亮、背面侧沉入冷灰阴影不死黑），45° 时与正面深色边缘自然拉开，过 90° 零跳变。
+// 真实箔包哑光侧面基底（清新青蓝箔层为主，占 ~76%；中央仅露 ~21% 柔和浅青灰卡叠槽），
+// 前后两层箔明度有受光层次差（正面侧受光略亮、背面侧沉入深海蓝阴影不死黑），45° 时与正面边缘自然拉开，过 90° 零跳变。
 var PACK_SIDE_CARD_STOPS = [
-  [0.00, "#1d2024"],
-  [0.08, "#2d3137"],
-  [0.20, "#42474f"],
-  [0.30, "#30343b"],
-  [0.355, "#1c1f24"],
-  [0.38, "#121418"],
-  [0.395, "#5b6067"],
-  [0.44, "#737880"],
-  [0.47, "#50555c"],
-  [0.50, "#7e838b"],
-  [0.53, "#555a61"],
-  [0.56, "#71767e"],
-  [0.605, "#5c6168"],
-  [0.62, "#15171b"],
-  [0.645, "#24282e"],
-  [0.70, "#393e46"],
-  [0.80, "#565d66"],
-  [0.92, "#40454d"],
-  [1.00, "#2c3036"],
+  [0.00, "#17425f"],
+  [0.08, "#225a7c"],
+  [0.20, "#35789b"],
+  [0.30, "#266183"],
+  [0.355, "#174361"],
+  [0.38, "#10324c"],
+  [0.395, "#7fa6bd"],
+  [0.44, "#9cc0d4"],
+  [0.47, "#6e93aa"],
+  [0.50, "#a8cadc"],
+  [0.53, "#7498ae"],
+  [0.56, "#95b9ce"],
+  [0.605, "#7ea3ba"],
+  [0.62, "#123650"],
+  [0.645, "#1d4f70"],
+  [0.70, "#2c6d91"],
+  [0.80, "#468fae"],
+  [0.92, "#327597"],
+  [1.00, "#235c7e"],
 ];
 // 中央细卡叠槽（x ∈ [0.395, 0.605]）的多张卡边分层线：细密卡层缝 + 有机横向纸边微纹（零每帧分配）。
 var PACK_CARD_SEAM_XS = [0.422, 0.458, 0.494, 0.532, 0.568];
@@ -1993,37 +2092,37 @@ var PACK_CARD_GRAIN_ROWS = (function () {
   }
   return rows;
 })();
-// 上下封口压紧区：两层箔纸直接热压贴合（无卡叠浅层），顶部迎顶光明显提亮，底部沉入冷锡阴影不死黑，与正背面上下封口受光差异一致。
+// 上下封口压紧区：两层青蓝箔纸直接热压贴合（无卡叠浅层），顶部迎顶光明显提亮，底部沉入深海蓝阴影不死黑，与正背面上下封口受光差异一致。
 var PACK_SIDE_TOP_SEAL_STOPS = [
-  [0.00, "#3c4046"],
-  [0.36, "#4f545c"],
-  [0.43, "#666c75"],
-  [0.50, "#1d2025"],
-  [0.57, "#767d87"],
-  [0.64, "#565c64"],
-  [1.00, "#454a52"],
+  [0.00, "#2f7496"],
+  [0.36, "#3f89ab"],
+  [0.43, "#54a0c0"],
+  [0.50, "#194868"],
+  [0.57, "#64aecb"],
+  [0.64, "#4691b2"],
+  [1.00, "#357c9e"],
 ];
 var PACK_SIDE_BOT_SEAL_STOPS = [
-  [0.00, "#1e2025"],
-  [0.36, "#2a2e34"],
-  [0.43, "#393e46"],
-  [0.50, "#14161a"],
-  [0.57, "#494f58"],
-  [0.64, "#33373f"],
-  [1.00, "#282b31"],
+  [0.00, "#184666"],
+  [0.36, "#21587a"],
+  [0.43, "#2d6c8f"],
+  [0.50, "#12344e"],
+  [0.57, "#3a7d9f"],
+  [0.64, "#276183"],
+  [1.00, "#1e5173"],
 ];
 // 肩部过渡遮罩：封口热压箔色经折痕暗线平滑露出下方三层卡叠区。
 var PACK_SIDE_TOP_SHOULDER_STOPS = [
-  [0.00, "rgba(70,74,82,0.94)"],
-  [0.24, "rgba(26,29,34,0.72)"],
-  [0.62, "rgba(39,43,49,0.26)"],
-  [1.00, "rgba(39,43,49,0)"],
+  [0.00, "rgba(56,124,158,0.94)"],
+  [0.24, "rgba(22,64,94,0.72)"],
+  [0.62, "rgba(32,84,116,0.26)"],
+  [1.00, "rgba(32,84,116,0)"],
 ];
 var PACK_SIDE_BOT_SHOULDER_STOPS = [
-  [0.00, "rgba(26,29,34,0)"],
-  [0.38, "rgba(26,29,34,0.26)"],
-  [0.76, "rgba(16,18,23,0.70)"],
-  [1.00, "rgba(37,40,46,0.92)"],
+  [0.00, "rgba(22,64,94,0)"],
+  [0.38, "rgba(22,64,94,0.26)"],
+  [0.76, "rgba(14,44,68,0.70)"],
+  [1.00, "rgba(28,74,104,0.92)"],
 ];
 // 哑光定向柔光（替代刺眼的塑料/金属中央高光条），随旋转角平滑过渡，90° 对称。
 var PACK_SIDE_MATTE_LIGHT_STOPS = [

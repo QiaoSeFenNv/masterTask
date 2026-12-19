@@ -33,23 +33,22 @@ PACK_IDS.forEach(function (id) {
 FILES["bg:light"] = "bg-light.jpg";
 
 FILES["foil:shared"] = "packet-foil-deep.png";
-FILES["cardback:shared"] = "card-back.jpg";
 
-// Only register artwork that actually ships; missing portraits must not issue 404s.
-FILES["role:shenhuo"] = "role-shenhuo.jpg";
-FILES["role:bailu"] = "role-bailu.jpg";
-FILES["role:guyishun"] = "role-guyishun.jpg";
-FILES["role:shenmo"] = "role-shenmo.jpg";
-FILES["role:zhongjiu"] = "role-zhongjiu.jpg";
-FILES["role:gubei"] = "role-gubei.jpg";
-FILES["role:mowen"] = "role-mowen.jpg";
-FILES["role:tieniu"] = "role-tieniu.jpg";
-FILES["role:bairi"] = "role-bairi.jpg";
+// 童话弹正反派 18 位角色立绘（主角 9 + 反派 9）；缺失立绘不发 404 请求。
+var ROLE_IDS = [
+  "alice", "snowwhite", "thumbelina", "sleepingbeauty", "cinderella",
+  "peaprincess", "redhood", "mermaid", "swan",
+  "rosequeen", "wolf", "seawitch", "evilqueen", "stepmother",
+  "darkfairy", "towerwitch", "bluebeard", "snowqueen",
+];
+ROLE_IDS.forEach(function (id) {
+  FILES["role:" + id] = "role-" + id + ".jpg";
+});
 
-// Single pool: all 9 characters fall back to the joy backdrop, regardless of pack.
+// Single pool: all 18 fairytale characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
-  joy: ["shenhuo", "bailu", "guyishun", "shenmo", "zhongjiu", "gubei", "mowen", "tieniu", "bairi"]
+  joy: ROLE_IDS.slice()
 };
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });
@@ -135,9 +134,10 @@ function pack(seriesId) {
   return get("pack:" + seriesId);
 }
 
-/** Tarot card back: one shared black-gold celestial design for both pools. */
+/** Procedural minimalist fairytale card back is painted on Canvas; no external image needed. */
 function cardBack() {
   var key = "cardback:shared";
+  if (!FILES[key]) return null;
   load(key, FILES[key]);
   return get(key);
 }
