@@ -451,17 +451,17 @@ function interior(c, rect, series, opacity, options) {
   function rearTopY(u) {
     var segT = Math.max(0, Math.min(1, (u - uL) / span));
     var bU = bodyNormU(u);
-    // Gentle bell arch (pow 1.55) with smooth free-end ramp emerges organically from behind frontTopY without a blunt wedge.
+    // Gentle bell arch (pow 1.55) with wider organic free-end ramp emerges smoothly from behind frontTopY without a blunt wedge.
     var arch = Math.pow(Math.sin(segT * Math.PI), 1.55);
     var freeT = dir > 0 ? segT : (1 - segT);
     var freeBias = 1 - freeT;
-    var freeRamp = Math.min(1, freeT * 4.5);
+    var freeRamp = Math.min(1, freeT * (freeInsetFrac > 0 ? 2.6 : 3.6));
     var freeEase = freeRamp * freeRamp * (3 - 2 * freeRamp);
     var tipRamp = Math.min(1, (1 - freeT) * 5);
     var shoulder = (1 - centerBlend * 0.78) * 0.20 * Math.sin(Math.min(1, freeBias * 1.25) * Math.PI * 0.5) * freeEase * tipRamp;
     var rise = maxBackRise * lift * Math.min(1.02, arch * 0.92 + shoulder) * freeEase;
-    var endPinch = Math.min(1, freeT * 5, (1 - freeT) * 6, bU * 7, (1 - bU) * 7);
-    var baseY = freeInsetFrac > 0 ? (frontTopY(u) * (1 - freeEase) + seamY * freeEase) : seamY;
+    var endPinch = Math.min(1, freeT * 4.5, (1 - freeT) * 6, bU * 7, (1 - bU) * 7);
+    var baseY = frontTopY(u) * (1 - freeEase) + seamY * freeEase;
     return baseY - rise + rearJagAt(bU) * rearJagScale * endPinch;
   }
 
@@ -499,8 +499,8 @@ function interior(c, rect, series, opacity, options) {
     var freeT = dir > 0 ? segT : (1 - segT);
     var advT = 1 - freeT;
     var endPinch = Math.min(1, freeT * 7, advT * 7, bU * 7, (1 - bU) * 7);
-    // Taper burr thickness smoothly to 0 at both endpoints (longer organic feather at free end) so torn foil finishes cleanly without blunt caps.
-    var tipPinch = Math.min(1, freeT * 4.2, advT * 6.0);
+    // Taper burr thickness smoothly from 0 at both endpoints (extra-long feather at free end) so torn foil melts organically without blunt caps.
+    var tipPinch = Math.min(1, freeT * (freeInsetFrac > 0 ? 2.5 : 3.4), advT * 5.6);
     var tipEase = tipPinch * tipPinch * (3 - 2 * tipPinch);
     // Irregular thin torn-foil burr thickness (varies organically per snag instead of a thick smooth ribbon).
     var burr = rearJagAt((bU * 1.73 + 0.19) % 1);
@@ -628,20 +628,55 @@ function interior(c, rect, series, opacity, options) {
 
   var deepCtrlY = seamY + (13.5 + 11.5 * frontCurl) * lift;
 
+  function fadeStrokeGrad(xStart, xEnd, rgb, alpha) {
+    var solid = 'rgba(' + rgb + ',' + alpha + ')';
+    if (!hasLin || freeInsetFrac <= 0 || !(xEnd - xStart > 4)) return solid;
+    var fadeFrac = Math.min(0.28, 12 / Math.max(12, xEnd - xStart));
+    var stops = dir > 0
+      ? [[0, 'rgba(' + rgb + ',0)'], [fadeFrac, solid], [1, solid]]
+      : [[0, solid], [1 - fadeFrac, solid], [1, 'rgba(' + rgb + ',0)']];
+    return linGrad(xStart, 0, xEnd, 0, stops, solid);
+  }
+  function featheredFillGrad(xStart, xEnd, baseStops, fallback) {
+    if (!hasLin) return fallback;
+    if (freeInsetFrac <= 0 || !(xEnd - xStart > 4)) return linGrad(uMin, 0, uMax, 0, baseStops, fallback);
+    var fadeFrac = Math.min(0.18, 9 / Math.max(12, xEnd - xStart));
+    var stops = dir > 0
+      ? [
+          [0.00, 'rgba(84,87,93,0)'],
+          [fadeFrac, '#7f838a'],
+          [Math.min(0.45, fadeFrac + 0.20), '#adb1b7'],
+          [0.68, '#84888f'],
+          [0.86, '#a6aab0'],
+          [1.00, '#505359']
+        ]
+      : [
+          [0.00, '#505359'],
+          [0.14, '#a6aab0'],
+          [0.32, '#84888f'],
+          [Math.max(0.55, 1 - fadeFrac - 0.20), '#adb1b7'],
+          [1 - fadeFrac, '#7f838a'],
+          [1.00, 'rgba(84,87,93,0)']
+        ];
+    return linGrad(xStart, 0, xEnd, 0, stops, fallback);
+  }
+
   // 1. Supple finely-crinkled silver rear inner wall tucked cleanly inside pouch width (pinched endpoints, no blunt side flaps)
   if (part === 'back' || part === 'full') {
     var topMinY = seamY - maxBackRise * lift - 2.2;
     var fillBotY = part === 'back' ? deepCtrlY + 4 : seamY + 7.5 * lift;
-    var backLeft = uL;
-    var backRight = uR;
-    var backLeftY = freeInsetFrac > 0 && dir > 0 ? frontTopY(backLeft) : seamY;
-    var backRightY = freeInsetFrac > 0 && dir < 0 ? frontTopY(backRight) : seamY;
+    var backFreeInset = freeInsetFrac > 0 ? Math.min(span * 0.09, 4.2) : Math.min(span * 0.035, 1.8);
+    var backLeft = dir > 0 ? Math.min(uR - 1.0, uL + backFreeInset) : uL;
+    var backRight = dir > 0 ? uR : Math.max(uL + 1.0, uR - backFreeInset);
+    var backSpan = Math.max(0.5, backRight - backLeft);
+    var backLeftY = frontTopY(backLeft);
+    var backRightY = frontTopY(backRight);
     c.save();
     c.beginPath();
     c.moveTo(backLeft, backLeftY);
     for (var ri = 1; ri < rearKnotUs.length - 1; ri++) {
       var ru = rearKnotUs[ri];
-      c.lineTo(ru, rearTopY(ru));
+      if (ru > backLeft + 0.3 && ru < backRight - 0.3) c.lineTo(ru, rearTopY(ru));
     }
     c.lineTo(backRight, backRightY);
     if (part === 'back') {
@@ -651,7 +686,7 @@ function interior(c, rect, series, opacity, options) {
       quadTo(uPeak, seamY + 5.2 * lift, backLeft, backLeftY);
     }
     c.closePath();
-    c.fillStyle = linGrad(uMin, 0, uMax, 0, silverWallStops, '#888c93');
+    c.fillStyle = featheredFillGrad(backLeft, backRight, silverWallStops, '#888c93');
     c.fill();
     c.clip();
 
@@ -701,9 +736,9 @@ function interior(c, rect, series, opacity, options) {
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    var rearFreeDarkPad = Math.min(span * 0.08, 3.2);
-    var rearFreeLightPad = Math.min(span * 0.11, 4.4);
-    var rearAdvPad = Math.min(span * 0.04, 1.4);
+    var rearFreeDarkPad = Math.min(backSpan * 0.14, freeInsetFrac > 0 ? 6.4 : 4.2);
+    var rearFreeLightPad = Math.min(backSpan * 0.18, freeInsetFrac > 0 ? 8.8 : 6.2);
+    var rearAdvPad = Math.min(backSpan * 0.05, 1.8);
     var rDarkL = backLeft + (dir > 0 ? rearFreeDarkPad : rearAdvPad);
     var rDarkR = backRight - (dir > 0 ? rearAdvPad : rearFreeDarkPad);
     var rLightL = backLeft + (dir > 0 ? rearFreeLightPad : rearAdvPad);
@@ -716,7 +751,7 @@ function interior(c, rect, series, opacity, options) {
         if (bu > rDarkL + 0.3 && bu < rDarkR - 0.3) c.lineTo(bu, rearTopY(bu) - 0.25);
       }
       c.lineTo(rDarkR, rearTopY(rDarkR) - 0.15);
-      c.strokeStyle = 'rgba(42,45,50,0.44)';
+      c.strokeStyle = fadeStrokeGrad(rDarkL, rDarkR, '42,45,50', '0.44');
       c.lineWidth = 0.68;
       c.stroke();
     }
@@ -729,7 +764,7 @@ function interior(c, rect, series, opacity, options) {
         if (bu3 > rLightL + 0.3 && bu3 < rLightR - 0.3) c.lineTo(bu3, rearTopY(bu3) + 0.22);
       }
       c.lineTo(rLightR, rearTopY(rLightR) + 0.14);
-      c.strokeStyle = 'rgba(228,232,238,0.68)';
+      c.strokeStyle = fadeStrokeGrad(rLightL, rLightR, '228,232,238', '0.68');
       c.lineWidth = 0.52;
       c.stroke();
     }
@@ -739,11 +774,11 @@ function interior(c, rect, series, opacity, options) {
   // 2. Front torn-foil burr rim: single crisp jagged foil edge strictly inside pouch width with naturally tapered tips
   if (part === 'front' || part === 'full') {
     var fLeft = uL, fRight = uR;
-    // Stagger each front stroke at the free end so contact shadow, dark rim, and metallic hairline taper organically instead of stacking flush like book pages.
+    // Stagger each front stroke generously at the free end & alpha-feather in mid-tear so contact shadow, dark rim, and metallic hairline melt cleanly without stacking flush.
     var fAdvPad = Math.min(span * 0.05, 1.8);
-    var fFreeShadowPad = Math.min(span * 0.11, 4.4);
-    var fFreeDarkPad = Math.min(span * 0.075, 3.0);
-    var fFreeLightPad = Math.min(span * 0.045, 1.8);
+    var fFreeShadowPad = Math.min(span * 0.20, freeInsetFrac > 0 ? 9.2 : 6.4);
+    var fFreeDarkPad = Math.min(span * 0.15, freeInsetFrac > 0 ? 6.6 : 4.2);
+    var fFreeLightPad = Math.min(span * 0.10, freeInsetFrac > 0 ? 4.0 : 2.2);
     var fShadowL = fLeft + (dir > 0 ? fFreeShadowPad : fAdvPad);
     var fShadowR = fRight - (dir > 0 ? fAdvPad : fFreeShadowPad);
     var fDarkL = fLeft + (dir > 0 ? fFreeDarkPad : fAdvPad * 0.6);
@@ -765,7 +800,9 @@ function interior(c, rect, series, opacity, options) {
         }
       }
       c.lineTo(fShadowR, frontBotY(fShadowR) + 0.25);
-      c.strokeStyle = frontCurl > 0.05 ? 'rgba(8,10,16,0.52)' : 'rgba(10,11,16,0.66)';
+      c.strokeStyle = frontCurl > 0.05
+        ? fadeStrokeGrad(fShadowL, fShadowR, '8,10,16', '0.52')
+        : fadeStrokeGrad(fShadowL, fShadowR, '10,11,16', '0.66');
       c.lineWidth = frontCurl > 0.02 ? (0.95 + 0.45 * frontCurl) : 0.95;
       c.stroke();
       c.restore();
@@ -785,7 +822,7 @@ function interior(c, rect, series, opacity, options) {
       c.lineTo(fu2, frontBotY(fu2));
     }
     c.closePath();
-    c.fillStyle = linGrad(uMin, 0, uMax, 0, silverRimStops, '#8e9299');
+    c.fillStyle = featheredFillGrad(fLeft, fRight, silverRimStops, '#8e9299');
     c.fill();
     c.clip();
 
@@ -833,7 +870,7 @@ function interior(c, rect, series, opacity, options) {
         if (tu > fDarkL + 0.3 && tu < fDarkR - 0.3) c.lineTo(tu, frontTopY(tu) - 0.16);
       }
       c.lineTo(fDarkR, frontTopY(fDarkR) - 0.10);
-      c.strokeStyle = 'rgba(18,20,24,0.46)';
+      c.strokeStyle = fadeStrokeGrad(fDarkL, fDarkR, '18,20,24', '0.46');
       c.lineWidth = 0.58;
       c.stroke();
     }
@@ -847,7 +884,7 @@ function interior(c, rect, series, opacity, options) {
         if (hu > fLightL + 0.3 && hu < fLightR - 0.3) c.lineTo(hu, frontTopY(hu) + 0.22);
       }
       c.lineTo(fLightR, frontTopY(fLightR) + 0.14);
-      c.strokeStyle = 'rgba(202,206,214,0.62)';
+      c.strokeStyle = fadeStrokeGrad(fLightL, fLightR, '202,206,214', '0.62');
       c.lineWidth = 0.50;
       c.stroke();
     }

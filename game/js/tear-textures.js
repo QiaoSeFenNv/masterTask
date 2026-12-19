@@ -64,29 +64,36 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     for (var ji = 1; ji < fLen - 1; ji++) c.lineTo(packetWidth * frontFracture[ji][0], jagY(ji));
     c.lineTo(packetWidth, seam);
     c.lineTo(packetWidth, packetHeight); c.lineTo(0, packetHeight); c.closePath(); c.clip(); packetArtwork();
-    // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth (feathered inward from edges).
+    // Tight dark laminate contact shadow tucked right under the jagged aluminum teeth (generously feathered inward so PAG never double-stacks a blunt left/right edge beneath main-Canvas interior).
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.beginPath(); c.moveTo(2.4, seam + 1.15);
+    var shPad = 6.4;
+    c.beginPath(); c.moveTo(shPad, seam + 1.0);
     for (var si = 1; si < fLen - 1; si++) {
       var sx = packetWidth * frontFracture[si][0];
-      if (sx > 2.8 && sx < packetWidth - 2.8) c.lineTo(sx, jagY(si) + 1.55);
+      if (sx > shPad + 0.4 && sx < packetWidth - shPad - 0.4) c.lineTo(sx, jagY(si) + 1.20);
     }
-    c.lineTo(packetWidth - 2.4, seam + 1.15);
-    c.strokeStyle = 'rgba(10,11,16,0.68)'; c.lineWidth = 1.2; c.stroke();
+    c.lineTo(packetWidth - shPad, seam + 1.0);
+    c.strokeStyle = 'rgba(10,11,16,0.34)'; c.lineWidth = 0.85; c.stroke();
     c.restore();
-    // Razor-thin opaque neutral-silver metallic cut edge hugging every jagged snag, tapering to 0px at both ends.
+    // Razor-thin opaque neutral-silver metallic cut edge strictly inset to match packet-surface.interior (uMin/uMax) and tapered to 0px well inside both ends.
     c.save();
-    c.beginPath(); c.moveTo(0, seam);
-    for (var ei = 1; ei < fLen - 1; ei++) c.lineTo(packetWidth * frontFracture[ei][0], jagY(ei) - 0.05);
-    c.lineTo(packetWidth, seam);
+    var cutPad = 2.0;
+    c.beginPath(); c.moveTo(cutPad, seam);
+    for (var ei = 1; ei < fLen - 1; ei++) {
+      var ex = packetWidth * frontFracture[ei][0];
+      if (ex > cutPad + 0.3 && ex < packetWidth - cutPad - 0.3) c.lineTo(ex, jagY(ei) - 0.05);
+    }
+    c.lineTo(packetWidth - cutPad, seam);
     for (var bi = fLen - 2; bi >= 1; bi--) {
       var bu = frontFracture[bi][0];
-      var bTip = Math.min(1, bu * 7, (1 - bu) * 7);
+      var bx = packetWidth * bu;
+      if (bx <= cutPad + 0.3 || bx >= packetWidth - cutPad - 0.3) continue;
+      var bTip = Math.min(1, Math.max(0, (bu - cutPad / packetWidth) * 5.0), Math.max(0, (1 - cutPad / packetWidth - bu) * 5.0));
       var bEase = bTip * bTip * (3 - 2 * bTip);
-      var edgeTh = (0.62 + 0.22 * Math.abs(frontFracture[bi][1])) * bEase;
-      c.lineTo(packetWidth * bu, jagY(bi) + edgeTh);
+      var edgeTh = (0.58 + 0.20 * Math.abs(frontFracture[bi][1])) * bEase;
+      c.lineTo(bx, jagY(bi) + edgeTh);
     }
     c.closePath();
     if (typeof c.createLinearGradient === 'function') {
@@ -130,17 +137,18 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
       c.stroke();
     }
     c.restore();
-    // Delicate metallic hairline catch-light tracing the jagged cut rim (feathered inward from edges, no blunt ends).
+    // Delicate metallic hairline catch-light tracing the jagged cut rim (feathered inward from edges so PAG never stacks blunt ends).
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.beginPath(); c.moveTo(1.6, seam + 0.10);
+    var hlPad = 4.4;
+    c.beginPath(); c.moveTo(hlPad, seam + 0.10);
     for (var hi = 1; hi < fLen - 1; hi++) {
       var hx = packetWidth * frontFracture[hi][0];
-      if (hx > 2.0 && hx < packetWidth - 2.0) c.lineTo(hx, jagY(hi) + 0.22);
+      if (hx > hlPad + 0.4 && hx < packetWidth - hlPad - 0.4) c.lineTo(hx, jagY(hi) + 0.22);
     }
-    c.lineTo(packetWidth - 1.6, seam + 0.10);
-    c.strokeStyle = 'rgba(202,206,214,0.62)'; c.lineWidth = 0.50; c.stroke();
+    c.lineTo(packetWidth - hlPad, seam + 0.10);
+    c.strokeStyle = 'rgba(202,206,214,0.48)'; c.lineWidth = 0.46; c.stroke();
     c.restore();
     c.restore();
   } else if (name.indexOf('strip-') === 0) {

@@ -2199,6 +2199,7 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
   const intFills = [];
   const intStrokes = [];
   const tearLineStrokes = [];
+  const stripEdgeStrokes = [];
   const otherClips = [];
   let intTag = "";
   let inTearLine = false;
@@ -2234,6 +2235,11 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
     stroke() {
       if (intTag && intClipDepth <= 1) intStrokes.push({ tag: intTag, cap: this.lineCap, style: this.strokeStyle, pts: curPath.slice() });
       else if (inTearLine && curPath.length >= 2) tearLineStrokes.push({ cap: this.lineCap, style: this.strokeStyle, pts: curPath.slice() });
+      else if (!intTag && !inTearLine && otherClips.length >= 3 && curPath.length >= 2) {
+        if (this.strokeStyle === "rgba(10,12,18,0.62)" || this.strokeStyle === "rgba(226,230,238,0.72)" || this.strokeStyle === "rgba(28,30,36,0.68)" || this.strokeStyle === "rgba(202,206,214,0.66)") {
+          stripEdgeStrokes.push({ cap: this.lineCap, style: this.strokeStyle, pts: curPath.slice() });
+        }
+      }
     },
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -2298,7 +2304,7 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
   for (const dir of [1, -1]) {
     for (const p of [0.45, 0.65, 0.80, 0.92]) {
       for (const tilt of [0, p * 8 * dir]) {
-        sliceDraws.length = 0; intFills.length = 0; intStrokes.length = 0; tearLineStrokes.length = 0; otherClips.length = 0;
+        sliceDraws.length = 0; intFills.length = 0; intStrokes.length = 0; tearLineStrokes.length = 0; stripEdgeStrokes.length = 0; otherClips.length = 0;
         animation.withTime(BASE + 120, () => packview.render(vp, {
           offer,
           anim: { kind: "tear", series: "joy", p, doneAt: 0, tearDirection: dir, tilt },
@@ -2318,21 +2324,32 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
             assert.ok(Math.abs(ya - yb) < 0.1, `seal stripe C0 step error at slice ${i} must stay <0.1px, got ${Math.abs(ya - yb).toFixed(4)}`);
           }
         }
-        // Real lifted strip free-edge corner in screen space (otherClips[2] is traceCurvedStripPath).
+        // Real lifted strip full free edge (both top corner and bottom corner) in screen space (otherClips[2] is traceCurvedStripPath).
         const stripClip = otherClips[2];
         assert.ok(stripClip && stripClip.length >= 6, "captured lifted strip clip contour");
-        const stripBotFreeX = dir > 0 ? stripClip[stripClip.length - 1][1] : stripClip.find((q) => q[0] === "L")[1];
-        // Both silver inner layer (back + front) AND seam tearLine stay strictly inside lifted strip free edge even under full swipe tilt.
+        const firstLineIdx = stripClip.findIndex((q) => q[0] === "L");
+        const stripTopFreeX = dir > 0 ? stripClip[0][1] : stripClip[firstLineIdx - 1][3];
+        const stripBotFreeX = dir > 0 ? stripClip[stripClip.length - 1][1] : stripClip[firstLineIdx][1];
+        const stripInnerFreeX = dir > 0 ? Math.max(stripBotFreeX, stripTopFreeX) : Math.min(stripBotFreeX, stripTopFreeX);
+        // Both silver inner layer (back + front) AND seam tearLine stay strictly inside the ENTIRE lifted strip free edge (both bottom & top corners) even under full swipe tilt.
         const contourXs = [...intFills, ...intStrokes].flatMap((poly) => poly.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
         const tearLineXs = tearLineStrokes.flatMap((st) => st.pts.filter((q) => q[0] === "M" || q[0] === "L").map((q) => q[1]));
         assert.ok(contourXs.length > 0 && tearLineXs.length > 0);
         if (dir > 0) {
-          assert.ok(Math.min(...contourXs) >= stripBotFreeX + 1.5, `dir=1 p=${p} tilt=${tilt.toFixed(1)} silver interior left end (${Math.min(...contourXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
-          assert.ok(Math.min(...tearLineXs) >= stripBotFreeX + 1.0, `dir=1 p=${p} tilt=${tilt.toFixed(1)} tearLine left end (${Math.min(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+          assert.ok(Math.min(...contourXs) >= stripInnerFreeX + 2.0, `dir=1 p=${p} tilt=${tilt.toFixed(1)} silver interior left end (${Math.min(...contourXs).toFixed(1)}) must stay strictly inside lifted flap full edge (${stripInnerFreeX.toFixed(1)})`);
+          assert.ok(Math.min(...tearLineXs) >= stripInnerFreeX + 1.5, `dir=1 p=${p} tilt=${tilt.toFixed(1)} tearLine left end (${Math.min(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap full edge (${stripInnerFreeX.toFixed(1)})`);
         } else {
-          assert.ok(Math.max(...contourXs) <= stripBotFreeX - 1.5, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} silver interior right end (${Math.max(...contourXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
-          assert.ok(Math.max(...tearLineXs) <= stripBotFreeX - 1.0, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} tearLine right end (${Math.max(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap edge (${stripBotFreeX.toFixed(1)})`);
+          assert.ok(Math.max(...contourXs) <= stripInnerFreeX - 2.0, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} silver interior right end (${Math.max(...contourXs).toFixed(1)}) must stay strictly inside lifted flap full edge (${stripInnerFreeX.toFixed(1)})`);
+          assert.ok(Math.max(...tearLineXs) <= stripInnerFreeX - 1.5, `dir=-1 p=${p} tilt=${tilt.toFixed(1)} tearLine right end (${Math.max(...tearLineXs).toFixed(1)}) must stay strictly inside lifted flap full edge (${stripInnerFreeX.toFixed(1)})`);
         }
+        // Lifted flap curled silver underside tapers to a point at its free bottom corner (zero full-height vertical blunt cut) with round-cap staggered fold/edge strokes.
+        const curlClip = otherClips[3];
+        assert.ok(curlClip && curlClip.length >= 4, "captured lifted strip curled silver underside clip");
+        const curlFreeTop = dir > 0 ? curlClip[0] : curlClip[2];
+        const curlFreeBot = dir > 0 ? [null, stripClip[stripClip.length - 1][1], stripClip[stripClip.length - 1][2]] : [null, stripClip[firstLineIdx][1], stripClip[firstLineIdx][2]];
+        const curlFreePt = curlFreeTop[0] === "Q" ? [curlFreeTop[3], curlFreeTop[4]] : [curlFreeTop[1], curlFreeTop[2]];
+        assert.ok(Math.hypot(curlFreePt[0] - curlFreeBot[1], curlFreePt[1] - curlFreeBot[2]) < 1.5, `dir=${dir} p=${p} lifted strip curled silver underside pinches to free bottom corner instead of a blunt vertical edge`);
+        assert.ok(stripEdgeStrokes.length >= 4 && stripEdgeStrokes.every((st) => st.cap === "round"), "lifted strip fold & bottom strokes use round caps");
         assert.ok(intStrokes.length > 0 && intStrokes.every((st) => st.cap === "round"), "silver interior strokes use round caps instead of blunt stacked butt ends");
         // Verify front & rear edge strokes stagger their free ends organically rather than stacking flush at one X like book pages.
         const frontEdgeStarts = intStrokes

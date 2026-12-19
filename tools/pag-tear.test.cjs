@@ -264,6 +264,14 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
   assert.equal(ops.filter(op=>op[0]==='fillRect').length,0,'packet-body cut-edge avoids uniform fillRect stripes');
   assert.equal(ops.filter(op=>op[0]==='lineTo'&&op[1]===0&&Math.abs(op[2]-spec.packet.seam)>0.2&&Math.abs(op[2]-spec.packet.seam)<10).length,0,'packet-body silver cut-edge pinches cleanly at x=0 without a blunt vertical end-cap');
   assert.equal(ops.filter(op=>op[0]==='lineTo'&&op[1]===spec.packet.width&&Math.abs(op[2]-spec.packet.seam)>0.2&&Math.abs(op[2]-spec.packet.seam)<10).length,0,'packet-body silver cut-edge pinches cleanly at x=width without a blunt vertical end-cap');
+  // Contact shadow, silver cut-edge, and metallic hairline stay inset inside both edges so PAG never double-stacks a blunt edge beneath main-Canvas interior.
+  const shadowIdx=ops.findIndex(op=>op[0]==='stroke'&&typeof op[1]==='string'&&op[1].startsWith('rgba(10,11,16,'));
+  const hairlineIdx=ops.findIndex(op=>op[0]==='stroke'&&typeof op[1]==='string'&&op[1].startsWith('rgba(202,206,214,'));
+  assert.ok(shadowIdx>0&&hairlineIdx>shadowIdx,'packet-body paints feathered contact shadow and hairline');
+  const shadowStart=ops.slice(0,shadowIdx).reverse().find(op=>op[0]==='moveTo');
+  const hairlineStart=ops.slice(0,hairlineIdx).reverse().find(op=>op[0]==='moveTo');
+  assert.ok(shadowStart&&shadowStart[1]>=5.5,'packet-body contact shadow feathers well inside left edge');
+  assert.ok(hairlineStart&&hairlineStart[1]>=3.8,'packet-body metallic hairline feathers well inside left edge');
 
   const mouthCtx=makeCtx();
   isolated(mouthCtx,'packet-mouth',149,40,joy,null,null,(c,rect,s,op,opts)=>interiorCalls.push({rect:{...rect},op,opts:{...opts}}),null,spec.packet);

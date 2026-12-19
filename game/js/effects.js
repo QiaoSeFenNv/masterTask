@@ -350,11 +350,28 @@ function tearLine(seam, p, direction, options) {
   c.lineJoin = "round";
   c.lineCap = "round";
   if (lineSpan > 1.2) {
-    // 各层辉光起始端按线宽逐级错开内收，彻底杜绝多层在自由端齐平叠成书页状钝口。
-    var outerInset = Math.min(5.2 * s, Math.max(0, lineSpan * 0.16));
-    var midInset = Math.min(3.4 * s, Math.max(0, lineSpan * 0.11));
-    var subInset = reduced ? 0 : Math.min(1.8 * s, Math.max(0, lineSpan * 0.06));
-    var silverInset = reduced ? 0 : Math.min(0.8 * s, Math.max(0, lineSpan * 0.03));
+    // 各层辉光起始端按线宽与圆帽半径逐级大间距错开，并在自由端做 0→1 渐隐羽化，彻底杜绝多层蓝白线在左/右端叠成钝头。
+    var hasLin = typeof c.createLinearGradient === "function";
+    function featheredLineStyle(x0, x1, hex, rgb) {
+      if (!hasLin || !(x1 - x0 > 3)) return hex;
+      var fadeFrac = Math.min(0.28, (freeInset > 0 ? 14 : 9) * s / Math.max(8, x1 - x0));
+      var g = c.createLinearGradient(x0, y, x1, y);
+      if (dir > 0) {
+        g.addColorStop(0, "rgba(" + rgb + ",0)");
+        g.addColorStop(fadeFrac, hex);
+        g.addColorStop(1, hex);
+      } else {
+        g.addColorStop(0, hex);
+        g.addColorStop(1 - fadeFrac, hex);
+        g.addColorStop(1, "rgba(" + rgb + ",0)");
+      }
+      return g;
+    }
+    var outerInset = Math.min((freeInset > 0 ? 11.6 : 5.8) * s, Math.max(0, lineSpan * (freeInset > 0 ? 0.25 : 0.16)));
+    var midInset = Math.min((freeInset > 0 ? 8.4 : 4.0) * s, Math.max(0, lineSpan * (freeInset > 0 ? 0.19 : 0.11)));
+    var subInset = reduced ? 0 : Math.min((freeInset > 0 ? 5.6 : 2.3) * s, Math.max(0, lineSpan * (freeInset > 0 ? 0.13 : 0.065)));
+    var silverInset = reduced ? 0 : Math.min((freeInset > 0 ? 3.2 : 1.1) * s, Math.max(0, lineSpan * (freeInset > 0 ? 0.08 : 0.03)));
+    var coreInset = freeInset > 0 && !reduced ? Math.min(1.2 * s, Math.max(0, lineSpan * 0.03)) : 0;
     var outerLeft = dir > 0 ? left + outerInset : left;
     var outerRight = dir > 0 ? right : right - outerInset;
     var midLeft = dir > 0 ? left + midInset : left;
@@ -363,39 +380,43 @@ function tearLine(seam, p, direction, options) {
     var subRight = dir > 0 ? right : right - subInset;
     var silverLeft = dir > 0 ? left + silverInset : left;
     var silverRight = dir > 0 ? right : right - silverInset;
+    var coreLeft = dir > 0 ? left + coreInset : left;
+    var coreRight = dir > 0 ? right : right - coreInset;
 
     // 1. 极克制微蓝大气外晕（退居次要辅助光，不抢银箔主体）
     if (!reduced) {
       c.globalAlpha = Math.min(1, baseAlpha * (0.04 + 0.025 * progress));
-      c.strokeStyle = "#0066FF";
+      c.strokeStyle = featheredLineStyle(outerLeft, outerRight, "#0066FF", "0,102,255");
       c.lineWidth = (3.8 + 1.2 * progress) * s;
       traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
       c.stroke();
 
       // 2. 次外层极淡冷蓝边光
       c.globalAlpha = Math.min(1, baseAlpha * (0.08 + 0.04 * progress));
-      c.strokeStyle = "#007AFF";
+      c.strokeStyle = featheredLineStyle(midLeft, midRight, "#007AFF", "0,122,255");
       c.lineWidth = (2.2 + 0.8 * progress) * s;
       traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
       c.stroke();
     }
     // 3. 中层冷银微蓝细线
     c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.22 : 0.16 + 0.07 * progress));
-    c.strokeStyle = reduced ? "#007AFF" : "#78B2DC";
+    c.strokeStyle = reduced
+      ? featheredLineStyle(subLeft, subRight, "#007AFF", "0,122,255")
+      : featheredLineStyle(subLeft, subRight, "#78B2DC", "120,178,220");
     c.lineWidth = (1.35 + 0.45 * progress) * s;
     traceTearPath(c, seam.x, seam.w, subLeft, subRight, y, jagAmp * 0.92);
     c.stroke();
     // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
     c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
-    c.strokeStyle = "#AEB6C0";
+    c.strokeStyle = featheredLineStyle(silverLeft, silverRight, "#AEB6C0", "174,182,192");
     c.lineWidth = (0.58 + 0.14 * progress) * s;
     traceTearPath(c, seam.x, seam.w, silverLeft, silverRight, y, jagAmp);
     c.stroke();
     // 5. 极细裂芯微芒（克制不发白，避免撕裂点亮白缺口）
     c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
-    c.strokeStyle = "#FFFFFF";
+    c.strokeStyle = featheredLineStyle(coreLeft, coreRight, "#FFFFFF", "255,255,255");
     c.lineWidth = (0.32 + 0.10 * progress) * s;
-    traceTearPath(c, seam.x, seam.w, left, right, y, jagAmp);
+    traceTearPath(c, seam.x, seam.w, coreLeft, coreRight, y, jagAmp);
     c.stroke();
   }
 
