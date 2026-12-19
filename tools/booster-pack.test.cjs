@@ -42,18 +42,15 @@ test('The single selectable booster preserves the final aspect and fits small sc
 test('Missing artwork and foil still paint a complete foil pouch on frame one',()=>{
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
-  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,3);
-  const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.ok(texts.includes('每日角色'));
-  assert.ok(texts.includes('18张/包'));
-  assert.ok(texts.includes('收容弹 · SCP-049'));
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278));
+  assert.ok(!ops.some(op=>op[0]==='fillText'));
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);assert.equal(c.globalAlpha,1);
   // materialOnly stays text-free for the cached translucent foil mask builder.
   const mat=context();
   surface.paint(mat.c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,materialOnly:true,sheen:false});
   assert.equal(mat.ops.filter(op=>op[0]==='fillText').length,0);
 });
-test('Pouch has a clean straight outline and two 1px seal hairlines',()=>{
+test('Pouch has a clean straight outline and silver crimp edges',()=>{
   const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
   const path=ops.slice(ops.findIndex(op=>op[0]==='beginPath')+1,ops.findIndex(op=>op[0]==='closePath'));
   assert.equal(path[0][0],'moveTo');assert.deepEqual(path[0].slice(1),[0,5]);
@@ -63,30 +60,23 @@ test('Pouch has a clean straight outline and two 1px seal hairlines',()=>{
   assert.ok(path.some(op=>op[0]==='lineTo'&&op[2]===0));
   // Clean 4-side rounded rect: one straight lineTo per edge, no collinear right-edge remnants.
   assert.deepEqual(path.filter(op=>op[0]==='lineTo').map(op=>op.slice(1)),[[0,273],[134,278],[139,5],[5,0]]);
-  // One clean 1px metallic hairline at the inner edge of each seal, and no ridge lines.
+  assert.ok(ops.filter(op=>op[0]==='rect'&&op[3]<1&&op[4]>15).length>180);
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[4]===1).length,2);
 });
-test('1:2 SCP-049 cover framing fills 139x278 without distortion, keeps 18张/包 below tear seam, and omits duplicate front typography',()=>{
+test('SCP-049 prints full bleed with both header marks below the tear and footer above the crimp',()=>{
   const {c,ops}=context(),image={width:900,height:1800};
   surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
-  const drawOps=ops.filter(op=>op[0]==='drawImage');assert.equal(drawOps.length,4);
-  for(const op of drawOps){
-    const [,imgArg,sx,sy,sw,sh,dx,dy,dw,dh]=op;
-    assert.equal(imgArg,image);
+  const [cover,...marks]=ops.filter(op=>op[0]==='drawImage');
+  assert.deepEqual(cover,['drawImage',image,0,0,900,1800,0,0,139,278]);
+  assert.equal(marks.length,4);
+  const badge=marks.find(op=>op[2]<=736&&op[2]+op[4]>=870&&op[3]<=46&&op[3]+op[5]>=94);
+  assert.ok(badge&&badge[6]>110&&badge[7]>surface.SEAM+10);
+  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of marks){
     assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-    assert.ok(dx>=0&&dx+dw<=139.001);
+    assert.ok(dx>=0&&dx+dw<=139&&dy>surface.SEAM+10&&dy+dh<278*.90);
+    assert.ok((sy+sh)*139/900<278*.08||sy*139/900>278*.90);
   }
-  const [, , ,subjSy,subjSw,subjSh,subjDx,subjDy,subjDw,subjDh]=drawOps[0];
-  assert.equal(subjSw,900);assert.equal(subjDx,0);assert.equal(subjDw,139);
-  assert.ok(subjSy<=336&&subjSy+subjSh>=1480);
-  assert.ok(subjDy<=278*.08+.5&&subjDy+subjDh>=278*.90-.5);
-  // Top-right 18张/包 badge (srcY 46..93) stays safely below SEAM=46.5 + max jag 2.4 = 48.9.
-  const [, , ,hdrSy, ,hdrSh, ,hdrDy, ,hdrDh]=drawOps[1];
-  assert.ok(hdrDy+((46-hdrSy)/hdrSh)*hdrDh>surface.SEAM+2.4);
-  // Bottom series line clears bottom heat seal (250.2).
-  assert.ok(drawOps[3][7]+drawOps[3][9]<=278*.90);
-  // No duplicate Canvas text over artwork that already has baked typography.
-  assert.equal(ops.filter(op=>op[0]==='fillText').length,0);
+  assert.ok(!ops.some(op=>op[0]==='fillText'));
 });
 test('Painter and flattened opening remain self-contained for the PAG texture builder',()=>{
   for(const painter of [surface.paint,surface.interior]) {
@@ -191,10 +181,10 @@ test('Short-screen packets shrink without stretching and extraction still ends i
   }
 });
 
-test('Pack back paints a dark tamper-seal band and coordinated SCP-049 editorial copy instead of wireframe placeholders',()=>{
+test('Pack back paints a paper seal band and real editorial copy instead of wireframe placeholders',()=>{
   const {c,ops}=context();
   surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
-  // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the containment wax-seal arc
+  // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the wax-seal arc
   assert.ok(ops.some(op=>op[0]==='fillRect'&&op[3]===139&&Math.abs(op[2]-36)<1&&Math.abs(op[4]-20.85)<0.5));
   assert.ok(ops.some(op=>op[0]==='arc'));
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
@@ -202,7 +192,6 @@ test('Pack back paints a dark tamper-seal band and coordinated SCP-049 editorial
   assert.ok(texts.includes('今天先不当自己了'));
   assert.ok(texts.includes('收容弹 · SCP-049'));
   assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
-  assert.ok(texts.includes('收容弹')&&texts.includes('18张/包'));
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{
