@@ -1265,7 +1265,27 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   const image = { width: 900, height: 1800 };
   isolated(front.c, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
   assert.equal(front.c.globalAlpha, 1);
-  assert.deepEqual(front.ops.find(op => op[0] === "drawImage"), ["drawImage", image, 0, 0, 900, 1800, 0, 0, 139, 278]);
+  const drawImages = front.ops.filter((op) => op[0] === "drawImage");
+  assert.equal(drawImages.length, 5);
+  const [, , csx, csy, csw, csh, cdx, cdy, cdw, cdh] = drawImages[0];
+  assert.equal(csx, 0);
+  assert.equal(csw, 900);
+  assert.equal(cdx, 0);
+  assert.equal(cdw, 139);
+  assert.ok(Math.abs(csw / csh - cdw / cdh) < 1e-9, "cover artwork keeps exact 1:1 unstretched ratio");
+  assert.ok(csy >= 108 && csy + csh <= 1645 && csy * (139 / 900) - cdy >= 8, "cover artwork shifts up without double-printing baked header/footer");
+  const topMarks = drawImages.slice(1).filter((op) => op[3] < 120);
+  const botMarks = drawImages.slice(1).filter((op) => op[3] > 1600);
+  assert.equal(topMarks.length, 2);
+  assert.equal(botMarks.length, 2);
+  for (const m of topMarks) {
+    assert.ok(m[7] > 278 * 0.08 + 1.5 && m[7] <= 278 * 0.08 + 5, "header marks hug the bottom edge of the top seal");
+    assert.ok(m[7] + m[9] < surface.SEAM - 8, "header marks stay clear above the tear seam");
+    assert.ok(m[6] >= 4.5 && m[6] + m[8] <= 134.5, "header marks stay clear of narrow side flanges");
+  }
+  for (const m of botMarks) {
+    assert.ok(m[7] > 220 && m[7] + m[9] <= 278 * 0.90 - 4, "footer marks stay clear above the bottom seal");
+  }
   assert.ok(!front.ops.some(op => op[0] === "fillText"));
   assert.ok(!front.ops.some(op => op[0] === "fillRect" && op[3] === 139 && op[4] > 28));
   assert.equal(front.ops.filter(op => op[0] === "fillRect" && op[4] === 1).length, 2);

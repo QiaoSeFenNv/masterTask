@@ -75,18 +75,36 @@ test('Pouch has a clean straight outline and matte foil top, bottom and narrow s
   // No tall wide smooth gray vertical side reflection ovals (plastic tube artifact).
   assert.equal(ops.filter(op=>op[0]==='scale'&&op[1]>=10&&op[2]>=50).length,0);
 });
-test('SCP-049 prints full bleed with both header marks below the tear and footer above the crimp',()=>{
+test('SCP-049 shifts artwork up toward the top seal with header marks snug under the crimp, clear of the tear seam, and footer clear above the bottom crimp',()=>{
   const {c,ops}=context(),image={width:900,height:1800};
   surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
   const [cover,...marks]=ops.filter(op=>op[0]==='drawImage');
-  assert.deepEqual(cover,['drawImage',image,0,0,900,1800,0,0,139,278]);
+  assert.equal(cover[1],image);
+  const [, ,csx,csy,csw,csh,cdx,cdy,cdw,cdh]=cover;
+  assert.equal(csx,0);assert.equal(csw,900);assert.equal(cdx,0);assert.equal(cdw,139);
+  assert.ok(Math.abs(csw/csh-cdw/cdh)<1e-9,'cover artwork keeps exact 1:1 ratio');
+  // Excludes baked original header/footer and shifts upward to eliminate the top black band while keeping 049 uncropped.
+  assert.ok(csy>=108&&csy+csh<=1645);
+  const unit=139/900,shiftUp=csy*unit-cdy;
+  assert.ok(shiftUp>=8&&shiftUp<=16,'artwork shifts up toward the top seal without clipping 049 hat/mask/hand');
+  assert.ok(cdy+cdh<=278*.90&&310*unit-shiftUp>278*.08+10&&1480*unit-shiftUp<224);
   assert.equal(marks.length,4);
-  const badge=marks.find(op=>op[2]<=736&&op[2]+op[4]>=870&&op[3]<=46&&op[3]+op[5]>=94);
-  assert.ok(badge&&badge[6]>110&&badge[7]>surface.SEAM+10);
-  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of marks){
+  const headers=marks.filter(op=>op[3]<120),footers=marks.filter(op=>op[3]>1600);
+  assert.equal(headers.length,2);assert.equal(footers.length,2);
+  const badge=headers.find(op=>op[2]<=736&&op[2]+op[4]>=870&&op[3]<=46&&op[3]+op[5]>=94);
+  assert.ok(badge&&badge[6]>108&&badge[6]+badge[8]<=134.5);
+  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of headers){
     assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
-    assert.ok(dx>=0&&dx+dw<=139&&dy>surface.SEAM+10&&dy+dh<278*.90);
-    assert.ok((sy+sh)*139/900<278*.08||sy*139/900>278*.90);
+    assert.ok(dx>=4.5&&dx+dw<=134.5,'header marks stay clear of narrow side heat-seal flanges');
+    assert.ok(dy>278*.08+1.5&&dy<=278*.08+5,'header marks sit snug below the top seal with no black void');
+    assert.ok(dy+dh<surface.SEAM-8,'header marks stay cleanly above the tear seam jagged zone');
+    assert.ok((sy+sh)*unit<278*.08);
+  }
+  for(const [, ,sx,sy,sw,sh,dx,dy,dw,dh] of footers){
+    assert.ok(Math.abs(sw/sh-dw/dh)<1e-9);
+    assert.ok(dx>=4.5&&dx+dw<=134.5,'footer marks stay clear of narrow side heat-seal flanges');
+    assert.ok(dy>220&&dy+dh<=278*.90-4,'footer logo and series caption sit clear above the bottom seal');
+    assert.ok(sy*unit>278*.90);
   }
   assert.ok(!ops.some(op=>op[0]==='fillText'));
 });

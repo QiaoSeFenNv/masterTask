@@ -201,20 +201,36 @@ function paint(c,image,rect,series,options) {
       c.fillStyle=gradient(0,0,width,height,[[0,'#353940'],[.46,'#202328'],[.84,'#181b20'],[1,'#15181d']]);
       c.fillRect(0,0,width,height);return;
     }
-    var scale=Math.max(width/iw,height/ih),sw=width/scale,sh=height/scale;
-    c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);
-    if(iw*2!==ih)return;
+    if(iw*2!==ih){
+      var scale=Math.max(width/iw,height/ih),sw=width/scale,sh=height/scale;
+      c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,width,height);
+      return;
+    }
     var unit=width/900,sourceScale=iw/900;
-    function imprint(left,top,span,rows,destY){
+    // Shift clean 049 artwork up toward the top seal (excluding baked header/footer so they never double-print),
+    // keeping exact 1:1 unstretched ratio with hat, mask and hand uncropped.
+    var bodyTop=112,bodyRows=1528,shiftUp=12;
+    var bodyY=bodyTop*unit-shiftUp,bodyH=bodyRows*unit,bodyBot=bodyY+bodyH;
+    c.drawImage(image,0,bodyTop*sourceScale,iw,bodyRows*sourceScale,0,bodyY,width,bodyH);
+    // Seamlessly blend the lower edge of the shifted artwork into the footer ground above the bottom seal.
+    var fadeTop=bodyBot-8;
+    c.fillStyle=gradient(0,fadeTop,0,bodyBot,[[0,'rgba(9,8,10,0)'],[1,'#09080a']]);
+    c.fillRect(0,fadeTop,width,8.5);
+    c.fillStyle='#09080a';
+    c.fillRect(0,bodyBot-.5,width,height*.90-bodyBot+1.5);
+    function imprint(left,top,span,rows,destX,destY){
       c.drawImage(image,left*sourceScale,top*sourceScale,span*sourceScale,rows*sourceScale,
-        left*unit,destY,span*unit,rows*unit);
+        destX,destY,span*unit,rows*unit);
     }
     c.save();c.globalCompositeOperation='lighten';
     if(c.globalCompositeOperation!=='lighten')c.globalCompositeOperation='lighter';
-    imprint(24,40,160,68,58);
-    imprint(728,40,150,62,58);
-    imprint(28,1644,204,62,228);
-    imprint(112,1728,684,38,241);
+    // Header marks sit snug below the top seal (y=22.24) and well clear above the tear seam (SEAM=46.5),
+    // eliminating the top black empty band with symmetric breathing room inside both narrow side flanges.
+    imprint(24,40,160,68,24*unit+1.7,25.5);
+    imprint(728,40,150,62,728*unit-2.1,25.5);
+    // Footer logo and series caption align with the header margin and stay well clear above the bottom seal (y=250.2).
+    imprint(28,1644,204,62,28*unit+1.4,226.5);
+    imprint(112,1728,684,38,112*unit,239.5);
     c.restore();
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
