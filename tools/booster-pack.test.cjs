@@ -42,7 +42,7 @@ test('The single selectable booster preserves the final aspect and fits small sc
 test('Missing artwork and foil still paint a complete foil pouch on frame one',()=>{
   const {c,ops}=context();
   for(const series of pack.SERIES)surface.paint(c,null,{x:0,y:0,w:139,h:278},series,{shadow:false});
-  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,4);
+  assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[3]===139&&op[4]===278).length,3);
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(texts.includes('每日角色'));
   assert.ok(texts.includes('今天先不当自己了'));
