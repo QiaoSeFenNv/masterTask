@@ -1246,14 +1246,15 @@ test("all 9 roles have client-side reveal and today lines without touching share
   assert.equal(roleLines.todayOf(null), "");
 });
 
-test("packet-surface paint stays self-contained, uncropped horizontally, and carries front/back editorial copy", () => {
+test("packet-surface paint stays self-contained, embeds 1:2 SCP-049 cover without distortion or duplicate text, keeps 18张/包 below tear seam, and coordinates dark matte back", () => {
   const surface = require("../game/js/packet-surface.js");
   function makeCtx() {
     const ops = [], stack = [];
     const c = new Proxy({
       globalAlpha: 1,
-      save() { stack.push(this.globalAlpha); },
-      restore() { this.globalAlpha = stack.pop() ?? 1; },
+      globalCompositeOperation: "source-over",
+      save() { stack.push({ a: this.globalAlpha, op: this.globalCompositeOperation }); },
+      restore() { const s = stack.pop(); this.globalAlpha = s ? s.a : 1; this.globalCompositeOperation = s ? s.op : "source-over"; },
       createLinearGradient: (...args) => ({ addColorStop() {} }),
       createRadialGradient: () => ({ addColorStop() {} }),
       measureText: (s) => ({ width: String(s).length * 6 }),
@@ -1261,41 +1262,60 @@ test("packet-surface paint stays self-contained, uncropped horizontally, and car
     return { c, ops };
   }
   const isolated = vm.runInNewContext("(" + surface.paint.toString() + ")");
-  // Front with 2:3 cover artwork: preserves full horizontal width and aspect ratio without cropping side motifs.
+
+  // Front with 1:2 SCP-049 cover artwork (900x1800): unstretched 1:1 full-width framing, zero duplicate Canvas text,
+  // zero legacy deep-indigo archway noise masks, and top-right 18张/包 badge strictly below SEAM=46.5 + max jagged tooth 2.4.
   const front = makeCtx();
-  const image = { width: 512, height: 768 };
+  const image = { width: 900, height: 1800 };
   isolated(front.c, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
   assert.equal(front.c.globalAlpha, 1);
-  const drawOp = front.ops.find((op) => op[0] === "drawImage");
-  assert.ok(drawOp);
-  const [, , sx, sy, sw, sh, dx, dy, dw, dh] = drawOp;
-  assert.equal(sx, 0);
-  assert.equal(sy, 0);
-  assert.equal(sw, 512);
-  assert.equal(sh, 768);
-  assert.equal(dx, 0);
-  assert.equal(dw, 139);
-  assert.ok(Math.abs(sw / sh - dw / dh) < 1e-9);
-  assert.ok(dy >= 0 && dy <= 278 * 0.08);
-  const frontTexts = front.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
-  assert.ok(frontTexts.includes("每日角色"));
-  assert.ok(frontTexts.includes("今天先不当自己了"));
-  assert.ok(frontTexts.includes("第一弹 · 9 张角色卡"));
-  assert.ok(frontTexts.includes("随机抽 1 张 · 当天有效"));
-  // Clean 1px gold seal lines count stays 2.
+  assert.equal(front.c.globalCompositeOperation, "source-over");
+  const drawOps = front.ops.filter((op) => op[0] === "drawImage");
+  assert.equal(drawOps.length, 4, "1:2 SCP-049 cover composites subject, top bar, bottom logo, and bottom series line");
+  for (const op of drawOps) {
+    const [, imgArg, sx, sy, sw, sh, dx, dy, dw, dh] = op;
+    assert.equal(imgArg, image);
+    assert.ok(Math.abs(sw / sh - dw / dh) < 1e-9, "every cover drawImage preserves exact 1:1 aspect ratio without stretching");
+    assert.ok(dx >= 0 && dx + dw <= 139.001, "every cover slice stays within 139 pouch width");
+  }
+  // Subject spans full pouch width from under top seal to bottom seal without cropping 049 mask (y 450..1199) or hand (y 800..1479).
+  const [, , subjSx, subjSy, subjSw, subjSh, subjDx, subjDy, subjDw, subjDh] = drawOps[0];
+  assert.equal(subjSx, 0);
+  assert.equal(subjSw, 900);
+  assert.equal(subjDx, 0);
+  assert.equal(subjDw, 139);
+  assert.ok(subjSy <= 336 && subjSy + subjSh >= 1480, "subject source window covers full 049 hat, mask, and outstretched hand");
+  assert.ok(subjDy <= 278 * 0.08 + 0.5 && subjDy + subjDh >= 278 * 0.90 - 0.5, "subject fills seamlessly between top and bottom seals");
+  // Header bar (srcY 36..106 containing 18张/包 at srcY 46..93) sits strictly below SEAM=46.5 + max jag 2.4 = 48.9.
+  const [, , , hdrSy, , hdrSh, , hdrDy, , hdrDh] = drawOps[1];
+  const badgeTopY = hdrDy + ((46 - hdrSy) / hdrSh) * hdrDh;
+  const badgeBotY = hdrDy + ((93 - hdrSy) / hdrSh) * hdrDh;
+  assert.ok(badgeTopY > surface.SEAM + 2.4, `18张/包 top (${badgeTopY.toFixed(2)}) must sit strictly below SEAM + max jag (${surface.SEAM + 2.4})`);
+  assert.ok(badgeBotY < 66, "18张/包 stays cleanly in upper body above 049 mask");
+  // Bottom series line (收容弹·SCP-049) sits cleanly above bottom heat seal (250.2).
+  const [, , , , , , , serDy, , serDh] = drawOps[3];
+  assert.ok(serDy + serDh <= 278 * 0.90, "bottom series typography clears bottom heat seal");
+  // No duplicate Canvas text over artwork that already contains baked typography.
+  assert.equal(front.ops.filter((op) => op[0] === "fillText").length, 0, "loaded cover draws no duplicate front typography");
+  // No legacy deep-indigo archway speckle masks (unit-quad radial fills).
+  assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[1] === -1 && op[3] === 2).length, 0, "removed legacy archway speckle masks");
+  // Clean 1px pewter seal lines count stays 2.
   assert.equal(front.ops.filter((op) => op[0] === "fillRect" && op[4] === 1).length, 2);
-  // Cover artwork speckle cleanup radial overlays + targeted side noise masks + clean champagne-gold starlight accents.
-  assert.ok(front.ops.filter((op) => op[0] === "fillRect" && op[1] === -1 && op[3] === 2).length >= 10, "cover print applies soft radial indigo speckle cleanup and targeted side noise masks around archway");
-  assert.ok(front.ops.filter((op) => op[0] === "closePath").length >= 16, "cover print preserves clean starlight accents after quieting side noise");
+
+  // Frame-1 fallback without image keeps minimal matte-silver copy strictly below SEAM.
+  const fallback = makeCtx();
+  isolated(fallback.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
+  const fbTextOps = fallback.ops.filter((op) => op[0] === "fillText");
+  assert.ok(fbTextOps.some((op) => op[1] === "18张/包" && op[3] > surface.SEAM + 2.4));
+  assert.ok(fbTextOps.some((op) => op[1] === "收容弹 · SCP-049"));
 
   // materialOnly stays text-free and clean (zero corner crease smudges or bright side brush streaks).
   const mat = makeCtx();
   isolated(mat.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, materialOnly: true, sheen: false });
   assert.equal(mat.ops.filter((op) => op[0] === "fillText").length, 0);
-  // Only face(), plate(), and pouchRim() stroke (zero corner crease smudge strokes).
   assert.ok(mat.ops.filter((op) => op[0] === "stroke").length <= 5, "materialOnly avoids corner crease smudge strokes");
 
-  // Back paints cream seal strip, wax seal, and real editorial copy instead of wireframe placeholders.
+  // Back paints coordinated dark smoked-steel tamper seal band, oxblood containment wax seal, and SCP-049 copy.
   const back = makeCtx();
   isolated(back.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, back: true });
   assert.equal(back.c.globalAlpha, 1);
@@ -1303,10 +1323,10 @@ test("packet-surface paint stays self-contained, uncropped horizontally, and car
   assert.ok(back.ops.some((op) => op[0] === "arc"));
   const backTexts = back.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
   assert.ok(backTexts.includes("每日角色"));
+  assert.ok(backTexts.includes("收容弹 · SCP-049"));
   assert.ok(backTexts.includes("今天先不当自己了"));
-  assert.ok(backTexts.includes("一共 9 个人，今天借一个过"));
   assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
-  assert.ok(backTexts.includes("第一弹") && backTexts.includes("9 张角色卡"));
+  assert.ok(backTexts.includes("收容弹") && backTexts.includes("18张/包"));
 });
 
 test("reveal stage and today card render role lines and fill the lower half of the card back cleanly", () => {
@@ -2145,15 +2165,17 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
   }
 });
 
-test("mid-tear lifted flap uses continuous affine-sheared slices, silver interior tucks strictly inside flap edge with tapered ends, and archway noise masks stay clear of golden pillars", () => {
+test("mid-tear lifted flap uses continuous affine-sheared slices, silver interior tucks strictly inside flap edge with tapered ends, and SCP-049 cover avoids indigo archway masks", () => {
   const layout = require("../game/js/layout.js");
   const tearTemplate = require("../game/js/pag-tear-template.js");
   const packetSurface = require("../game/js/packet-surface.js");
   const tearFlight = require("../game/js/tear-flight.js");
 
-  // 1. Self-contained packetSurface.paint targeted noise masks cover right quadrilateral, right circle, and lower-left speckles strictly outside golden arch pillars (x in [34, 105]).
+  // 1. Self-contained packetSurface.paint leaves SCP-049 artwork unobstructed (zero legacy indigo archway masks)
+  // and places the baked 18张/包 badge cleanly below SEAM=46.5 + max jagged tear tooth.
   const isolatedPaint = vm.runInNewContext("(" + packetSurface.paint.toString() + ")");
   const maskEllipses = [];
+  const paintDraws = [];
   let pStack = [];
   let pMat = [1, 0, 0, 1, 0, 0];
   function mul(m, n) {
@@ -2165,9 +2187,10 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
   }
   const paintCtx = new Proxy({
     globalAlpha: 1,
+    globalCompositeOperation: "source-over",
     fillStyle: "",
-    save() { pStack.push({ m: pMat.slice(), a: this.globalAlpha }); },
-    restore() { const s = pStack.pop(); pMat = s.m; this.globalAlpha = s.a; },
+    save() { pStack.push({ m: pMat.slice(), a: this.globalAlpha, op: this.globalCompositeOperation }); },
+    restore() { const s = pStack.pop(); pMat = s.m; this.globalAlpha = s.a; this.globalCompositeOperation = s.op; },
     translate(x, y) { pMat = mul(pMat, [1, 0, 0, 1, x, y]); },
     scale(sx, sy) { pMat = mul(pMat, [sx, 0, 0, sy, 0, 0]); },
     createLinearGradient: () => ({ addColorStop() {} }),
@@ -2175,6 +2198,7 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
       const stops = [];
       return { stops, addColorStop(p, col) { stops.push([p, col]); } };
     },
+    drawImage(...args) { paintDraws.push(args); },
     fillRect(x, y, w, h) {
       if (x === -1 && y === -1 && w === 2 && h === 2 && this.fillStyle && Array.isArray(this.fillStyle.stops) && this.fillStyle.stops.length === 4) {
         maskEllipses.push({ cx: pMat[4], cy: pMat[5], rx: Math.abs(pMat[0]), ry: Math.abs(pMat[3]), stops: this.fillStyle.stops });
@@ -2182,14 +2206,10 @@ test("mid-tear lifted flap uses continuous affine-sheared slices, silver interio
     },
     measureText: (s) => ({ width: String(s).length * 6 }),
   }, { get: (o, k) => (k in o ? o[k] : () => {}) });
-  isolatedPaint(paintCtx, { width: 900, height: 1350 }, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
-  assert.equal(maskEllipses.length, 5, "expected 5 targeted dense-core deep-indigo noise masks");
-  for (const m of maskEllipses) {
-    assert.ok(m.cx + m.rx <= 34.2 || m.cx - m.rx >= 105.0, `noise mask (${m.cx.toFixed(1)}±${m.rx.toFixed(1)}) must stay strictly outside golden arch pillars [34, 105]`);
-  }
-  assert.ok(maskEllipses.some((m) => m.cx > 110 && m.cy > 78 && m.cy < 89), "cleans right pale quadrilateral blotch");
-  assert.ok(maskEllipses.some((m) => m.cx > 108 && m.cy > 114 && m.cy < 124), "cleans right lower circle motif");
-  assert.ok(maskEllipses.filter((m) => m.cx < 32 && m.cy > 130 && m.cy < 166).length >= 3, "cleans lower-left golden speckle spray and clutter");
+  isolatedPaint(paintCtx, { width: 900, height: 1800 }, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
+  assert.equal(maskEllipses.length, 0, "SCP-049 dark cover uses zero legacy deep-indigo archway masks");
+  assert.equal(paintDraws.length, 4, "1:2 SCP-049 cover draws subject + top header + bottom logo + bottom series line");
+  assert.ok(paintDraws[1][6] >= packetSurface.SEAM + 2.4, "top header bar (with 18张/包) sits strictly below tear seam");
 
   // 2. Mid-tear lifted strip continuous affine-sheared slices (< 0.1px C0 step error) + silver interior tucked strictly inside lifted flap free edge with round-cap tapered ends.
   let mStack = [];

@@ -24,308 +24,222 @@ function paint(c,image,rect,series,options) {
     c.closePath();
   }
   function seal(top) {
-    // Flat heat-crimped indigo foil seal bands aligned with the side profile:
-    // 8% top (0–22.24), 10% bottom (250.2–278), with fine vertical crimp ribs,
-    // soft diagonal foil glint, inner press groove and a clean 1px gold seal edge.
+    // Flat heat-crimped matte obsidian aluminum seal bands aligned with the side profile:
+    // 8% top (0–22.24), 10% bottom (250.2–278), with crisp vertical crimp ribs,
+    // restrained satin metallic glint, inner press groove and a subtle 1px pewter seal hairline.
     var h=height*(top?.08:.10),y=top?0:height-h;
     var stops=top
-      ?[[0,'rgba(92,90,144,.92)'],[.12,'rgba(68,66,118,.90)'],[.58,'rgba(56,54,102,.91)'],[.86,'rgba(40,38,76,.93)'],[1,'rgba(32,30,64,.95)']]
-      :[[0,'rgba(42,39,62,.94)'],[.14,'rgba(48,45,70,.92)'],[.55,'rgba(32,30,48,.93)'],[.90,'rgba(20,18,30,.95)'],[1,'rgba(14,12,20,.97)']];
+      ?[[0,'rgba(44,46,52,.94)'],[.14,'rgba(30,31,36,.94)'],[.56,'rgba(22,23,27,.95)'],[.86,'rgba(16,17,20,.96)'],[1,'rgba(11,12,15,.98)']]
+      :[[0,'rgba(24,25,29,.96)'],[.16,'rgba(28,29,34,.95)'],[.58,'rgba(18,19,23,.96)'],[.90,'rgba(12,13,16,.97)'],[1,'rgba(8,9,11,.98)']];
     c.fillStyle=gradient(0,y,0,y+h,stops);c.fillRect(0,y,width,h);
     // Fine vertical heat-crimp embossing (batched into two paths, zero 1px-high fillRects).
     var cy0=top?y+2.2:y+3.6,ch=h-5.8,x;
     c.beginPath();
     for(x=2.5;x<width-2.5;x+=3.5)c.rect(x,cy0,1.1,ch);
-    c.fillStyle=top?'rgba(10,8,24,.18)':'rgba(4,3,10,.20)';c.fill();
+    c.fillStyle=top?'rgba(2,2,4,.42)':'rgba(2,2,4,.46)';c.fill();
     c.beginPath();
     for(x=3.6;x<width-2.5;x+=3.5)c.rect(x,cy0,1.0,ch);
-    c.fillStyle=top?'rgba(232,236,255,.135)':'rgba(196,200,232,.10)';c.fill();
-    // Diagonal satin metallic foil reflection across the flat crimp flange.
+    c.fillStyle=top?'rgba(196,202,212,.085)':'rgba(182,188,198,.065)';c.fill();
+    // Restrained matte-anodized diagonal glint across the flat crimp flange (no plastic gloss).
     c.beginPath();c.rect(0,y,width,h);
     c.fillStyle=gradient(0,y,width*.72,y+h*2.4,top
-      ?[[0,'rgba(255,255,255,0)'],[.20,'rgba(238,242,255,.22)'],[.34,'rgba(255,255,255,.06)'],[.52,'rgba(12,10,28,.08)'],[.72,'rgba(226,232,255,.11)'],[1,'rgba(255,255,255,0)']]
-      :[[0,'rgba(255,255,255,0)'],[.42,'rgba(255,255,255,0)'],[.60,'rgba(226,230,255,.14)'],[.78,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
+      ?[[0,'rgba(255,255,255,0)'],[.24,'rgba(218,224,234,.085)'],[.38,'rgba(255,255,255,.02)'],[.56,'rgba(4,4,8,.08)'],[.74,'rgba(206,212,222,.045)'],[1,'rgba(255,255,255,0)']]
+      :[[0,'rgba(255,255,255,0)'],[.46,'rgba(255,255,255,0)'],[.64,'rgba(206,212,222,.06)'],[.80,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
     c.fill();
     // Side edge falloff on the seal band to match the pouch wrap.
     c.beginPath();c.rect(0,y,width,h);
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.28)'],[.07,'rgba(6,5,14,.06)'],[.15,'rgba(6,5,14,0)'],[.85,'rgba(6,5,14,0)'],[.93,'rgba(6,5,14,.06)'],[1,'rgba(6,5,14,.28)']]);
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(3,3,5,.36)'],[.07,'rgba(3,3,5,.08)'],[.15,'rgba(3,3,5,0)'],[.85,'rgba(3,3,5,0)'],[.93,'rgba(3,3,5,.08)'],[1,'rgba(3,3,5,.36)']]);
     c.fill();
     // Outer cut-edge bevel and inner heat-press recess groove.
     c.beginPath();c.rect(0,top?0:height-1.4,width,1.4);
-    c.fillStyle=top?'rgba(232,236,255,.22)':'rgba(4,3,10,.45)';c.fill();
+    c.fillStyle=top?'rgba(196,202,214,.14)':'rgba(2,2,4,.55)';c.fill();
     c.beginPath();c.rect(0,top?y+h-2.4:y+1,width,1.4);
-    c.fillStyle=top?'rgba(12,10,26,.42)':'rgba(8,6,16,.44)';c.fill();
-    // Clean 1px castle-gold foil line at the inner edge of each seal.
-    c.fillStyle=top?'rgba(216,180,136,.95)':'rgba(210,174,130,.88)';
+    c.fillStyle=top?'rgba(3,3,6,.56)':'rgba(3,3,6,.54)';c.fill();
+    // Clean 1px matte cold-pewter foil hairline at the inner edge of each seal.
+    c.fillStyle=top?'rgba(154,160,170,.38)':'rgba(142,148,158,.32)';
     c.fillRect(0,top?y+h-1:y,width,1);
   }
   function star4(cx,cy,r) {
-    // Four-pointed gold star: two thin diamonds crossed.
+    // Minimal four-pointed archival mark: two thin diamonds crossed.
     c.beginPath();
-    c.moveTo(cx,cy-r);c.lineTo(cx+r*.28,cy-r*.28);c.lineTo(cx+r,cy);
-    c.lineTo(cx+r*.28,cy+r*.28);c.lineTo(cx,cy+r);c.lineTo(cx-r*.28,cy+r*.28);
-    c.lineTo(cx-r,cy);c.lineTo(cx-r*.28,cy-r*.28);c.closePath();c.fill();
-  }
-  function plate() {
-    // Embossed gold peanut medallion seated inside the bottom crimp band (250.2–278).
-    var cx=width/2,cy=height-height*.05,r=8.6,s=r/10;
-    c.save();
-    c.fillStyle='rgba(4,3,10,.38)';
-    c.beginPath();c.arc(cx,cy+1.1,r+.5,0,Math.PI*2);c.fill();
-    var bg=c.createRadialGradient(cx-r*.28,cy-r*.32,0,cx,cy,r*1.1);
-    bg.addColorStop(0,'#423012');bg.addColorStop(.55,'#2a1e09');bg.addColorStop(1,'#181004');
-    c.fillStyle=bg;
-    c.strokeStyle='rgba(224,188,108,.92)';c.lineWidth=1;
-    c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fill();c.stroke();
-    c.strokeStyle='rgba(250,232,182,.26)';c.lineWidth=.6;
-    c.beginPath();c.arc(cx,cy,r-1.5,0,Math.PI*2);c.stroke();
-    // Two golden lobes with pinched curved waist.
-    c.fillStyle=gradient(cx-4*s,cy-7*s,cx+4*s,cy+7*s,[[0,'#f4d993'],[.5,'#e3bc62'],[1,'#b58632']]);
-    var diagonal=Math.SQRT1_2;
-    c.beginPath();
-    c.moveTo(cx+3.6*s*diagonal,cy-3*s+3.6*s*diagonal);
-    c.quadraticCurveTo(cx+1.4*s,cy+.2*s,cx+4*s*diagonal,cy+3*s-4*s*diagonal);
-    c.arc(cx,cy+3*s,4*s,-Math.PI/4,Math.PI*1.25);
-    c.quadraticCurveTo(cx-1.4*s,cy+.2*s,cx-3.6*s*diagonal,cy-3*s+3.6*s*diagonal);
-    c.arc(cx,cy-3*s,3.6*s,Math.PI*.75,Math.PI*2.25);
-    c.closePath();c.fill();
-    c.strokeStyle='rgba(116,74,24,.9)';c.lineWidth=1.1;
-    c.beginPath();
-    c.moveTo(cx-1.8*s,cy+.1*s);
-    c.quadraticCurveTo(cx,cy+1.2*s,cx+1.8*s,cy+.1*s);
-    c.stroke();
-    c.restore();
+    c.moveTo(cx,cy-r);c.lineTo(cx+r*.24,cy-r*.24);c.lineTo(cx+r,cy);
+    c.lineTo(cx+r*.24,cy+r*.24);c.lineTo(cx,cy+r);c.lineTo(cx-r*.24,cy+r*.24);
+    c.lineTo(cx-r,cy);c.lineTo(cx-r*.24,cy-r*.24);c.closePath();c.fill();
   }
   function pouchRim() {
-    // Delicate inner edge bevel so the foil outline reads crisp and finished.
+    // Delicate matte pewter inner edge bevel so the dark foil silhouette separates cleanly.
     c.save();face();
-    c.strokeStyle=gradient(0,0,0,height,[[0,'rgba(234,236,255,.18)'],[.5,'rgba(220,224,250,.08)'],[1,'rgba(196,200,228,.05)']]);
-    c.lineWidth=1.2;c.stroke();c.restore();
+    c.strokeStyle=gradient(0,0,0,height,[[0,'rgba(210,216,226,.16)'],[.45,'rgba(186,192,204,.07)'],[1,'rgba(156,162,174,.05)']]);
+    c.lineWidth=1.1;c.stroke();c.restore();
   }
   function material() {
     var topH=height*.08,botY=height*.90,bodyH=botY-topH;
-    // Clean cylindrical edge vignette only (zero bright side brush streaks or grey-purple edge patches).
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.34)'],[.045,'rgba(6,5,14,.10)'],[.11,'rgba(6,5,14,0)'],[.89,'rgba(6,5,14,0)'],[.955,'rgba(6,5,14,.10)'],[1,'rgba(6,5,14,.34)']]);c.fillRect(0,0,width,height);
-    // Whisper-subtle satin diagonal foil sheen that preserves crisp deep-indigo artwork clarity.
-    c.fillStyle=gradient(0,topH,width,topH+bodyH*.76,[[0,'rgba(255,255,255,0)'],[.28,'rgba(255,255,255,0)'],[.42,'rgba(236,240,255,.055)'],[.54,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
-    // Tight contact shadows where pouch body meets the flat top and bottom heat seals (no hazy white blobs or corner scratch marks).
-    c.fillStyle=gradient(0,topH,0,topH+8,[[0,'rgba(6,5,16,.30)'],[.42,'rgba(6,5,16,.08)'],[1,'rgba(6,5,16,0)']]);c.fillRect(0,topH,width,8);
-    c.fillStyle=gradient(0,botY-9,0,botY,[[0,'rgba(6,5,16,0)'],[.58,'rgba(6,5,16,.08)'],[1,'rgba(6,5,16,.32)']]);c.fillRect(0,botY-9,width,9);
-    seal(true);seal(false);plate();pouchRim();
+    // Subtle cylindrical side-edge wrap shading only at extreme margins (never dims 049 artwork center).
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(2,2,4,.30)'],[.032,'rgba(2,2,4,.10)'],[.075,'rgba(2,2,4,0)'],[.925,'rgba(2,2,4,0)'],[.968,'rgba(2,2,4,.10)'],[1,'rgba(2,2,4,.30)']]);c.fillRect(0,0,width,height);
+    // Whisper-subtle matte aluminum localized satin sheen & soft rim catch (restrained, zero plastic glare).
+    c.fillStyle=gradient(0,topH,width,topH+bodyH*.78,[[0,'rgba(255,255,255,0)'],[.30,'rgba(255,255,255,0)'],[.44,'rgba(214,220,232,.034)'],[.55,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(255,255,255,0)'],[.025,'rgba(206,212,224,.032)'],[.065,'rgba(255,255,255,0)'],[.935,'rgba(255,255,255,0)'],[.975,'rgba(206,212,224,.032)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
+    // Tight contact shadows where pouch body meets the flat top and bottom heat seals (clear of bottom text).
+    c.fillStyle=gradient(0,topH,0,topH+6,[[0,'rgba(2,2,4,.24)'],[.45,'rgba(2,2,4,.07)'],[1,'rgba(2,2,4,0)']]);c.fillRect(0,topH,width,6);
+    c.fillStyle=gradient(0,botY-4.5,0,botY,[[0,'rgba(2,2,4,0)'],[.55,'rgba(2,2,4,.06)'],[1,'rgba(2,2,4,.20)']]);c.fillRect(0,botY-4.5,width,4.5);
+    seal(true);seal(false);pouchRim();
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
-  if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.24)');shadow.addColorStop(.58,'rgba(0,0,0,.10)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
+  if(options.shadow!==false){c.save();c.translate(width/2,height*.56+6);c.scale(.70,1.05);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(0,0,0,.26)');shadow.addColorStop(.58,'rgba(0,0,0,.11)');shadow.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
   if(options.shadowOnly){c.restore();return;}c.save();face();c.clip();
   if(options.back){
-    // 背面：与正面同结构的深靛箔包（上下热压封口 + 背面竖向折边中缝 + 真实盲袋排版信息区 + 弧面奶油封条 + 浮雕金蜡封）。
+    // 背面：与黑底 SCP-049 封面协调的哑光黑曜铝箔包（上下压纹热封 + 中缝折边 + 冷银档案铭牌 + 熏钢封口条 + 暗红收容蜡封）。
     var topH=height*.08,botY=height*.90,bodyH=botY-topH,cx=width/2;
     var sans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
     var serif='"Songti SC", "STSong", "Noto Serif CJK SC", serif';
-    c.fillStyle=gradient(0,0,width,height,[[0,'#2b2852'],[.46,'#1e1c3b'],[.82,'#141226'],[1,'#100e17']]);c.fillRect(0,0,width,height);
-    // Subtle center-back folded foil fin seam (characteristic real booster pack back construction).
-    c.fillStyle=gradient(cx-5.5,0,cx+8.5,0,[[0,'rgba(6,5,16,0)'],[.10,'rgba(6,5,16,.20)'],[.26,'rgba(220,224,250,.035)'],[.44,'rgba(226,230,255,.075)'],[.50,'rgba(6,5,16,.26)'],[.76,'rgba(6,5,16,.09)'],[1,'rgba(6,5,16,0)']]);
+    c.fillStyle=gradient(0,0,width,height,[[0,'#17181c'],[.44,'#101114'],[.80,'#0b0c0f'],[1,'#08080a']]);c.fillRect(0,0,width,height);
+    // Subtle center-back folded foil fin seam (authentic matte booster pack construction).
+    c.fillStyle=gradient(cx-5.5,0,cx+8.5,0,[[0,'rgba(2,2,4,0)'],[.10,'rgba(2,2,4,.28)'],[.28,'rgba(200,206,216,.028)'],[.44,'rgba(210,216,226,.055)'],[.50,'rgba(2,2,4,.34)'],[.76,'rgba(2,2,4,.12)'],[1,'rgba(2,2,4,0)']]);
     c.fillRect(cx-5.5,topH,14,bodyH);
-    c.beginPath();c.rect(cx+.4,topH,.8,bodyH);c.fillStyle='rgba(224,228,255,.085)';c.fill();
-    // Editorial collector back panel: real series info, human copy and blind-bag specs (no wireframe placeholders).
+    c.beginPath();c.rect(cx+.4,topH,.8,bodyH);c.fillStyle='rgba(204,210,220,.065)';c.fill();
+    // Archival containment collector back panel: real series specs, clean cold-pewter rules.
     c.save();
-    c.strokeStyle='rgba(206,174,128,.20)';c.lineWidth=.8;
+    c.strokeStyle='rgba(168,174,184,.22)';c.lineWidth=.75;
     c.strokeRect(12.5,64.5,width-25,175);
-    c.strokeStyle='rgba(206,174,128,.10)';c.lineWidth=.6;
+    c.strokeStyle='rgba(168,174,184,.09)';c.lineWidth=.55;
     c.strokeRect(15.5,67.5,width-31,169);
-    // Corner gold micro-stars echo the tarot card back language.
-    c.fillStyle='rgba(214,182,126,.34)';
-    star4(18.5,70.5,2.2);star4(width-18.5,70.5,2.2);star4(18.5,233.5,2.2);star4(width-18.5,233.5,2.2);
+    // Minimal cold-silver corner alignment ticks.
+    c.fillStyle='rgba(176,182,192,.36)';
+    star4(18.5,70.5,1.8);star4(width-18.5,70.5,1.8);star4(18.5,233.5,1.8);star4(width-18.5,233.5,1.8);
     c.textAlign='center';c.textBaseline='middle';
     // Series header inside the back panel.
-    c.font='400 5.6px '+sans;c.fillStyle='rgba(212,182,130,.70)';
-    c.fillText('第一弹 · 9 张角色卡',cx,81);
-    c.font='600 12px '+serif;c.fillStyle='rgba(238,214,166,.92)';
+    c.font='400 5.6px '+sans;c.fillStyle='rgba(176,182,192,.72)';
+    c.fillText('收容弹 · SCP-049',cx,81);
+    c.font='600 12px '+serif;c.fillStyle='rgba(232,235,240,.92)';
     c.fillText('每日角色',cx,96.5);
-    // Compact embossed diamond emblem dividing header and body copy.
-    var my=114,mr=6.8;
-    c.strokeStyle='rgba(206,174,128,.28)';c.lineWidth=.7;
+    // Compact cold-pewter & oxblood diamond divider.
+    var my=114,mr=6.6;
+    c.strokeStyle='rgba(168,174,184,.26)';c.lineWidth=.65;
     c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
-    c.fillStyle='rgba(224,192,136,.42)';star4(cx,my,2.6);
+    c.fillStyle='rgba(156,52,56,.78)';star4(cx,my,2.5);
     c.beginPath();c.moveTo(24,my);c.lineTo(cx-mr*1.2,my);c.moveTo(cx+mr*1.2,my);c.lineTo(width-24,my);c.stroke();
-    // Human-voiced back blurb filling the central visual zone.
-    c.font='500 7.8px '+sans;c.fillStyle='rgba(242,226,194,.90)';
+    // Restrained human-voiced back blurb.
+    c.font='500 7.6px '+sans;c.fillStyle='rgba(222,226,232,.88)';
     c.fillText('今天先不当自己了',cx,135);
-    c.font='400 6.2px '+sans;c.fillStyle='rgba(214,192,154,.76)';
-    c.fillText('一共 9 个人，今天借一个过',cx,150);
-    c.font='400 5.8px '+sans;c.fillStyle='rgba(196,174,136,.64)';
+    c.font='400 6.1px '+sans;c.fillStyle='rgba(168,174,184,.74)';
+    c.fillText('收容封存 · 疫医降临',cx,150);
+    c.font='400 5.7px '+sans;c.fillStyle='rgba(146,152,162,.62)';
     c.fillText('划一下拆开，看今天轮到谁',cx,163);
-    // Lower structured specification block (replaces wireframe bars & fake barcode).
-    c.strokeStyle='rgba(206,174,128,.22)';c.lineWidth=.65;
+    // Lower structured specification block.
+    c.strokeStyle='rgba(168,174,184,.20)';c.lineWidth=.6;
     c.beginPath();c.moveTo(22,178);c.lineTo(width-22,178);c.stroke();
-    c.textAlign='left';c.font='400 5.6px '+sans;c.fillStyle='rgba(196,170,128,.60)';
-    c.fillText('系列',23,191);c.fillText('拆封',23,204);
-    c.textAlign='right';c.font='400 5.6px '+sans;c.fillStyle='rgba(230,208,168,.84)';
-    c.fillText('第一弹 · 9 位角色',width-23,191);c.fillText('划一下把包撕开',width-23,204);
-    c.strokeStyle='rgba(206,174,128,.18)';c.lineWidth=.6;
+    c.textAlign='left';c.font='400 5.6px '+sans;c.fillStyle='rgba(146,152,162,.62)';
+    c.fillText('系列',23,191);c.fillText('规格',23,204);
+    c.textAlign='right';c.font='400 5.6px '+sans;c.fillStyle='rgba(214,218,226,.84)';
+    c.fillText('收容弹 · SCP-049',width-23,191);c.fillText('18张/包 · 随机抽取',width-23,204);
+    c.strokeStyle='rgba(168,174,184,.16)';c.lineWidth=.55;
     c.beginPath();c.moveTo(22,214.5);c.lineTo(width-22,214.5);c.stroke();
-    c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(226,200,152,.86)';
+    c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(202,208,218,.84)';
     c.fillText('随机抽 1 张 · 当天有效',cx,226.5);
     c.restore();
-    // Pouch 3D curvature shading + soft diagonal sheen + shoulder creases (matching front volume).
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(6,5,14,.42)'],[.035,'rgba(10,9,20,.16)'],[.075,'rgba(220,224,255,.09)'],[.14,'rgba(255,255,255,0)'],[.86,'rgba(255,255,255,0)'],[.925,'rgba(220,224,255,.09)'],[.965,'rgba(10,9,20,.16)'],[1,'rgba(6,5,14,.42)']]);c.fillRect(0,0,width,height);
-    c.fillStyle=gradient(0,topH,width,topH+bodyH*.72,[[0,'rgba(255,255,255,0)'],[.24,'rgba(255,255,255,0)'],[.38,'rgba(220,226,255,.07)'],[.50,'rgba(255,255,255,0)'],[.76,'rgba(220,226,255,.04)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
-    c.fillStyle=gradient(0,topH,0,topH+13,[[0,'rgba(6,5,16,.38)'],[.35,'rgba(6,5,16,.12)'],[1,'rgba(6,5,16,0)']]);c.fillRect(0,topH,width,13);
-    c.fillStyle=gradient(0,botY-14,0,botY,[[0,'rgba(6,5,16,0)'],[.65,'rgba(6,5,16,.12)'],[1,'rgba(6,5,16,.40)']]);c.fillRect(0,botY-14,width,14);
-    // Matching top and bottom heat-crimped foil seals.
+    // Pouch 3D curvature shading + restrained matte sheen + shoulder creases.
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(2,2,4,.44)'],[.035,'rgba(4,4,8,.16)'],[.075,'rgba(196,202,216,.055)'],[.14,'rgba(255,255,255,0)'],[.86,'rgba(255,255,255,0)'],[.925,'rgba(196,202,216,.055)'],[.965,'rgba(4,4,8,.16)'],[1,'rgba(2,2,4,.44)']]);c.fillRect(0,0,width,height);
+    c.fillStyle=gradient(0,topH,width,topH+bodyH*.72,[[0,'rgba(255,255,255,0)'],[.26,'rgba(255,255,255,0)'],[.40,'rgba(208,214,226,.042)'],[.52,'rgba(255,255,255,0)'],[.78,'rgba(204,210,222,.025)'],[1,'rgba(255,255,255,0)']]);c.fillRect(0,topH,width,bodyH);
+    c.fillStyle=gradient(0,topH,0,topH+11,[[0,'rgba(2,2,4,.36)'],[.38,'rgba(2,2,4,.10)'],[1,'rgba(2,2,4,0)']]);c.fillRect(0,topH,width,11);
+    c.fillStyle=gradient(0,botY-12,0,botY,[[0,'rgba(2,2,4,0)'],[.62,'rgba(2,2,4,.10)'],[1,'rgba(2,2,4,.38)']]);c.fillRect(0,botY-12,width,12);
+    // Matching top and bottom matte obsidian heat-crimped foil seals.
     seal(true);seal(false);
-    // Cream parchment seal strip across the tear seam (y≈36, h≈20.85), curved to hug the pouch.
+    // Smoked-steel archival tamper-seal band across the tear seam (y≈36, h≈20.85), curved to hug the pouch.
     var bandH=height*.075,bandY=height*.167-bandH/2;
-    c.fillStyle=gradient(0,bandY+bandH,0,bandY+bandH+4.5,[[0,'rgba(4,3,12,.42)'],[1,'rgba(4,3,12,0)']]);c.fillRect(0,bandY+bandH,width,4.5);
-    c.fillStyle=gradient(0,bandY-2.2,0,bandY,[[0,'rgba(4,3,12,0)'],[1,'rgba(4,3,12,.22)']]);c.fillRect(0,bandY-2.2,width,2.2);
-    c.fillStyle=gradient(0,bandY,0,bandY+bandH,[[0,'#f5efe0'],[.5,'#ebe0cb'],[1,'#dacba9']]);c.fillRect(0,bandY,width,bandH);
-    // Cylindrical wrap shading across the cream strip so it bends naturally into the edges.
-    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(22,16,28,.34)'],[.07,'rgba(22,16,28,.08)'],[.16,'rgba(255,255,255,.06)'],[.5,'rgba(255,255,255,.08)'],[.84,'rgba(255,255,255,.06)'],[.93,'rgba(22,16,28,.08)'],[1,'rgba(22,16,28,.34)']]);c.fillRect(0,bandY,width,bandH);
-    c.fillStyle='rgba(202,165,127,.92)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
-    c.beginPath();c.rect(0,bandY+2.4,width,.6);c.rect(0,bandY+bandH-3.0,width,.6);c.fillStyle='rgba(176,138,88,.40)';c.fill();
-    // Subtle letterpress seal labels flanking the wax seal on the cream paper band.
+    c.fillStyle=gradient(0,bandY+bandH,0,bandY+bandH+4.5,[[0,'rgba(2,2,4,.48)'],[1,'rgba(2,2,4,0)']]);c.fillRect(0,bandY+bandH,width,4.5);
+    c.fillStyle=gradient(0,bandY-2.2,0,bandY,[[0,'rgba(2,2,4,0)'],[1,'rgba(2,2,4,.28)']]);c.fillRect(0,bandY-2.2,width,2.2);
+    c.fillStyle=gradient(0,bandY,0,bandY+bandH,[[0,'#272930'],[.5,'#1e2026'],[1,'#15171c']]);c.fillRect(0,bandY,width,bandH);
+    // Cylindrical wrap shading across the tamper-seal band.
+    c.fillStyle=gradient(0,0,width,0,[[0,'rgba(2,2,4,.42)'],[.07,'rgba(2,2,4,.12)'],[.18,'rgba(216,222,232,.045)'],[.5,'rgba(216,222,232,.065)'],[.82,'rgba(216,222,232,.045)'],[.93,'rgba(2,2,4,.12)'],[1,'rgba(2,2,4,.42)']]);c.fillRect(0,bandY,width,bandH);
+    c.fillStyle='rgba(154,160,170,.42)';c.fillRect(0,bandY,width,1);c.fillRect(0,bandY+bandH-1,width,1);
+    c.beginPath();c.rect(0,bandY+2.4,width,.55);c.rect(0,bandY+bandH-2.95,width,.55);c.fillStyle='rgba(136,46,50,.36)';c.fill();
+    // Subtle letterpress seal labels flanking the containment seal.
     var notchY=bandY+bandH/2;
     c.save();
     c.textAlign='center';c.textBaseline='middle';
-    c.font='500 5.8px '+sans;c.fillStyle='rgba(92,66,34,.82)';
-    c.fillText('第一弹',29,notchY+.3);
-    c.fillText('9 张角色卡',width-29,notchY+.3);
+    c.font='500 5.8px '+sans;c.fillStyle='rgba(208,214,222,.78)';
+    c.fillText('收容弹',29,notchY+.3);
+    c.fillText('18张/包',width-29,notchY+.3);
     c.restore();
-    // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
-    c.fillStyle='rgba(44,32,20,.30)';
+    // Subtle symmetric easy-tear edge pips at left and right ends of the seal band.
+    c.fillStyle='rgba(180,186,196,.28)';
     c.beginPath();c.moveTo(0,notchY-1.4);c.lineTo(2.6,notchY);c.lineTo(0,notchY+1.4);c.closePath();c.fill();
     c.beginPath();c.moveTo(width,notchY-1.4);c.lineTo(width-2.6,notchY);c.lineTo(width,notchY+1.4);c.closePath();c.fill();
-    // Embossed 3D gold wax seal centered on the cream band.
+    // Embossed dark oxblood-crimson & pewter containment wax seal centered on the band.
     var sealR=bandH*.56,sealX=cx,sealY=notchY;
     c.save();
-    c.fillStyle='rgba(24,14,4,.34)';c.beginPath();c.arc(sealX+.6,sealY+1.5,sealR+.6,0,Math.PI*2);c.fill();
-    var wax=c.createRadialGradient(sealX-sealR*.32,sealY-sealR*.36,sealR*.08,sealX,sealY,sealR*1.08);
-    wax.addColorStop(0,'#eed59a');wax.addColorStop(.48,'#cfa85e');wax.addColorStop(.84,'#a87f39');wax.addColorStop(1,'#845d22');
+    c.fillStyle='rgba(2,2,4,.46)';c.beginPath();c.arc(sealX+.6,sealY+1.5,sealR+.6,0,Math.PI*2);c.fill();
+    var wax=c.createRadialGradient(sealX-sealR*.30,sealY-sealR*.34,sealR*.08,sealX,sealY,sealR*1.08);
+    wax.addColorStop(0,'#6e2326');wax.addColorStop(.50,'#4c1518');wax.addColorStop(.86,'#300c0e');wax.addColorStop(1,'#1e0708');
     c.fillStyle=wax;c.beginPath();c.arc(sealX,sealY,sealR,0,Math.PI*2);c.fill();
-    var dish=c.createRadialGradient(sealX+sealR*.22,sealY+sealR*.24,0,sealX,sealY,sealR*.82);
-    dish.addColorStop(0,'#d8b66f');dish.addColorStop(.68,'#b68d43');dish.addColorStop(1,'#946b29');
+    var dish=c.createRadialGradient(sealX+sealR*.20,sealY+sealR*.22,0,sealX,sealY,sealR*.82);
+    dish.addColorStop(0,'#5a1b1e');dish.addColorStop(.68,'#3c1012');dish.addColorStop(1,'#26090b');
     c.fillStyle=dish;c.beginPath();c.arc(sealX,sealY,sealR-2.2,0,Math.PI*2);c.fill();
-    c.strokeStyle='rgba(252,236,192,.38)';c.lineWidth=.75;c.beginPath();c.arc(sealX,sealY,sealR-.7,0,Math.PI*2);c.stroke();
-    c.strokeStyle='rgba(104,68,18,.58)';c.lineWidth=.9;c.beginPath();c.arc(sealX,sealY,sealR-2.2,0,Math.PI*2);c.stroke();
-    c.fillStyle='rgba(248,228,176,.35)';star4(sealX-.35,sealY-.35,sealR*.42);
-    c.fillStyle='rgba(88,56,14,.84)';star4(sealX,sealY,sealR*.42);
+    c.strokeStyle='rgba(196,202,212,.42)';c.lineWidth=.75;c.beginPath();c.arc(sealX,sealY,sealR-.7,0,Math.PI*2);c.stroke();
+    c.strokeStyle='rgba(18,4,6,.68)';c.lineWidth=.9;c.beginPath();c.arc(sealX,sealY,sealR-2.2,0,Math.PI*2);c.stroke();
+    c.fillStyle='rgba(216,222,232,.46)';star4(sealX-.3,sealY-.3,sealR*.40);
+    c.fillStyle='rgba(24,6,8,.82)';star4(sealX,sealY,sealR*.36);
     c.restore();
     pouchRim();
     c.restore();c.restore();return;
   }
-  if(!options.materialOnly){c.fillStyle=gradient(0,0,width,height,[[0,series.top],[.48,series.mid],[1,series.bottom]]);c.fillRect(0,0,width,height);
+  if(!options.materialOnly){
+    // Deep matte obsidian base matching the black SCP-049 artwork (no pink/indigo bleed).
+    c.fillStyle=gradient(0,0,0,height,[[0,'#111216'],[.45,'#090a0d'],[1,'#060608']]);c.fillRect(0,0,width,height);
     var iw=image&&(image.width||image.naturalWidth),ih=image&&(image.height||image.naturalHeight);
     if(iw&&ih){
       var imgRatio=iw/ih,packRatio=width/height;
-      if(imgRatio>packRatio){
-        // Preserve full artwork width (e.g. 2:3 cover) so the archway and flanking gold symbols stay completely inside the pouch.
-        var dw=width,dh=width*ih/iw;
-        var dy=Math.max(0,Math.min(height*.08,(height*.88-dh)*.5));
-        c.fillStyle=gradient(0,0,0,height,[[0,'#1e1b3a'],[.45,'#171530'],[.82,'#110f22'],[1,'#0d0b18']]);
-        c.fillRect(0,0,width,height);
-        c.drawImage(image,0,0,iw,ih,0,dy,dw,dh);
-        // Clean noisy pale speckle clusters in the dark-indigo sky around the archway while preserving the golden arch & side icons.
-        var cleanBlobs=[
-          [width*.16,dy+dh*.25,width*.21,dh*.14,.62],
-          [width*.28,dy+dh*.08,width*.26,dh*.09,.54],
-          [width*.66,dy+dh*.11,width*.34,dh*.11,.56],
-          [width*.14,dy+dh*.62,width*.16,dh*.10,.48]
-        ];
-        for(var cbi=0;cbi<cleanBlobs.length;cbi++){
-          var cb=cleanBlobs[cbi];
-          c.save();c.translate(cb[0],cb[1]);c.scale(cb[2],cb[3]);
-          var cbg=c.createRadialGradient(0,0,0,0,0,1);
-          cbg.addColorStop(0,'rgba(19,18,43,'+cb[4]+')');
-          cbg.addColorStop(.58,'rgba(19,18,43,'+(cb[4]*.48).toFixed(3)+')');
-          cbg.addColorStop(1,'rgba(19,18,43,0)');
-          c.fillStyle=cbg;c.fillRect(-1,-1,2,2);c.restore();
-        }
-        // Targeted deep-indigo masks strictly outside the golden arch pillars (x<34 / x>105)
-        // silencing the right pale quadrilateral blotch, right lower circle motif, and lower-left speckle spray.
-        var noiseMasks=[
-          [width*.833,dy+dh*.314,width*.064,dh*.044,.97,'17,15,36'],
-          [width*.813,dy+dh*.484,width*.054,dh*.042,.97,'20,16,41'],
-          [width*.216,dy+dh*.566,width*.029,dh*.034,.97,'19,16,39'],
-          [width*.169,dy+dh*.606,width*.072,dh*.064,.96,'19,16,40'],
-          [width*.188,dy+dh*.682,width*.054,dh*.045,.96,'21,16,41']
-        ];
-        for(var nmi=0;nmi<noiseMasks.length;nmi++){
-          var nm=noiseMasks[nmi];
-          c.save();c.translate(nm[0],nm[1]);c.scale(nm[2],nm[3]);
-          var nmg=c.createRadialGradient(0,0,0,0,0,1);
-          nmg.addColorStop(0,'rgba('+nm[5]+','+nm[4]+')');
-          nmg.addColorStop(.60,'rgba('+nm[5]+','+(nm[4]*.94).toFixed(3)+')');
-          nmg.addColorStop(.85,'rgba('+nm[5]+','+(nm[4]*.42).toFixed(3)+')');
-          nmg.addColorStop(1,'rgba('+nm[5]+',0)');
-          c.fillStyle=nmg;c.fillRect(-1,-1,2,2);c.restore();
-        }
-        // Soft outer-sky indigo veil quiets grainy paper speckles without dimming the golden archway center.
-        c.save();c.translate(width*.5,dy+dh*.50);c.scale(width*.62,dh*.54);
-        var skyClean=c.createRadialGradient(0,0,.44,0,0,1);
-        skyClean.addColorStop(0,'rgba(16,14,34,0)');
-        skyClean.addColorStop(.68,'rgba(16,14,34,.14)');
-        skyClean.addColorStop(1,'rgba(16,14,34,.34)');
-        c.fillStyle=skyClean;c.fillRect(-1,-1,2,2);c.restore();
-        // Crisp champagne-gold four-point starlight accents replacing dusty speckle noise.
-        var archStars=[
-          [22,63,2.2,.86],[45,54,1.5,.74],[96,55,1.7,.78],
-          [118,65,2.4,.88],[16,99,1.4,.68],[123,103,1.6,.72],[108,49,1.25,.66],
-          [116,84,1.8,.78],[113.5,119,1.35,.68],[22.5,152,1.65,.74]
-        ];
-        for(var asi=0;asi<archStars.length;asi++){
-          var st=archStars[asi];
-          c.save();c.translate(st[0],st[1]);
-          var sg=c.createRadialGradient(0,0,0,0,0,st[2]*2.4);
-          sg.addColorStop(0,'rgba(255,238,196,'+(st[3]*.36).toFixed(3)+')');
-          sg.addColorStop(1,'rgba(255,238,196,0)');
-          c.fillStyle=sg;c.fillRect(-st[2]*2.4,-st[2]*2.4,st[2]*4.8,st[2]*4.8);
-          c.restore();
-          c.fillStyle='rgba(248,228,178,'+st[3]+')';
-          star4(st[0],st[1],st[2]);
-          c.fillStyle='rgba(255,250,236,'+(st[3]*.85).toFixed(3)+')';
-          star4(st[0],st[1],st[2]*.48);
-        }
-        // Smoothly merge the artwork's lower edge into the deep indigo title lockup zone.
-        var fadeTop=Math.max(height*.64,dy+dh-34);
-        c.fillStyle=gradient(0,fadeTop,0,dy+dh+4,[[0,'rgba(17,15,34,0)'],[.62,'rgba(17,15,34,.76)'],[1,'rgba(17,15,34,1)']]);
-        c.fillRect(0,fadeTop,width,Math.max(0,dy+dh+4-fadeTop));
+      if(Math.abs(imgRatio-packRatio)<=0.04){
+        // 1:2 SCP-049 cover (e.g. 900x1800): unstretched 1:1 full-width framing inside the pouch body.
+        // Main subject spans seamlessly from under the top heat seal to the bottom heat seal so 049's hat,
+        // plague mask and outstretched hand stay completely uncropped; the artwork's own top bar (每日角色 / 18张/包)
+        // is placed safely below SEAM=46.5 (max tear tooth 48.9) so it is never torn off, and the artwork's
+        // bottom logo + 收容弹·SCP-049 lockup sit cleanly above the bottom heat seal (y=250.2).
+        var scale=width/iw;
+        var subjSy0=ih*(120/1800),subjSy1=ih*(1635/1800),subjSh=subjSy1-subjSy0;
+        var subjDy=48-(ih*(290/1800)-subjSy0)*scale;
+        c.drawImage(image,0,subjSy0,iw,subjSh,0,subjDy,width,subjSh*scale);
+        var prevOp=c.globalCompositeOperation||'source-over';
+        c.save();
+        c.globalCompositeOperation='lighten';
+        // Top artwork header (每日角色 + 18张/包): lands at y=50.5..61.3 (badge at 52.0..59.3, safely below SEAM=46.5).
+        var hdrSy0=ih*(36/1800),hdrSh=ih*(70/1800);
+        c.drawImage(image,0,hdrSy0,iw,hdrSh,0,50.5,width,hdrSh*scale);
+        // Bottom-left artwork logo (每日角色 DAILY CHARACTERS): lands at y=231.6..239.9 cleanly over lower mist.
+        var logoSx0=iw*(30/900),logoSw=iw*(196/900),logoSy0=ih*(1648/1800),logoSh=ih*(54/1800);
+        c.drawImage(image,logoSx0,logoSy0,logoSw,logoSh,width*(30/900),231.6,width*(196/900),logoSh*scale);
+        // Bottom-center artwork series line (收容弹 · SCP-049): lands at y=241.8..248.3 (cleanly above bottom seal 250.2).
+        var serSy0=ih*(1726/1800),serSh=ih*(42/1800);
+        c.drawImage(image,0,serSy0,iw,serSh,0,241.8,width,serSh*scale);
+        c.globalCompositeOperation=prevOp;
+        c.restore();
+      } else if(imgRatio>packRatio){
+        var csw=ih*packRatio;
+        c.drawImage(image,(iw-csw)/2,0,csw,ih,0,0,width,height);
       } else {
-        var sh=iw/packRatio;
-        c.drawImage(image,0,(ih-sh)/2,iw,sh,0,0,width,height);
+        var csh=iw/packRatio;
+        c.drawImage(image,0,(ih-csh)/2,iw,csh,0,0,width,height);
       }
+    } else {
+      // Frame-1 fallback before pack-joy.jpg loads: restrained matte-silver placeholder matching cover layout (no gold/indigo clutter).
+      var fbSans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
+      var fbSerif='"Songti SC", "STSong", "Noto Serif CJK SC", serif';
+      c.save();
+      c.textBaseline='middle';
+      c.textAlign='left';c.font='400 5.4px '+fbSans;c.fillStyle='rgba(208,214,222,.76)';
+      c.fillText((series&&series.name)||'每日角色',9,56);
+      c.textAlign='right';c.font='400 5.2px '+fbSans;c.fillStyle='rgba(208,214,222,.82)';
+      c.fillText('18张/包',width-9,56);
+      c.textAlign='center';c.font='600 13px '+fbSerif;c.fillStyle='rgba(226,230,236,.86)';
+      c.fillText('SCP-049',width/2,148);
+      c.font='400 5.6px '+fbSans;c.fillStyle='rgba(176,182,192,.72)';
+      c.fillText('收容弹 · SCP-049',width/2,244);
+      c.restore();
     }
-    // Lower dark velvet vignette ensuring crisp readability for hot-stamped gold cover typography.
-    c.fillStyle=gradient(0,height*.66,0,height*.90,[[0,'rgba(14,12,26,0)'],[.48,'rgba(14,12,26,.46)'],[1,'rgba(14,12,26,.74)']]);c.fillRect(0,height*.66,width,height*.24);
-    // Hot-stamped antique-gold front typography (self-contained inside paint).
-    var frontSans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
-    var frontSerif='"Songti SC", "STSong", "Noto Serif CJK SC", serif';
-    var fcx=width/2;
-    c.save();
-    c.textAlign='center';c.textBaseline='middle';
-    // Top tear-strip micro-label (sits above SEAM=46.5 and flies away when torn).
-    c.font='500 6.2px '+frontSans;
-    c.fillStyle='rgba(8,6,18,.62)';c.fillText('第一弹 · 9 张角色卡',fcx,35.7);
-    c.fillStyle='rgba(232,208,158,.86)';c.fillText('第一弹 · 9 张角色卡',fcx,35);
-    // Subtle gold divider above the title lockup.
-    c.strokeStyle='rgba(218,184,120,.38)';c.lineWidth=.65;
-    c.beginPath();c.moveTo(26,186);c.lineTo(fcx-9,186);c.moveTo(fcx+9,186);c.lineTo(width-26,186);c.stroke();
-    c.fillStyle='rgba(226,194,132,.62)';star4(fcx,186,2.5);
-    // Embossed antique-gold serif product title.
-    var titleText=(series&&series.name)||'每日角色';
-    c.font='600 17px '+frontSerif;
-    c.fillStyle='rgba(6,4,14,.74)';c.fillText(titleText,fcx,206.1);
-    c.fillStyle='rgba(255,244,210,.26)';c.fillText(titleText,fcx,204.65);
-    c.fillStyle=gradient(0,196,0,214,[[0,'#f8e6b4'],[.42,'#e2c278'],[.76,'#bc9044'],[1,'#e7ca84']]);
-    c.fillText(titleText,fcx,205);
-    // Subtitle & bottom blind-bag spec line.
-    c.font='400 7.4px '+frontSans;
-    c.fillStyle='rgba(6,4,14,.58)';c.fillText('今天先不当自己了',fcx,223.7);
-    c.fillStyle='rgba(234,214,174,.90)';c.fillText('今天先不当自己了',fcx,223);
-    c.font='400 5.8px '+frontSans;
-    c.fillStyle='rgba(206,178,130,.76)';c.fillText('随机抽 1 张 · 当天有效',fcx,238.5);
-    c.restore();}
-  material(); // Heat-crimped indigo seal bands, pouch shading and embossed gold peanut seal.
+  }
+  material(); // Heat-crimped matte obsidian seal bands, subtle pouch wrap shading and pewter rim.
   if(!options.materialOnly){
-    if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(255,255,255,.04)');sheen.addColorStop(.52,'rgba(255,255,255,.012)');sheen.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
+    if(options.sheen!==false){var sheen=c.createRadialGradient(width*.5,height*.5,0,width*.5,height*.5,width*.46);sheen.addColorStop(0,'rgba(220,226,236,.032)');sheen.addColorStop(.52,'rgba(210,216,226,.009)');sheen.addColorStop(1,'rgba(210,216,226,0)');c.fillStyle=sheen;c.fillRect(0,0,width,height);}}
   c.restore();c.restore();
 }
 function interior(c, rect, series, opacity, options) {
@@ -919,14 +833,14 @@ function lightGradient(c,glow){
   if(glow===0){
     if(!cache.rest){
       var rg=c.createRadialGradient(0,0,0,0,0,1);
-      rg.addColorStop(0,'rgba(255,255,255,.10)');rg.addColorStop(.52,'rgba(255,255,255,.03)');rg.addColorStop(1,'rgba(255,255,255,0)');
+      rg.addColorStop(0,'rgba(220,226,236,.045)');rg.addColorStop(.52,'rgba(210,216,226,.012)');rg.addColorStop(1,'rgba(210,216,226,0)');
       cache.rest=rg;
     }
     return cache.rest;
   }
   if(cache.glow===glow&&cache.active)return cache.active;
   var ag=c.createRadialGradient(0,0,0,0,0,1);
-  ag.addColorStop(0,'rgba(255,255,255,'+(.10+glow*.22)+')');ag.addColorStop(.52,'rgba(255,255,255,'+(.03+glow*.06)+')');ag.addColorStop(1,'rgba(255,255,255,0)');
+  ag.addColorStop(0,'rgba(224,230,240,'+(.045+glow*.105)+')');ag.addColorStop(.52,'rgba(210,216,228,'+(.012+glow*.032)+')');ag.addColorStop(1,'rgba(210,216,228,0)');
   cache.glow=glow;cache.active=ag;
   return ag;
 }
@@ -971,7 +885,7 @@ function draw(c,image,rect,series,options){
     var unitLight=typeof c.scale==='function'?lightGradient(c,pose.glow):null;
     if(unitLight){c.translate(lx,ly);c.scale(radius,radius);c.fillStyle=unitLight;c.fillRect(-1,-1,2,2);}
     else{var light=c.createRadialGradient(lx,ly,0,lx,ly,radius);
-      light.addColorStop(0,'rgba(255,255,255,'+(.10+pose.glow*.22)+')');light.addColorStop(.52,'rgba(255,255,255,'+(.03+pose.glow*.06)+')');light.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);}
+      light.addColorStop(0,'rgba(224,230,240,'+(.045+pose.glow*.105)+')');light.addColorStop(.52,'rgba(210,216,228,'+(.012+pose.glow*.032)+')');light.addColorStop(1,'rgba(210,216,228,0)');c.fillStyle=light;c.fillRect(rect.x,rect.y,rect.w,rect.h);}
     c.restore();
   }
   c.restore();
