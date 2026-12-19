@@ -1953,28 +1953,28 @@ var PACK_SIDE_RIGHT_NORM = PACK_SIDE_RIGHT_HALF.map(function (h) { return h / PA
 var PACK_CORNER_INSETS = PACK_SIDE_YS.map(function (y) {
   return packCornerInset(y, packetSurface.HEIGHT || 278);
 });
-// 真实箔包哑光侧面基底（以厚实向内包覆的石墨箔层为主，占 ~76%；中央仅露 ~21% 压暗去饱和的冷灰细卡叠槽），
-// 前后两层箔明度略有差别（正面侧略亮、背面侧略沉），45° 时与正面深色边缘自然拉开，过 90° 零跳变。
+// 真实箔包哑光侧面基底（以厚实向内包覆的冷锡石墨箔层为主，占 ~76%；中央仅露 ~21% 压暗去饱和的冷灰细卡叠槽），
+// 前后两层箔明度有受光层次差（正面侧受光略亮、背面侧沉入冷灰阴影不死黑），45° 时与正面深色边缘自然拉开，过 90° 零跳变。
 var PACK_SIDE_CARD_STOPS = [
-  [0.00, "#111214"],
-  [0.08, "#1d1f21"],
-  [0.20, "#2c2f31"],
-  [0.30, "#202224"],
-  [0.355, "#131416"],
-  [0.38, "#090a0b"],
-  [0.395, "#47494a"],
-  [0.44, "#606263"],
-  [0.47, "#424445"],
-  [0.50, "#686a6b"],
-  [0.53, "#464849"],
-  [0.56, "#606263"],
-  [0.605, "#4a4c4d"],
-  [0.62, "#0c0d0e"],
-  [0.645, "#1a1c1e"],
-  [0.70, "#2a2d30"],
-  [0.80, "#44484b"],
-  [0.92, "#34373a"],
-  [1.00, "#222426"],
+  [0.00, "#1d2024"],
+  [0.08, "#2d3137"],
+  [0.20, "#42474f"],
+  [0.30, "#30343b"],
+  [0.355, "#1c1f24"],
+  [0.38, "#121418"],
+  [0.395, "#5b6067"],
+  [0.44, "#737880"],
+  [0.47, "#50555c"],
+  [0.50, "#7e838b"],
+  [0.53, "#555a61"],
+  [0.56, "#71767e"],
+  [0.605, "#5c6168"],
+  [0.62, "#15171b"],
+  [0.645, "#24282e"],
+  [0.70, "#393e46"],
+  [0.80, "#565d66"],
+  [0.92, "#40454d"],
+  [1.00, "#2c3036"],
 ];
 // 中央细卡叠槽（x ∈ [0.395, 0.605]）的多张卡边分层线：细密卡层缝 + 有机横向纸边微纹（零每帧分配）。
 var PACK_CARD_SEAM_XS = [0.422, 0.458, 0.494, 0.532, 0.568];
@@ -1993,72 +1993,95 @@ var PACK_CARD_GRAIN_ROWS = (function () {
   }
   return rows;
 })();
-// 上下封口压紧区：两层箔纸直接热压贴合（无卡叠浅层），中央保留细暗熔合缝，前后两层箔保持轻微明度差。
+// 上下封口压紧区：两层箔纸直接热压贴合（无卡叠浅层），顶部迎顶光明显提亮，底部沉入冷锡阴影不死黑，与正背面上下封口受光差异一致。
 var PACK_SIDE_TOP_SEAL_STOPS = [
-  [0.00, "#232527"],
-  [0.36, "#2c2e30"],
-  [0.43, "#414446"],
-  [0.50, "#141516"],
-  [0.57, "#56595b"],
-  [0.64, "#393c3e"],
-  [1.00, "#303335"],
+  [0.00, "#3c4046"],
+  [0.36, "#4f545c"],
+  [0.43, "#666c75"],
+  [0.50, "#1d2025"],
+  [0.57, "#767d87"],
+  [0.64, "#565c64"],
+  [1.00, "#454a52"],
 ];
 var PACK_SIDE_BOT_SEAL_STOPS = [
-  [0.00, "#121315"],
-  [0.36, "#191a1c"],
-  [0.43, "#242628"],
-  [0.50, "#0b0c0d"],
-  [0.57, "#35383a"],
-  [0.64, "#222426"],
-  [1.00, "#1d1f21"],
+  [0.00, "#1e2025"],
+  [0.36, "#2a2e34"],
+  [0.43, "#393e46"],
+  [0.50, "#14161a"],
+  [0.57, "#494f58"],
+  [0.64, "#33373f"],
+  [1.00, "#282b31"],
 ];
 // 肩部过渡遮罩：封口热压箔色经折痕暗线平滑露出下方三层卡叠区。
 var PACK_SIDE_TOP_SHOULDER_STOPS = [
-  [0.00, "rgba(52,53,55,0.96)"],
-  [0.24, "rgba(18,19,21,0.74)"],
-  [0.62, "rgba(29,30,32,0.28)"],
-  [1.00, "rgba(29,30,32,0)"],
+  [0.00, "rgba(70,74,82,0.94)"],
+  [0.24, "rgba(26,29,34,0.72)"],
+  [0.62, "rgba(39,43,49,0.26)"],
+  [1.00, "rgba(39,43,49,0)"],
 ];
 var PACK_SIDE_BOT_SHOULDER_STOPS = [
-  [0.00, "rgba(19,20,22,0)"],
-  [0.38, "rgba(19,20,22,0.28)"],
-  [0.76, "rgba(10,11,13,0.76)"],
-  [1.00, "rgba(25,26,28,0.96)"],
+  [0.00, "rgba(26,29,34,0)"],
+  [0.38, "rgba(26,29,34,0.26)"],
+  [0.76, "rgba(16,18,23,0.70)"],
+  [1.00, "rgba(37,40,46,0.92)"],
 ];
 // 哑光定向柔光（替代刺眼的塑料/金属中央高光条），随旋转角平滑过渡，90° 对称。
 var PACK_SIDE_MATTE_LIGHT_STOPS = [
-  [0.00, "rgba(9,10,12,0.18)"],
-  [0.34, "rgba(9,10,12,0.03)"],
-  [0.50, "rgba(231,232,234,0.06)"],
-  [0.66, "rgba(9,10,12,0.03)"],
-  [1.00, "rgba(9,10,12,0.18)"],
+  [0.00, "rgba(12,14,18,0.22)"],
+  [0.32, "rgba(12,14,18,0.03)"],
+  [0.50, "rgba(234,239,244,0.16)"],
+  [0.68, "rgba(12,14,18,0.03)"],
+  [1.00, "rgba(12,14,18,0.22)"],
 ];
-// 侧面柔和斜向箔面高光：一道宽缓斜掠丝光，让 45° 时侧面不与正面深色边缘融在一起，过 90° 连续无跳变。
+// 侧面柔和斜向箔面高光：宽缓斜掠冷锡丝光，随角度纵向滑移，让 45°/135° 侧面与面片边缘清晰拉开，过 90° 连续无跳变。
 var PACK_SIDE_FOIL_SHEEN_STOPS = [
-  [0.00, "rgba(221,222,224,0)"],
-  [0.22, "rgba(221,222,224,0)"],
-  [0.37, "rgba(229,230,232,0.09)"],
-  [0.46, "rgba(237,238,240,0.13)"],
-  [0.57, "rgba(223,224,226,0.05)"],
-  [0.74, "rgba(221,222,224,0)"],
-  [1.00, "rgba(221,222,224,0)"],
+  [0.00, "rgba(226,232,238,0)"],
+  [0.20, "rgba(226,232,238,0)"],
+  [0.36, "rgba(234,239,245,0.11)"],
+  [0.46, "rgba(242,246,250,0.19)"],
+  [0.58, "rgba(228,234,240,0.07)"],
+  [0.76, "rgba(226,232,238,0)"],
+  [1.00, "rgba(226,232,238,0)"],
 ];
-// 纵向明暗：顶部微提亮、上下封口肩折微压暗，底部沉入正反面 #100e11 暗底。
+// 纵向明暗：顶部迎光微亮、上下封口肩折微压暗，底部沉入冷锡阴影带微弱反光不死黑。
 var PACK_SIDE_VERT_STOPS = [
-  [0.00, "rgba(191,192,194,0.10)"],
-  [0.078, "rgba(9,10,12,0.16)"],
-  [0.125, "rgba(224,229,232,0.035)"],
-  [0.50, "rgba(224,229,232,0.012)"],
-  [0.85, "rgba(9,10,12,0.06)"],
-  [0.90, "rgba(7,8,10,0.28)"],
-  [1.00, "rgba(7,8,10,0.48)"],
+  [0.00, "rgba(228,234,240,0.18)"],
+  [0.078, "rgba(14,16,21,0.16)"],
+  [0.125, "rgba(224,230,238,0.085)"],
+  [0.48, "rgba(220,226,234,0.025)"],
+  [0.84, "rgba(14,16,22,0.10)"],
+  [0.90, "rgba(12,14,20,0.22)"],
+  [1.00, "rgba(18,20,26,0.28)"],
+];
+// 翻面旋转中的哑光金属扫光（0°/90°/180° 归零，45°/135° 柔和掠过，杜绝塑料亮面感，零每帧分配）。
+var PACK_FLIP_SHEEN_STOPS = [
+  [0.00, "rgba(226,232,238,0)"],
+  [0.20, "rgba(226,232,238,0)"],
+  [0.39, "rgba(230,236,242,0.055)"],
+  [0.50, "rgba(240,244,250,0.13)"],
+  [0.62, "rgba(224,230,238,0.048)"],
+  [0.82, "rgba(226,232,238,0)"],
+  [1.00, "rgba(226,232,238,0)"],
+];
+// 翻面转向时的定向冷灰阴影（背光侧柔和加深、迎光侧保持微弱冷锡边缘层次，不死黑）。
+var PACK_FLIP_TURN_FRONT_STOPS = [
+  [0.00, "rgba(226,232,240,0.04)"],
+  [0.38, "rgba(16,18,24,0)"],
+  [0.76, "rgba(14,16,22,0.16)"],
+  [1.00, "rgba(12,14,20,0.30)"],
+];
+var PACK_FLIP_TURN_BACK_STOPS = [
+  [0.00, "rgba(12,14,20,0.32)"],
+  [0.26, "rgba(14,16,22,0.16)"],
+  [0.64, "rgba(16,18,24,0)"],
+  [1.00, "rgba(226,232,240,0.04)"],
 ];
 // 背面翻面倾斜期远侧（左侧 x=0）柔暗弧度过渡：随 sinθ 平滑增减，180° 静止时归零，不改背面美术；
 // 缓解背面无侧缘暗角导致的纸封条左侧折口浅灰三角在 135° 外轮廓处的突兀感。
 var PACK_BACK_EDGE_STOPS = [
-  [0.00, "rgba(12,13,15,0.46)"],
-  [0.42, "rgba(12,13,15,0.20)"],
-  [1.00, "rgba(12,13,15,0)"],
+  [0.00, "rgba(14,16,21,0.40)"],
+  [0.42, "rgba(14,16,21,0.16)"],
+  [1.00, "rgba(14,16,21,0)"],
 ];
 // 封口压纹横条（设计 Y 坐标）：清晰但不脏的热压箔纸凹凸压边触感。
 var PACK_TOP_CRIMP_YS = [2.0, 4.75, 7.5, 10.25, 13.0, 15.75, 18.5];
@@ -2140,25 +2163,57 @@ function paintFlippedPacket(c, img, rect, series, flipP, baseOpts) {
     c.scale(m.k, 1); // 硬挺的箔袋只转不拉伸：不放大、不晃
     c.translate(-cx, -cy);
     packetSurface.draw(c, img, rect, series, opts);
-    // 掠射角柔暗：面片接近侧视时自然沉入阴影（45°/135° 时 <0.4%，不改面片本色）。
+    // 翻面角度光影协调：旋转中叠加随角度平滑游走的哑光金属扫光 + 定向冷灰转向暗面（0°/180° 归零无跳变，45°/135° 不死黑）。
     var oneMinusK = 1 - m.k;
-    var grazeShade = 0.42 * oneMinusK * oneMinusK * oneMinusK * oneMinusK;
+    var grazeShade = 0.30 * oneMinusK * oneMinusK * oneMinusK;
+    var sheenAlpha = Math.abs(Math.sin(m.theta * 2));
+    var turnShade = m.s > 0.01 ? (0.14 * m.s + 0.56 * oneMinusK * oneMinusK) : 0;
     var backEdgeA = !m.front && m.s > 0.01 ? m.s : 0;
-    if (grazeShade > 0.01 || backEdgeA > 0) {
+    if (grazeShade > 0.008 || sheenAlpha > 0.015 || turnShade > 0.01 || backEdgeA > 0) {
       var rx = rect.x, ry = rect.y, rw = rect.w, rh = rect.h;
       var cr = Math.min(PACK_CORNER_R * m.scale, rw / 2, rh / 2);
+      var useCached = typeof draw.getCtx === "function" && c === draw.getCtx() &&
+        typeof draw.gradient === "function" && typeof c.translate === "function" && typeof c.scale === "function";
+      c.save();
       tracePackFacePath(c, rx, ry, rw, rh, cr);
-      if (grazeShade > 0.01) {
-        c.fillStyle = "rgba(14,14,28," + grazeShade.toFixed(3) + ")";
-        c.fill();
+      c.clip();
+      if (grazeShade > 0.008) {
+        c.fillStyle = "rgba(14,18,28," + grazeShade.toFixed(3) + ")";
+        c.fillRect(rx, ry, rw, rh);
+      }
+      if (turnShade > 0.01) {
+        var turnStops = m.front ? PACK_FLIP_TURN_FRONT_STOPS : PACK_FLIP_TURN_BACK_STOPS;
+        c.save();
+        c.globalAlpha *= Math.min(1, turnShade);
+        if (useCached) {
+          c.translate(rx, ry);
+          c.scale(rw, rh);
+          c.fillStyle = draw.gradient(0, 0, 1, 0.16, turnStops);
+          c.fillRect(0, 0, 1, 1);
+        } else if (typeof c.createLinearGradient === "function") {
+          fillLinearStops(c, rx, ry, rx + rw, ry + rh * 0.16, turnStops, rx, ry, rw, rh);
+        }
+        c.restore();
+      }
+      if (sheenAlpha > 0.015) {
+        var sheenShiftX = (m.front ? (0.28 - m.s * 0.52) : (-0.28 + m.s * 0.52)) * rw;
+        c.save();
+        c.globalAlpha *= sheenAlpha;
+        if (useCached) {
+          c.translate(rx + sheenShiftX, ry);
+          c.scale(rw, rh);
+          c.fillStyle = draw.gradient(0, 0, 1, 0.36, PACK_FLIP_SHEEN_STOPS);
+          c.fillRect(-sheenShiftX / rw, 0, 1, 1);
+        } else if (typeof c.createLinearGradient === "function") {
+          fillLinearStops(c, rx + sheenShiftX, ry, rx + sheenShiftX + rw, ry + rh * 0.36, PACK_FLIP_SHEEN_STOPS, rx, ry, rw, rh);
+        }
+        c.restore();
       }
       if (backEdgeA > 0) {
         var edgeW = rw * 0.085;
         c.save();
-        c.clip();
         c.globalAlpha *= backEdgeA;
-        if (typeof draw.getCtx === "function" && c === draw.getCtx() &&
-            typeof draw.gradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
+        if (useCached) {
           c.translate(rx, ry);
           c.scale(edgeW, rh);
           c.fillStyle = draw.gradient(0, 0, 1, 0, PACK_BACK_EDGE_STOPS);
@@ -2168,6 +2223,7 @@ function paintFlippedPacket(c, img, rect, series, flipP, baseOpts) {
         }
         c.restore();
       }
+      c.restore();
     }
     c.restore();
   }
@@ -2264,8 +2320,8 @@ function drawPackSide(c, rect, flipP, m) {
   var botShH = (PACK_BOT_SEAL_START - PACK_BOT_CARD_END) * hRatio;
   var botSealY = PACK_BOT_SEAL_START * hRatio;
   var botSealH = (designH - PACK_BOT_SEAL_START) * hRatio;
-  var lightOffset = 0.22 * m.cosT;
-  var sheenShift = 0.08 * m.cosT;
+  var lightOffset = 0.24 * m.cosT;
+  var sheenShift = 0.14 * m.cosT;
   var local = typeof draw.getCtx === "function" && c === draw.getCtx() &&
     typeof draw.gradient === "function" && typeof c.translate === "function" && typeof c.scale === "function";
   c.save();
@@ -2322,8 +2378,8 @@ function drawPackSide(c, rect, flipP, m) {
     c.fillRect(minLocalX, 0, spanLocalX, 1);
     c.restore();
     // 5. 上下封口横压纹（收紧明暗对比，保持克制热压凹凸质感）
-    paintPackCrimpBand(c, minLocalX, spanLocalX, PACK_TOP_CRIMP_YS, hRatio, 0, "rgba(8,9,10,0.50)", "rgba(206,208,210,0.23)");
-    paintPackCrimpBand(c, minLocalX, spanLocalX, PACK_BOT_CRIMP_YS, hRatio, 0, "rgba(4,5,6,0.54)", "rgba(168,170,172,0.21)");
+    paintPackCrimpBand(c, minLocalX, spanLocalX, PACK_TOP_CRIMP_YS, hRatio, 0, "rgba(10,13,18,0.46)", "rgba(228,236,244,0.34)");
+    paintPackCrimpBand(c, minLocalX, spanLocalX, PACK_BOT_CRIMP_YS, hRatio, 0, "rgba(8,10,16,0.48)", "rgba(196,206,218,0.24)");
     // 6. 随旋转角平滑过渡的哑光柔光 + 一道柔和斜向箔面高光
     c.save();
     c.translate(lightOffset, 0);
@@ -2372,8 +2428,8 @@ function drawPackSide(c, rect, flipP, m) {
     fillLinearStops(c, leftX, 0, leftX + maxW, 0, PACK_SIDE_BOT_SEAL_STOPS, minX, rect.y + botSealY - 0.5, spanX, botSealH + 0.5);
     fillLinearStops(c, 0, rect.y + topShY, 0, rect.y + topShY + topShH, PACK_SIDE_TOP_SHOULDER_STOPS, minX, rect.y + topShY, spanX, topShH);
     fillLinearStops(c, 0, rect.y + botShY, 0, rect.y + botShY + botShH, PACK_SIDE_BOT_SHOULDER_STOPS, minX, rect.y + botShY, spanX, botShH);
-    paintPackCrimpBand(c, minX, spanX, PACK_TOP_CRIMP_YS, hRatio, rect.y, "rgba(8,9,10,0.50)", "rgba(206,208,210,0.23)");
-    paintPackCrimpBand(c, minX, spanX, PACK_BOT_CRIMP_YS, hRatio, rect.y, "rgba(4,5,6,0.54)", "rgba(168,170,172,0.21)");
+    paintPackCrimpBand(c, minX, spanX, PACK_TOP_CRIMP_YS, hRatio, rect.y, "rgba(10,13,18,0.46)", "rgba(228,236,244,0.34)");
+    paintPackCrimpBand(c, minX, spanX, PACK_BOT_CRIMP_YS, hRatio, rect.y, "rgba(8,10,16,0.48)", "rgba(196,206,218,0.24)");
     fillLinearStops(c, leftX + lightOffset * maxW, 0, leftX + (1 + lightOffset) * maxW, 0, PACK_SIDE_MATTE_LIGHT_STOPS, minX, rect.y, spanX, rect.h);
     if (typeof c.translate === "function" && typeof c.scale === "function") {
       c.save();

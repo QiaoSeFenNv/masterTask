@@ -1269,12 +1269,19 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   assert.ok(!front.ops.some(op => op[0] === "fillText"));
   assert.ok(!front.ops.some(op => op[0] === "fillRect" && op[3] === 139 && op[4] > 28));
   assert.equal(front.ops.filter(op => op[0] === "fillRect" && op[4] === 1).length, 2);
+  // Narrow crimped foil side heat-seals with vertical flutes, micro-serrated teeth, fold crease lines, and zero wide smooth gray vertical side bands.
+  assert.ok(front.ops.some((op) => op[0] === "fillRect" && op[1] === 0 && op[3] > 2 && op[3] <= 4 && op[4] > 200));
+  assert.ok(front.ops.some((op) => op[0] === "fillRect" && Math.abs(op[1] + op[3] - 139) < 1e-6 && op[3] > 2 && op[3] <= 4 && op[4] > 200));
+  assert.ok(front.ops.filter((op) => op[0] === "rect" && op[1] < 4 && op[4] < 1 && op[3] > 2 && op[3] < 4).length >= 100);
+  assert.ok(front.ops.filter((op) => op[0] === "rect" && op[1] > 134 && op[4] < 1 && op[3] > 2 && op[3] < 4).length >= 100);
+  assert.equal(front.ops.filter((op) => op[0] === "scale" && op[1] >= 10 && op[2] >= 50).length, 0);
 
-  // materialOnly stays text-free and clean (zero corner crease smudges or bright side brush streaks).
+  // materialOnly stays text-free and clean (zero corner crease smudges or wide smooth gray side bands).
   const mat = makeCtx();
   isolated(mat.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, materialOnly: true, sheen: false });
   assert.equal(mat.ops.filter((op) => op[0] === "fillText").length, 0);
   assert.ok(mat.ops.filter((op) => op[0] === "stroke").length <= 5, "materialOnly avoids corner crease smudge strokes");
+  assert.equal(mat.ops.filter((op) => op[0] === "scale" && op[1] >= 10 && op[2] >= 50).length, 0);
 
   // Back paints graphite seal strip, silver seal, and real editorial copy instead of wireframe placeholders.
   const back = makeCtx();
@@ -1288,6 +1295,26 @@ test("packet-surface paint stays self-contained, with full-bleed cover art and b
   assert.ok(backTexts.includes("一共 9 个人，今天借一个过"));
   assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
   assert.ok(backTexts.includes("收容弹") && backTexts.includes("18 张/包"));
+
+  // Directional studio foil lighting: top-left lit -> translucent center -> cool pewter shadow, top seal brighter than bottom seal, hover angle-responsive sheen.
+  const grads = [];
+  const lightCtx = new Proxy({
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    createLinearGradient: (...args) => { const st = []; grads.push([args, st]); return { addColorStop: (...s) => st.push(s) }; },
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (o, key) => (key in o ? o[key] : () => {}) });
+  isolated(lightCtx, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
+  assert.ok(grads.some(([a, st]) => a[0] > 0 && a[0] < 10 && a[2] > 130 && a[3] > 240 && st.length >= 5), "inner body has restrained diagonal light-to-shadow gradient");
+  const topSeal = grads.find(([a, st]) => a[0] === 0 && a[1] === 0 && a[2] === 0 && Math.abs(a[3] - 278 * 0.08) < 1 && /^#[0-9a-f]{6}$/i.test(st[0]?.[1] || ""));
+  const botSeal = grads.find(([a, st]) => a[0] === 0 && Math.abs(a[1] - 278 * 0.90) < 1 && a[2] === 0 && Math.abs(a[3] - 278) < 1 && /^#[0-9a-f]{6}$/i.test(st[0]?.[1] || ""));
+  assert.ok(topSeal && botSeal && parseInt(topSeal[1][0][1].slice(1, 3), 16) > parseInt(botSeal[1][0][1].slice(1, 3), 16) + 20, "top seal is visibly brighter than bottom seal");
+  const hoverCountBefore = grads.length;
+  surface.draw(lightCtx, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, pose: { rx: 8, ry: -10, mx: 0.2, my: 0.2, glow: 1 } });
+  const hoverCountMid = grads.length;
+  surface.draw(lightCtx, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, pose: { rx: -8, ry: 10, mx: 0.8, my: 0.8, glow: 1 } });
+  assert.ok(hoverCountMid > hoverCountBefore && grads.length > hoverCountMid, "hover pose emits angle-responsive foil lighting gradients");
 });
 
 test("reveal stage and today card render role lines and fill the lower half of the card back cleanly", () => {

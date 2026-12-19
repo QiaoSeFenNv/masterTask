@@ -50,11 +50,11 @@ test('Missing artwork and foil still paint a complete foil pouch on frame one',(
   surface.paint(mat.c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,materialOnly:true,sheen:false});
   assert.equal(mat.ops.filter(op=>op[0]==='fillText').length,0);
 });
-test('Pouch has a clean straight outline and silver crimp edges',()=>{
+test('Pouch has a clean straight outline and matte foil top, bottom and narrow side heat-seal crimp edges',()=>{
   const {c,ops}=context();surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
   const path=ops.slice(ops.findIndex(op=>op[0]==='beginPath')+1,ops.findIndex(op=>op[0]==='closePath'));
   assert.equal(path[0][0],'moveTo');assert.deepEqual(path[0].slice(1),[0,5]);
-  // No serration: the top and bottom edges are straight, with no zigzag teeth.
+  // No serration on outer clip path: the top and bottom edges are straight, with no zigzag teeth.
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.001).length,0);
   assert.equal(path.filter(op=>op[0]==='lineTo'&&op[2]===278*.999).length,0);
   assert.ok(path.some(op=>op[0]==='lineTo'&&op[2]===0));
@@ -62,6 +62,18 @@ test('Pouch has a clean straight outline and silver crimp edges',()=>{
   assert.deepEqual(path.filter(op=>op[0]==='lineTo').map(op=>op.slice(1)),[[0,273],[134,278],[139,5],[5,0]]);
   assert.ok(ops.filter(op=>op[0]==='rect'&&op[3]<1&&op[4]>15).length>180);
   assert.equal(ops.filter(op=>op[0]==='fillRect'&&op[4]===1).length,2);
+  // Narrow left & right matte foil heat-seal flanges (<= 4du wide, no wide smooth gray tube bands).
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&op[1]===0&&op[3]>2&&op[3]<=4&&op[4]>200));
+  assert.ok(ops.some(op=>op[0]==='fillRect'&&Math.abs(op[1]+op[3]-139)<1e-6&&op[3]>2&&op[3]<=4&&op[4]>200));
+  // Vertical pressed crimp flutes + micro-serrated teeth + explicit press/fold seam lines on both sides.
+  assert.ok(ops.filter(op=>op[0]==='rect'&&op[1]<4&&op[3]<1&&op[4]>200).length>=4);
+  assert.ok(ops.filter(op=>op[0]==='rect'&&op[1]>135&&op[3]<1&&op[4]>200).length>=4);
+  assert.ok(ops.filter(op=>op[0]==='rect'&&op[1]<4&&op[4]<1&&op[3]>2&&op[3]<4).length>=100);
+  assert.ok(ops.filter(op=>op[0]==='rect'&&op[1]>134&&op[4]<1&&op[3]>2&&op[3]<4).length>=100);
+  assert.ok(ops.filter(op=>op[0]==='fillRect'&&op[1]>=3&&op[1]<=4.5&&op[3]<1&&op[4]>200).length>=2);
+  assert.ok(ops.filter(op=>op[0]==='fillRect'&&op[1]>=134&&op[1]<=136&&op[3]<1&&op[4]>200).length>=2);
+  // No tall wide smooth gray vertical side reflection ovals (plastic tube artifact).
+  assert.equal(ops.filter(op=>op[0]==='scale'&&op[1]>=10&&op[2]>=50).length,0);
 });
 test('SCP-049 prints full bleed with both header marks below the tear and footer above the crimp',()=>{
   const {c,ops}=context(),image={width:900,height:1800};
@@ -249,4 +261,65 @@ test('Edge-on pack draws the thin-shell side profile',()=>{
   // The side is a sampled thickness profile (seal band + shoulder + card
   // region), drawn as a multi-point path, not a hairline or a fat bar.
   assert.ok(ops.filter(op=>op[0]==='lineTo').length>=40);
+});
+
+test('Foil lighting gives directional light-to-shadow hierarchy without washing out art or dead-black crushing',()=>{
+  function hexLum(hex){
+    const m=/^#([0-9a-f]{6})$/i.exec(hex);if(!m)return null;
+    const n=parseInt(m[1],16);return 0.2126*((n>>16)&255)+0.7152*((n>>8)&255)+0.0722*(n&255);
+  }
+  const {c,ops}=context(),image={width:900,height:1800};
+  surface.paint(c,image,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false});
+  const grads=ops.filter(op=>op[0]==='gradient');
+  // 1. Inner body diagonal directional lighting gradient (top-left lit, crisp translucent center, cool pewter shadow + bounce at bottom-right).
+  const bodyDiag=grads.find(([,a])=>a[0]>0&&a[0]<10&&a[1]>15&&a[1]<30&&a[2]>130&&a[3]>240);
+  assert.ok(bodyDiag,'expected restrained diagonal body lighting gradient');
+  const midStop=bodyDiag[2].find(([o])=>o>=0.4&&o<=0.55);
+  assert.ok(midStop&&parseFloat(midStop[1].split(',')[3])<=0.05,'center stays translucent so 049 artwork is not washed out');
+  const endStop=bodyDiag[2][bodyDiag[2].length-1];
+  assert.ok(endStop&&parseFloat(endStop[1].split(',')[0].replace(/\D/g,''))>=140,'bottom-right shadow includes cool pewter bounce');
+  // 2. Top seal vs bottom seal directional contrast (top lit brighter than bottom, bottom not dead black).
+  const topSealGrad=grads.find(([,a,st])=>a[0]===0&&a[1]===0&&a[2]===0&&Math.abs(a[3]-278*.08)<1&&st.every(([,col])=>hexLum(col)!==null));
+  const botSealGrad=grads.find(([,a,st])=>a[0]===0&&Math.abs(a[1]-278*.90)<1&&a[2]===0&&Math.abs(a[3]-278)<1&&st.every(([,col])=>hexLum(col)!==null));
+  assert.ok(topSealGrad&&botSealGrad,'expected vertical top and bottom seal base gradients');
+  const topAvg=topSealGrad[2].reduce((s,[,col])=>s+hexLum(col),0)/topSealGrad[2].length;
+  const botAvg=botSealGrad[2].reduce((s,[,col])=>s+hexLum(col),0)/botSealGrad[2].length;
+  assert.ok(topAvg>botAvg+12,'top seal catches stronger overhead key light than bottom seal');
+  assert.ok(Math.min(...botSealGrad[2].map(([,col])=>hexLum(col)))>=22,'bottom seal shadow avoids dead black');
+  // 3. Left vs right side heat-seal flange lighting difference (left brighter, flanges stay narrow).
+  const leftFlange=grads.find(([,a,st])=>a[0]===0&&a[1]===0&&a[2]>2&&a[2]<=4&&a[3]===0&&st.every(([,col])=>hexLum(col)!==null));
+  const rightFlange=grads.find(([,a,st])=>a[0]===139&&a[1]===0&&a[2]>=135&&a[2]<137&&a[3]===0&&st.every(([,col])=>hexLum(col)!==null));
+  assert.ok(leftFlange&&rightFlange,'expected left and right heat-seal flange gradients');
+  assert.ok(hexLum(leftFlange[2][0][1])>hexLum(rightFlange[2][0][1])+10,'left flange catches stronger key light than right flange');
+  // 4. Pack back directional base lighting (top-left brighter than bottom-right, never dead black).
+  const backRes=context();
+  surface.paint(backRes.c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
+  const backBase=backRes.ops.find(op=>op[0]==='gradient'&&op[1][0]===0&&op[1][1]===0&&op[1][2]===139&&op[1][3]===278&&op[2].every(([,col])=>hexLum(col)!==null));
+  assert.ok(backBase,'expected diagonal directional lighting base on pack back');
+  assert.ok(hexLum(backBase[2][0][1])>hexLum(backBase[2][backBase[2].length-1][1])+28,'back top-left brighter than bottom-right');
+  assert.ok(hexLum(backBase[2][backBase[2].length-1][1])>=22,'back shadow side avoids dead black');
+});
+
+test('Hover tilt and 3D flip modulate foil sheen and directional shading with angle',()=>{
+  const rect={x:20,y:30,w:139,h:278},s=pack.SERIES[0];
+  const rest=context();
+  surface.draw(rest.c,null,rect,s,{shadow:false,pose:{rx:0,ry:0,mx:.5,my:.5,glow:0}});
+  const hoverTL=context();
+  surface.draw(hoverTL.c,null,rect,s,{shadow:false,pose:{rx:10,ry:-12,mx:.15,my:.15,glow:1}});
+  const hoverBR=context();
+  surface.draw(hoverBR.c,null,rect,s,{shadow:false,pose:{rx:-10,ry:12,mx:.85,my:.85,glow:1}});
+  const restGrads=rest.ops.filter(op=>op[0]==='gradient').length;
+  const tlGrads=hoverTL.ops.filter(op=>op[0]==='gradient');
+  const brGrads=hoverBR.ops.filter(op=>op[0]==='gradient');
+  assert.ok(tlGrads.length>restGrads+1,'hover adds dynamic sheen and directional tilt gradients');
+  // Moving pointer from top-left to bottom-right shifts the dynamic sheen/tilt gradient coordinates.
+  assert.notDeepEqual(tlGrads.slice(restGrads),brGrads.slice(restGrads));
+
+  // Flip mid-angles add traveling sheen & turning shade while resting 0°/180° stay clean.
+  const view=require('../game/js/packview.js');
+  const flat=setup(667);flat.state.anim={kind:'pack',series:'joy',at:0,flipP:0};view.render(flat.vp,flat.state);
+  const mid=setup(667);mid.state.anim={kind:'pack',series:'joy',at:0,flipP:0.25};view.render(mid.vp,mid.state);
+  const midBack=setup(667);midBack.state.anim={kind:'pack',series:'joy',at:0,flipP:0.75};view.render(midBack.vp,midBack.state);
+  assert.ok(mid.ops.filter(op=>op[0]==='gradient').length>flat.ops.filter(op=>op[0]==='gradient').length+2,'45° flip paints traveling face sheen and lit side profile');
+  assert.ok(midBack.ops.filter(op=>op[0]==='gradient').length>flat.ops.filter(op=>op[0]==='gradient').length+2,'135° flip coordinates back face sheen with lit side profile');
 });
