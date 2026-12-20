@@ -225,12 +225,13 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
     },
   };
   const fakeEnv={getWx:()=>mockWx,size:()=>({width:375,height:812,pixelRatio:2})};
-  const assets=load('game/js/assets.js',{'./env.js':fakeEnv});
+  const config=load('game/js/config.js',{'./env.js':fakeEnv});
+  const assets=load('game/js/assets.js',{'./env.js':fakeEnv,'./config.js':config});
 
-  // preloadRole loads only the portrait without pulling bg-joy.
+  // preloadRole loads only the remote portrait without pulling bg-joy.
   assert.equal(assets.preloadRole('alice'),null);
   assert.equal(requests.length,1);
-  assert.match(requests[0].source,/role-alice\.jpg$/);
+  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/alice.jpg');
   assert.equal(assets.peekRole('alice'),null);
 
   const paintedWith=[];
@@ -280,7 +281,7 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   // Portrait error settles waitRole immediately without stalling the 620ms reveal window.
   const failing=runtime.create(role('snowwhite','白雪公主'));
   await turn();
-  const snowwhiteImg=requests.find(r=>/role-snowwhite\.jpg$/.test(r.source));
+  const snowwhiteImg=requests.find(r=>r.source==='https://roles-api.keyseek.online/cards/snowwhite.jpg');
   assert.ok(snowwhiteImg);
   snowwhiteImg.onerror();
   const resFail=await failing;

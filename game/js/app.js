@@ -110,6 +110,24 @@ function syncPag() {
   pagReveal.release();
 }
 
+/** 角色卡图按需 + 图鉴已拥有卡片有界并发预加载；离开图鉴时停止继续排入。 */
+function syncRolePreload(st) {
+  if (!st) return;
+  if (st.tab === "today" && st.status === "ready" && st.draw && st.draw.role && st.draw.role.id) {
+    if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
+  }
+  if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
+    var cards = st.collection.cards || [];
+    var ownedIds = [];
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i] && cards[i].owned && cards[i].id) ownedIds.push(cards[i].id);
+    }
+    if (typeof assets.preloadRoles === "function") assets.preloadRoles(ownedIds);
+    return;
+  }
+  if (typeof assets.cancelPreloadRoles === "function") assets.cancelPreloadRoles();
+}
+
 function countOwned(state) {
   var n = 0;
   var cards = state.collection.cards || [];
@@ -863,6 +881,7 @@ function start() {
       var sheetHint = roleVideo.consumeFirstUnlockHint(st.selected);
       if (sheetHint) store.toast(sheetHint);
     }
+    syncRolePreload(st);
     syncPag();
     requestFrame();
   });

@@ -13,7 +13,8 @@ function setup({missing=false,vibrateFails=false,createFails=false,playFails=fal
   contexts.push(audio);return audio;
  };
  const env={getWx:()=>wx};
- const assets=load('assets.js',{'./env.js':env});
+ const config=load('config.js',{'./env.js':env});
+ const assets=load('assets.js',{'./env.js':env,'./config.js':config});
  const sfx=load('sfx.js',{'./env.js':env,'./assets.js':assets});
  return {assets,sfx,contexts,vibrations};
 }

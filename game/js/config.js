@@ -10,6 +10,29 @@ var env = require('./env.js');
 var PROD_BASE_URL = 'https://roles-api.keyseek.online';
 var DEV_BASE_URL = 'http://127.0.0.1:3000';
 var VIDEO_BASE_URL = 'https://roles-api.keyseek.online/videos/';
+var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
+
+var CARD_FILES = {
+  cover: 'cover.jpg',
+  alice: 'alice.jpg',
+  snowwhite: 'snowwhite.jpg',
+  thumbelina: 'thumbelina.jpg',
+  sleepingbeauty: 'sleepingbeauty.jpg',
+  cinderella: 'cinderella.jpg',
+  peaprincess: 'fairytale-peaprincess.jpg',
+  redhood: 'fairytale-redhood.jpg',
+  mermaid: 'fairytale-mermaid.jpg',
+  swan: 'fairytale-swan.jpg',
+  rosequeen: 'fairytale-rosequeen.jpg',
+  wolf: 'fairytale-wolf.jpg',
+  seawitch: 'fairytale-seawitch.jpg',
+  evilqueen: 'fairytale-evilqueen.jpg',
+  stepmother: 'fairytale-stepmother.jpg',
+  darkfairy: 'fairytale-darkfairy.jpg',
+  towerwitch: 'fairytale-towerwitch.jpg',
+  bluebeard: 'fairytale-bluebeard.jpg',
+  snowqueen: 'fairytale-snowqueen.jpg',
+};
 
 function baseUrl() {
   try {
@@ -28,9 +51,12 @@ function baseUrl() {
 var configExports = {
   baseUrl: baseUrl,
   videoUrl: videoUrl,
+  cardUrl: cardUrl,
   PROD_BASE_URL: PROD_BASE_URL,
   DEV_BASE_URL: DEV_BASE_URL,
   VIDEO_BASE_URL: VIDEO_BASE_URL,
+  CARD_BASE_URL: CARD_BASE_URL,
+  CARD_FILES: CARD_FILES,
 };
 
 function videoUrl(roleId, baseOverride) {
@@ -39,6 +65,17 @@ function videoUrl(roleId, baseOverride) {
   if (!base) return '';
   if (base.charAt(base.length - 1) !== '/') base += '/';
   return base + 'role-' + encodeURIComponent(String(roleId)) + '.mp4';
+}
+
+function cardUrl(fileOrId, baseOverride) {
+  if (!fileOrId) return '';
+  var key = String(fileOrId).replace(/^\/+/, '');
+  if (!key) return '';
+  var filename = Object.prototype.hasOwnProperty.call(CARD_FILES, key) ? CARD_FILES[key] : key;
+  var base = typeof baseOverride === 'string' ? baseOverride : configExports.CARD_BASE_URL;
+  if (!base) return '';
+  if (base.charAt(base.length - 1) !== '/') base += '/';
+  return base + encodeURIComponent(filename);
 }
 
 module.exports = configExports;

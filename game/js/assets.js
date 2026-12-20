@@ -1,17 +1,20 @@
 /**
- * 图片资源：卡包外表、场景背景和已完成的角色肖像。
+ * 图片资源：卡包封面与角色卡图走远端托管（CARD_BASE_URL），
+ * 场景背景、铝箔高光和音效保持本地 assets/。
  *
- * 启动预加载卡包和当前时段背景，其余按需加载；没加载好时返回 null，
- * 调用方自己退回纯渐变的画法，
+ * 启动预加载封面优先 + 当前时段背景，角色卡图按需加载，图鉴页按并发上限渐进预加载；
+ * 没加载好或加载失败时返回 null，调用方退回渐变占位，
  * 所以启动第一帧永远是完整的，图片到了下一帧自然顶上去。
  *
- * 只在有 wx.createImage 的环境里真的去加载（小游戏 / 模拟器）；
+ * 只在有 wx.createImage 的环境里真的去加载（小游戏 / 模拟器 / 浏览器桥接）；
  * Node 里跑测试时没有，就一直是 null，走的还是渐变那条路。
  */
 
 var env = require("./env.js");
+var config = require("./config.js");
 
 var BASE = "assets/";
+var PRELOAD_CONCURRENCY = 3;
 
 /** id -> { img, state }  state: "idle" | "loading" | "ok" | "fail" */
 var table = {};
@@ -19,19 +22,20 @@ var pendingCount = 0;
 var listeners = [];
 var waiters = {};
 var kicked = false;
+var rolePreloadQueue = [];
+var rolePreloadInFlight = 0;
+var pumpingPreload = false;
 
 var PACK_IDS = ["joy"];
 var SOUND_FILES = {tear:"sfx/tear.wav",flip:"sfx/flip.wav",settle:"sfx/settle.wav"};
 var sounds = {};
 
-/** 要加载的全部文件：键名 -> 文件名 */
+/** 本地随包资源（背景与铝箔高光）：键名 -> 相对 assets/ 的路径 */
 var FILES = {};
 PACK_IDS.forEach(function (id) {
-  FILES["pack:" + id] = "pack-" + id + ".jpg";
   FILES["bg:" + id] = "bg-" + id + ".jpg";
 });
 FILES["bg:light"] = "bg-light.jpg";
-
 FILES["foil:shared"] = "packet-foil-deep.png";
 
 // 童话弹正反派 18 位角色立绘（主角 9 + 反派 9）；缺失立绘不发 404 请求。
@@ -41,8 +45,20 @@ var ROLE_IDS = [
   "rosequeen", "wolf", "seawitch", "evilqueen", "stepmother",
   "darkfairy", "towerwitch", "bluebeard", "snowqueen",
 ];
+
+// 远端托管卡包封面与 18 张角色立绘文件名（托管于 config.CARD_BASE_URL）。
+var LEGACY_ROLE_FILES = {
+  alice: "alice.jpg",
+  snowwhite: "snowwhite.jpg",
+  thumbelina: "thumbelina.jpg",
+  sleepingbeauty: "sleepingbeauty.jpg",
+  cinderella: "cinderella.jpg",
+};
+var REMOTE_FILES = {
+  "pack:joy": "cover.jpg",
+};
 ROLE_IDS.forEach(function (id) {
-  FILES["role:" + id] = "role-" + id + ".jpg";
+  REMOTE_FILES["role:" + id] = LEGACY_ROLE_FILES[id] || ("fairytale-" + id + ".jpg");
 });
 
 // Single pool: all 18 fairytale characters fall back to the joy backdrop, regardless of pack.
@@ -53,6 +69,20 @@ var SCENE_ROLES = {
 Object.keys(SCENE_ROLES).forEach(function (scene) {
   SCENE_ROLES[scene].forEach(function (id) { ROLE_SCENES[id] = scene; });
 });
+
+function sourceOf(key) {
+  if (Object.prototype.hasOwnProperty.call(REMOTE_FILES, key)) {
+    return config.cardUrl(REMOTE_FILES[key]);
+  }
+  if (Object.prototype.hasOwnProperty.call(FILES, key)) {
+    return BASE + FILES[key];
+  }
+  return "";
+}
+
+function hasAsset(key) {
+  return Boolean(sourceOf(key));
+}
 
 function notify() {
   for (var i = 0; i < listeners.length; i++) {
@@ -77,10 +107,30 @@ function settle(key) {
   }
 }
 
-function load(key, file) {
-  if (table[key]) return;
+function finishCallback(cb) {
+  if (typeof cb !== "function") return;
+  try {
+    cb();
+  } catch (e) {
+    /* 队列调度回调异常不影响主加载流程 */
+  }
+}
+
+function load(key, onDone) {
+  if (table[key]) {
+    finishCallback(onDone);
+    return;
+  }
+  var src = sourceOf(key);
+  if (!src) {
+    finishCallback(onDone);
+    return;
+  }
   var w = env.getWx();
-  if (!w || typeof w.createImage !== "function") return;
+  if (!w || typeof w.createImage !== "function") {
+    finishCallback(onDone);
+    return;
+  }
 
   var entry = { img: null, state: "loading" };
   table[key] = entry;
@@ -92,6 +142,8 @@ function load(key, file) {
   } catch (e) {
     entry.state = "fail";
     pendingCount--;
+    settle(key);
+    finishCallback(onDone);
     return;
   }
 
@@ -102,26 +154,29 @@ function load(key, file) {
     entry.state = "ok";
     settle(key);
     notify();
+    finishCallback(onDone);
   };
   img.onerror = function () {
     if (entry.state !== "loading") return;
     pendingCount--;
     entry.state = "fail";
     settle(key);
+    finishCallback(onDone);
   };
-  img.src = BASE + file;
+  img.src = src;
 }
 
-/** 启动时调一次就够了，重复调不会重复加载 */
+/** 启动时调一次就够了，重复调不会重复加载；封面优先，其次当前主题背景 */
 function preload() {
   if (kicked) return;
   kicked = true;
+  PACK_IDS.forEach(function (id) {
+    load("pack:" + id);
+  });
   // Match backdrop's phase mapping, including the active light theme.
   var phase = require("./theme.js").phase;
   var currentBg = { light: "light", morning: "joy", midday: "joy" }[phase] || "light";
-  Object.keys(FILES).forEach(function (k) {
-    if (k.indexOf("pack:") === 0 || k === "bg:" + currentBg) load(k, FILES[k]);
-  });
+  load("bg:" + currentBg);
 }
 
 function get(key) {
@@ -129,16 +184,18 @@ function get(key) {
   return e && e.state === "ok" ? e.img : null;
 }
 
-/** 卡包外表（2:3 竖图） */
+/** 卡包外表（2:3 竖图，远端 cover.jpg） */
 function pack(seriesId) {
-  return get("pack:" + seriesId);
+  var key = "pack:" + seriesId;
+  if (hasAsset(key)) load(key);
+  return get(key);
 }
 
 /** Procedural minimalist fairytale card back is painted on Canvas; no external image needed. */
 function cardBack() {
   var key = "cardback:shared";
-  if (!FILES[key]) return null;
-  load(key, FILES[key]);
+  if (!hasAsset(key)) return null;
+  load(key);
   return get(key);
 }
 
@@ -146,21 +203,21 @@ function cardBack() {
 function foil(seriesId) {
   if (PACK_IDS.indexOf(seriesId) < 0) return null;
   var key = "foil:shared";
-  load(key, FILES[key]);
+  load(key);
   return get(key);
 }
 
-/** 卡包背景（正方形） */
+/** 卡包背景（正方形，本地 assets/） */
 function bg(seriesId) {
   var key = "bg:" + seriesId;
-  if (FILES[key]) load(key, FILES[key]);
+  if (hasAsset(key)) load(key);
   return get(key);
 }
 
 /** Role portraits load only when a visible, unlocked card requests one. */
 function role(roleId) {
   var key = "role:" + roleId;
-  if (FILES[key]) load(key, FILES[key]);
+  if (hasAsset(key)) load(key);
   var scene = Object.prototype.hasOwnProperty.call(ROLE_SCENES, roleId) ? ROLE_SCENES[roleId] : null;
   return get(key) || (scene ? bg(scene) : null);
 }
@@ -175,16 +232,69 @@ function peekRole(roleId) {
 function preloadRole(roleId) {
   if (!roleId) return null;
   var key = "role:" + roleId;
-  if (FILES[key]) load(key, FILES[key]);
+  if (hasAsset(key)) load(key);
   return get(key);
+}
+
+function onRolePreloadSettled() {
+  if (rolePreloadInFlight > 0) rolePreloadInFlight--;
+  pumpRolePreload();
+}
+
+function pumpRolePreload() {
+  if (pumpingPreload) return;
+  var w = env.getWx();
+  if (!w || typeof w.createImage !== "function") {
+    rolePreloadQueue.length = 0;
+    return;
+  }
+  pumpingPreload = true;
+  try {
+    while (rolePreloadInFlight < PRELOAD_CONCURRENCY && rolePreloadQueue.length > 0) {
+      var key = rolePreloadQueue.shift();
+      if (table[key] || !hasAsset(key)) continue;
+      rolePreloadInFlight++;
+      load(key, onRolePreloadSettled);
+    }
+  } finally {
+    pumpingPreload = false;
+  }
+}
+
+/**
+ * 图鉴预加载：仅对已拥有角色做有界并发预热（最多 PRELOAD_CONCURRENCY 路），
+ * 已缓存/加载中/失败的角色自动跳过，不触发背景回退图加载。
+ */
+function preloadRoles(roleIds) {
+  if (!Array.isArray(roleIds) || !roleIds.length) {
+    rolePreloadQueue.length = 0;
+    return;
+  }
+  var next = [];
+  var seen = {};
+  for (var i = 0; i < roleIds.length; i++) {
+    var id = roleIds[i];
+    if (!id) continue;
+    var key = "role:" + id;
+    if (seen[key] || table[key] || !hasAsset(key)) continue;
+    seen[key] = true;
+    next.push(key);
+  }
+  rolePreloadQueue = next;
+  pumpRolePreload();
+}
+
+/** 离开图鉴页时停止继续排入新的远端角色预加载，已缓存图片保留。 */
+function cancelPreloadRoles() {
+  rolePreloadQueue.length = 0;
 }
 
 /** Wait for a target role portrait to finish loading (or fail/timeout) before baking bitmaps. */
 function waitRole(roleId, timeoutMs) {
   if (!roleId) return Promise.resolve(null);
   var key = "role:" + roleId;
-  if (!FILES[key]) return Promise.resolve(null);
-  load(key, FILES[key]);
+  if (!hasAsset(key)) return Promise.resolve(null);
+  load(key);
   var entry = table[key];
   if (!entry || entry.state !== "loading") return Promise.resolve(get(key));
   return new Promise(function (resolve) {
@@ -288,8 +398,12 @@ module.exports = {
   role: role,
   peekRole: peekRole,
   preloadRole: preloadRole,
+  preloadRoles: preloadRoles,
+  cancelPreloadRoles: cancelPreloadRoles,
+  PRELOAD_CONCURRENCY: PRELOAD_CONCURRENCY,
   waitRole: waitRole,
   onLoad: onLoad,
   pending: pending,
-  FILES: FILES
+  FILES: FILES,
+  REMOTE_FILES: REMOTE_FILES,
 };

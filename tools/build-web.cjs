@@ -59,12 +59,12 @@ export function requireGame(requested, parent = '') {
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['index.html', 'style.css', 'main.js', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
     await fs.copyFile(path.join(WEB, name), path.join(OUTPUT, name));
-  // The same image manifest powers the game loader and the browser build.
+  // Copy only local packaged image assets (bg/foil); remote pack cover and role portraits are loaded from CARD_BASE_URL.
   for (const name of Object.values(require('../game/js/assets.js').FILES)) {
+    if (/^https?:\/\//i.test(name)) continue;
     const target=path.join(OUTPUT,'assets',name);
     await fs.mkdir(path.dirname(target),{recursive:true});
     await fs.copyFile(path.join(ROOT,'game/assets',name),target);
-
   }
   for (const file of Object.values(require('../game/js/assets.js').SOUND_FILES)) {
     const target=path.join(OUTPUT,'assets',file);

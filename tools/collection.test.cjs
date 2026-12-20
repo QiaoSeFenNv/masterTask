@@ -35,41 +35,139 @@ const card = id => ({...roles.find(role => role.id === id), owned: true, times: 
 const rect = {x: 20, y: 100, w: 162.5, h: 243.75, r: 14};
 const cards = () => roles.map(role => ({...role, owned: false, times: 0, taskCount: role.tasks.length}));
 
-test('Every registered image ships, and portraits are not eagerly preloaded', () => {
+const EXPECTED_CARD_FILES = {
+  alice: 'alice.jpg',
+  snowwhite: 'snowwhite.jpg',
+  thumbelina: 'thumbelina.jpg',
+  sleepingbeauty: 'sleepingbeauty.jpg',
+  cinderella: 'cinderella.jpg',
+  peaprincess: 'fairytale-peaprincess.jpg',
+  redhood: 'fairytale-redhood.jpg',
+  mermaid: 'fairytale-mermaid.jpg',
+  swan: 'fairytale-swan.jpg',
+  rosequeen: 'fairytale-rosequeen.jpg',
+  wolf: 'fairytale-wolf.jpg',
+  seawitch: 'fairytale-seawitch.jpg',
+  evilqueen: 'fairytale-evilqueen.jpg',
+  stepmother: 'fairytale-stepmother.jpg',
+  darkfairy: 'fairytale-darkfairy.jpg',
+  towerwitch: 'fairytale-towerwitch.jpg',
+  bluebeard: 'fairytale-bluebeard.jpg',
+  snowqueen: 'fairytale-snowqueen.jpg',
+};
+
+test('config.js exposes CARD_BASE_URL and formats cover and all 18 fairytale card URLs', () => {
+  const config = require('../game/js/config.js');
+  assert.equal(config.CARD_BASE_URL, 'https://roles-api.keyseek.online/cards/');
+  assert.equal(config.cardUrl('cover.jpg'), 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(config.cardUrl(''), '');
+  assert.equal(config.cardUrl(null), '');
+  assert.equal(config.cardUrl('cover.jpg', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/cover.jpg');
+  for (const [id, file] of Object.entries(EXPECTED_CARD_FILES)) {
+    const expected = 'https://roles-api.keyseek.online/cards/' + file;
+    assert.equal(config.cardUrl(file), expected, file);
+    assert.equal(config.cardUrl(id), expected, id);
+  }
+  const prev = config.CARD_BASE_URL;
+  config.CARD_BASE_URL = 'http://127.0.0.1:8080/cards';
+  assert.equal(config.cardUrl('wolf'), 'http://127.0.0.1:8080/cards/fairytale-wolf.jpg');
+  config.CARD_BASE_URL = prev;
+});
+
+test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and portraits are not eagerly preloaded', () => {
   const {assets, requests} = setup();
-  for (const file of Object.values(assets.FILES)) assert.ok(fs.existsSync(path.join(__dirname, '../game/assets', file)), file);
+  const localFiles = Object.values(assets.FILES);
+  assert.deepEqual(Object.keys(assets.FILES).sort(), ['bg:joy', 'bg:light', 'foil:shared']);
+  assert.ok(localFiles.every(file => !file.includes('pack-joy') && !/^role-.*\.jpg$/i.test(file)));
+  assert.equal(assets.REMOTE_FILES['pack:joy'], 'cover.jpg');
+  const assetsDir = path.join(__dirname, '../game/assets');
+  if (fs.existsSync(assetsDir)) {
+    for (const file of localFiles) assert.ok(fs.existsSync(path.join(assetsDir, file)), file);
+  }
+  // No game/js module references legacy local pack-joy.jpg or role-*.jpg paths.
+  const jsDir = path.join(__dirname, '../game/js');
+  for (const name of fs.readdirSync(jsDir).filter(f => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(jsDir, name), 'utf8');
+    assert.doesNotMatch(src, /pack-joy\.jpg/, name);
+    assert.doesNotMatch(src, /role-[a-z0-9_-]+\.jpg/i, name);
+  }
   assets.preload(); assets.preload();
   assert.equal(requests.length, 2);
-  assert.ok(requests.every(image => !image.source.includes('role-')));
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(requests[1].source, 'assets/bg-light.jpg');
 });
-test('Portraits load once on demand and notify the renderer when ready', () => {
+test('Portraits load once on demand via remote URL and notify the renderer when ready', () => {
   const {assets, requests} = setup(); let redraws = 0;
   assets.onLoad(() => redraws++);
   assert.equal(assets.role('alice'), null); assets.role('alice');
   assert.equal(requests.length, 2); assert.equal(assets.pending(), 2);
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/alice.jpg');
+  assert.equal(requests[1].source, 'assets/bg-joy.jpg');
   requests[0].onload();
   assert.equal(assets.role('alice'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
 });
-test('All 18 fairytale portraits are registered and load on demand without requesting nonexistent files', () => {
+test('All 18 fairytale portraits map to exact remote filenames and load on demand without requesting nonexistent files', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
   assert.equal(roles.length, 18);
+  const before = requests.length;
   for (const role of roles) assets.role(role.id);
-  assert.equal(requests.filter(image => image.source.includes('role-')).length, roles.length);
+  const roleReqs = requests.slice(before).filter(image => image.source.startsWith('https://roles-api.keyseek.online/cards/'));
+  assert.equal(roleReqs.length, roles.length);
+  for (const role of roles) {
+    const expected = 'https://roles-api.keyseek.online/cards/' + EXPECTED_CARD_FILES[role.id];
+    assert.ok(roleReqs.some(image => image.source === expected), expected);
+  }
+  const countAfterValid = requests.length;
+  assert.equal(assets.role('nonexistent'), null);
+  assert.equal(requests.length, countAfterValid);
   requests.forEach(image => image.onload());
   for (const role of roles) assert.ok(assets.role(role.id), role.id);
 });
-test('Failed portrait decoding retains scenery without retry storms', () => {
-  const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
+test('Failed cover and portrait decoding retain gradient/scenery fallback without retry storms', () => {
+  const {assets, requests} = setup(); assets.preload();
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  requests[0].onerror();
+  assert.equal(assets.pack('joy'), null);
+  assert.equal(assets.pack('joy'), null);
+  requests[1].onload();
   const portraitIdx = requests.length;
   assets.role('alice');
   requests[portraitIdx].onerror();
   // The single-pool fallback is bg:joy;
   // either way it must be ready before the role can fall back to it.
-  const fallback = requests.find(image => image.source.includes('bg-joy.jpg'));
+  const fallback = requests.find(image => image.source === 'assets/bg-joy.jpg');
   if (fallback) fallback.onload();
   const count = requests.length;
   for (let i = 0; i < 3; i++) assert.equal(assets.role('alice'), assets.bg('joy'));
   assert.equal(requests.length, count, 'no retry storm');
+  assert.equal(assets.pending(), 0);
+});
+test('Collection preloadRoles bounds concurrency, advances on settle/error, and cancels cleanly', () => {
+  const {assets, requests} = setup();
+  const ids = ['alice', 'snowwhite', 'peaprincess', 'wolf', 'snowqueen', 'unknown-role'];
+  assets.preloadRoles(ids);
+  assert.equal(requests.length, assets.PRELOAD_CONCURRENCY);
+  assert.deepEqual(requests.map(r => r.source), [
+    'https://roles-api.keyseek.online/cards/alice.jpg',
+    'https://roles-api.keyseek.online/cards/snowwhite.jpg',
+    'https://roles-api.keyseek.online/cards/fairytale-peaprincess.jpg',
+  ]);
+  // Settling one via onload starts the next queued card; settling via onerror also advances.
+  requests[0].onload();
+  assert.equal(requests.length, 4);
+  assert.equal(requests[3].source, 'https://roles-api.keyseek.online/cards/fairytale-wolf.jpg');
+  // Canceling stops remaining queued items (snowqueen) from starting when in-flight settles.
+  assets.cancelPreloadRoles();
+  requests[1].onerror();
+  requests[2].onload();
+  requests[3].onload();
+  assert.equal(requests.length, 4);
+  assert.equal(assets.peekRole('alice'), requests[0]);
+  assert.equal(assets.peekRole('snowwhite'), null);
+  assert.equal(assets.peekRole('peaprincess'), requests[2]);
+  assert.equal(assets.peekRole('wolf'), requests[3]);
+  assert.equal(assets.peekRole('snowqueen'), null);
   assert.equal(assets.pending(), 0);
 });
 test('First frame is a complete gradient card, without the old emoji artwork', () => {
@@ -186,5 +284,91 @@ test('Changing the selected role resets the sheet card to the front', () => {
   assert.equal(view.sheetHolo.snapshot().back, true);
   animation.withTime(1500, () => view.renderSheet(vp, {selected: card('snowwhite')}));
   assert.equal(view.sheetHolo.snapshot().back, false, 'new role starts on the front');
+});
+
+test('app.js preloads only owned collection cards on collection tab and cancels on tab switch', async () => {
+  const imageRequests = [];
+  const win = () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: {top: 44, bottom: 778}});
+  const ctx = new Proxy({
+    measureText: text => ({width: String(text).length * 6}),
+    createLinearGradient: () => ({addColorStop() {}}),
+    createRadialGradient: () => ({addColorStop() {}}),
+  }, {get(target, key) { return key in target ? target[key] : () => {}; }});
+  const canvas = {width: 750, height: 1624, getContext: () => ctx};
+  const collected = [
+    {roleId: 'alice', times: 2},
+    {roleId: 'peaprincess', times: 1},
+    {roleId: 'wolf', times: 1},
+    {roleId: 'snowqueen', times: 1},
+  ];
+  const wx = {
+    getWindowInfo: win,
+    getSystemInfoSync: win,
+    getStorageSync: () => 'tok',
+    setStorageSync() {},
+    removeStorageSync() {},
+    createCanvas: () => canvas,
+    createImage: () => {
+      const img = {width: 512, height: 768};
+      Object.defineProperty(img, 'src', {set(src) { img.source = src; imageRequests.push(img); }});
+      return img;
+    },
+    request(opts) {
+      queueMicrotask(() => {
+        if (opts.url.includes('/api/draw/today')) {
+          opts.success({statusCode: 200, data: {ok: true, data: {date: '2026-12-20', drawn: false, offer: roles.slice(0, 9)}}});
+        } else if (opts.url.includes('/api/stats')) {
+          opts.success({statusCode: 200, data: {ok: true, data: {streak: 1, totalDays: 4, totalTasks: 16, doneTasks: 8, completionRate: 0.5, collected}}});
+        } else {
+          opts.success({statusCode: 200, data: {ok: true, data: {}}});
+        }
+      });
+    },
+    onTouchStart() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
+    onHide() {}, onShow() {},
+  };
+  env.setWx(wx);
+  const mods = ['config', 'assets', 'api', 'store', 'role-art', 'cardface', 'today-card', 'calendar-card', 'render', 'packview', 'app'];
+  for (const name of mods) delete require.cache[require.resolve('../game/js/' + name + '.js')];
+  const app = require('../game/js/app.js');
+  const assets = require('../game/js/assets.js');
+  const session = app.start();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  // Boot preloads cover first and bg-light, zero role portraits (foil may load lazily on pack paint).
+  assert.equal(imageRequests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(imageRequests[1].source, 'assets/bg-light.jpg');
+  assert.ok(imageRequests.slice(1).every(r => r.source.startsWith('assets/')));
+
+  // Entering collection tab preloads owned cards with bounded concurrency, never locked cards.
+  const beforeCollection = imageRequests.length;
+  session.store.setTab('collection');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const roleReqs = imageRequests.slice(beforeCollection).filter(r => r.source.startsWith('https://roles-api.keyseek.online/cards/'));
+  assert.equal(roleReqs.length, assets.PRELOAD_CONCURRENCY);
+  assert.deepEqual(roleReqs.map(r => r.source), [
+    'https://roles-api.keyseek.online/cards/alice.jpg',
+    'https://roles-api.keyseek.online/cards/fairytale-peaprincess.jpg',
+    'https://roles-api.keyseek.online/cards/fairytale-wolf.jpg',
+  ]);
+  // Leaving collection cancels snowqueen before in-flight images settle.
+  session.store.setTab('today');
+  const beforeSettle = imageRequests.length;
+  roleReqs.forEach(img => img.onload());
+  assert.equal(imageRequests.length, beforeSettle);
+  assert.equal(assets.peekRole('snowqueen'), null);
+  assert.equal(assets.peekRole('cinderella'), null);
+});
+
+test('serve-web CSP allows remote card images from https://roles-api.keyseek.online', async () => {
+  const {createServer} = require('./serve-web.cjs');
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+    const csp = res.headers.get('content-security-policy') || '';
+    assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 

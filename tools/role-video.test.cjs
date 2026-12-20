@@ -1149,7 +1149,7 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
   }
 });
 
-test("serve-web CSP allows role videos from https://roles-api.keyseek.online", async () => {
+test("serve-web CSP allows role videos and card images from https://roles-api.keyseek.online", async () => {
   const { createServer } = require("./serve-web.cjs");
   const server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -1157,6 +1157,7 @@ test("serve-web CSP allows role videos from https://roles-api.keyseek.online", a
     const port = server.address().port;
     const res = await fetch(`http://127.0.0.1:${port}/health`);
     const csp = res.headers.get("content-security-policy") || "";
+    assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
     assert.match(csp, /media-src[^;]*'self'[^;]*https:\/\/roles-api\.keyseek\.online/);
   } finally {
     await new Promise((resolve) => server.close(resolve));

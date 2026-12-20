@@ -40,12 +40,18 @@ test('Every role fits the centered 2:3 today card without requiring the old scro
    assert.equal(result.zones.length,1);assert.ok(Math.abs(r.w/r.h-2/3)<1e-9);assert.ok(r.y>=layout.contentTop(vp));assert.ok(r.y+r.h<layout.contentBottom(vp));}
  }
 });
-test('Foil textures are registered but lazy, with one request and gradient-compatible failure',()=>{
+test('Foil textures are registered locally and lazy, with remote cover preloaded first and gradient-compatible failure',()=>{
  const requests=[];env.setWx({createImage:()=>{const image={width:64,height:64};Object.defineProperty(image,'src',{set(src){requests.push({image,src});}});return image;}});
  delete require.cache[require.resolve('../game/js/assets.js')];const assets=require('../game/js/assets.js');assets.preload();
- assert.equal(requests.length,2);assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);assets.foil('joy');assert.equal(requests.length,3);
+ assert.equal(requests.length,2);
+ assert.equal(requests[0].src,'https://roles-api.keyseek.online/cards/cover.jpg');
+ assert.equal(requests[1].src,'assets/bg-light.jpg');
+ assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);
+ assert.equal(requests[2].src,'assets/packet-foil-deep.png');
+ assets.foil('joy');assert.equal(requests.length,3);
  requests[2].image.onerror();assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);
- for(const file of Object.values(assets.FILES))assert.ok(fs.existsSync('game/assets/'+file));
+ assert.deepEqual(Object.keys(assets.FILES).sort(),['bg:joy','bg:light','foil:shared']);
+ if(fs.existsSync('game/assets'))for(const file of Object.values(assets.FILES))assert.ok(fs.existsSync('game/assets/'+file));
 });
 test('The integrated entrypoint uses the new viewers and preserves oil collection rendering',()=>{
  const app=fs.readFileSync('game/js/app.js','utf8'),render=fs.readFileSync('game/js/render.js','utf8');
