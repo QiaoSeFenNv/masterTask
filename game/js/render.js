@@ -10,6 +10,7 @@ var theme = require("./theme.js");
 var env = require("./env.js");
 var todayCard = require("./today-card.js");
 var cardface = require("./cardface.js");
+var cardback = require("./cardback.js");
 var holoCard = require("./holo-card.js");
 var roleArt = require("./role-art.js");
 var assets = require("./assets.js");
@@ -321,19 +322,7 @@ function renderCollection(vp, state) {
     if (card.owned) {
       roleArt.paint(r, card);
     } else {
-      fill(r, theme.lockedFill, r.r);
-      stroke(r, theme.softBorder, r.r, 1);
-      draw.text("?", r.x + r.w / 2, r.y + r.h * 0.48, {
-        size: 30,
-        serif: true,
-        color: theme.lockedQ,
-        align: "center",
-      });
-      draw.text("还没抽到", r.x + r.w / 2, r.y + r.h * 0.75, {
-        size: 11,
-        color: theme.faint,
-        align: "center",
-      });
+      cardback.paint(r.x, r.y, r.w, r.h, r.r);
     }
     // Invisible parts of cards must not capture clicks on the summary or navigation.
     var hitTop = Math.max(listTop, r.y);

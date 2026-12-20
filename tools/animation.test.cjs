@@ -33,6 +33,12 @@ function loadModule(file, dependencies = {}, globals = {}) {
   const context = {
     module: { exports: {} }, Date, console,
     require: (name) => {
+      if (!(name in dependencies) && name === "./cardback.js" && "./draw.js" in dependencies && "./assets.js" in dependencies) {
+        dependencies[name] = loadModule("game/js/cardback.js", {
+          "./draw.js": dependencies["./draw.js"],
+          "./assets.js": dependencies["./assets.js"],
+        }, globals);
+      }
       assert.ok(name in dependencies, "unexpected dependency: " + name);
       return dependencies[name];
     },

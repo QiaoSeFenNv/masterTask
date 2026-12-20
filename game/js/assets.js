@@ -46,7 +46,7 @@ var ROLE_IDS = [
   "darkfairy", "towerwitch", "bluebeard", "snowqueen",
 ];
 
-// 远端托管卡包封面与 18 张角色立绘文件名（托管于 config.CARD_BASE_URL）。
+// 远端托管卡包封面、共享卡背与 18 张角色立绘文件名（托管于 config.CARD_BASE_URL）。
 var LEGACY_ROLE_FILES = {
   alice: "alice.jpg",
   snowwhite: "snowwhite.jpg",
@@ -56,6 +56,7 @@ var LEGACY_ROLE_FILES = {
 };
 var REMOTE_FILES = {
   "pack:joy": "cover.jpg",
+  "cardback:shared": "card-back.jpg",
 };
 ROLE_IDS.forEach(function (id) {
   REMOTE_FILES["role:" + id] = LEGACY_ROLE_FILES[id] || ("fairytale-" + id + ".jpg");
@@ -191,7 +192,7 @@ function pack(seriesId) {
   return get(key);
 }
 
-/** Procedural minimalist fairytale card back is painted on Canvas; no external image needed. */
+/** 共享童话弹卡背（2:3 竖图，远端 CARD_BASE_URL/card-back.jpg）；加载中或失败返回 null 退回渐变占位。 */
 function cardBack() {
   var key = "cardback:shared";
   if (!hasAsset(key)) return null;

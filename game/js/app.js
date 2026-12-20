@@ -77,6 +77,7 @@ function syncTearPag(st, kind) {
   if (kind === "pack") { pagTear.preload(); return; }
   if (kind === "opening" || kind === "tear" || kind === "tearFinish") {
     if (assets.pack(st.anim.series) || !assets.pending()) pagTear.prepare(pack.seriesOf(st.anim.series));
+    if (typeof assets.cardBack === "function") assets.cardBack();
     return;
   }
   pagTear.release();

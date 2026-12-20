@@ -28,18 +28,27 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     else { var g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,series.top);g.addColorStop(.5,series.mid);g.addColorStop(1,series.bottom);c.fillStyle=g;c.fillRect(0,0,w,h); }
   }
   function cardBackArt(w, h) {
-    var g=c.createLinearGradient(0,0,w*.35,h);
-    g.addColorStop(0,'#eaf6fb');g.addColorStop(.5,'#cfeaf5');g.addColorStop(1,'#b2dcf0');
+    var source=cropFor(cardBackImage,w,h);
+    if (source) {
+      c.drawImage(cardBackImage,source.x,source.y,source.w,source.h,0,0,w,h);
+      return;
+    }
+    var g=c.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#4e8cc9');g.addColorStop(.48,'#7eb4df');g.addColorStop(1,'#cce4f5');
     c.fillStyle=g;c.fillRect(0,0,w,h);
-    var bandH=h*.175,bandY=(h-bandH)*.5;
-    var bg=c.createLinearGradient(0,bandY,w,bandY+bandH);
-    bg.addColorStop(0,'#2f789d');bg.addColorStop(.5,'#1f5b80');bg.addColorStop(1,'#18496a');
-    c.fillStyle=bg;c.fillRect(0,bandY,w,bandH);
-    c.fillStyle='#efd28a';c.fillRect(0,bandY,w,1.1);c.fillRect(0,bandY+bandH-1.1,w,1.1);
+    var inset=Math.max(3,Math.min(5,w*.045));
+    round(inset,inset,w-inset*2,h-inset*2,6);
+    c.strokeStyle='rgba(232,200,126,.76)';c.lineWidth=.85;c.stroke();
+    var bandH=h*.145,bandY=h*.615-bandH*.5,bandPad=w*.085,bandW=w-bandPad*2;
+    round(bandPad,bandY,bandW,bandH,3);
+    var bg=c.createLinearGradient(bandPad,bandY,bandPad+bandW,bandY+bandH);
+    bg.addColorStop(0,'#f4e0bc');bg.addColorStop(.5,'#fdf5e6');bg.addColorStop(1,'#efd8af');
+    c.fillStyle=bg;c.fill();
+    c.strokeStyle='rgba(198,156,78,.88)';c.lineWidth=.85;c.stroke();
     if (typeof c.fillText==='function') {
       c.textAlign='center';c.textBaseline='middle';
-      c.font='600 '+Math.max(8,h*.078).toFixed(1)+'px "Songti SC", "STSong", serif';
-      c.fillStyle='rgba(255,250,240,.96)';
+      c.font='600 '+Math.max(7.5,h*.072).toFixed(1)+'px "Songti SC", "STSong", serif';
+      c.fillStyle='rgba(35,71,104,.96)';
       c.fillText('童话弹',w*.5,bandY+bandH*.5+.4);
     }
   }
@@ -184,6 +193,7 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
     else { c.fillStyle='rgba(154,158,165,.92)';round(6,height/2-1,width-12,5,2);c.fill(); }
   } else if(name==='card-back') {
     c.save();round(1,1,width-2,height-2,9);c.clip();cardBackArt(width,height);c.restore();
+    round(1,1,width-2,height-2,9);c.strokeStyle='rgba(196,162,92,.52)';c.lineWidth=1;c.stroke();
 
   } else if(name==='fiber') {
     c.strokeStyle='rgba(208,214,224,.28)';c.lineWidth=.7;c.beginPath();c.moveTo(2,8);c.quadraticCurveTo(8,2,16,5);c.stroke();

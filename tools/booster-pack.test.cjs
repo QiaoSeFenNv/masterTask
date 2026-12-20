@@ -219,17 +219,67 @@ test('Pack back paints a fairytale blue-gold seal band and concise series copy i
   assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')));
 });
 
-test('Minimalist fairytale card back renders fresh sky background, one horizontal band with 童话弹, and minimal text',()=>{
+test('Fairytale card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text, and falls back to sky gradient + cream 童话弹 ribbon on ring and mid-flip',()=>{
+  // 1. Fallback mode (no image API): fresh blue-cyan gradient + cream ribbon with 童话弹 on all 9 ring cards, zero 每日角色 clutter.
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
+  const clock=require('../game/js/animation.js');
   state.offer=roles.slice(0,9);
   state.anim={kind:'ring',series:'joy',at:0};
   view.render(vp,state);
   const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.ok(backTexts.includes('童话弹'),'card back horizontal seal band displays 童话弹');
-  assert.ok(backTexts.includes('每日角色'),'card back retains minimal quiet footer caption');
-  // Each card back prints at most 2 short text elements (童话弹 + 每日角色), never full-bleed paragraphs.
-  const tonghuaCount=backTexts.filter(t=>t==='童话弹').length;
-  assert.equal(tonghuaCount,9,'all 9 ring cards paint the minimalist 童话弹 band');
+  assert.equal(backTexts.filter(t=>t==='童话弹').length,9,'all 9 ring cards paint fallback 童话弹 cream ribbon');
+  assert.ok(!backTexts.includes('每日角色'),'fallback stays clean without extra footer text');
+  const skyStops=ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
+  assert.ok(skyStops.includes('#4e8cc9')&&skyStops.includes('#cce4f5'),'fallback uses sample-matched sky blue-cyan gradient');
+  assert.ok(skyStops.includes('#fdf5e6'),'fallback uses sample-matched cream ribbon gradient');
+
+  // 2. Remote card-back.jpg loaded: draws remote image on all 9 ring cards AND during mid-flip (p < 0.5) with zero code-drawn card-back text.
+  const requests=[];
+  const win=()=>({windowWidth:375,windowHeight:667,pixelRatio:2,safeArea:{top:0,bottom:667}});
+  env.setWx({
+    getWindowInfo:win,getSystemInfoSync:win,
+    createImage:()=>{
+      const img={width:800,height:1200};
+      Object.defineProperty(img,'src',{set(src){img.source=src;requests.push(img);}});
+      return img;
+    },
+  });
+  for(const mod of ['assets','cardback','packview'])delete require.cache[require.resolve('../game/js/'+mod+'.js')];
+  const imgCtx=context();draw.init({width:750,height:1334,getContext:()=>imgCtx.c});
+  const freshView=require('../game/js/packview.js');
+  const freshAssets=require('../game/js/assets.js');
+  assert.equal(freshAssets.cardBack(),null);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/card-back.jpg');
+  requests[0].onload();
+
+  imgCtx.ops.length=0;
+  clock.withTime(1000,()=>freshView.render(vp,{
+    status:'ready',tab:'today',offer:roles.slice(0,9),picked:[],pickedAt:{},
+    anim:{kind:'ring',series:'joy',at:0},scroll:0,
+  }));
+  const ringDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
+  assert.equal(ringDraws.length,9,'all 9 ring cards render remote card-back.jpg');
+  assert.ok(ringDraws.some(op=>op.length===10),'front upright ring card uses cover drawImage');
+  assert.ok(ringDraws.some(op=>op.length===6),'foreshortened side ring cards switch to stretch drawImage instead of zooming/cropping');
+  const ringBackTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(!ringBackTexts.includes('童话弹'),'remote card-back draws zero double-layered 童话弹 text');
+  assert.ok(!ringBackTexts.includes('每日角色'),'remote card-back draws zero extra footer text');
+
+  // Mid-flip (p = 0.25 < 0.5): flipping card still renders remote card-back.jpg with zero double text.
+  imgCtx.ops.length=0;
+  clock.withTime(1000+pack.FLIP_MS*0.25,()=>freshView.render(vp,{
+    status:'ready',tab:'today',offer:roles.slice(0,9),picked:[roles[0].id],pickedAt:{[roles[0].id]:1000},
+    anim:{kind:'ring',series:'joy',at:0},scroll:0,
+  }));
+  const flipDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
+  assert.equal(flipDraws.length,9,'mid-flip card (p < 0.5) plus 8 other ring cards all render remote card-back.jpg');
+  const flipTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(!flipTexts.includes('童话弹'),'mid-flip remote card-back draws zero double-layered text');
+
+  // Restore cached module state for subsequent tests.
+  env.setWx({getWindowInfo:win,getSystemInfoSync:win});
+  for(const mod of ['assets','cardback','packview'])delete require.cache[require.resolve('../game/js/'+mod+'.js')];
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{

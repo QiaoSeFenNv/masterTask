@@ -24,7 +24,7 @@ if (!fs.existsSync(generatedRolesPath)) {
 function reloadGameModules() {
   const names = [
     "env", "config", "draw", "layout", "theme", "animation", "assets", "glass",
-    "role-lines", "role-video", "cardface", "holo-card", "role-art", "today-card",
+    "role-lines", "role-video", "cardface", "cardback", "holo-card", "role-art", "today-card",
     "calendar-card", "pack", "pack-motion", "effects", "pag-reveal", "pag-tear",
     "packet-surface", "tear-flight", "tear-stage-layout", "packview", "sfx",
     "api", "store", "render", "app", "bg", "backdrop", "starfield",

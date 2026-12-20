@@ -14,6 +14,7 @@ var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 
 var CARD_FILES = {
   cover: 'cover.jpg',
+  cardBack: 'card-back.jpg',
   alice: 'alice.jpg',
   snowwhite: 'snowwhite.jpg',
   thumbelina: 'thumbelina.jpg',
