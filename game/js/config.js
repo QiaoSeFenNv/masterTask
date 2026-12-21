@@ -19,6 +19,14 @@ var CARD_FILES = {
   psycheeros: 'greek-psyche-eros.jpg',
 };
 
+var PARALLAX_FILES = {
+  psycheeros: {
+    bg: 'parallax/bg-window.jpg',
+    fg: 'parallax/fg-people.webp',
+    frame: 'parallax/frame.webp',
+  },
+};
+
 function baseUrl() {
   try {
     var w = env.getWx();
@@ -37,11 +45,13 @@ var configExports = {
   baseUrl: baseUrl,
   videoUrl: videoUrl,
   cardUrl: cardUrl,
+  parallaxUrls: parallaxUrls,
   PROD_BASE_URL: PROD_BASE_URL,
   DEV_BASE_URL: DEV_BASE_URL,
   VIDEO_BASE_URL: VIDEO_BASE_URL,
   CARD_BASE_URL: CARD_BASE_URL,
   CARD_FILES: CARD_FILES,
+  PARALLAX_FILES: PARALLAX_FILES,
 };
 
 function videoUrl(roleId, baseOverride) {
@@ -52,6 +62,16 @@ function videoUrl(roleId, baseOverride) {
   return base + 'role-' + encodeURIComponent(String(roleId)) + '.mp4';
 }
 
+function encodePath(relPath) {
+  var parts = String(relPath).split('/');
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    out.push(encodeURIComponent(parts[i]));
+  }
+  return out.join('/');
+}
+
 function cardUrl(fileOrId, baseOverride) {
   if (!fileOrId) return '';
   var key = String(fileOrId).replace(/^\/+/, '');
@@ -60,7 +80,17 @@ function cardUrl(fileOrId, baseOverride) {
   var base = typeof baseOverride === 'string' ? baseOverride : configExports.CARD_BASE_URL;
   if (!base) return '';
   if (base.charAt(base.length - 1) !== '/') base += '/';
-  return base + encodeURIComponent(filename);
+  return base + encodePath(filename);
+}
+
+function parallaxUrls(roleId, baseOverride) {
+  if (!roleId || !Object.prototype.hasOwnProperty.call(PARALLAX_FILES, roleId)) return null;
+  var spec = PARALLAX_FILES[roleId];
+  return {
+    bg: cardUrl(spec.bg, baseOverride),
+    fg: cardUrl(spec.fg, baseOverride),
+    frame: cardUrl(spec.frame, baseOverride),
+  };
 }
 
 module.exports = configExports;

@@ -6,6 +6,7 @@ var theme = require('./theme.js');
 var animation = require('./animation.js');
 var cardface = require('./cardface.js');
 var holoCard = require('./holo-card.js');
+var parallaxCard = require('./parallax-card.js');
 var assets = require('./assets.js');
 var roleLines = require('./role-lines.js');
 var PI = Math.PI;
@@ -92,6 +93,8 @@ var holo=config && config.holo ? holoCard.createHoloState() : null;
 var backLabel=(config && config.backLabel) || '人物小记';
 var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
+var parallaxRenderer=parallaxCard.createRenderer({width:TW,height:TH,radius:18});
+var deviceTiltActive=false, lastParallaxActive=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], frontImage = null, ratio = 0, bounds = null;
 var cornerBuf = makePoints(4), outlineBuf = makePoints(20), rearBuf = makePoints(20), gridBuf = makePoints(35);
@@ -110,6 +113,9 @@ assets.onLoad(function () {
   if (textures[0] && (!role || !role.id || assets.role(role.id) !== frontImage)) {
     releaseTexture(0);
   }
+  if (role && role.id && parallaxCard.hasRole(role) && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id)) {
+    if (material) material.release();
+  }
 });
 
 function sync(state) {
@@ -117,6 +123,8 @@ function sync(state) {
   if (next !== key) {
     key = next; role = state && state.draw && state.draw.role || null;
     yaw = 0; pitch = 0; gesture = null; motion = null; releaseTextures(); ratio = 0;
+    deviceTiltActive = false; lastParallaxActive = false;
+    parallaxRenderer.release();
     if(holo) {holoCard.reset(holo);material.release();}
   }
 }
@@ -136,6 +144,7 @@ function settle(target) {
 function begin(x, y) {
   if(holo) {
     if(!holoEnabled || motion || !follow(x,y)) return false;
+    deviceTiltActive = false;
     gesture={exited:false};return true;
   }
   sample(animation.now());
@@ -163,25 +172,61 @@ function end(cancelled, tapped) {
 }
 function flip() {
   if (!role || gesture || motion) return;
+  deviceTiltActive = false;
   if(holo) holoCard.release(holo);
   settle(Math.round(yaw / PI) * PI + PI);
 }
 function cancel() {
+  deviceTiltActive = false;
   if(holo) holoCard.reset(holo);
   gesture = null; motion = null;
   yaw = Math.round(yaw / PI) * PI % (2 * PI); pitch = 0;
 }
 function reset() {
   key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;
-  releaseTextures();ratio=0;bounds=null;holoEnabled=false;
+  deviceTiltActive=false;lastParallaxActive=false;
+  releaseTextures();parallaxRenderer.release();ratio=0;bounds=null;holoEnabled=false;
   if(holo) {holoCard.reset(holo);material.release();}
+}
+function setTilt(nx, ny) {
+  if (!holo || !holoEnabled || gesture || motion || Math.cos(yaw) < 0) return false;
+  if (!role || !parallaxCard.hasRole(role)) return false;
+  deviceTiltActive = true;
+  return holoCard.setTarget(holo, nx, ny);
+}
+function clearTilt() {
+  if (!deviceTiltActive) return false;
+  deviceTiltActive = false;
+  if (holo && !gesture) return holoCard.release(holo);
+  return false;
+}
+function parallaxInput(back) {
+  if (back || !role || !parallaxCard.hasRole(role)) return {active:false, nx:0, ny:0};
+  if (holo) {
+    if (!holoEnabled || motion) return {active:false, nx:0, ny:0};
+    return {active:true, nx:holo.nx, ny:holo.ny};
+  }
+  if (motion) return {active:false, nx:0, ny:0};
+  var cy = Math.cos(yaw);
+  if (cy <= 0.15) return {active:false, nx:0, ny:0};
+  return {
+    active: true,
+    nx: Math.max(-1, Math.min(1, Math.sin(yaw) * 1.35)),
+    ny: Math.max(-1, Math.min(1, -Math.sin(pitch) * 1.35)),
+  };
 }
 function snapshot() {
   sample(animation.now());
-  return {yaw:yaw, pitch:pitch, back:Math.cos(yaw) < 0, busy:Boolean(motion || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
+  var isBack = Math.cos(yaw) < 0;
+  var pReady = Boolean(role && role.id && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id));
+  var pIn = parallaxInput(isBack);
+  var pOff = parallaxCard.computeOffsets(pIn.active ? pIn.nx : 0, pIn.active ? pIn.ny : 0, bounds ? bounds.w : TW, bounds ? bounds.h : TH);
+  return {yaw:yaw, pitch:pitch, back:isBack, busy:Boolean(motion || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
     holo:holo ? {enabled:holoEnabled,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
       glareX:holo.glareX,glareY:holo.glareY,holoOpacity:holo.holoOpacity,holoAngle:holo.holoAngle,
-      quality:holo.quality,active:holo.target.active} : null};
+      quality:holo.quality,active:holo.target.active} : null,
+    parallax:parallaxCard.hasRole(role) ? {ready:pReady,active:Boolean(pReady && pIn.active),
+      nx:pOff.nx,ny:pOff.ny,bgX:pOff.bgX,bgY:pOff.bgY,fgX:pOff.fgX,fgY:pOff.fgY,frameX:pOff.frameX,frameY:pOff.frameY} : null};
 }
 function rect(vp) {
   var h = Math.max(150, Math.min(TH, layout.contentH(vp) - 104));
@@ -312,12 +357,19 @@ function edgeOrnament(c, x0, y0, x1, y1) {
     }
   }
 }
-function paintFace(back) {
+function paintFace(back, parallaxLayers, parX, parY) {
   var c = draw.getCtx();
   if (!back) {
-    cardface.paint(0,0,TW,TH,18,role,{emojiSize:80,nameSize:32,tagline:false,
-      border:'rgba(237,220,171,.65)',borderWidth:1.2});
-    draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
+    var paintedParallax = parallaxLayers && parallaxCard.paint(
+      0, 0, TW, TH, 18, role, parallaxLayers, parX || 0, parY || 0,
+      {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true},
+      parallaxRenderer.glowCanvasFor(role, parallaxLayers)
+    );
+    if (!paintedParallax) {
+      cardface.paint(0,0,TW,TH,18,role,{emojiSize:80,nameSize:32,tagline:false,
+        border:'rgba(237,220,171,.65)',borderWidth:1.2});
+      draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
+    }
   } else {
     draw.fillGradientRect(0,0,TW,TH,['#f8f4e9','#eee7d8'],155,18);
     draw.strokeRoundRect(.7,.7,TW-1.4,TH-1.4,18,'rgba(92,71,38,.36)',1);
@@ -501,9 +553,21 @@ function render(vp,state,opts) {
       c.fillStyle=side<10?sideLight:sideDark;c.fill();
     }
   }
-  var image=surface(back);
+  var parallaxLayers = !back ? parallaxCard.layersFor(role) : null;
+  var pIn = parallaxInput(back);
+  var useParallax = Boolean(parallaxLayers);
+  if (useParallax !== lastParallaxActive) {
+    lastParallaxActive = useParallax;
+    if (material) material.release();
+  }
+  var parX = pIn.active ? pIn.nx : 0;
+  var parY = pIn.active ? pIn.ny : 0;
+  var image = useParallax
+    ? parallaxRenderer.surface(role, parallaxLayers, parX, parY,
+        {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true})
+    : surface(back);
   var showingHolo=holoEnabled && !back && !motion;
-  if(showingHolo) image=material.surface(image,holo);
+  if(showingHolo && image) image=material.surface(image,holo);
   if (image && typeof c.transform === 'function') {
     // Rounded corners are projected with the face, including at steep angles.
     path(c,outline);c.clip();
@@ -533,7 +597,7 @@ function render(vp,state,opts) {
   } else {
     // Old Canvas implementations still show both sides and a compressed flip.
     c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(cy))*r.w/TW,cx*r.h/TH);
-    c.translate(-TW/2,-TH/2);paintFace(back);
+    c.translate(-TW/2,-TH/2);paintFace(back, parallaxLayers, parX, parY);
     if(holoEnabled && !back) draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
   }
   c.restore();
@@ -574,7 +638,7 @@ function render(vp,state,opts) {
   return {zones:[{id:options.zoneId || 'today-card',rect:{x:minX-10,y:minY-10,w:maxX-minX+20,h:maxY-minY+20}}],
     contentH:layout.contentH(vp)};
 }
-return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,TURN_MS:TURN_MS};
+return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,setTilt:setTilt,clearTilt:clearTilt,TURN_MS:TURN_MS};
 
 }
 module.exports=createViewer({holo:true,backLabel:'今天这位',showTodayLine:true});

@@ -91,7 +91,10 @@ function syncPag() {
   syncTearPag(st, kind);
   if (st.tab !== "today" || st.status !== "ready") { pagReveal.release(); return; }
   if (kind === "reveal" && st.draw) {
-    if (st.draw.role && st.draw.role.id && typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
+    if (st.draw.role && st.draw.role.id) {
+      if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
+      if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.draw.role.id);
+    }
     pagReveal.prepare(st.draw.role);
     return;
   }
@@ -101,6 +104,7 @@ function syncPag() {
       for (var i = 0; i < st.offer.length; i++) {
         if (st.offer[i].id === st.slot) {
           if (typeof assets.preloadRole === "function") assets.preloadRole(st.offer[i].id);
+          if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.offer[i].id);
           pagReveal.prepare(st.offer[i]);
           break;
         }
@@ -116,6 +120,10 @@ function syncRolePreload(st) {
   if (!st) return;
   if (st.tab === "today" && st.status === "ready" && st.draw && st.draw.role && st.draw.role.id) {
     if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
+    if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.draw.role.id);
+  }
+  if (st.selected && st.selected.id && st.selected.owned !== false) {
+    if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.selected.id);
   }
   if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
     var cards = st.collection.cards || [];
@@ -526,6 +534,9 @@ function onTouchStart(e) {
       if (target) armLongPress(target);
       requestFrame();
     }
+  } else if (store.stage() === "reveal" && packview.revealParallax && packview.revealParallax.begin(vp, store.state, p.x, p.y)) {
+    drag.revealParallax = true;
+    requestFrame();
   }
 }
 
@@ -593,6 +604,19 @@ function onTouchMove(e) {
     if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
       var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
       drag.card.move(cardPoint.x,cardPoint.y);
+      requestFrame();
+    }
+    return;
+  }
+  if (drag.revealParallax) {
+    if (store.stage() !== "reveal") {
+      if (packview.revealParallax) packview.revealParallax.cancel();
+      drag.revealParallax = false;
+      return;
+    }
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) drag.moved = true;
+    if (drag.moved && packview.revealParallax) {
+      packview.revealParallax.move(env.viewport(), store.state, p.x, p.y);
       requestFrame();
     }
     return;
@@ -681,8 +705,10 @@ function onTouchEnd(e) {
     store.stopRing(); // 取消触摸不视为甩动
     var wasTearing = tearDragging(store.state);
     var wasFlippingCancel = drag.flipping;
+    var wasRevealCancel = drag.revealParallax;
     if (drag.card) { drag.card.end(true); requestFrame(); }
     drag = null;
+    if (wasRevealCancel && packview.revealParallax) { packview.revealParallax.end(); requestFrame(); }
     if (wasFlippingCancel) { store.endFlipDrag(); requestFrame(); }
     if (wasTearing) { store.releaseTear(); requestFrame(); }
     return;
@@ -695,7 +721,12 @@ function onTouchEnd(e) {
   var tearing = tearDragging(store.state);
   var wasCard = drag.card;
   var wasFlipping = drag.flipping;
+  var wasRevealParallax = drag.revealParallax;
   drag = null;
+  if (wasRevealParallax && packview.revealParallax) {
+    packview.revealParallax.end();
+    requestFrame();
+  }
   if (wasRing) {
     if (wasDrag && wasTurned && !wasCard && !wasFlipping && !tearing) {
       store.releaseRing(Date.now(), packview.ringMotionReduced());
@@ -851,7 +882,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); roleVideo.close(); packview.leave(); todayCard.cancel(); calendarCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); calendarCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {
@@ -864,6 +895,26 @@ function boot() {
   }
   if(w && typeof w.onMouseMove==='function') w.onMouseMove(onMouseMove);
   if(w && typeof w.onMouseLeave==='function') w.onMouseLeave(onMouseLeave);
+  if (w && typeof w.onDeviceTilt === "function") {
+    w.onDeviceTilt(function (ev) {
+      if (!ev || drag || roleVideo.isActive()) return;
+      var st = store.state;
+      if (!st) return;
+      var nx = Number(ev.nx), ny = Number(ev.ny);
+      if (!isFinite(nx) || !isFinite(ny)) return;
+      if (store.stage() === "reveal" && st.draw && st.draw.role && typeof assets.hasParallax === "function" && assets.hasParallax(st.draw.role.id)) {
+        if (packview.revealParallax && packview.revealParallax.setTilt(nx, ny)) requestFrame();
+        return;
+      }
+      if (st.selected && st.selected.id && typeof assets.hasParallax === "function" && assets.hasParallax(st.selected.id)) {
+        if (typeof view.sheetHolo.setTilt === "function" && view.sheetHolo.setTilt(nx, ny)) requestFrame();
+        return;
+      }
+      if (todayCardActive(st) && st.draw && st.draw.role && typeof assets.hasParallax === "function" && assets.hasParallax(st.draw.role.id)) {
+        if (typeof todayCard.setTilt === "function" && todayCard.setTilt(nx, ny)) requestFrame();
+      }
+    });
+  }
   return runtime;
 }
 

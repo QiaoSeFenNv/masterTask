@@ -39,6 +39,15 @@ function loadModule(file, dependencies = {}, globals = {}) {
           "./assets.js": dependencies["./assets.js"],
         }, globals);
       }
+      if (!(name in dependencies) && name === "./parallax-card.js" && "./draw.js" in dependencies && "./assets.js" in dependencies) {
+        dependencies[name] = loadModule("game/js/parallax-card.js", {
+          "./env.js": dependencies["./env.js"] || { getWx: () => null, size: () => ({ width: 375, height: 812, pixelRatio: 1 }) },
+          "./draw.js": dependencies["./draw.js"],
+          "./theme.js": dependencies["./theme.js"] || { frame: "rgba(255,255,255,0.2)" },
+          "./animation.js": dependencies["./animation.js"] || animation,
+          "./assets.js": dependencies["./assets.js"],
+        }, globals);
+      }
       assert.ok(name in dependencies, "unexpected dependency: " + name);
       return dependencies[name];
     },

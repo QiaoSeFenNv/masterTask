@@ -1,6 +1,6 @@
 /** The small wx surface used by the existing Canvas game, backed by browser APIs. */
 export function installWechatBridge({canvas, surface, api, modal}) {
-  const events = {start: [], move: [], end: [], hide: [], show: [], hover: [], leave: []};
+  const events = {start: [], move: [], end: [], hide: [], show: [], hover: [], leave: [], tilt: []};
   const transientStorage = new Map();
   let mainCreated = false;
   let activePointer = null;
@@ -95,6 +95,14 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     globalTarget.addEventListener('pointercancel', event => finish(event, true));
     globalTarget.addEventListener('mousemove', handleMouseMove);
     globalTarget.addEventListener('mouseup', handleMouseUp);
+    globalTarget.addEventListener('deviceorientation', event => {
+      if (!events.tilt.length || document.hidden || activePointer !== null) return;
+      if (typeof event.gamma !== 'number' || typeof event.beta !== 'number') return;
+      if (!isFinite(event.gamma) || !isFinite(event.beta)) return;
+      const nx = Math.max(-1, Math.min(1, event.gamma / 25));
+      const ny = Math.max(-1, Math.min(1, (event.beta - 45) / 25));
+      emit('tilt', {nx, ny});
+    }, {passive: true});
   }
   canvas.addEventListener('wheel', event => {
     if (activePointer !== null) return;
@@ -471,6 +479,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     onTouchEnd(callback) { events.end.push(callback); },
     onMouseMove(callback) { events.hover.push(callback); },
     onMouseLeave(callback) { events.leave.push(callback); },
+    onDeviceTilt(callback) { events.tilt.push(callback); },
     onHide(callback) { events.hide.push(callback); },
     onShow(callback) { events.show.push(callback); },
     showModal(options) { modal(options); },

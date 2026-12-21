@@ -12,6 +12,7 @@ var todayCard = require("./today-card.js");
 var cardface = require("./cardface.js");
 var cardback = require("./cardback.js");
 var holoCard = require("./holo-card.js");
+var parallaxCard = require("./parallax-card.js");
 var roleArt = require("./role-art.js");
 var assets = require("./assets.js");
 var glass = require("./glass.js");
@@ -342,6 +343,9 @@ function renderCollection(vp, state) {
 var SHEET_CARD_W = 200, SHEET_CARD_H = 300;
 var sheetHolo = holoCard.createHoloState();
 var sheetMaterial = holoCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H});
+var sheetParallax = parallaxCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H, radius: 18});
+var sheetDeviceTilt = false;
+var sheetParallaxActive = false;
 var sheetRoleKey = "";
 var sheetFace = null;
 var sheetFaceKey = "";
@@ -497,6 +501,8 @@ function sheetSettle(target) {
 
 function sheetFlip() {
   if (sheetMotion) return;
+  sheetDeviceTilt = false;
+  holoCard.release(sheetHolo);
   sheetSettle(Math.round(sheetYaw / Math.PI) * Math.PI + Math.PI);
 }
 
@@ -528,6 +534,7 @@ var sheetHoloController = {
     if (sheetMotion) return false;
     var p = sheetHoloPoint(x, y);
     if (!p) return false;
+    sheetDeviceTilt = false;
     sheetGesture = {active: true};
     holoCard.setTarget(sheetHolo, p.nx, p.ny);
     return true;
@@ -546,6 +553,7 @@ var sheetHoloController = {
   },
   flip: sheetFlip,
   cancel: function () {
+    sheetDeviceTilt = false;
     sheetGesture = null;
     holoCard.reset(sheetHolo);
     sheetYaw = Math.round(sheetYaw / Math.PI) * Math.PI % (2 * Math.PI);
@@ -561,20 +569,43 @@ var sheetHoloController = {
     if (sheetGesture) return false;
     return holoCard.release(sheetHolo);
   },
+  setTilt: function (nx, ny) {
+    if (sheetGesture || sheetMotion || Math.cos(sheetYaw) < 0 || roleVideo.isActive()) return false;
+    if (!sheetRoleKey || !parallaxCard.hasRole({id: sheetRoleKey})) return false;
+    sheetDeviceTilt = true;
+    return holoCard.setTarget(sheetHolo, nx, ny);
+  },
+  clearTilt: function () {
+    if (!sheetDeviceTilt) return false;
+    sheetDeviceTilt = false;
+    if (!sheetGesture) return holoCard.release(sheetHolo);
+    return false;
+  },
   active: function (state) {
     return Boolean(state && state.selected && state.selected.id);
   },
   rect: sheetCardRectNow,
   snapshot: function () {
+    var isBack = Math.cos(sheetYaw) < 0;
+    var hasPar = Boolean(sheetRoleKey && parallaxCard.hasRole({id: sheetRoleKey}));
+    var pReady = Boolean(hasPar && typeof assets.peekParallax === "function" && assets.peekParallax(sheetRoleKey));
+    var pActive = Boolean(pReady && !isBack && !sheetMotion && !roleVideo.isActive());
+    var r = sheetCardRectNow();
+    var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
       holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active,
       dragging: Boolean(sheetGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion),
-      back: Math.cos(sheetYaw) < 0, yaw: sheetYaw, flipping: Boolean(sheetMotion)};
+      back: isBack, yaw: sheetYaw, flipping: Boolean(sheetMotion),
+      parallax: hasPar ? {ready: pReady, active: pActive, nx: pOff.nx, ny: pOff.ny,
+        bgX: pOff.bgX, bgY: pOff.bgY, fgX: pOff.fgX, fgY: pOff.fgY, frameX: pOff.frameX, frameY: pOff.frameY} : null};
   },
   reset: function () {
+    sheetDeviceTilt = false;
+    sheetParallaxActive = false;
     sheetGesture = null;
     holoCard.reset(sheetHolo);
     sheetMaterial.release();
+    sheetParallax.release();
     sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
     sheetYaw = 0; sheetMotion = null;
     sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0;
@@ -582,7 +613,12 @@ var sheetHoloController = {
 };
 
 var sheetCache = null;
-assets.onLoad(function () { if (sheetCache) sheetCache.key = ""; sheetFace = null; sheetBack = null; });
+assets.onLoad(function () {
+  if (sheetCache) sheetCache.key = "";
+  sheetFace = null;
+  sheetBack = null;
+  if (sheetRoleKey) sheetMaterial.release();
+});
 
 function clearSheetCache() {
   if (sheetCache && sheetCache.img) {
@@ -748,7 +784,20 @@ function paintSheetCard(vp, sel) {
   var c = draw.getCtx();
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
-  var side = back ? sheetBackCanvas(sel) : sheetFaceCanvas(sel);
+  var parallaxLayers = !back ? parallaxCard.layersFor(sel) : null;
+  var useParallax = Boolean(parallaxLayers);
+  if (useParallax !== sheetParallaxActive) {
+    sheetParallaxActive = useParallax;
+    sheetMaterial.release();
+  }
+  var pActive = useParallax && !sheetMotion && !roleVideo.isActive();
+  var parX = pActive ? sheetHolo.nx : 0;
+  var parY = pActive ? sheetHolo.ny : 0;
+  var side = back
+    ? sheetBackCanvas(sel)
+    : (useParallax
+      ? sheetParallax.surface(sel, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2})
+      : sheetFaceCanvas(sel));
   var drawn = false;
   if (side) {
     var img = side;
@@ -763,7 +812,13 @@ function paintSheetCard(vp, sel) {
   if (!drawn) {
     sheetDrawSquashed(c, card, squash, function (x, y) {
       if (back) sheetPaintBack(x, y, sel);
-      else cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+      else if (!parallaxLayers || !parallaxCard.paint(
+        x, y, card.w, card.h, 18, sel, parallaxLayers, parX, parY,
+        {border: "rgba(237,220,171,.65)", borderWidth: 1.2},
+        sheetParallax.glowCanvasFor(sel, parallaxLayers)
+      )) {
+        cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+      }
     });
   }
   return { id: "sheet-card", rect: card, radius: card.r };

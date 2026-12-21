@@ -94,6 +94,120 @@ function cardBack(x, y, w, h, r, series, alpha) {
 
 /** 卡面：角色立绘 + 渐变兜底 + 边框 */
 var cardFace = require("./cardface.js").paint;
+var parallaxCard = require("./parallax-card.js");
+
+var revealParallaxRenderer = parallaxCard.createRenderer({ width: 180, height: 270, radius: 16 });
+var revealPose = parallaxCard.createPose();
+var revealDragging = false;
+var revealRoleId = "";
+var revealAnimAt = 0;
+var revealLastRect = null;
+
+function paintParallaxOrFace(x, y, w, h, r, role, nx, ny, opts) {
+  var layers = parallaxCard.layersFor(role);
+  if (
+    layers &&
+    parallaxCard.paint(
+      x, y, w, h, r, role, layers, nx || 0, ny || 0, opts,
+      revealParallaxRenderer.glowCanvasFor(role, layers)
+    )
+  ) {
+    return true;
+  }
+  cardFace(x, y, w, h, r, role, opts);
+  return false;
+}
+
+function revealCardBox(vp) {
+  if (revealLastRect) return revealLastRect;
+  var target = revealLayout(vp, layout.contentTop(vp));
+  return { x: target.cx - target.w / 2, y: target.cy - target.h / 2, w: target.w, h: target.h };
+}
+
+function revealPoint(vp, state, x, y, clampToBox) {
+  if (!state || !state.draw || !state.draw.role || !state.anim || state.anim.kind !== "reveal") return null;
+  if (!parallaxCard.hasRole(state.draw.role)) return null;
+  var box = revealCardBox(vp);
+  if (!box || !box.w || !box.h) return null;
+  if (!clampToBox && (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h)) return null;
+  var nx = (x - (box.x + box.w / 2)) / (box.w / 2);
+  var ny = (y - (box.y + box.h / 2)) / (box.h / 2);
+  return { nx: Math.max(-1, Math.min(1, nx)), ny: Math.max(-1, Math.min(1, ny)) };
+}
+
+var revealParallax = {
+  begin: function (vp, state, x, y) {
+    var p = revealPoint(vp, state, x, y, false);
+    if (!p) return false;
+    revealDragging = true;
+    parallaxCard.setTarget(revealPose, p.nx, p.ny);
+    return true;
+  },
+  move: function (vp, state, x, y) {
+    if (!revealDragging) return false;
+    var p = revealPoint(vp, state, x, y, true);
+    if (!p) return false;
+    parallaxCard.setTarget(revealPose, p.nx, p.ny);
+    return true;
+  },
+  end: function () {
+    if (!revealDragging) return false;
+    revealDragging = false;
+    return parallaxCard.release(revealPose);
+  },
+  hover: function (vp, state, x, y) {
+    if (revealDragging) return false;
+    var p = revealPoint(vp, state, x, y, false);
+    if (!p) return parallaxCard.release(revealPose);
+    return parallaxCard.setTarget(revealPose, p.nx, p.ny);
+  },
+  leave: function () {
+    if (revealDragging) return false;
+    return parallaxCard.release(revealPose);
+  },
+  setTilt: function (nx, ny) {
+    if (revealDragging) return false;
+    return parallaxCard.setTilt(revealPose, nx, ny);
+  },
+  clearTilt: function () {
+    return parallaxCard.clearTilt(revealPose);
+  },
+  cancel: function () {
+    revealDragging = false;
+    parallaxCard.reset(revealPose);
+  },
+  reset: function () {
+    revealDragging = false;
+    revealRoleId = "";
+    revealAnimAt = 0;
+    revealLastRect = null;
+    parallaxCard.reset(revealPose);
+    revealParallaxRenderer.release();
+  },
+  busy: function () {
+    return parallaxCard.busy(revealPose);
+  },
+  snapshot: function () {
+    var w = revealLastRect ? revealLastRect.w : 180;
+    var h = revealLastRect ? revealLastRect.h : 270;
+    var ready = Boolean(revealRoleId && typeof assets.peekParallax === "function" && assets.peekParallax(revealRoleId));
+    var off = parallaxCard.computeOffsets(revealPose.nx, revealPose.ny, w, h);
+    return {
+      roleId: revealRoleId,
+      ready: ready,
+      dragging: revealDragging,
+      active: Boolean(revealPose.active || revealPose.tiltActive),
+      nx: off.nx,
+      ny: off.ny,
+      bgX: off.bgX,
+      bgY: off.bgY,
+      fgX: off.fgX,
+      fgY: off.fgY,
+      frameX: off.frameX,
+      frameY: off.frameY,
+    };
+  },
+};
 
 /* ---------------- 阶段一：卡包展示 ---------------- */
 
@@ -2521,7 +2635,8 @@ function renderRing(vp, state, anim) {
       if (p < 0.5) {
         cardBack(-cw / 2, -ch / 2, cw, ch, 14, s, 1);
       } else {
-        cardFace(-cw / 2, -ch / 2, cw, ch, 14, role, {
+        var flipNx = reduced ? 0 : Math.sin(p * Math.PI) * 0.65;
+        paintParallaxOrFace(-cw / 2, -ch / 2, cw, ch, 14, role, flipNx, 0, {
           scale: slot.scale,
           border: theme.gold,
           borderWidth: 2,
@@ -2728,8 +2843,11 @@ function renderTop(vp, state, anim) {
     c.translate(pose.x, pose.y);
     if (pose.tilt) c.rotate(pose.tilt);
     c.scale(pose.w / target.w, pose.h / target.h);
+    var topP = animation.progress(anim.at, pack.TOP_MS, flightTime);
+    var topNx = reduced ? 0 : Math.max(-0.7, Math.min(0.7, (pose.tilt || 0) * 20));
+    var topNy = reduced ? 0 : -Math.sin(Math.PI * topP) * 0.28;
     // 与揭晓页共用卡面排版规格，交接零字号/描边跳变。
-    cardFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, {
+    paintParallaxOrFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, topNx, topNy, {
       emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
     });
     c.restore();
@@ -2794,6 +2912,16 @@ function renderReveal(vp, state, anim) {
   var titleIn = animation.tween(0, 1, anim.at, 220, "outCubic");
   var rect = { x: x - w / 2, y: y - h / 2, w: w, h: h, r: 16 };
   var accent = role.accent || theme.gold;
+  var roleId = role && role.id ? role.id : "";
+  if (roleId !== revealRoleId || (anim.at || 0) !== revealAnimAt) {
+    revealRoleId = roleId;
+    revealAnimAt = anim.at || 0;
+    revealDragging = false;
+    parallaxCard.reset(revealPose);
+  }
+  revealLastRect = rect;
+  var reduced = packMotion.reduced();
+  parallaxCard.update(revealPose, now(), parallaxCard.hasRole(role), reduced);
 
   c.save();
   c.beginPath();
@@ -2802,13 +2930,25 @@ function renderReveal(vp, state, anim) {
   c.globalAlpha *= fade;
   c.fillStyle = theme.bg;
   c.fillRect(0, 0, W, layout.contentBottom(vp));
-  var pagPainted = pagReveal.paint(c, anim, role, { x: x, y: y, w: w, h: h }, animation.progress(anim.at, pack.REVEAL_MS));
+  var revealLayers = parallaxCard.layersFor(role);
+  var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: x, y: y, w: w, h: h }, animation.progress(anim.at, pack.REVEAL_MS));
   if (!pagPainted) {
     effects.halo(rect, accent, animation.tween(0, 1, anim.at, 300));
+    var parX = 0, parY = 0;
+    if (revealLayers) {
+      if (revealPose.active || revealPose.returning || revealPose.tiltActive || Math.abs(revealPose.nx) > 0.001 || Math.abs(revealPose.ny) > 0.001) {
+        parX = revealPose.nx;
+        parY = revealPose.ny;
+      } else if (!reduced) {
+        var rp = animation.progress(anim.at, pack.REVEAL_MS);
+        parX = Math.sin(rp * Math.PI * 1.6) * (1 - rp) * 0.55;
+        parY = -Math.sin(rp * Math.PI) * (1 - rp) * 0.22;
+      }
+    }
     c.save();
     c.translate(x, y);
     c.scale(w / width, h / height);
-    cardFace(-width / 2, -height / 2, width, height, 16, role, {
+    paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, parX, parY, {
       emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
     });
     c.restore();
@@ -2877,7 +3017,7 @@ function busy(state) {
     return Boolean(anim.doneAt) && now() - anim.doneAt < Math.max(pack.TEAR_FINISH_MS, TEAR_STRIP_FLY_MS);
   }
   if (anim.kind === "tearFinish") return now() - anim.doneAt < Math.max(anim.finishMs || 0, TEAR_STRIP_FLY_MS);
-  if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS;
+  if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS || revealParallax.busy();
   if (anim.kind === "ring") {
     // 滑行中要出帧推进惯性；刚打开减弱动效时也要出帧让 store 清理残余速度。
     if (state.ringMotion && state.ringMotion.sliding) return true;
@@ -2937,6 +3077,10 @@ function pointOf(vp, state, roleId) {
 
 function hover(vp,state,x,y) {
   packMotion.leave();
+  if(state.tab==="today" && state.draw && state.anim && state.anim.kind==="reveal") {
+    return revealParallax.hover(vp,state,x,y);
+  }
+  revealParallax.leave();
   if(state.tab!=="today" || state.draw || !state.anim) return false;
   var kind=state.anim.kind,rect,id;
   if(kind==="pack") {
@@ -2945,10 +3089,19 @@ function hover(vp,state,x,y) {
   if(rect&&x>=rect.x&&x<=rect.x+rect.w&&y>=rect.y&&y<=rect.y+rect.h) packMotion.move(id,x,y,rect);
   return kind==="pack" || kind==="tear";
 }
+function leave() {
+  packMotion.leave();
+  revealParallax.leave();
+}
+function resetMotion() {
+  packMotion.reset();
+  revealParallax.reset();
+}
 module.exports = {
   hover:hover,
-  leave:packMotion.leave,
-  resetMotion:packMotion.reset,
+  leave:leave,
+  resetMotion:resetMotion,
+  revealParallax:revealParallax,
   render: render,
   busy: busy,
   hitRing: hitRing,

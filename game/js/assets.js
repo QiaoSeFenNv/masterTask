@@ -52,6 +52,17 @@ var REMOTE_FILES = {
   "role:psycheeros": "greek-psyche-eros.jpg",
 };
 
+// 2.5D 三层视差远端图层（仅按需在卡面展示态加载，未加载完或任一层失败回退静态整图）。
+var PARALLAX_ROLES = (config && config.PARALLAX_FILES) || {
+  psycheeros: {
+    bg: "parallax/bg-window.jpg",
+    fg: "parallax/fg-people.webp",
+    frame: "parallax/frame.webp",
+  },
+};
+var PARALLAX_LAYERS = ["bg", "fg", "frame"];
+var parallaxCache = {};
+
 // Single pool: all Greek test characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
@@ -64,6 +75,18 @@ Object.keys(SCENE_ROLES).forEach(function (scene) {
 function sourceOf(key) {
   if (Object.prototype.hasOwnProperty.call(REMOTE_FILES, key)) {
     return config.cardUrl(REMOTE_FILES[key]);
+  }
+  if (key && key.indexOf("parallax:") === 0) {
+    var parts = key.split(":");
+    var roleId = parts[1];
+    var layer = parts[2];
+    if (roleId && layer && Object.prototype.hasOwnProperty.call(PARALLAX_ROLES, roleId)) {
+      var spec = PARALLAX_ROLES[roleId];
+      if (spec && Object.prototype.hasOwnProperty.call(spec, layer)) {
+        return config.cardUrl(spec[layer]);
+      }
+    }
+    return "";
   }
   if (Object.prototype.hasOwnProperty.call(FILES, key)) {
     return BASE + FILES[key];
@@ -225,6 +248,54 @@ function preloadRole(roleId) {
   var key = "role:" + roleId;
   if (hasAsset(key)) load(key);
   return get(key);
+}
+
+/** Whether a role has 2.5D 3-layer parallax artwork configured. */
+function hasParallax(roleId) {
+  return Boolean(roleId && Object.prototype.hasOwnProperty.call(PARALLAX_ROLES, roleId));
+}
+
+/** Return the 3 loaded parallax layers only if every layer succeeded (pure read). */
+function peekParallax(roleId) {
+  if (!hasParallax(roleId)) return null;
+  if (parallaxCache[roleId]) return parallaxCache[roleId];
+  var bgImg = get("parallax:" + roleId + ":bg");
+  var fgImg = get("parallax:" + roleId + ":fg");
+  var frameImg = get("parallax:" + roleId + ":frame");
+  if (!bgImg || !fgImg || !frameImg) return null;
+  parallaxCache[roleId] = { bg: bgImg, fg: fgImg, frame: frameImg };
+  return parallaxCache[roleId];
+}
+
+/** Trigger lazy loading of all 3 parallax layers for a supported role without retry storms. */
+function preloadParallax(roleId) {
+  if (!hasParallax(roleId)) return null;
+  for (var i = 0; i < PARALLAX_LAYERS.length; i++) {
+    load("parallax:" + roleId + ":" + PARALLAX_LAYERS[i]);
+  }
+  return peekParallax(roleId);
+}
+
+/** Request 3-layer parallax assets; returns { bg, fg, frame } only when all 3 are ready, else null. */
+function parallax(roleId) {
+  return preloadParallax(roleId);
+}
+
+/** Diagnostic state of a role's parallax layers: "none" | "idle" | "loading" | "ready" | "failed". */
+function parallaxState(roleId) {
+  if (!hasParallax(roleId)) return "none";
+  var okCount = 0;
+  var loadingCount = 0;
+  for (var i = 0; i < PARALLAX_LAYERS.length; i++) {
+    var e = table["parallax:" + roleId + ":" + PARALLAX_LAYERS[i]];
+    if (!e) continue;
+    if (e.state === "fail") return "failed";
+    if (e.state === "ok") okCount++;
+    else if (e.state === "loading") loadingCount++;
+  }
+  if (okCount === PARALLAX_LAYERS.length) return "ready";
+  if (loadingCount > 0 || okCount > 0) return "loading";
+  return "idle";
 }
 
 function onRolePreloadSettled() {
@@ -389,6 +460,12 @@ module.exports = {
   role: role,
   peekRole: peekRole,
   preloadRole: preloadRole,
+  hasParallax: hasParallax,
+  peekParallax: peekParallax,
+  preloadParallax: preloadParallax,
+  parallax: parallax,
+  parallaxState: parallaxState,
+  PARALLAX_ROLES: PARALLAX_ROLES,
   preloadRoles: preloadRoles,
   cancelPreloadRoles: cancelPreloadRoles,
   PRELOAD_CONCURRENCY: PRELOAD_CONCURRENCY,
