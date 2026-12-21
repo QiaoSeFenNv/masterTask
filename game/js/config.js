@@ -13,26 +13,10 @@ var VIDEO_BASE_URL = 'https://roles-api.keyseek.online/videos/';
 var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 
 var CARD_FILES = {
-  cover: 'cover.jpg',
+  cover: 'greek-psyche-eros.jpg',
   cardBack: 'card-back.jpg',
-  alice: 'alice.jpg',
-  snowwhite: 'snowwhite.jpg',
-  thumbelina: 'thumbelina.jpg',
-  sleepingbeauty: 'sleepingbeauty.jpg',
-  cinderella: 'cinderella.jpg',
-  peaprincess: 'fairytale-peaprincess.jpg',
-  redhood: 'fairytale-redhood.jpg',
-  mermaid: 'fairytale-mermaid.jpg',
-  swan: 'fairytale-swan.jpg',
-  rosequeen: 'fairytale-rosequeen.jpg',
-  wolf: 'fairytale-wolf.jpg',
-  seawitch: 'fairytale-seawitch.jpg',
-  evilqueen: 'fairytale-evilqueen.jpg',
-  stepmother: 'fairytale-stepmother.jpg',
-  darkfairy: 'fairytale-darkfairy.jpg',
-  towerwitch: 'fairytale-towerwitch.jpg',
-  bluebeard: 'fairytale-bluebeard.jpg',
-  snowqueen: 'fairytale-snowqueen.jpg',
+  athena: 'greek-athena.jpg',
+  psycheeros: 'greek-psyche-eros.jpg',
 };
 
 function baseUrl() {

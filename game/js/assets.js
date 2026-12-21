@@ -38,31 +38,21 @@ PACK_IDS.forEach(function (id) {
 FILES["bg:light"] = "bg-light.jpg";
 FILES["foil:shared"] = "packet-foil-deep.png";
 
-// 童话弹正反派 18 位角色立绘（主角 9 + 反派 9）；缺失立绘不发 404 请求。
+// 希腊弹测试 2 位角色立绘；缺失立绘不发 404 请求。
 var ROLE_IDS = [
-  "alice", "snowwhite", "thumbelina", "sleepingbeauty", "cinderella",
-  "peaprincess", "redhood", "mermaid", "swan",
-  "rosequeen", "wolf", "seawitch", "evilqueen", "stepmother",
-  "darkfairy", "towerwitch", "bluebeard", "snowqueen",
+  "athena",
+  "psycheeros",
 ];
 
-// 远端托管卡包封面、共享卡背与 18 张角色立绘文件名（托管于 config.CARD_BASE_URL）。
-var LEGACY_ROLE_FILES = {
-  alice: "alice.jpg",
-  snowwhite: "snowwhite.jpg",
-  thumbelina: "thumbelina.jpg",
-  sleepingbeauty: "sleepingbeauty.jpg",
-  cinderella: "cinderella.jpg",
-};
+// 远端托管卡包封面（双人图）、共享卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
 var REMOTE_FILES = {
-  "pack:joy": "cover.jpg",
+  "pack:joy": "greek-psyche-eros.jpg",
   "cardback:shared": "card-back.jpg",
+  "role:athena": "greek-athena.jpg",
+  "role:psycheeros": "greek-psyche-eros.jpg",
 };
-ROLE_IDS.forEach(function (id) {
-  REMOTE_FILES["role:" + id] = LEGACY_ROLE_FILES[id] || ("fairytale-" + id + ".jpg");
-});
 
-// Single pool: all 18 fairytale characters fall back to the joy backdrop, regardless of pack.
+// Single pool: all Greek test characters fall back to the joy backdrop, regardless of pack.
 var ROLE_SCENES = {};
 var SCENE_ROLES = {
   joy: ROLE_IDS.slice()
@@ -185,14 +175,14 @@ function get(key) {
   return e && e.state === "ok" ? e.img : null;
 }
 
-/** 卡包外表（2:3 竖图，远端 cover.jpg） */
+/** 卡包外表（9:16 竖图，远端 greek-psyche-eros.jpg） */
 function pack(seriesId) {
   var key = "pack:" + seriesId;
   if (hasAsset(key)) load(key);
   return get(key);
 }
 
-/** 共享童话弹卡背（2:3 竖图，远端 CARD_BASE_URL/card-back.jpg）；加载中或失败返回 null 退回渐变占位。 */
+/** 共享卡背（2:3 竖图，远端 CARD_BASE_URL/card-back.jpg）；加载中或失败返回 null 退回渐变占位。 */
 function cardBack() {
   var key = "cardback:shared";
   if (!hasAsset(key)) return null;

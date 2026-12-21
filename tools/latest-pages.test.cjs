@@ -44,7 +44,7 @@ test('Foil textures are registered locally and lazy, with remote cover preloaded
  const requests=[];env.setWx({createImage:()=>{const image={width:64,height:64};Object.defineProperty(image,'src',{set(src){requests.push({image,src});}});return image;}});
  delete require.cache[require.resolve('../game/js/assets.js')];const assets=require('../game/js/assets.js');assets.preload();
  assert.equal(requests.length,2);
- assert.equal(requests[0].src,'https://roles-api.keyseek.online/cards/cover.jpg');
+ assert.equal(requests[0].src,'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
  assert.equal(requests[1].src,'assets/bg-light.jpg');
  assert.equal(assets.foil('joy'),null);assert.equal(requests.length,3);
  assert.equal(requests[2].src,'assets/packet-foil-deep.png');

@@ -17,6 +17,7 @@ var state = {
   draw: null, // normalized by layout.normalizeDraw，落定后才有
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
   picked: [], // 已点开的 roleId，最多 1 个
+  pickedIndex: -1, // 已点开的环槽位索引（小卡池含重复 id 时只翻这一槽）
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
   ringSpin: 0, // 环角度，单位为弧度
   ringMotion: null, // 仅记录玩家拖动产生的速度
@@ -93,6 +94,7 @@ function loadToday() {
       var rawOffer = state.draw ? [] : res.offer || [];
       state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
       state.picked = [];
+      state.pickedIndex = -1;
       state.pickedAt = {};
       stopRing();
       state.ringSpin = 0;
@@ -471,13 +473,26 @@ function tickRing(tms, reduced) {
 // RING_MOTION_END
 
 /** 环里点一张：翻开的这张就是本次抽取，失败后点它可重试 */
-function flipCard(roleId) {
+function flipCard(roleId, slotIndex) {
   stopRing(); // 翻牌即停环，残余速度不串到下一阶段
   if (state.anim.kind !== "ring") return;
   if (state.shifting || state.draw) return;
-  if (!findOffer(roleId)) return;
+  var matchedIdx = -1;
+  if (typeof slotIndex === "number" && slotIndex >= 0 && slotIndex < state.offer.length &&
+      state.offer[slotIndex] && state.offer[slotIndex].id === roleId) {
+    matchedIdx = slotIndex;
+  } else {
+    for (var i = 0; i < state.offer.length; i++) {
+      if (state.offer[i] && state.offer[i].id === roleId) {
+        matchedIdx = i;
+        break;
+      }
+    }
+  }
+  if (matchedIdx < 0) return;
   if (state.picked.indexOf(roleId) >= 0) {
-    // 已翻开的牌重试：保留翻面时间，不重复播放翻牌音效。
+    // 已翻开的牌重试：保留翻面时间与原槽位，不重复播放翻牌音效。
+    if (state.pickedIndex < 0) state.pickedIndex = matchedIdx;
     state.anim = { kind: "top", at: animation.now() + pack.FLIP_MS, series: state.anim.series };
     emit();
     return;
@@ -485,6 +500,7 @@ function flipCard(roleId) {
   if (state.picked.length >= 1) return;
   var now = animation.now();
   state.picked.push(roleId);
+  state.pickedIndex = matchedIdx;
   state.slot = roleId;
   state.pickedAt[roleId] = now;
   sfx.play("flip");
@@ -513,6 +529,7 @@ function confirmPick() {
       state.draw = layout.normalizeDraw(d);
       state.offer = [];
       state.picked = [];
+      state.pickedIndex = -1;
       state.pickedAt = {};
       stopRing();
       state.ringSpin = 0;

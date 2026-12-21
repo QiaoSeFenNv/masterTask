@@ -310,7 +310,7 @@ test('tear-textures card-back prefers remote cardBackImage without double text a
   const colors=stopsList.flatMap(g=>g.stops.map(s=>s[1]));
   assert.ok(colors.includes('#4e8cc9')&&colors.includes('#cce4f5'),'fallback uses sample-matched blue-cyan gradient');
   assert.ok(colors.includes('#fdf5e6'),'fallback uses sample-matched cream ribbon');
-  assert.deepEqual(ops.filter(op=>op[0]==='fillText').map(op=>op[1]),['童话弹']);
+  assert.deepEqual(ops.filter(op=>op[0]==='fillText').map(op=>op[1]),['希腊弹']);
 });
 
 

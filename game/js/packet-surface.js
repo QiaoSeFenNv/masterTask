@@ -203,17 +203,17 @@ function paint(c,image,rect,series,options) {
       c.fillRect(0,0,width,height);return;
     }
     var topY=height*.08,botY=height*.90,innerH=botY-topY;
-    var innerX=3.2,innerW=width-innerX*2;
+    var innerX=3.2,innerW=width-innerX*2,drawH=innerH+.6;
     if(iw*2!==ih){
-      var scale=Math.max(innerW/iw,innerH/ih),sw=innerW/scale,sh=innerH/scale;
-      c.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,innerX,topY-.3,innerW,innerH+.6);
+      // Cover-crop non-1:2 art (such as the 9:16 1152x2048 Greek two-character cover) with exact aspect ratio (zero stretching)
+      // and a slight upper bias so both faces stay cleanly framed below the top seal with zero overlay text on top.
+      var scale=Math.max(innerW/iw,drawH/ih),sw=innerW/scale,sh=drawH/scale;
+      c.drawImage(image,(iw-sw)/2,(ih-sh)*.35,sw,sh,innerX,topY-.3,innerW,drawH);
       return;
     }
-    // Fairytale 900x1800 cover embedded full-bleed inside the seals in one single pass:
-    // top emblem & "18张/包" sit snug below the top seal (y=22.24) and clear above SEAM (46.5),
-    // Alice / Red Riding Hood / Wolf stay uncropped, bottom title & ribbon sit clear above the bottom seal (y=250.2), zero duplicated text.
+    // 1:2 cover embedded full-bleed inside the seals in one single pass without text duplication.
     var sy=ih*(8/1800),sh=ih*(1776/1800);
-    c.drawImage(image,0,sy,iw,sh,innerX,topY-.3,innerW,innerH+.6);
+    c.drawImage(image,0,sy,iw,sh,innerX,topY-.3,innerW,drawH);
   }
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2+2.2,height*.56+6.5);c.scale(.72,1.06);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(14,40,64,.22)');shadow.addColorStop(.58,'rgba(20,52,80,.09)');shadow.addColorStop(1,'rgba(20,52,80,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
@@ -239,20 +239,20 @@ function paint(c,image,rect,series,options) {
     c.textAlign='center';c.textBaseline='middle';
     // Series header inside the back panel.
     c.font='500 5.6px '+sans;c.fillStyle='rgba(245,224,168,.88)';
-    c.fillText('童话弹 · 正反派',cx,81);
+    c.fillText('希腊弹 · 测试 2 张',cx,81);
     c.font='600 12px '+serif;c.fillStyle='rgba(255,250,240,.96)';
     c.fillText('每日角色',cx,96.5);
-    // Compact embossed gold diamond emblem dividing header and concise fairytale copy.
+    // Compact embossed gold diamond emblem dividing header and concise copy.
     var my=114,mr=6.8;
     c.strokeStyle='rgba(240,214,152,.42)';c.lineWidth=.7;
     c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
     c.fillStyle='rgba(248,228,174,.62)';star4(cx,my,2.6);
     c.beginPath();c.moveTo(24,my);c.lineTo(cx-mr*1.2,my);c.moveTo(cx+mr*1.2,my);c.lineTo(width-24,my);c.stroke();
-    // Concise human-voiced fairytale blurb.
+    // Concise human-voiced Greek test blurb.
     c.font='500 7.8px '+sans;c.fillStyle='rgba(255,250,240,.95)';
     c.fillText('今天先不当自己了',cx,136);
     c.font='400 6.2px '+sans;c.fillStyle='rgba(222,242,250,.88)';
-    c.fillText('9 位主角 · 9 位反派',cx,151);
+    c.fillText('雅典娜 · 普绪克与厄洛斯',cx,151);
     c.font='400 5.8px '+sans;c.fillStyle='rgba(202,232,244,.76)';
     c.fillText('撕开看看今天轮到谁',cx,164);
     // Lower concise specification block.
@@ -261,7 +261,7 @@ function paint(c,image,rect,series,options) {
     c.textAlign='left';c.font='400 5.6px '+sans;c.fillStyle='rgba(206,232,244,.74)';
     c.fillText('系列',23,192);c.fillText('抽取',23,205);
     c.textAlign='right';c.font='400 5.6px '+sans;c.fillStyle='rgba(255,248,232,.92)';
-    c.fillText('童话弹 · 18 位角色',width-23,192);c.fillText('随机 9 张成环翻 1',width-23,205);
+    c.fillText('希腊弹 · 测试 2 张',width-23,192);c.fillText('随机 9 张成环翻 1',width-23,205);
     c.strokeStyle='rgba(240,214,152,.24)';c.lineWidth=.6;
     c.beginPath();c.moveTo(22,215.5);c.lineTo(width-22,215.5);c.stroke();
     c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(248,228,176,.94)';
@@ -280,8 +280,8 @@ function paint(c,image,rect,series,options) {
     c.save();
     c.textAlign='center';c.textBaseline='middle';
     c.font='500 5.8px '+sans;c.fillStyle='rgba(255,248,230,.95)';
-    c.fillText('童话弹',29,notchY+.3);
-    c.fillText('18 张/包',width-29,notchY+.3);
+    c.fillText('希腊弹',29,notchY+.3);
+    c.fillText('测试 2 张',width-29,notchY+.3);
     c.restore();
     // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
     c.fillStyle='rgba(12,38,60,.36)';

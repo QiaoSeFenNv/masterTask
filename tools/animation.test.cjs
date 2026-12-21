@@ -1236,60 +1236,116 @@ test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
   assert.equal(store.state.anim.tiltAt, 0);
 });
 
-test("all 18 fairytale roles (9 heroes + 9 villains) have client-side reveal/today lines and 18->9 random ring pool works", async () => {
+test("Greek 2-card test pool has client-side reveal/today lines, fills 9 ring slots cleanly, handles duplicate ids on ring & old localStorage records safely", async () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
-  assert.equal(shared.roles.length, 18);
-  assert.equal(shared.roles.filter((r) => r.camp === "hero").length, 9);
-  assert.equal(shared.roles.filter((r) => r.camp === "villain").length, 9);
+  assert.equal(shared.roles.length, 2);
+  assert.deepEqual(shared.roles.map((r) => r.id), ["athena", "psycheeros"]);
+  assert.ok(shared.roles[0].name.includes("雅典娜·清醒"));
+  assert.ok(shared.roles[1].name.includes("普绪克与厄洛斯·心动"));
   for (const role of shared.roles) {
+    assert.ok(role.camp && role.emoji && role.accent && Array.isArray(role.gradient) && role.gradient.length >= 2, `metadata missing for ${role.id}`);
+    assert.ok(role.tagline && role.intro && role.trait, `copy missing for ${role.id}`);
     const reveal = roleLines.revealOf(role);
     const today = roleLines.todayOf(role);
     assert.ok(reveal && reveal.length >= 10, `missing reveal line for ${role.id}`);
     assert.ok(today && today.length >= 10, `missing today line for ${role.id}`);
     assert.equal(roleLines.revealOf(role.id), reveal);
     assert.equal(roleLines.todayOf(role.id), today);
+    assert.equal(roleLines.hasVideo(role), false);
+    assert.equal(roleLines.videoHintOf(role), "");
     assert.ok(Array.isArray(role.tasks) && role.tasks.length >= 4, `missing tasks for ${role.id}`);
   }
   assert.equal(roleLines.revealOf("unknown"), "");
   assert.equal(roleLines.todayOf(null), "");
 
-  // Preview mock API deals random 9 distinct cards from the 18-card pool and lets user draw 1.
+  // Preview mock API fills all 9 ring slots from the 2-card pool, allows drawing any slot,
+  // and keeps stats/calendar/collection safe when legacy localStorage contains removed roles.
   const { pathToFileURL } = require("node:url");
   const { createPreviewAPI } = await import(pathToFileURL(path.resolve(__dirname, "../web/preview-api.js")).href);
   const prevStorage = globalThis.localStorage;
   const prevLocation = globalThis.location;
   const kv = new Map();
+  // Seed legacy fairytale draw record from yesterday in localStorage.
+  kv.set("roles.web-preview.v1", JSON.stringify({
+    version: 1,
+    visitor: "legacy-visitor",
+    draws: {
+      "2026-12-01": {
+        date: "2026-12-01",
+        role: { id: "alice", name: "爱丽丝", emoji: "🐇", gradient: ["#9cd5f6", "#235c8a"], tagline: "legacy" },
+        tasks: [{ id: "al-1", tag: "拐弯", text: "legacy task" }],
+        checkins: [{ taskId: "al-1", done: true, note: "" }],
+        seed: "legacy-seed",
+      },
+    },
+    rounds: {},
+  }));
   globalThis.localStorage = { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => kv.set(k, String(v)) };
   globalThis.location = { href: "http://127.0.0.1/" };
   try {
     const preview = createPreviewAPI(shared.roles);
+    const legacyStats = preview.request("GET", "/api/stats");
+    assert.equal(legacyStats.statusCode, 200);
+    assert.deepEqual(legacyStats.data.data.collected, [], "legacy roles outside new pool are filtered cleanly without crashing");
+    const legacyCal = preview.request("GET", "/api/calendar?from=2026-12-01&to=2026-12-31");
+    assert.equal(legacyCal.statusCode, 200);
+    assert.equal(legacyCal.data.data.entries.length, 1);
+
     const todayRes = preview.request("GET", "/api/draw/today");
     assert.equal(todayRes.statusCode, 200);
     const offer = todayRes.data.data.offer;
-    assert.equal(offer.length, 9, "preview mock deals 9 cards out of 18 for the ring");
-    assert.equal(new Set(offer.map((r) => r.id)).size, 9, "all 9 ring cards are distinct");
-    const drawRes = preview.request("POST", "/api/draw", { roleId: offer[0].id });
-    assert.equal(drawRes.statusCode, 200);
-    assert.equal(drawRes.data.data.role.id, offer[0].id);
+    assert.equal(offer.length, 9, "preview mock fills all 9 ring slots from the 2-card pool");
+    assert.equal(new Set(offer.map((r) => r.id)).size, 2, "both Greek test cards appear on the 9-slot ring");
+    // Every single slot on the 9-card ring can be drawn cleanly without duplicate-id errors.
+    for (let slotIdx = 0; slotIdx < offer.length; slotIdx++) {
+      const slotDraw = preview.request("POST", "/api/draw", { roleId: offer[slotIdx].id });
+      assert.equal(slotDraw.statusCode, 200);
+      assert.equal(slotDraw.data.data.role.id, offer[slotIdx].id);
+      if (slotIdx < offer.length - 1) {
+        const redraw = preview.request("POST", "/api/draw/redraw");
+        assert.equal(redraw.statusCode, 200);
+      }
+    }
+    const afterStats = preview.request("GET", "/api/stats");
+    assert.equal(afterStats.statusCode, 200);
+    assert.equal(afterStats.data.data.collected.length, 1);
   } finally {
     globalThis.localStorage = prevStorage;
     globalThis.location = prevLocation;
   }
 
-  // Store caps server offers > 9 to 9 cards cleanly so the ring always renders 9 cards.
+  // Picking one slot on a 9-card ring with duplicate ids flips only that single slot, never all copies.
+  const offer9 = Array.from({ length: 9 }, (_, i) => shared.roles[i % 2]);
   const st = storeWith({
     get: (url) => {
-      if (url === "/api/draw/today") return Promise.resolve({ date: "2026-12-19", drawn: false, offer: shared.roles });
+      if (url === "/api/draw/today") return Promise.resolve({ date: "2026-12-21", drawn: false, offer: offer9 });
+      return Promise.resolve({ streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] });
+    },
+    post: (url, body) => Promise.resolve({ date: "2026-12-21", role: shared.roles.find((r) => r.id === body.roleId), tasks: [], checkins: [] }),
+  });
+  await st.loadToday();
+  assert.equal(st.state.offer.length, 9);
+  st.state.anim = { kind: "ring", at: BASE, series: "joy" };
+  animation.withTime(BASE + 100, () => st.flipCard(offer9[4].id, 4));
+  assert.equal(st.state.pickedIndex, 4);
+  assert.deepEqual(Array.from(st.state.picked), [offer9[4].id]);
+  assert.equal(st.state.anim.kind, "top");
+
+  // Store caps server offers > 9 to 9 cards cleanly so the ring always renders 9 cards.
+  const offer12 = Array.from({ length: 12 }, (_, i) => shared.roles[i % 2]);
+  const stCap = storeWith({
+    get: (url) => {
+      if (url === "/api/draw/today") return Promise.resolve({ date: "2026-12-21", drawn: false, offer: offer12 });
       return Promise.resolve({ streak: 0, totalDays: 0, totalTasks: 0, doneTasks: 0, completionRate: 0, collected: [] });
     },
     post: () => Promise.resolve({}),
   });
-  await st.loadToday();
-  assert.equal(st.state.offer.length, 9);
+  await stCap.loadToday();
+  assert.equal(stCap.state.offer.length, 9);
 });
 
-test("packet-surface paint stays self-contained, with full-bleed fairytale cover art and concise back copy", () => {
+test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art without stretching or face-blocking text, and renders Greek 2-card back copy", () => {
   const surface = require("../game/js/packet-surface.js");
   function makeCtx() {
     const ops = [], stack = [];
@@ -1305,18 +1361,19 @@ test("packet-surface paint stays self-contained, with full-bleed fairytale cover
   }
   const isolated = vm.runInNewContext("(" + surface.paint.toString() + ")");
   const front = makeCtx();
-  const image = { width: 900, height: 1800 };
+  const image = { width: 1152, height: 2048 };
   isolated(front.c, image, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false });
   assert.equal(front.c.globalAlpha, 1);
   const drawImages = front.ops.filter((op) => op[0] === "drawImage");
-  assert.equal(drawImages.length, 1, "single full-bleed drawImage embeds fairytale cover without text duplication");
+  assert.equal(drawImages.length, 1, "single cover-cropped drawImage embeds 9:16 Greek cover cleanly");
   const [, , csx, csy, csw, csh, cdx, cdy, cdw, cdh] = drawImages[0];
   assert.equal(csx, 0);
-  assert.equal(csw, 900);
-  assert.ok(csy >= 0 && csy <= 20 && csy + csh >= 1760 && csy + csh <= 1800);
+  assert.equal(csw, 1152);
+  assert.ok(Math.abs((csw / csh) - (cdw / cdh)) < 1e-6, "9:16 cover crop preserves exact aspect ratio with zero stretching");
+  assert.ok(csy >= 0 && csy <= 40 && csy + csh <= 2048, "upper-biased vertical crop keeps two-person faces well below top seal");
   assert.ok(cdx >= 2.5 && cdx <= 3.5 && cdx + cdw >= 135.5 && cdx + cdw <= 136.5);
   assert.ok(cdy <= 278 * 0.08 && cdy + cdh >= 278 * 0.90);
-  assert.ok(!front.ops.some(op => op[0] === "fillText"));
+  assert.ok(!front.ops.some(op => op[0] === "fillText"), "front cover draws zero text over faces");
   assert.ok(!front.ops.some(op => op[0] === "fillRect" && op[3] === 139 && op[4] > 28));
   assert.equal(front.ops.filter(op => op[0] === "fillRect" && op[4] === 1).length, 2);
   // Narrow crimped foil side heat-seals with vertical flutes, micro-serrated teeth, fold crease lines, and zero wide smooth gray vertical side bands.
@@ -1333,7 +1390,7 @@ test("packet-surface paint stays self-contained, with full-bleed fairytale cover
   assert.ok(mat.ops.filter((op) => op[0] === "stroke").length <= 5, "materialOnly avoids corner crease smudge strokes");
   assert.equal(mat.ops.filter((op) => op[0] === "scale" && op[1] >= 10 && op[2] >= 50).length, 0);
 
-  // Back paints fairytale blue-gold seal strip, warm-gold wax seal, and concise fairytale copy.
+  // Back paints blue-gold seal strip, warm-gold wax seal, and concise Greek 2-card test copy.
   const back = makeCtx();
   isolated(back.c, null, { x: 0, y: 0, w: 139, h: 278 }, pack.SERIES[0], { shadow: false, back: true });
   assert.equal(back.c.globalAlpha, 1);
@@ -1342,9 +1399,12 @@ test("packet-surface paint stays self-contained, with full-bleed fairytale cover
   const backTexts = back.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
   assert.ok(backTexts.includes("每日角色"));
   assert.ok(backTexts.includes("今天先不当自己了"));
-  assert.ok(backTexts.includes("9 位主角 · 9 位反派"));
+  assert.ok(backTexts.includes("雅典娜 · 普绪克与厄洛斯"));
+  assert.ok(backTexts.includes("希腊弹 · 测试 2 张"));
+  assert.ok(backTexts.includes("随机 9 张成环翻 1"));
   assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
-  assert.ok(backTexts.includes("童话弹") && backTexts.includes("18 张/包"));
+  assert.ok(backTexts.includes("希腊弹") && backTexts.includes("测试 2 张"));
+  assert.ok(!backTexts.some((t) => t.includes("童话弹") || t.includes("18")));
 
   // Directional studio foil lighting: top-left lit -> translucent center -> marine shadow + warm gold bounce, top seal brighter than bottom seal, hover angle-responsive sheen.
   const grads = [];
@@ -1391,21 +1451,21 @@ test("reveal stage and today card render role lines and fill the lower half of t
 
   // Check packview reveal renders new copy + role reveal quote.
   const packview = require("../game/js/packview.js");
-  const alice = shared.roles[0];
+  const athena = shared.roles[0];
   textOps.length = 0;
   animation.withTime(BASE + pack.REVEAL_FOCUS_MS + 10, () => {
-    packview.render(vp, { offer: [], draw: { role: alice }, anim: { kind: "reveal", at: BASE, series: "joy" } });
+    packview.render(vp, { offer: [], draw: { role: athena }, anim: { kind: "reveal", at: BASE, series: "joy" } });
   });
   const revealStrs = textOps.map((op) => op[0]);
-  assert.ok(revealStrs.includes("今天你是爱丽丝"));
+  assert.ok(revealStrs.includes("今天你是" + athena.name));
   assert.ok(revealStrs.includes("点一下，开始今天"));
-  assert.ok(revealStrs.join("").includes(roleLines.revealOf(alice)));
+  assert.ok(revealStrs.join("").includes(roleLines.revealOf(athena)));
 
-  // Check today-card front and back for all 18 fairytale roles.
+  // Check today-card front and back for all Greek test roles.
   const todayCard = require("../game/js/today-card.js");
   for (const role of shared.roles) {
     todayCard.reset();
-    const state = { status: "ready", tab: "today", draw: { date: "2026-12-15", seed: role.id, role, tasks: [] }, anim: { kind: "" } };
+    const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" } };
     textOps.length = 0;
     animation.withTime(BASE, () => todayCard.render(vp, state));
     const frontStrs = textOps.map((op) => op[0]);

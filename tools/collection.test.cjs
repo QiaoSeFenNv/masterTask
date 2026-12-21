@@ -36,36 +36,20 @@ const rect = {x: 20, y: 100, w: 162.5, h: 243.75, r: 14};
 const cards = () => roles.map(role => ({...role, owned: false, times: 0, taskCount: role.tasks.length}));
 
 const EXPECTED_CARD_FILES = {
-  alice: 'alice.jpg',
-  snowwhite: 'snowwhite.jpg',
-  thumbelina: 'thumbelina.jpg',
-  sleepingbeauty: 'sleepingbeauty.jpg',
-  cinderella: 'cinderella.jpg',
-  peaprincess: 'fairytale-peaprincess.jpg',
-  redhood: 'fairytale-redhood.jpg',
-  mermaid: 'fairytale-mermaid.jpg',
-  swan: 'fairytale-swan.jpg',
-  rosequeen: 'fairytale-rosequeen.jpg',
-  wolf: 'fairytale-wolf.jpg',
-  seawitch: 'fairytale-seawitch.jpg',
-  evilqueen: 'fairytale-evilqueen.jpg',
-  stepmother: 'fairytale-stepmother.jpg',
-  darkfairy: 'fairytale-darkfairy.jpg',
-  towerwitch: 'fairytale-towerwitch.jpg',
-  bluebeard: 'fairytale-bluebeard.jpg',
-  snowqueen: 'fairytale-snowqueen.jpg',
+  athena: 'greek-athena.jpg',
+  psycheeros: 'greek-psyche-eros.jpg',
 };
 
-test('config.js exposes CARD_BASE_URL and formats cover, card-back, and all 18 fairytale card URLs', () => {
+test('config.js exposes CARD_BASE_URL and formats cover, card-back, and Greek 2-card URLs', () => {
   const config = require('../game/js/config.js');
   assert.equal(config.CARD_BASE_URL, 'https://roles-api.keyseek.online/cards/');
-  assert.equal(config.cardUrl('cover.jpg'), 'https://roles-api.keyseek.online/cards/cover.jpg');
-  assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(config.cardUrl('greek-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   assert.equal(config.cardUrl('card-back.jpg'), 'https://roles-api.keyseek.online/cards/card-back.jpg');
   assert.equal(config.cardUrl('cardBack'), 'https://roles-api.keyseek.online/cards/card-back.jpg');
   assert.equal(config.cardUrl(''), '');
   assert.equal(config.cardUrl(null), '');
-  assert.equal(config.cardUrl('cover.jpg', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/cover.jpg');
+  assert.equal(config.cardUrl('cover', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/greek-psyche-eros.jpg');
   assert.equal(config.cardUrl('cardBack', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/card-back.jpg');
   for (const [id, file] of Object.entries(EXPECTED_CARD_FILES)) {
     const expected = 'https://roles-api.keyseek.online/cards/' + file;
@@ -74,7 +58,7 @@ test('config.js exposes CARD_BASE_URL and formats cover, card-back, and all 18 f
   }
   const prev = config.CARD_BASE_URL;
   config.CARD_BASE_URL = 'http://127.0.0.1:8080/cards';
-  assert.equal(config.cardUrl('wolf'), 'http://127.0.0.1:8080/cards/fairytale-wolf.jpg');
+  assert.equal(config.cardUrl('athena'), 'http://127.0.0.1:8080/cards/greek-athena.jpg');
   config.CARD_BASE_URL = prev;
 });
 
@@ -83,7 +67,7 @@ test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and po
   const localFiles = Object.values(assets.FILES);
   assert.deepEqual(Object.keys(assets.FILES).sort(), ['bg:joy', 'bg:light', 'foil:shared']);
   assert.ok(localFiles.every(file => !file.includes('pack-joy') && !/^role-.*\.jpg$/i.test(file)));
-  assert.equal(assets.REMOTE_FILES['pack:joy'], 'cover.jpg');
+  assert.equal(assets.REMOTE_FILES['pack:joy'], 'greek-psyche-eros.jpg');
   assert.equal(assets.REMOTE_FILES['cardback:shared'], 'card-back.jpg');
   const assetsDir = path.join(__dirname, '../game/assets');
   if (fs.existsSync(assetsDir)) {
@@ -98,22 +82,22 @@ test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and po
   }
   assets.preload(); assets.preload();
   assert.equal(requests.length, 2);
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   assert.equal(requests[1].source, 'assets/bg-light.jpg');
 });
 test('Portraits load once on demand via remote URL and notify the renderer when ready', () => {
   const {assets, requests} = setup(); let redraws = 0;
   assets.onLoad(() => redraws++);
-  assert.equal(assets.role('alice'), null); assets.role('alice');
+  assert.equal(assets.role('athena'), null); assets.role('athena');
   assert.equal(requests.length, 2); assert.equal(assets.pending(), 2);
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/alice.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-athena.jpg');
   assert.equal(requests[1].source, 'assets/bg-joy.jpg');
   requests[0].onload();
-  assert.equal(assets.role('alice'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
+  assert.equal(assets.role('athena'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
 });
-test('All 18 fairytale portraits map to exact remote filenames and load on demand without requesting nonexistent files', () => {
+test('Both Greek portraits map to exact remote filenames and load on demand without requesting nonexistent files', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  assert.equal(roles.length, 18);
+  assert.equal(roles.length, 2);
   const before = requests.length;
   for (const role of roles) assets.role(role.id);
   const roleReqs = requests.slice(before).filter(image => image.source.startsWith('https://roles-api.keyseek.online/cards/'));
@@ -124,86 +108,76 @@ test('All 18 fairytale portraits map to exact remote filenames and load on deman
   }
   const countAfterValid = requests.length;
   assert.equal(assets.role('nonexistent'), null);
+  assert.equal(assets.role('alice'), null);
   assert.equal(requests.length, countAfterValid);
   requests.forEach(image => image.onload());
   for (const role of roles) assert.ok(assets.role(role.id), role.id);
 });
 test('Failed cover and portrait decoding retain gradient/scenery fallback without retry storms', () => {
   const {assets, requests} = setup(); assets.preload();
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   requests[0].onerror();
   assert.equal(assets.pack('joy'), null);
   assert.equal(assets.pack('joy'), null);
   requests[1].onload();
   const portraitIdx = requests.length;
-  assets.role('alice');
+  assets.role('athena');
   requests[portraitIdx].onerror();
   // The single-pool fallback is bg:joy;
   // either way it must be ready before the role can fall back to it.
   const fallback = requests.find(image => image.source === 'assets/bg-joy.jpg');
   if (fallback) fallback.onload();
   const count = requests.length;
-  for (let i = 0; i < 3; i++) assert.equal(assets.role('alice'), assets.bg('joy'));
+  for (let i = 0; i < 3; i++) assert.equal(assets.role('athena'), assets.bg('joy'));
   assert.equal(requests.length, count, 'no retry storm');
   assert.equal(assets.pending(), 0);
 });
-test('Collection preloadRoles bounds concurrency, advances on settle/error, and cancels cleanly', () => {
+test('Collection preloadRoles bounds concurrency, skips unknown roles, and settles cleanly', () => {
   const {assets, requests} = setup();
-  const ids = ['alice', 'snowwhite', 'peaprincess', 'wolf', 'snowqueen', 'unknown-role'];
+  const ids = ['athena', 'psycheeros', 'alice', 'unknown-role'];
   assets.preloadRoles(ids);
-  assert.equal(requests.length, assets.PRELOAD_CONCURRENCY);
+  assert.equal(requests.length, 2);
   assert.deepEqual(requests.map(r => r.source), [
-    'https://roles-api.keyseek.online/cards/alice.jpg',
-    'https://roles-api.keyseek.online/cards/snowwhite.jpg',
-    'https://roles-api.keyseek.online/cards/fairytale-peaprincess.jpg',
+    'https://roles-api.keyseek.online/cards/greek-athena.jpg',
+    'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg',
   ]);
-  // Settling one via onload starts the next queued card; settling via onerror also advances.
   requests[0].onload();
-  assert.equal(requests.length, 4);
-  assert.equal(requests[3].source, 'https://roles-api.keyseek.online/cards/fairytale-wolf.jpg');
-  // Canceling stops remaining queued items (snowqueen) from starting when in-flight settles.
-  assets.cancelPreloadRoles();
   requests[1].onerror();
-  requests[2].onload();
-  requests[3].onload();
-  assert.equal(requests.length, 4);
-  assert.equal(assets.peekRole('alice'), requests[0]);
-  assert.equal(assets.peekRole('snowwhite'), null);
-  assert.equal(assets.peekRole('peaprincess'), requests[2]);
-  assert.equal(assets.peekRole('wolf'), requests[3]);
-  assert.equal(assets.peekRole('snowqueen'), null);
+  assert.equal(assets.peekRole('athena'), requests[0]);
+  assert.equal(assets.peekRole('psycheeros'), null);
+  assert.equal(assets.peekRole('alice'), null);
   assert.equal(assets.pending(), 0);
 });
 test('First frame is a complete gradient card, without the old emoji artwork', () => {
   const {art, ops} = setup(false);
-  assert.equal(art.paint(rect, card('alice')), false);
+  assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['爱丽丝', '当过 2 天']);
+  assert.deepEqual(text, ['雅典娜·清醒', '当过 2 天']);
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
-  const {art, assets, requests, ops} = setup(); assets.role('alice'); requests[0].onload();
-  assert.equal(art.paint(rect, card('alice')), true);
+  const {art, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
+  assert.equal(art.paint(rect, card('athena')), true);
   ops.length = 0;
-  assert.equal(art.paint(rect, card('alice'), {caption: false}), true);
+  assert.equal(art.paint(rect, card('athena'), {caption: false}), true);
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
   assert.equal(ops.filter(op => op[0] === 'text').length, 0);
 });
 test('Canvas image drawing errors retain a complete gradient fallback', () => {
-  const {art, assets, requests, ops, failDraw} = setup(); assets.role('alice'); requests[0].onload(); failDraw();
-  assert.equal(art.paint(rect, card('alice')), false);
+  const {art, assets, requests, ops, failDraw} = setup(); assets.role('athena'); requests[0].onload(); failDraw();
+  assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '爱丽丝'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
 });
 test('Locked and offscreen roles never request or reveal their portraits, and use shared remote card-back with clean fallback', () => {
   const {view, requests, ops} = setup(); const list = cards();
-  const first = list.shift(); first.owned = true; list.push(first);
+  // Keep both cards locked first to ensure zero role portraits are requested on locked collection grid.
   // First paint before remote card-back loads: requests only shared card-back.jpg (never any role portrait), draws coordinated fallback ribbon.
   view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
   assert.equal(requests.length, 1);
   assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/card-back.jpg');
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '童话弹'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '爱丽丝'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '希腊弹'));
+  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
 
   // Once remote card-back.jpg loads: renders remote artwork directly with zero double-layered text.
@@ -212,10 +186,11 @@ test('Locked and offscreen roles never request or reveal their portraits, and us
   view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
   assert.equal(requests.length, 1, 'card-back.jpg is cached and not re-requested');
   assert.ok(ops.some(op => op[0] === 'image' && op[1] === requests[0]));
+  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'), 'no double-layered text over remote card-back');
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '童话弹'), 'no double-layered text over remote card-back');
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '还没抽到'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '爱丽丝'));
+  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
 });
 test('Failed remote card-back decoding retains gradient + cream ribbon fallback without retry storms', () => {
   const {view, assets, requests, ops} = setup(); const list = cards();
@@ -231,7 +206,7 @@ test('Failed remote card-back decoding retains gradient + cream ribbon fallback 
   assert.equal(requests.length, 1, 'no retry storm after card-back load error');
   assert.equal(assets.pending(), 0);
   assert.equal(ops.filter(op => op[0] === 'image').length, 0);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '童话弹'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '希腊弹'));
 
   // Canvas drawImage decode error on loaded card-back also falls back cleanly.
   const thrown = setup();
@@ -240,14 +215,14 @@ test('Failed remote card-back decoding retains gradient + cream ribbon fallback 
   thrown.failDraw();
   thrown.ops.length = 0;
   thrown.view.renderCollection(env.viewport(), {collection: {cards: cards(), loading: false}, scroll: 0});
-  assert.ok(thrown.ops.some(op => op[0] === 'text' && op[1] === '童话弹'));
+  assert.ok(thrown.ops.some(op => op[0] === 'text' && op[1] === '希腊弹'));
 });
-test('2:3 grid scrolls through the last row with hit zones clipped to content', () => {
+test('2:3 grid renders all roles with hit zones clipped to content', () => {
   const {view} = setup(false), vp = env.viewport();
   for (let i = 0; i < roles.length; i++) assert.equal(layout.collectionCardRect(i).h / layout.collectionCardRect(i).w, 1.5);
   const state = {collection: {cards: cards(), loading: false}, scroll: 0};
   const result = view.renderCollection(vp, state);
-  state.scroll = result.contentH - layout.contentH(vp);
+  state.scroll = Math.max(0, result.contentH - layout.contentH(vp));
   const scrolled = view.renderCollection(vp, state);
   assert.ok(scrolled.zones.some(zone => zone.card.id === roles[roles.length - 1].id));
   for (const zone of scrolled.zones) {
@@ -256,8 +231,8 @@ test('2:3 grid scrolls through the last row with hit zones clipped to content', 
   }
 });
 test('Detail shows the artwork, role info and close control without overlapping text', () => {
-  const {view, assets, requests, ops} = setup(); assets.role('alice'); requests[0].onload();
-  const zones = view.renderSheet(env.viewport(), {selected: card('alice')});
+  const {view, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
+  const zones = view.renderSheet(env.viewport(), {selected: card('athena')});
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天'));
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
@@ -267,39 +242,39 @@ test('Detail shows the artwork, role info and close control without overlapping 
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {
-  const {view, assets, requests} = setup(); assets.role('alice'); requests[0].onload();
+  const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
-  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('athena')}));
   assert.equal(view.sheetHolo.snapshot().dragging, false);
   assert.equal(view.sheetHolo.begin(cx, cy), true);
   view.sheetHolo.move(cardRect.x + cardRect.w * 0.9, cardRect.y + cardRect.h * 0.9);
-  animation.withTime(1016, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(1016, () => view.renderSheet(vp, {selected: card('athena')}));
   const tilted = view.sheetHolo.snapshot();
   assert.ok(tilted.nx > 0 && tilted.ny > 0, 'drag tilts the card');
   assert.ok(tilted.holoOpacity > 0, 'tilt shows the holo film');
   animation.withTime(1016, () => view.sheetHolo.end());
-  animation.withTime(2000, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(2000, () => view.renderSheet(vp, {selected: card('athena')}));
   const rested = view.sheetHolo.snapshot();
   assert.ok(Math.abs(rested.nx) < 0.01 && Math.abs(rested.ny) < 0.01, 'release returns to rest');
   assert.equal(rested.dragging, false);
 });
 
 test('Sheet holo begin outside the card does not capture the gesture', () => {
-  const {view, assets, requests} = setup(); assets.role('alice'); requests[0].onload();
+  const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
-  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('athena')}));
   assert.equal(view.sheetHolo.begin(10, 10), false);
   assert.equal(view.sheetHolo.snapshot().dragging, false);
 });
 
 test('Sheet holo card flips to the back on tap and back to the front', () => {
-  const {view, assets, requests} = setup(); assets.role('alice'); requests[0].onload();
+  const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
-  const sel = card('alice');
+  const sel = card('athena');
   animation.withTime(1000, () => view.renderSheet(vp, {selected: sel}));
   assert.equal(view.sheetHolo.snapshot().back, false);
   animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
@@ -317,19 +292,19 @@ test('Sheet holo card flips to the back on tap and back to the front', () => {
 });
 
 test('Changing the selected role resets the sheet card to the front', () => {
-  const {view, assets, requests} = setup(); assets.role('alice'); requests[0].onload();
+  const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
-  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(1000, () => view.renderSheet(vp, {selected: card('athena')}));
   animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
-  animation.withTime(1420, () => view.renderSheet(vp, {selected: card('alice')}));
+  animation.withTime(1420, () => view.renderSheet(vp, {selected: card('athena')}));
   assert.equal(view.sheetHolo.snapshot().back, true);
-  animation.withTime(1500, () => view.renderSheet(vp, {selected: card('snowwhite')}));
+  animation.withTime(1500, () => view.renderSheet(vp, {selected: card('psycheeros')}));
   assert.equal(view.sheetHolo.snapshot().back, false, 'new role starts on the front');
 });
 
-test('app.js preloads only owned collection cards on collection tab and cancels on tab switch', async () => {
+test('app.js preloads only owned collection cards on collection tab and handles legacy stats safely', async () => {
   const imageRequests = [];
   const win = () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: {top: 44, bottom: 778}});
   const ctx = new Proxy({
@@ -339,11 +314,10 @@ test('app.js preloads only owned collection cards on collection tab and cancels 
   }, {get(target, key) { return key in target ? target[key] : () => {}; }});
   const canvas = {width: 750, height: 1624, getContext: () => ctx};
   const collected = [
-    {roleId: 'alice', times: 2},
-    {roleId: 'peaprincess', times: 1},
-    {roleId: 'wolf', times: 1},
-    {roleId: 'snowqueen', times: 1},
+    {roleId: 'athena', times: 2},
+    {roleId: 'alice', times: 3},
   ];
+  const offer9 = Array.from({length: 9}, (_, i) => roles[i % roles.length]);
   const wx = {
     getWindowInfo: win,
     getSystemInfoSync: win,
@@ -352,16 +326,16 @@ test('app.js preloads only owned collection cards on collection tab and cancels 
     removeStorageSync() {},
     createCanvas: () => canvas,
     createImage: () => {
-      const img = {width: 512, height: 768};
+      const img = {width: 1152, height: 2048};
       Object.defineProperty(img, 'src', {set(src) { img.source = src; imageRequests.push(img); }});
       return img;
     },
     request(opts) {
       queueMicrotask(() => {
         if (opts.url.includes('/api/draw/today')) {
-          opts.success({statusCode: 200, data: {ok: true, data: {date: '2026-12-20', drawn: false, offer: roles.slice(0, 9)}}});
+          opts.success({statusCode: 200, data: {ok: true, data: {date: '2026-12-21', drawn: false, offer: offer9}}});
         } else if (opts.url.includes('/api/stats')) {
-          opts.success({statusCode: 200, data: {ok: true, data: {streak: 1, totalDays: 4, totalTasks: 16, doneTasks: 8, completionRate: 0.5, collected}}});
+          opts.success({statusCode: 200, data: {ok: true, data: {streak: 1, totalDays: 5, totalTasks: 16, doneTasks: 8, completionRate: 0.5, collected}}});
         } else {
           opts.success({statusCode: 200, data: {ok: true, data: {}}});
         }
@@ -378,29 +352,26 @@ test('app.js preloads only owned collection cards on collection tab and cancels 
   const session = app.start();
   await new Promise(resolve => setTimeout(resolve, 20));
   // Boot preloads cover first and bg-light, zero role portraits (foil may load lazily on pack paint).
-  assert.equal(imageRequests[0].source, 'https://roles-api.keyseek.online/cards/cover.jpg');
+  assert.equal(imageRequests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   assert.equal(imageRequests[1].source, 'assets/bg-light.jpg');
   assert.ok(imageRequests.slice(1).every(r => r.source.startsWith('assets/')));
 
-  // Entering collection tab preloads owned cards with bounded concurrency and shared card-back, never locked portraits.
+  // Entering collection tab preloads owned card (athena) and shared card-back, ignores legacy alice and locked psycheeros.
   const beforeCollection = imageRequests.length;
   session.store.setTab('collection');
   await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(session.store.state.collection.cards.length, 2);
+  assert.equal(session.store.state.collection.cards.find(c => c.id === 'athena').owned, true);
+  assert.equal(session.store.state.collection.cards.find(c => c.id === 'psycheeros').owned, false);
   const remoteReqs = imageRequests.slice(beforeCollection).filter(r => r.source.startsWith('https://roles-api.keyseek.online/cards/'));
   const roleReqs = remoteReqs.filter(r => r.source !== 'https://roles-api.keyseek.online/cards/card-back.jpg');
-  assert.equal(roleReqs.length, assets.PRELOAD_CONCURRENCY);
   assert.deepEqual(roleReqs.map(r => r.source), [
-    'https://roles-api.keyseek.online/cards/alice.jpg',
-    'https://roles-api.keyseek.online/cards/fairytale-peaprincess.jpg',
-    'https://roles-api.keyseek.online/cards/fairytale-wolf.jpg',
+    'https://roles-api.keyseek.online/cards/greek-athena.jpg',
   ]);
-  // Leaving collection cancels snowqueen before in-flight images settle.
   session.store.setTab('today');
-  const beforeSettle = imageRequests.length;
   roleReqs.forEach(img => img.onload());
-  assert.equal(imageRequests.length, beforeSettle);
-  assert.equal(assets.peekRole('snowqueen'), null);
-  assert.equal(assets.peekRole('cinderella'), null);
+  assert.equal(assets.peekRole('psycheeros'), null);
+  assert.equal(assets.peekRole('alice'), null);
 });
 
 test('serve-web CSP allows remote card images from https://roles-api.keyseek.online', async () => {

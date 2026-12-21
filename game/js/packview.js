@@ -47,11 +47,16 @@ function fillRound(x, y, w, h, r, color) {
   c.fill();
 }
 
-/** 取出翻开的那张角色（state 里只有 id） */
+/** 取出翻开的那张角色（优先按精确槽位索引，兼容只传 roleId 的旧调用） */
 function pickedRolesOf(state) {
   var out = [];
   var picked = state.picked || [];
   var offer = state.offer || [];
+  if (picked.length === 1 && typeof state.pickedIndex === "number" &&
+      state.pickedIndex >= 0 && state.pickedIndex < offer.length &&
+      offer[state.pickedIndex] && offer[state.pickedIndex].id === picked[0]) {
+    return [offer[state.pickedIndex]];
+  }
   for (var i = 0; i < picked.length; i++) {
     for (var j = 0; j < offer.length; j++) {
       if (offer[j].id === picked[i]) {
@@ -61,6 +66,21 @@ function pickedRolesOf(state) {
     }
   }
   return out;
+}
+
+/** 判断环上指定槽位是否是当前翻开的那一张（小卡池存在重复 id 时只命中这一槽） */
+function isPickedSlot(state, slotIndex, role) {
+  if (!role) return false;
+  var picked = state.picked || [];
+  if (!picked.length || picked.indexOf(role.id) < 0) return false;
+  var offer = state.offer || [];
+  if (typeof state.pickedIndex === "number" && state.pickedIndex >= 0 && state.pickedIndex < offer.length) {
+    return slotIndex === state.pickedIndex;
+  }
+  for (var k = 0; k < slotIndex; k++) {
+    if (offer[k] && offer[k].id === role.id) return false;
+  }
+  return true;
 }
 
 /* ---------------- 卡背 / 卡面 ---------------- */
@@ -2478,7 +2498,7 @@ function renderRing(vp, state, anim) {
     var slot = list[idx];
     var role = state.offer[slot.i];
     if (!role) continue;
-    var on = picked.indexOf(role.id) >= 0;
+    var on = isPickedSlot(state, slot.i, role);
     var cw = slot.w * slot.scale * slot.wscale;
     var ch = slot.h * slot.scale;
 
@@ -2646,8 +2666,10 @@ function renderTop(vp, state, anim) {
   // 冻结起飞位置，飞行过程中不再跟随环的漂浮重新算起点。
   var list = ringOf(state, top, anim.at);
   var from = {};
+  var pickedSlot = null;
   for (var li = 0; li < list.length; li++) {
     var slotRole = state.offer[list[li].i];
+    if (slotRole && isPickedSlot(state, list[li].i, slotRole)) pickedSlot = list[li];
     if (slotRole) from[slotRole.id] = list[li];
   }
   var flightTime = now();
@@ -2662,7 +2684,7 @@ function renderTop(vp, state, anim) {
     for (var oi = 0; oi < list.length; oi++) {
       var oslot = list[oi];
       var orole = state.offer[oslot.i];
-      if (!orole || pickedIds.indexOf(orole.id) >= 0) continue;
+      if (!orole || isPickedSlot(state, oslot.i, orole)) continue;
       var oAlpha = (oslot.alpha == null ? 1 : oslot.alpha) * (1 - othersOut);
       if (oAlpha <= 0.002) continue;
       var ocw = oslot.w * oslot.scale * oslot.wscale;
@@ -2699,7 +2721,7 @@ function renderTop(vp, state, anim) {
 
   for (var pi = 0; pi < picked.length; pi++) {
     var role = picked[pi];
-    var start = from[role.id] || { x: W / 2, y: top + 220, w: pack.RING.cardW, h: pack.RING.cardH, scale: 0.9, wscale: 1 };
+    var start = (pi === 0 && pickedSlot) || from[role.id] || { x: W / 2, y: top + 220, w: pack.RING.cardW, h: pack.RING.cardH, scale: 0.9, wscale: 1 };
     var pose = topPose(start, topDstScratch, top, anim.at, flightTime, reduced);
     var accent = role.accent || theme.gold;
     c.save();
@@ -2875,10 +2897,10 @@ function busy(state) {
   return false;
 }
 
-/** 环形里点中了哪张（没有就返回空） */
-function hitRing(vp, state, x, y) {
+/** 环形里点中了哪张槽位（返回 { id, index }，没有就返回 null） */
+function hitRingSlot(vp, state, x, y) {
   var anim = state.anim || {};
-  if (anim.kind !== "ring" || !state.offer || !state.offer.length) return "";
+  if (anim.kind !== "ring" || !state.offer || !state.offer.length) return null;
   var top = layout.contentTop(vp);
   var list = ringOf(state, top);
   // 命中按绘制顺序的逆序找（近的优先）；不跳过已翻开的牌，确认失败回到环上后可点它重试。
@@ -2889,10 +2911,16 @@ function hitRing(vp, state, x, y) {
     var cw = slot.w * slot.scale;
     var ch = slot.h * slot.scale;
     if (pack.hitCard({ x: slot.x, y: slot.y, rot: 0, w: cw, h: ch, scale: 1, wscale: slot.wscale }, x, y)) {
-      return role.id;
+      return { id: role.id, index: slot.i };
     }
   }
-  return "";
+  return null;
+}
+
+/** 环形里点中了哪张（没有就返回空） */
+function hitRing(vp, state, x, y) {
+  var hit = hitRingSlot(vp, state, x, y);
+  return hit ? hit.id : "";
 }
 
 /** 某张牌现在在屏幕上的中心点（测试和小游戏里都用得上） */
@@ -2924,6 +2952,7 @@ module.exports = {
   render: render,
   busy: busy,
   hitRing: hitRing,
+  hitRingSlot: hitRingSlot,
   pointOf: pointOf,
   spinOf: spinOf,
   ringMotionReduced: ringMotionReduced,

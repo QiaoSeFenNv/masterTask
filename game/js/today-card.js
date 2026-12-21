@@ -334,7 +334,12 @@ function paintFace(back) {
     edgeOrnament(c, 12, 24, 12, TH-24);
     edgeOrnament(c, TW-12, 24, TW-12, TH-24);
     draw.text(backLabel,TW/2,38,{size:11,color:'#80735f',align:'center'});
-    draw.text(role.name || '',TW/2,78,{size:28,weight:'600',serif:true,color:'#302c28',align:'center'});
+    var nameStr = role.name || '';
+    var nameSize = 28;
+    if (typeof draw.measure === 'function') {
+      while (nameSize > 16 && draw.measure(nameStr, nameSize, '600', true) > TW - 44) nameSize -= 1;
+    }
+    draw.text(nameStr,TW/2,78,{size:nameSize,weight:'600',serif:true,color:'#302c28',align:'center'});
     var tagLines = copyLines(role.tagline || '',TW-52,12);
     for(var ti=0;ti<tagLines.length && ti<2;ti++) {
       draw.text(tagLines[ti],TW/2,104+ti*18,{size:12,color:'#77654d',align:'center'});

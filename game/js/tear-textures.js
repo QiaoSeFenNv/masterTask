@@ -49,7 +49,7 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
       c.textAlign='center';c.textBaseline='middle';
       c.font='600 '+Math.max(7.5,h*.072).toFixed(1)+'px "Songti SC", "STSong", serif';
       c.fillStyle='rgba(35,71,104,.96)';
-      c.fillText('童话弹',w*.5,bandY+bandH*.5+.4);
+      c.fillText('希腊弹',w*.5,bandY+bandH*.5+.4);
     }
   }
   function packetArtwork() {

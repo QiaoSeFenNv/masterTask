@@ -753,6 +753,13 @@ function dispatch(x, y) {
   // 环形阶段要靠几何命中（卡片是转着的，zones 里存不下来）
   if (st.tab === "today" && st.status === "ready" && !st.draw && st.anim.kind === "ring") {
     var ringPoint = entryPoint(x, y, "ring");
+    var hit = typeof packview.hitRingSlot === "function"
+      ? packview.hitRingSlot(env.viewport(), st, ringPoint.x, ringPoint.y)
+      : null;
+    if (hit) {
+      store.flipCard(hit.id, hit.index);
+      return;
+    }
     var hitId = packview.hitRing(env.viewport(), st, ringPoint.x, ringPoint.y);
     if (hitId) {
       store.flipCard(hitId);

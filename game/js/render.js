@@ -428,7 +428,12 @@ function sheetPaintBack(x, y, role) {
   draw.strokeRoundRect(0.7, 0.7, w - 1.4, h - 1.4, 18, "rgba(92,71,38,.36)", 1);
   draw.strokeRoundRect(10, 10, w - 20, h - 20, 12, "rgba(92,71,38,.17)", 0.7);
   draw.text("人物小记", w / 2, 32, {size: 10, color: "#80735f", align: "center"});
-  draw.text(role.name || "", w / 2, 74, {size: 22, weight: "600", serif: true, color: "#302c28", align: "center"});
+  var nameStr = role.name || "";
+  var nameSize = 22;
+  if (typeof draw.measure === "function") {
+    while (nameSize > 13 && draw.measure(nameStr, nameSize, "600", true) > w - 36) nameSize -= 1;
+  }
+  draw.text(nameStr, w / 2, 74, {size: nameSize, weight: "600", serif: true, color: "#302c28", align: "center"});
   var tagLines = sheetCopyLines(role.tagline || "", w - 44, 10);
   for (var ti = 0; ti < tagLines.length && ti < 2; ti++) {
     draw.text(tagLines[ti], w / 2, 96 + ti * 15, {size: 10, color: "#77654d", align: "center"});

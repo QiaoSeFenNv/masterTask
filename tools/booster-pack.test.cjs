@@ -75,24 +75,19 @@ test('Pouch has a clean straight outline and matte foil top, bottom and narrow s
   // No tall wide smooth gray vertical side reflection ovals (plastic tube artifact).
   assert.equal(ops.filter(op=>op[0]==='scale'&&op[1]>=10&&op[2]>=50).length,0);
 });
-test('Fairytale 900x1800 cover fills inside the seals in one pass with top text snug below the top seal, subjects uncropped, zero text duplication, and fresh blue-cyan/warm-gold foil seals',()=>{
-  const {c,ops}=context(),image={width:900,height:1800};
+test('Greek 9:16 1152x2048 cover fills inside the seals in one pass without stretching or overlay text over faces, and keeps fresh blue-cyan/warm-gold foil seals',()=>{
+  const {c,ops}=context(),image={width:1152,height:2048};
   surface.paint(c,image,{x:10,y:20,w:139,h:278},pack.SERIES[0],{shadow:false});
   const imgs=ops.filter(op=>op[0]==='drawImage');
-  assert.equal(imgs.length,1,'single full-bleed cover draw prevents duplicated header/footer text');
+  assert.equal(imgs.length,1,'single cover-cropped draw avoids duplicated art or text');
   const [,img,sx,sy,sw,sh,dx,dy,dw,dh]=imgs[0];
   assert.equal(img,image);
-  assert.equal(sx,0);assert.equal(sw,900);
-  assert.ok(sy>=0&&sy<=20&&sy+sh>=1760&&sy+sh<=1800,'keeps full vertical fairytale artwork and text without cropping subjects');
+  assert.equal(sx,0);assert.equal(sw,1152);
+  assert.ok(Math.abs((sw/sh)-(dw/dh))<1e-6,'9:16 cover preserves exact aspect ratio without stretching');
+  assert.ok(sy>=0&&sy<=40&&sy+sh<=2048,'upper-biased vertical crop preserves two-person headroom and faces');
   assert.ok(dx>=2.5&&dx<=3.5&&dx+dw>=135.5&&dx+dw<=136.5,'fits full-bleed cleanly between the 3.4u narrow side heat-seal flanges');
   assert.ok(dy<=278*.08&&dy+dh>=278*.90,'spans full inner height seamlessly between top and bottom seals');
-  // Map top text (y=18..148px) and bottom text (y=1595..1748px) into pouch units.
-  const mapY=py=>dy+(py-sy)/sh*dh;
-  assert.ok(mapY(18)>278*.08&&mapY(18)<=278*.08+3,'top header sits snug below the top seal');
-  assert.ok(mapY(148)<surface.SEAM-5,'top header stays cleanly above the tear seam');
-  assert.ok(mapY(310)>surface.SEAM+10,'Alice/Red Riding Hood/Wolf sit safely below the tear seam');
-  assert.ok(mapY(1748)<278*.90-2,'bottom title and series ribbon stay clear above the bottom seal');
-  assert.ok(!ops.some(op=>op[0]==='fillText'));
+  assert.ok(!ops.some(op=>op[0]==='fillText'),'zero text drawn over the 9:16 two-person cover');
   // Fresh blue-cyan seals (blue channel > red channel, not dark black/charcoal).
   const topSealGrad=ops.find(op=>op[0]==='gradient'&&op[1][0]===0&&op[1][1]===0&&op[1][2]===0&&Math.abs(op[1][3]-278*.08)<1&&/^#[0-9a-f]{6}$/i.test(op[2][0]?.[1]||''));
   assert.ok(topSealGrad,'top seal base gradient present');
@@ -203,7 +198,7 @@ test('Short-screen packets shrink without stretching and extraction still ends i
   }
 });
 
-test('Pack back paints a fairytale blue-gold seal band and concise series copy instead of wireframe placeholders',()=>{
+test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy instead of wireframe placeholders',()=>{
   const {c,ops}=context();
   surface.paint(c,null,{x:0,y:0,w:139,h:278},pack.SERIES[0],{shadow:false,back:true});
   // seal band: full-width fillRect at y~36, h~20.85 (278*0.075), plus the wax-seal arc
@@ -212,22 +207,24 @@ test('Pack back paints a fairytale blue-gold seal band and concise series copy i
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(texts.includes('每日角色'));
   assert.ok(texts.includes('今天先不当自己了'));
-  assert.ok(texts.includes('童话弹 · 正反派'));
-  assert.ok(texts.includes('童话弹'));
-  assert.ok(texts.includes('18 张/包'));
+  assert.ok(texts.includes('希腊弹 · 测试 2 张'));
+  assert.ok(texts.includes('随机 9 张成环翻 1'));
+  assert.ok(texts.includes('希腊弹'));
+  assert.ok(texts.includes('测试 2 张'));
   assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
-  assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')));
+  assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')||t.includes('童话弹')||t.includes('18')));
 });
 
-test('Fairytale card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text, and falls back to sky gradient + cream 童话弹 ribbon on ring and mid-flip',()=>{
-  // 1. Fallback mode (no image API): fresh blue-cyan gradient + cream ribbon with 童话弹 on all 9 ring cards, zero 每日角色 clutter.
+test('Card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text, and falls back to sky gradient + cream 希腊弹 ribbon on 9-slot ring and mid-flip',()=>{
+  const offer9=Array.from({length:9},(_,i)=>roles[i%roles.length]);
+  // 1. Fallback mode (no image API): fresh blue-cyan gradient + cream ribbon with 希腊弹 on all 9 ring cards, zero 每日角色 clutter.
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
   const clock=require('../game/js/animation.js');
-  state.offer=roles.slice(0,9);
+  state.offer=offer9;
   state.anim={kind:'ring',series:'joy',at:0};
   view.render(vp,state);
   const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.equal(backTexts.filter(t=>t==='童话弹').length,9,'all 9 ring cards paint fallback 童话弹 cream ribbon');
+  assert.equal(backTexts.filter(t=>t==='希腊弹').length,9,'all 9 ring cards paint fallback 希腊弹 cream ribbon');
   assert.ok(!backTexts.includes('每日角色'),'fallback stays clean without extra footer text');
   const skyStops=ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
   assert.ok(skyStops.includes('#4e8cc9')&&skyStops.includes('#cce4f5'),'fallback uses sample-matched sky blue-cyan gradient');
@@ -255,7 +252,7 @@ test('Fairytale card back prefers remote CARD_BASE_URL/card-back.jpg with zero d
 
   imgCtx.ops.length=0;
   clock.withTime(1000,()=>freshView.render(vp,{
-    status:'ready',tab:'today',offer:roles.slice(0,9),picked:[],pickedAt:{},
+    status:'ready',tab:'today',offer:offer9,picked:[],pickedIndex:-1,pickedAt:{},
     anim:{kind:'ring',series:'joy',at:0},scroll:0,
   }));
   const ringDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
@@ -263,19 +260,29 @@ test('Fairytale card back prefers remote CARD_BASE_URL/card-back.jpg with zero d
   assert.ok(ringDraws.some(op=>op.length===10),'front upright ring card uses cover drawImage');
   assert.ok(ringDraws.some(op=>op.length===6),'foreshortened side ring cards switch to stretch drawImage instead of zooming/cropping');
   const ringBackTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
+  assert.ok(!ringBackTexts.includes('希腊弹'),'remote card-back draws zero double-layered text');
   assert.ok(!ringBackTexts.includes('童话弹'),'remote card-back draws zero double-layered 童话弹 text');
   assert.ok(!ringBackTexts.includes('每日角色'),'remote card-back draws zero extra footer text');
 
-  // Mid-flip (p = 0.25 < 0.5): flipping card still renders remote card-back.jpg with zero double text.
+  // Mid-flip (p = 0.25 < 0.5) on a ring with duplicate ids: flipping slot 2 renders card-back for all 9 (only slot 2 flips), zero double text.
   imgCtx.ops.length=0;
   clock.withTime(1000+pack.FLIP_MS*0.25,()=>freshView.render(vp,{
-    status:'ready',tab:'today',offer:roles.slice(0,9),picked:[roles[0].id],pickedAt:{[roles[0].id]:1000},
+    status:'ready',tab:'today',offer:offer9,picked:[offer9[2].id],pickedIndex:2,pickedAt:{[offer9[2].id]:1000},
     anim:{kind:'ring',series:'joy',at:0},scroll:0,
   }));
   const flipDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
   assert.equal(flipDraws.length,9,'mid-flip card (p < 0.5) plus 8 other ring cards all render remote card-back.jpg');
   const flipTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.ok(!flipTexts.includes('童话弹'),'mid-flip remote card-back draws zero double-layered text');
+  assert.ok(!flipTexts.includes('希腊弹')&&!flipTexts.includes('童话弹'),'mid-flip remote card-back draws zero double-layered text');
+
+  // Past mid-flip (p = 0.75 > 0.5) on duplicate-id ring: ONLY slot 2 shows card face; the other 8 slots remain card-back!
+  imgCtx.ops.length=0;
+  clock.withTime(1000+pack.FLIP_MS*0.75,()=>freshView.render(vp,{
+    status:'ready',tab:'today',offer:offer9,picked:[offer9[2].id],pickedIndex:2,pickedAt:{[offer9[2].id]:1000},
+    anim:{kind:'ring',series:'joy',at:0},scroll:0,
+  }));
+  const postFlipBackDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
+  assert.equal(postFlipBackDraws.length,8,'only the 1 picked slot flips face-up on a duplicate-id ring; the other 8 stay card-back');
 
   // Restore cached module state for subsequent tests.
   env.setWx({getWindowInfo:win,getSystemInfoSync:win});

@@ -229,10 +229,10 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   const assets=load('game/js/assets.js',{'./env.js':fakeEnv,'./config.js':config});
 
   // preloadRole loads only the remote portrait without pulling bg-joy.
-  assert.equal(assets.preloadRole('alice'),null);
+  assert.equal(assets.preloadRole('athena'),null);
   assert.equal(requests.length,1);
-  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/alice.jpg');
-  assert.equal(assets.peekRole('alice'),null);
+  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/greek-athena.jpg');
+  assert.equal(assets.peekRole('athena'),null);
 
   const paintedWith=[];
   const fakeDraw={
@@ -266,7 +266,7 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
     '../data/reveal-pag.js':{encoding:'base64',data:'AAAA',byteLength:3},
   },{WXWebAssembly:{instantiate(){}}});
 
-  const creating=runtime.create(role('alice','爱丽丝'));
+  const creating=runtime.create(role('athena','雅典娜·清醒'));
   await turn();
   // Still waiting for portrait onload; roleBitmap must not bake the unloaded fallback yet.
   assert.equal(paintedWith.length,0);
@@ -274,19 +274,19 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   const res=await creating;
   assert.equal(paintedWith.length,1);
   assert.equal(paintedWith[0],requests[0],'roleBitmap baked after real portrait loaded');
-  assert.equal(runtime.isStale(res,role('alice','爱丽丝')),false);
-  assert.equal(runtime.isStale({...res,portraitImage:null},role('alice','爱丽丝')),true);
+  assert.equal(runtime.isStale(res,role('athena','雅典娜·清醒')),false);
+  assert.equal(runtime.isStale({...res,portraitImage:null},role('athena','雅典娜·清醒')),true);
   runtime.destroy(res);
 
   // Portrait error settles waitRole immediately without stalling the 620ms reveal window.
-  const failing=runtime.create(role('snowwhite','白雪公主'));
+  const failing=runtime.create(role('psycheeros','普绪克与厄洛斯·心动'));
   await turn();
-  const snowwhiteImg=requests.find(r=>r.source==='https://roles-api.keyseek.online/cards/snowwhite.jpg');
-  assert.ok(snowwhiteImg);
-  snowwhiteImg.onerror();
+  const psycheImg=requests.find(r=>r.source==='https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.ok(psycheImg);
+  psycheImg.onerror();
   const resFail=await failing;
   assert.equal(paintedWith.length,2);
   assert.equal(paintedWith[1],null);
-  assert.equal(runtime.isStale(resFail,role('snowwhite','白雪公主')),false);
+  assert.equal(runtime.isStale(resFail,role('psycheeros','普绪克与厄洛斯·心动')),false);
   runtime.destroy(resFail);
 });

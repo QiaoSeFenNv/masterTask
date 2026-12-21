@@ -32,7 +32,14 @@ function paint(rect, role, opts) {
     c.fillStyle = draw.gradient(0, shadeTop, 0, rect.h, CAPTION_SHADE_STOPS);
     c.fillRect(0, shadeTop, rect.w, rect.h - shadeTop);
     c.restore();
-    draw.text(role.name || "", rect.x + rect.w / 2, rect.y + rect.h - 38, NAME_OPTS);
+    var nameStr = role.name || "";
+    var nameOpts = NAME_OPTS;
+    if (typeof draw.measure === "function" && draw.measure(nameStr, NAME_OPTS.size, NAME_OPTS.weight, NAME_OPTS.serif) > rect.w - 14) {
+      var fitSize = NAME_OPTS.size;
+      while (fitSize > 11 && draw.measure(nameStr, fitSize, NAME_OPTS.weight, NAME_OPTS.serif) > rect.w - 14) fitSize -= 1;
+      nameOpts = { size: fitSize, weight: NAME_OPTS.weight, serif: NAME_OPTS.serif, color: NAME_OPTS.color, align: NAME_OPTS.align };
+    }
+    draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 38, nameOpts);
     draw.text("当过 " + (role.times || 0) + " 天", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
   }
   draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, rect.r, theme.frame, 1);

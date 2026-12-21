@@ -1,9 +1,9 @@
 /**
- * 共享童话弹卡背绘制（环上 9 张背面、撕包抽出卡叠、翻卡背面、图鉴未抽到共用）。
+ * 共享卡背绘制（环上 9 张背面、撕包抽出卡叠、翻卡背面、图鉴未抽到共用）。
  *
  * 优先使用远端托管卡背图（CARD_BASE_URL/card-back.jpg），成图后仅保留圆角裁切与细金外框，
- * 绝不在样张之上叠加双层文字或多余装饰；图片未就绪或加载失败时，退回与样张同色系的
- * 清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「童话弹」背条占位。
+ * 绝不在远端图之上叠加双层文字或多余装饰；图片未就绪或加载失败时，退回同色系的
+ * 清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「希腊弹」背条占位。
  */
 
 var draw = require("./draw.js");
@@ -151,7 +151,7 @@ function paint(x, y, w, h, r, opts) {
     return true;
   }
 
-  // 加载中 / 加载失败占位：同色系清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「童话弹」背条
+  // 加载中 / 加载失败占位：同色系清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「希腊弹」背条
   c.save();
   c.globalAlpha = a;
 
@@ -204,7 +204,7 @@ function paint(x, y, w, h, r, opts) {
     drawEmblem(c, cx, y + h * 0.405, embR, hasLin);
   }
 
-  // 4. 奶油背条（「童话弹」+ 暖金细边）
+  // 4. 奶油背条（「希腊弹」+ 暖金细边）
   var bandH = h * 0.145;
   var bandMidY = y + h * 0.615;
   var bandY = bandMidY - bandH * 0.5;
@@ -249,14 +249,14 @@ function paint(x, y, w, h, r, opts) {
     c.lineWidth = Math.max(0.75, Math.min(1.2, h * 0.006));
     c.stroke();
 
-    // 背条文字：「童话弹」+ 两侧暖金小星点（极扁态隐去防挤字）
+    // 背条文字：「希腊弹」+ 两侧暖金小星点（极扁态隐去防挤字；仅在远端卡背未加载时作为占位绘制）
     if (typeof c.fillText === "function" && w >= 28 && h >= 44) {
       var titleSize = Math.max(7.5, Math.min(15.5, Math.min(h * 0.072, w * 0.185)));
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.font = "600 " + titleSize.toFixed(1) + "px " + SERIF_FONT;
       c.fillStyle = "rgba(35,71,104,0.96)";
-      c.fillText("童话弹", cx, bandMidY + 0.4);
+      c.fillText("希腊弹", cx, bandMidY + 0.4);
 
       if (w >= 54) {
         var starOff = Math.min(bandW * 0.36, titleSize * 2.05);

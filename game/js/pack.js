@@ -15,7 +15,7 @@ var SERIES = [
   {
     id: "joy",
     name: "每日角色",
-    desc: "童话弹 18 位正反派，今天借一个过",
+    desc: "希腊弹 · 测试 2 张，随机 9 张成环翻 1",
     top: "#d8f0f8",
     mid: "#7ec4de",
     bottom: "#2a6f96",

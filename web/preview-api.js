@@ -38,9 +38,19 @@ export function createPreviewAPI(roles) {
   function save() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {} }
   save();
   function offer(date) {
-    return shuffled(roles, seeded(profile.visitor + ':' + date + ':' + (profile.rounds[date] || 0)))
-      .slice(0, 9).map(({id, name, camp, emoji, tagline, intro, gradient, accent}) =>
-        ({id, name, camp, emoji, tagline, intro, gradient, accent}));
+    if (!Array.isArray(roles) || !roles.length) return [];
+    const rand = seeded(profile.visitor + ':' + date + ':' + (profile.rounds[date] || 0));
+    const order = shuffled(roles, rand);
+    let pool;
+    if (order.length >= 9) {
+      pool = order.slice(0, 9);
+    } else {
+      // 小卡池（如希腊弹测试 2 张）交替重复填满 9 槽，保证环上 9 张齐全且两种卡均匀分布。
+      pool = [];
+      for (let i = 0; i < 9; i++) pool.push(order[i % order.length]);
+    }
+    return pool.map(({id, name, camp, emoji, tagline, intro, gradient, accent}) =>
+      ({id, name, camp, emoji, tagline, intro, gradient, accent}));
   }
   function streak() {
     let date = today();
@@ -50,13 +60,15 @@ export function createPreviewAPI(roles) {
     return count;
   }
   function stats() {
-    const draws = Object.values(profile.draws);
+    const draws = Object.values(profile.draws).filter(draw => draw && draw.role && draw.role.id);
     const counts = new Map();
     let totalTasks = 0, doneTasks = 0;
     for (const draw of draws) {
       counts.set(draw.role.id, (counts.get(draw.role.id) || 0) + 1);
-      totalTasks += draw.tasks.length;
-      doneTasks += draw.checkins.filter(item => item.done).length;
+      const tasks = Array.isArray(draw.tasks) ? draw.tasks : [];
+      const checkins = Array.isArray(draw.checkins) ? draw.checkins : [];
+      totalTasks += tasks.length;
+      doneTasks += checkins.filter(item => item && item.done).length;
     }
     return {today: today(), streak: streak(), totalDays: draws.length, totalTasks, doneTasks,
       completionRate: totalTasks ? Math.round(doneTasks / totalTasks * 100) : 0,
@@ -77,12 +89,16 @@ export function createPreviewAPI(roles) {
     }
     if (method === 'POST' && path === '/api/draw') {
       if (profile.draws[date]) return {...profile.draws[date], isNew: false};
-      const roleId = data.roleId || offer(date)[0].id;
-      if (!offer(date).some(role => role.id === roleId)) throw new Error('只能从今天这包牌里选');
+      const todayOffer = offer(date);
+      if (!todayOffer.length) throw new Error('今天还没有可抽的角色卡');
+      const roleId = data.roleId || todayOffer[0].id;
+      if (!todayOffer.some(role => role.id === roleId)) throw new Error('只能从今天这包牌里选');
       const role = roles.find(item => item.id === roleId);
+      if (!role) throw new Error('未找到该角色');
       const seed = randomId();
       const rand = seeded(seed);
-      const tasks = shuffled(role.tasks, rand).slice(0, Math.min(role.tasks.length, 3 + (rand() > 0.65 ? 1 : 0)));
+      const roleTasks = Array.isArray(role.tasks) ? role.tasks : [];
+      const tasks = shuffled(roleTasks, rand).slice(0, Math.min(roleTasks.length, 3 + (rand() > 0.65 ? 1 : 0)));
       profile.draws[date] = {date, role: clone(role), tasks: clone(tasks), checkins: [], seed};
       save();
       return {...profile.draws[date], isNew: true};
@@ -96,7 +112,8 @@ export function createPreviewAPI(roles) {
     }
     if (method === 'PATCH' && path === '/api/checkin') {
       const draw = profile.draws[data.date];
-      if (!draw || !draw.tasks.some(task => task.id === data.taskId)) throw new Error('这条任务不属于已抽到的角色');
+      if (!draw || !Array.isArray(draw.tasks) || !draw.tasks.some(task => task.id === data.taskId)) throw new Error('这条任务不属于已抽到的角色');
+      if (!Array.isArray(draw.checkins)) draw.checkins = [];
       const checkin = {taskId: data.taskId, done: Boolean(data.done), note: String(data.note || '').slice(0, 200)};
       const index = draw.checkins.findIndex(item => item.taskId === data.taskId);
       if (index < 0) draw.checkins.push(checkin); else draw.checkins[index] = checkin;
@@ -107,10 +124,15 @@ export function createPreviewAPI(roles) {
     if (method === 'GET' && path === '/api/calendar') {
       const from = url.searchParams.get('from') || '0000-01-01';
       const to = url.searchParams.get('to') || '9999-12-31';
-      const entries = Object.values(profile.draws).filter(draw => draw.date >= from && draw.date <= to)
-        .map(draw => ({date: draw.date, roleId: draw.role.id, roleName: draw.role.name,
-          emoji: draw.role.emoji, gradient: draw.role.gradient, tasksTotal: draw.tasks.length,
-          tasksDone: draw.checkins.filter(item => item.done).length}));
+      const entries = Object.values(profile.draws)
+        .filter(draw => draw && draw.role && draw.date >= from && draw.date <= to)
+        .map(draw => {
+          const tasks = Array.isArray(draw.tasks) ? draw.tasks : [];
+          const checkins = Array.isArray(draw.checkins) ? draw.checkins : [];
+          return {date: draw.date, roleId: draw.role.id, roleName: draw.role.name,
+            emoji: draw.role.emoji, gradient: draw.role.gradient, tasksTotal: tasks.length,
+            tasksDone: checkins.filter(item => item && item.done).length};
+        });
       return {today: date, entries, streak: streak()};
     }
     if (method === 'GET' && path.startsWith('/api/draw/')) return profile.draws[path.slice(10)] || null;
