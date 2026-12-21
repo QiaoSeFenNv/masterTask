@@ -1,18 +1,24 @@
 /**
- * 希腊弹测试 2 位角色的客户端台词表（揭晓瞬间 + 今日页一句）。
- * 借心动与清醒对照：爱不是占有，借暗恋成长向。
+ * 希腊弹测试 2 位角色的客户端台词与今日任务表（文案-v2：一句话 / 今日任务 / 专属句）。
+ * 专属句仅在今日页任务区下方、翻面小记或图鉴详情展示，绝不叠加在抽卡卡背上。
  */
 
 var LINES = {
   athena: {
     pronoun: "她",
-    reveal: "「心动不用躲，但也别丢了章法。今天先替你把脑子理清楚。」",
-    today: "「喜欢一个人很好，但别把时间全耗在猜消息上，先把自己手头的事办漂亮。」",
+    line: "别光在脑子里想了，真动手干一件。",
+    task: "拿张纸中间画条竖线，花5分钟把最近烦心的事分两边列出来。左边写“我自己动手能改的”，右边写“管不了的”。写完把右边撕下来扔进垃圾桶，从左边挑一件以前没试过的，比如直接打电话砍价，或者一个人去吃家没去过的馆子，今晚9点前办完。",
+    motto: "",
+    reveal: "「别光在脑子里想了，真动手干一件。」",
+    today: "别光在脑子里想了，真动手干一件。",
   },
   psycheeros: {
     pronoun: "他们",
-    reveal: "「提着灯靠过去，不是为了把谁留住，是想借这点光走得更稳。」",
-    today: "「爱不是攥紧不放，把今天那点暗暗的心动，换成让自己更勇敢的一小步吧。」",
+    line: "心里挑个人，今天的事就当做给他看。",
+    task: "心里选定一个人，暗恋的、前任、讨厌的或者偶像都行。再挑一件一直拖着没办的正事，比如背完30个单词、跑够3公里，或者把放了好久的方案写完。今晚睡前弄完，别发朋友圈，也别让他知道。",
+    motto: "For the one who doesn't know. 心有所向，行有所往。",
+    reveal: "「心里挑个人，今天的事就当做给他看。」",
+    today: "心里挑个人，今天的事就当做给他看。",
   },
 };
 
@@ -22,6 +28,21 @@ function of(roleOrId) {
   return LINES[id];
 }
 
+function lineOf(roleOrId) {
+  var item = of(roleOrId);
+  return item ? (item.line || item.today || "") : "";
+}
+
+function taskOf(roleOrId) {
+  var item = of(roleOrId);
+  return item ? (item.task || "") : "";
+}
+
+function mottoOf(roleOrId) {
+  var item = of(roleOrId);
+  return item ? (item.motto || "") : "";
+}
+
 function revealOf(roleOrId) {
   var item = of(roleOrId);
   return item ? item.reveal : "";
@@ -29,7 +50,7 @@ function revealOf(roleOrId) {
 
 function todayOf(roleOrId) {
   var item = of(roleOrId);
-  return item ? item.today : "";
+  return item ? (item.line || item.today || "") : "";
 }
 
 // 希腊弹测试 2 位角色暂未生成小传视频；无视频不显示长按提示。
@@ -53,6 +74,9 @@ function videoHintOf(roleOrId) {
 module.exports = {
   LINES: LINES,
   of: of,
+  lineOf: lineOf,
+  taskOf: taskOf,
+  mottoOf: mottoOf,
   revealOf: revealOf,
   todayOf: todayOf,
   pronounOf: pronounOf,

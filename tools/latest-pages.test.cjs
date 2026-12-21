@@ -14,11 +14,15 @@ function setup(){
  const vp=env.viewport(),state={status:'ready',tab:'today',draw:{date:'2026-11-27',seed:'a',role:roles[0],tasks:[]},anim:{kind:''},scratch:{complete:false},scroll:250};
  return {vp,state,ops};
 }
-test('The active today page is one 3D card even when an old scratch snapshot exists',()=>{
+test('The active today page renders 3D card and clickable task panel without old scratch UI',()=>{
  const {vp,state}=setup(),viewer=require('../game/js/today-card.js');viewer.reset();
  const result=require('../game/js/render.js').renderToday(vp,state);
- assert.deepEqual(result.zones.map(z=>z.id),['today-card']);
+ assert.deepEqual(result.zones.map(z=>z.id),['today-card','today-task']);
  assert.equal(result.contentH,layout.contentH(vp));
+ const cardRect=viewer.rect(vp),taskZone=result.zones.find(z=>z.id==='today-task');
+ assert.ok(cardRect.h>=216 && Math.abs(cardRect.w/cardRect.h-2/3)<1e-9);
+ assert.ok(taskZone.rect.y>cardRect.y+cardRect.h,'task panel sits cleanly below card artwork');
+ assert.ok(taskZone.rect.y+taskZone.rect.h<=layout.contentBottom(vp),'task panel fits above tabbar on 812px');
 });
 test('A same-role redraw with a new server seed resets the 3D card to its front',()=>{
  const {vp,state}=setup(),v=require('../game/js/today-card.js').create();

@@ -1,16 +1,15 @@
 /**
  * 共享卡背绘制（环上 9 张背面、撕包抽出卡叠、翻卡背面、图鉴未抽到共用）。
  *
- * 优先使用远端托管卡背图（CARD_BASE_URL/card-back.jpg），成图后仅保留圆角裁切与细金外框，
- * 绝不在远端图之上叠加双层文字或多余装饰；图片未就绪或加载失败时，退回同色系的
- * 清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「希腊弹」背条占位。
+ * 优先使用远端托管统一希腊卡背图（CARD_BASE_URL/card-back-greek.jpg，Art Nouveau 深蓝玻璃金边星月徽章无文字），
+ * 成图后仅保留圆角裁切与细金外框，绝不在卡背图之上叠加文字或多余装饰；
+ * 图片未就绪或加载失败时，退回同色系深蓝玻璃渐变 + 细金边 + 金星月徽章占位（同样绝不叠字）。
  */
 
 var draw = require("./draw.js");
 var assets = require("./assets.js");
 
-var SKY_BG = ["#4e8cc9", "#7eb4df", "#cce4f5"];
-var SERIF_FONT = '"Songti SC", "STSong", "Noto Serif CJK SC", serif';
+var SKY_BG = ["#152c52", "#1f4276", "#0e1d3b"];
 var OUTER_GOLD_IMG = "rgba(196,162,92,0.48)";
 var OUTER_GOLD_FALLBACK = "rgba(196,162,92,0.56)";
 var INNER_GOLD = "rgba(232,200,126,0.76)";
@@ -138,7 +137,7 @@ function paint(x, y, w, h, r, opts) {
   }
 
   if (draw.image(img, x, y, w, h, safeR, a, fit)) {
-    // 样张本身已含蓝青天幕、金星月徽章、奶油「童话弹」背条与内金框，仅补一层极克制的细金外描边，绝不叠字
+    // 远端统一希腊卡背图（Art Nouveau 深蓝玻璃金边星月徽章无文字），仅补一层极克制的细金外描边，绝不叠字
     if (typeof c.quadraticCurveTo === "function") {
       c.save();
       c.globalAlpha = a;
@@ -151,11 +150,11 @@ function paint(x, y, w, h, r, opts) {
     return true;
   }
 
-  // 加载中 / 加载失败占位：同色系清新蓝青渐变 + 细金边 + 金星月徽章 + 奶油「希腊弹」背条
+  // 加载中 / 加载失败占位：同色系深蓝玻璃渐变 + 细金边 + 金星月徽章（无背条文字，绝不叠字）
   c.save();
   c.globalAlpha = a;
 
-  // 1. 清新蓝青竖向渐变底色（与 card-back.jpg 色板一致）
+  // 1. 深蓝玻璃竖向渐变底色（与 card-back-greek.jpg 色板一致）
   draw.fillGradientRect(x, y, w, h, SKY_BG, 90, safeR);
 
   // 裁剪在圆角卡面内绘制（不调用 c.translate，保持外层坐标统计纯净）
@@ -198,79 +197,15 @@ function paint(x, y, w, h, r, opts) {
     }
   }
 
-  // 3. 金星月徽章（极扁翻面态自动隐去，保持干净）
+  // 3. 居中金星月徽章（极扁翻面态自动隐去，保持干净无文字）
   if (w >= 34 && h >= 56) {
     var embR = Math.min(w * 0.24, h * 0.155);
-    drawEmblem(c, cx, y + h * 0.405, embR, hasLin);
-  }
-
-  // 4. 奶油背条（「希腊弹」+ 暖金细边）
-  var bandH = h * 0.145;
-  var bandMidY = y + h * 0.615;
-  var bandY = bandMidY - bandH * 0.5;
-  var bandPad = Math.max(inset * 1.15, w * 0.085);
-  var bandX = x + bandPad;
-  var bandW = Math.max(0, w - bandPad * 2);
-  var bandR = Math.min(4, bandH * 0.22, bandW * 0.2);
-
-  if (bandW > 2) {
-    // 背条下方柔和微投影
-    if (hasLin) {
-      var dropH = Math.max(2.5, h * 0.024);
-      var sh = c.createLinearGradient(0, bandY + bandH, 0, bandY + bandH + dropH);
-      sh.addColorStop(0, "rgba(28,64,104,0.16)");
-      sh.addColorStop(1, "rgba(28,64,104,0)");
-      c.beginPath();
-      c.rect(bandX, bandY + bandH, bandW, dropH);
-      c.fillStyle = sh;
-      c.fill();
-    }
-
-    // 奶油缎带主体
-    if (typeof c.quadraticCurveTo === "function") {
-      traceRoundRect(c, bandX, bandY, bandW, bandH, bandR);
-    } else {
-      c.beginPath();
-      c.rect(bandX, bandY, bandW, bandH);
-    }
-    if (hasLin) {
-      var bg = c.createLinearGradient(bandX, bandY, bandX + bandW, bandY + bandH);
-      bg.addColorStop(0, "#f4e0bc");
-      bg.addColorStop(0.5, "#fdf5e6");
-      bg.addColorStop(1, "#efd8af");
-      c.fillStyle = bg;
-    } else {
-      c.fillStyle = "#faf0db";
-    }
-    c.fill();
-
-    // 奶油背条细金边
-    c.strokeStyle = "rgba(198,156,78,0.88)";
-    c.lineWidth = Math.max(0.75, Math.min(1.2, h * 0.006));
-    c.stroke();
-
-    // 背条文字：「希腊弹」+ 两侧暖金小星点（极扁态隐去防挤字；仅在远端卡背未加载时作为占位绘制）
-    if (typeof c.fillText === "function" && w >= 28 && h >= 44) {
-      var titleSize = Math.max(7.5, Math.min(15.5, Math.min(h * 0.072, w * 0.185)));
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      c.font = "600 " + titleSize.toFixed(1) + "px " + SERIF_FONT;
-      c.fillStyle = "rgba(35,71,104,0.96)";
-      c.fillText("希腊弹", cx, bandMidY + 0.4);
-
-      if (w >= 54) {
-        var starOff = Math.min(bandW * 0.36, titleSize * 2.05);
-        var starR = Math.max(1.4, Math.min(2.8, bandH * 0.095));
-        c.fillStyle = "rgba(202,160,82,0.86)";
-        drawStar4(c, cx - starOff, bandMidY, starR);
-        drawStar4(c, cx + starOff, bandMidY, starR);
-      }
-    }
+    drawEmblem(c, cx, y + h * 0.5, embR, hasLin);
   }
 
   c.restore();
 
-  // 5. 外圈细金收边
+  // 4. 外圈细金收边
   if (typeof c.quadraticCurveTo === "function") {
     traceRoundRect(c, x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0, safeR - 0.5));
     c.strokeStyle = OUTER_GOLD_FALLBACK;

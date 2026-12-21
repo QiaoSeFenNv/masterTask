@@ -34,22 +34,15 @@ function paint(ctx, name, width, height, series, image, packetPainter, interiorP
       return;
     }
     var g=c.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#4e8cc9');g.addColorStop(.48,'#7eb4df');g.addColorStop(1,'#cce4f5');
+    g.addColorStop(0,'#152c52');g.addColorStop(.5,'#1f4276');g.addColorStop(1,'#0e1d3b');
     c.fillStyle=g;c.fillRect(0,0,w,h);
     var inset=Math.max(3,Math.min(5,w*.045));
     round(inset,inset,w-inset*2,h-inset*2,6);
     c.strokeStyle='rgba(232,200,126,.76)';c.lineWidth=.85;c.stroke();
-    var bandH=h*.145,bandY=h*.615-bandH*.5,bandPad=w*.085,bandW=w-bandPad*2;
-    round(bandPad,bandY,bandW,bandH,3);
-    var bg=c.createLinearGradient(bandPad,bandY,bandPad+bandW,bandY+bandH);
-    bg.addColorStop(0,'#f4e0bc');bg.addColorStop(.5,'#fdf5e6');bg.addColorStop(1,'#efd8af');
-    c.fillStyle=bg;c.fill();
-    c.strokeStyle='rgba(198,156,78,.88)';c.lineWidth=.85;c.stroke();
-    if (typeof c.fillText==='function') {
-      c.textAlign='center';c.textBaseline='middle';
-      c.font='600 '+Math.max(7.5,h*.072).toFixed(1)+'px "Songti SC", "STSong", serif';
-      c.fillStyle='rgba(35,71,104,.96)';
-      c.fillText('希腊弹',w*.5,bandY+bandH*.5+.4);
+    if (typeof c.arc==='function') {
+      var embR=Math.min(w*.22,h*.14);
+      c.beginPath();c.arc(w*.5,h*.5,embR,0,Math.PI*2);
+      c.strokeStyle='rgba(246,226,170,.58)';c.lineWidth=.85;c.stroke();
     }
   }
   function packetArtwork() {

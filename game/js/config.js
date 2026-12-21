@@ -14,7 +14,7 @@ var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 
 var CARD_FILES = {
   cover: 'greek-psyche-eros.jpg',
-  cardBack: 'card-back.jpg',
+  cardBack: 'card-back-greek.jpg',
   athena: 'greek-athena.jpg',
   psycheeros: 'greek-psyche-eros.jpg',
 };

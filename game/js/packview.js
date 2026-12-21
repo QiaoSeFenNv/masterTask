@@ -87,7 +87,7 @@ function isPickedSlot(state, slotIndex, role) {
 
 var cardback = require("./cardback.js");
 
-/** 卡背：优先远端托管图（CARD_BASE_URL/card-back.jpg），未就绪或失败时退回同色系蓝青渐变 + 奶油背条占位。 */
+/** 卡背：优先远端托管统一希腊卡背（CARD_BASE_URL/card-back-greek.jpg），未就绪或失败时退回深蓝玻璃金边渐变占位，绝不叠字。 */
 function cardBack(x, y, w, h, r, series, alpha) {
   return cardback.paint(x, y, w, h, r, alpha);
 }

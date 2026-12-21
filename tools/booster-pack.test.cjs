@@ -215,22 +215,23 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')||t.includes('童话弹')||t.includes('18')));
 });
 
-test('Card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text, and falls back to sky gradient + cream 希腊弹 ribbon on 9-slot ring and mid-flip',()=>{
+test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, and falls back to deep-blue gold-frame gradient without text on 9-slot ring and mid-flip',()=>{
   const offer9=Array.from({length:9},(_,i)=>roles[i%roles.length]);
-  // 1. Fallback mode (no image API): fresh blue-cyan gradient + cream ribbon with 希腊弹 on all 9 ring cards, zero 每日角色 clutter.
+  // 1. Fallback mode (no image API): deep blue glass gradient + gold border/emblem on all 9 ring cards, zero 希腊弹 / 每日角色 text overlay.
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
   const clock=require('../game/js/animation.js');
   state.offer=offer9;
   state.anim={kind:'ring',series:'joy',at:0};
   view.render(vp,state);
   const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.equal(backTexts.filter(t=>t==='希腊弹').length,9,'all 9 ring cards paint fallback 希腊弹 cream ribbon');
+  assert.equal(backTexts.filter(t=>t==='希腊弹').length,0,'fallback card-back never overlays 希腊弹 text');
+  assert.ok(!backTexts.includes('童话弹'),'fallback card-back never overlays 童话弹 text');
   assert.ok(!backTexts.includes('每日角色'),'fallback stays clean without extra footer text');
+  assert.ok(!backTexts.some(t=>String(t).includes('For the one who doesn')),'motto never appears on draw-ring card-back');
   const skyStops=ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
-  assert.ok(skyStops.includes('#4e8cc9')&&skyStops.includes('#cce4f5'),'fallback uses sample-matched sky blue-cyan gradient');
-  assert.ok(skyStops.includes('#fdf5e6'),'fallback uses sample-matched cream ribbon gradient');
+  assert.ok(skyStops.includes('#152c52')&&skyStops.includes('#0e1d3b'),'fallback uses deep blue glass gradient matching card-back-greek.jpg');
 
-  // 2. Remote card-back.jpg loaded: draws remote image on all 9 ring cards AND during mid-flip (p < 0.5) with zero code-drawn card-back text.
+  // 2. Remote card-back-greek.jpg loaded: draws remote image on all 9 ring cards AND during mid-flip (p < 0.5) with zero code-drawn card-back text.
   const requests=[];
   const win=()=>({windowWidth:375,windowHeight:667,pixelRatio:2,safeArea:{top:0,bottom:667}});
   env.setWx({
@@ -247,7 +248,7 @@ test('Card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text
   const freshAssets=require('../game/js/assets.js');
   assert.equal(freshAssets.cardBack(),null);
   assert.equal(requests.length,1);
-  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/card-back.jpg');
+  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   requests[0].onload();
 
   imgCtx.ops.length=0;
@@ -256,7 +257,7 @@ test('Card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text
     anim:{kind:'ring',series:'joy',at:0},scroll:0,
   }));
   const ringDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
-  assert.equal(ringDraws.length,9,'all 9 ring cards render remote card-back.jpg');
+  assert.equal(ringDraws.length,9,'all 9 ring cards render remote card-back-greek.jpg');
   assert.ok(ringDraws.some(op=>op.length===10),'front upright ring card uses cover drawImage');
   assert.ok(ringDraws.some(op=>op.length===6),'foreshortened side ring cards switch to stretch drawImage instead of zooming/cropping');
   const ringBackTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
@@ -271,7 +272,7 @@ test('Card back prefers remote CARD_BASE_URL/card-back.jpg with zero double text
     anim:{kind:'ring',series:'joy',at:0},scroll:0,
   }));
   const flipDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
-  assert.equal(flipDraws.length,9,'mid-flip card (p < 0.5) plus 8 other ring cards all render remote card-back.jpg');
+  assert.equal(flipDraws.length,9,'mid-flip card (p < 0.5) plus 8 other ring cards all render remote card-back-greek.jpg');
   const flipTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(!flipTexts.includes('希腊弹')&&!flipTexts.includes('童话弹'),'mid-flip remote card-back draws zero double-layered text');
 

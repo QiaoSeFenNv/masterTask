@@ -731,9 +731,19 @@ function paintSheetBackdrop(vp, state) {
     draw.text("当过 " + sel.times + " 天", W / 2, infoTop + 18, {
       size: 11, color: theme.muted, align: "center",
     });
-    draw.wrapText(sel.intro || "", PAD, infoTop + 38, W - PAD * 2, 18, {
+    var introCount = draw.wrapText(sel.intro || "", PAD, infoTop + 38, W - PAD * 2, 18, {
       size: 12.5, color: theme.body, maxLines: 3,
     });
+    var motto = typeof roleLines.mottoOf === "function" ? roleLines.mottoOf(sel) : "";
+    if (motto) {
+      var closeY = sheet.y + sheet.h - 46;
+      var mottoY = infoTop + 38 + Math.max(1, introCount) * 18 + 6;
+      if (mottoY < closeY - 8) {
+        draw.text(motto, W / 2, mottoY, {
+          size: 10.5, serif: true, color: theme.muted, align: "center",
+        });
+      }
+    }
   } else {
     draw.text(sel.emoji || "", sheet.x + PAD, sheet.y + 56, { size: 30 });
     draw.text(sel.name || "", sheet.x + PAD + 44, sheet.y + 46, {

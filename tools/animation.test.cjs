@@ -1499,6 +1499,134 @@ test("reveal stage and today card render role lines and fill the lower half of t
   todayCard.reset();
 });
 
+test("today page task area renders v2 line/task/motto below card, keeps short viewports readable, and persists checkmark toggle by date+roleId", () => {
+  const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
+  const roleLines = require("../game/js/role-lines.js");
+  const config = require("../game/js/config.js");
+  const draw = require("../game/js/draw.js");
+  const env = require("../game/js/env.js");
+  const layout = require("../game/js/layout.js");
+  const todayCard = require("../game/js/today-card.js");
+  const cardback = require("../game/js/cardback.js");
+
+  // 1. Unified Greek card-back filename & v2 copy assertions.
+  assert.equal(config.CARD_FILES.cardBack, "card-back-greek.jpg");
+  assert.equal(roleLines.lineOf("psycheeros"), "心里挑个人，今天的事就当做给他看。");
+  assert.equal(
+    roleLines.taskOf("psycheeros"),
+    "心里选定一个人，暗恋的、前任、讨厌的或者偶像都行。再挑一件一直拖着没办的正事，比如背完30个单词、跑够3公里，或者把放了好久的方案写完。今晚睡前弄完，别发朋友圈，也别让他知道。"
+  );
+  assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。");
+  assert.equal(roleLines.lineOf("athena"), "别光在脑子里想了，真动手干一件。");
+  assert.equal(
+    roleLines.taskOf("athena"),
+    "拿张纸中间画条竖线，花5分钟把最近烦心的事分两边列出来。左边写“我自己动手能改的”，右边写“管不了的”。写完把右边撕下来扔进垃圾桶，从左边挑一件以前没试过的，比如直接打电话砍价，或者一个人去吃家没去过的馆子，今晚9点前办完。"
+  );
+  assert.equal(roleLines.mottoOf("athena"), "");
+
+  // 2. Local storage persistence keyed by date + roleId, isolated per date and per role.
+  const storage = new Map();
+  const win = () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } });
+  env.setWx({
+    getWindowInfo: win,
+    getSystemInfoSync: win,
+    getStorageSync: (k) => (storage.has(k) ? storage.get(k) : ""),
+    setStorageSync: (k, v) => storage.set(k, String(v)),
+    removeStorageSync: (k) => storage.delete(k),
+  });
+  const textOps = [];
+  const stack = [];
+  const ctx = new Proxy({
+    globalAlpha: 1,
+    save() { stack.push(this.globalAlpha); },
+    restore() { this.globalAlpha = stack.pop() ?? 1; },
+    measureText: (s) => ({ width: Array.from(String(s)).length * 10 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillText: (...args) => textOps.push(args),
+  }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  draw.init({ width: 750, height: 1624, getContext: () => ctx });
+
+  // Card back never overlays any text (neither 希腊弹 nor motto).
+  textOps.length = 0;
+  cardback.paint(20, 40, 160, 240, 14, 1);
+  assert.equal(textOps.length, 0, "cardback.paint never overlays text");
+
+  // Task completion toggles cleanly and isolates across dates and roles.
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
+  assert.equal(todayCard.toggleTaskDone("2026-12-21", "psycheeros"), true);
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), true);
+  assert.equal(storage.get(todayCard.taskDoneKey("2026-12-21", "psycheeros")), "1");
+  assert.equal(todayCard.isTaskDone("2026-12-22", "psycheeros"), false, "different date is independent");
+  assert.equal(todayCard.isTaskDone("2026-12-21", "athena"), false, "different role is independent");
+  assert.equal(todayCard.toggleTaskDone("2026-12-21", "psycheeros"), false);
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
+
+  // 3. Today page renders line + full task + motto below card across normal & short viewports without squishing card.
+  const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
+  const athena = shared.roles.find((r) => r.id === "athena");
+  for (const height of [540, 667, 812]) {
+    const vp = { width: 375, height, safeTop: height >= 800 ? 44 : 20, safeBottom: height >= 800 ? 34 : 0 };
+    for (const role of [psycheeros, athena]) {
+      todayCard.reset();
+      const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" }, scroll: 0 };
+      textOps.length = 0;
+      const res = animation.withTime(BASE, () => todayCard.render(vp, state));
+      const joined = textOps.map((op) => op[0]).join("");
+      assert.ok(joined.includes(roleLines.lineOf(role)), `missing v2 line for ${role.id} at h=${height}`);
+      assert.ok(joined.includes(roleLines.taskOf(role)), `missing full v2 task for ${role.id} at h=${height}`);
+      if (role.id === "psycheeros") {
+        assert.ok(joined.includes(roleLines.mottoOf(role)), `missing motto for psycheeros at h=${height}`);
+      }
+      assert.ok(textOps.some((op) => op[0] === "点此打勾"), `unchecked status shown for ${role.id}`);
+      const cardRect = todayCard.rect(vp);
+      assert.ok(cardRect.h >= 216, `card remains readable on short viewport h=${height}, got ${cardRect.h}`);
+      const taskZone = res.zones.find((z) => z.id === "today-task");
+      assert.ok(taskZone && taskZone.rect.h > 0, `clickable today-task zone present at h=${height}`);
+      assert.ok(taskZone.rect.y > cardRect.y + cardRect.h, `task panel sits below card at h=${height}`);
+      if (height === 540) {
+        assert.ok(res.contentH >= layout.contentH(vp), "short screen exposes scroll range when needed");
+      }
+    }
+  }
+
+  // 4. Wiring through app.js dispatch: clicking today-task toggles storage and updates rendered label.
+  const app = require("../game/js/app.js");
+  const store = require("../game/js/store.js");
+  todayCard.reset();
+  env.refreshMetrics();
+  Object.assign(store.state, {
+    tab: "today",
+    status: "ready",
+    date: "2026-12-21",
+    draw: { date: "2026-12-21", seed: "pe-click", role: psycheeros, tasks: [] },
+    offer: [],
+    anim: { kind: "", at: 0, series: "" },
+    selected: null,
+    scroll: 0,
+    scrollMax: 0,
+  });
+  app.setCanvas({ width: 750, height: 1624, getContext: () => ctx });
+  textOps.length = 0;
+  app.render(BASE);
+  const vp812 = env.viewport();
+  const resBefore = animation.withTime(BASE, () => todayCard.render(vp812, store.state));
+  const tz = resBefore.zones.find((z) => z.id === "today-task");
+  assert.ok(tz);
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
+  app.dispatch(tz.rect.x + tz.rect.w / 2, tz.rect.y + tz.rect.h / 2);
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), true);
+  textOps.length = 0;
+  app.render(BASE + 16);
+  assert.ok(textOps.some((op) => op[0] === "已完成"), "checked status rendered after click");
+  app.dispatch(tz.rect.x + tz.rect.w / 2, tz.rect.y + tz.rect.h / 2);
+  assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
+  textOps.length = 0;
+  app.render(BASE + 32);
+  assert.ok(textOps.some((op) => op[0] === "点此打勾"), "unchecked status rendered after second click");
+  todayCard.reset();
+});
+
 test("tearStripPose detaches cleanly, flips early to silver back, arcs upper-right with a gravity-droop tail, and mirrors left swipes", () => {
   const layout = require("../game/js/layout.js");
   const packview = require("../game/js/packview.js");

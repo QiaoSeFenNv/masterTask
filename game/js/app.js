@@ -807,6 +807,16 @@ function dispatch(x, y) {
   if (z.id === "today-card" && todayCardActive(st)) {
     todayCard.flip(); requestFrame(); return;
   }
+  if (z.id === "today-task" && todayCardActive(st)) {
+    var taskDate = z.date || (st.draw && st.draw.date) || st.date || "";
+    var taskRoleId = z.roleId || (st.draw && st.draw.role && st.draw.role.id) || "";
+    if (taskDate && taskRoleId && typeof todayCard.toggleTaskDone === "function") {
+      var nextDone = todayCard.toggleTaskDone(taskDate, taskRoleId);
+      store.toast(nextDone ? "今日任务已完成" : "已取消打勾");
+      requestFrame();
+    }
+    return;
+  }
   if (z.id === "tab") {
     store.setTab(z.tab);
     return;

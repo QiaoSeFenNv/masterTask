@@ -13,6 +13,53 @@ var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
 var EMPTY_OPTS = {};
+var TASK_DONE_PREFIX = 'today_task_done:';
+var memoryTaskDone = {};
+function taskDoneKey(date, roleId) {
+  var d = String(date || '').trim();
+  var id = typeof roleId === 'string' ? roleId.trim() : (roleId && roleId.id ? String(roleId.id).trim() : '');
+  if (!d || !id) return '';
+  return TASK_DONE_PREFIX + d + ':' + id;
+}
+function taskStorage() {
+  try {
+    var w = env.getWx();
+    if (w && typeof w.getStorageSync === 'function' && typeof w.setStorageSync === 'function') return w;
+  } catch (_) {}
+  return null;
+}
+function isTaskDone(date, roleId) {
+  var k = taskDoneKey(date, roleId);
+  if (!k) return false;
+  var w = taskStorage();
+  if (w) {
+    try {
+      var v = w.getStorageSync(k);
+      return v === '1' || v === true;
+    } catch (_) {}
+  }
+  return Boolean(memoryTaskDone[k]);
+}
+function setTaskDone(date, roleId, done) {
+  var k = taskDoneKey(date, roleId);
+  if (!k) return false;
+  var next = Boolean(done);
+  var w = taskStorage();
+  if (w) {
+    try {
+      if (next) w.setStorageSync(k, '1');
+      else if (typeof w.removeStorageSync === 'function') w.removeStorageSync(k);
+      else w.setStorageSync(k, '');
+      return next;
+    } catch (_) {}
+  }
+  if (next) memoryTaskDone[k] = true;
+  else delete memoryTaskDone[k];
+  return next;
+}
+function toggleTaskDone(date, roleId) {
+  return setTaskDone(date, roleId, !isTaskDone(date, roleId));
+}
 var SHADOW_STOPS = [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']];
 var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
 var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
@@ -229,9 +276,17 @@ function snapshot() {
       nx:pOff.nx,ny:pOff.ny,bgX:pOff.bgX,bgY:pOff.bgY,fgX:pOff.fgX,fgY:pOff.fgY,frameX:pOff.frameX,frameY:pOff.frameY} : null};
 }
 function rect(vp) {
-  var h = Math.max(150, Math.min(TH, layout.contentH(vp) - 104));
-  var w = h * TW / TH;
-  return {x:(layout.W-w)/2, y:layout.contentTop(vp)+(layout.contentH(vp)-h-44)/2, w:w, h:h};
+  var ch = layout.contentH(vp);
+  if (showTodayLine) {
+    var h = ch < 246
+      ? Math.max(150, ch - 30)
+      : Math.max(216, Math.min(348, ch - 216));
+    var w = h * TW / TH;
+    return {x:(layout.W-w)/2, y:layout.contentTop(vp)+6, w:w, h:h};
+  }
+  var h2 = Math.max(150, Math.min(TH, ch - 104));
+  var w2 = h2 * TW / TH;
+  return {x:(layout.W-w2)/2, y:layout.contentTop(vp)+(ch-h2-44)/2, w:w2, h:h2};
 }
 // Invert the same planar perspective used for drawing, not the inflated axis-aligned hit zone.
 function localPoint(x,y) {
@@ -302,7 +357,7 @@ function copyLines(text,width,size) {
       if(ch==='\n') {lines.push(line);line='';continue;}
       if(line && c.measureText(line+ch).width>width) {
         // Keep Chinese closing punctuation with a word, rather than alone on a new line.
-        if(/[，。、；：！？）》】」』]/.test(ch)) {
+        if(/[，。、；：！？）》】」』”]/.test(ch)) {
           var chars=Array.from(line);
           if(chars.length>1) {
             var last=chars.pop();
@@ -423,8 +478,11 @@ function paintFace(back, parallaxLayers, parX, parY) {
         qSize -= .5;
         qLines = copyLines(todayQuote, TW - 68, qSize);
       }
+      var backMotto = typeof roleLines.mottoOf === 'function' ? roleLines.mottoOf(role) : '';
+      var mLines = backMotto ? copyLines(backMotto, TW - 68, 9.5) : [];
       var qStep = qSize * 1.58;
-      var boxH = 34 + qLines.length * qStep + 10;
+      var mStep = 13.5;
+      var boxH = 34 + qLines.length * qStep + (mLines.length ? 4 + mLines.length * mStep : 0) + 10;
       var availTop = introBottom + 10;
       var availBot = TH - 40;
       var boxY = Math.max(availTop, Math.min(availBot - boxH, availTop + (availBot - availTop - boxH) / 2));
@@ -435,6 +493,12 @@ function paintFace(back, parallaxLayers, parX, parY) {
       draw.text(backLabel === '今天这位' ? '今天可以试试' : '人物一句', TW/2, boxY + 19, {size:10,color:'#8b7248',align:'center'});
       for (var qi = 0; qi < qLines.length; qi++) {
         draw.text(qLines[qi], TW/2, boxY + 40 + qi * qStep, {size:qSize,color:'#3a3126',align:'center'});
+      }
+      if (mLines.length) {
+        var mStartY = boxY + 40 + qLines.length * qStep + 2;
+        for (var mi = 0; mi < mLines.length; mi++) {
+          draw.text(mLines[mi], TW/2, mStartY + mi * mStep, {size:9.5,serif:true,color:'#8b7248',align:'center'});
+        }
       }
     } else {
       var ornY = Math.min(TH - 62, introBottom + 28);
@@ -516,6 +580,97 @@ function triangle(c, image, a,b,d, ux,uy,vx,vy,wx,wy) {
   c.transform(ax,ay,bx,by,a.x-ax*ux-bx*uy,a.y-ay*ux-by*uy);
   c.drawImage(image,0,0); c.restore();
 }
+function measureTaskPanel(roleObj, panelW) {
+  var lineText = typeof roleLines.lineOf === 'function' ? roleLines.lineOf(roleObj) : roleLines.todayOf(roleObj);
+  var taskText = typeof roleLines.taskOf === 'function' ? roleLines.taskOf(roleObj) : '';
+  var mottoText = typeof roleLines.mottoOf === 'function' ? roleLines.mottoOf(roleObj) : '';
+  if (!lineText && !taskText && !mottoText) return null;
+  var padX = 14, padY = 12, boxSize = 20, boxGap = 10, statusW = 48;
+  var headerTextW = Math.max(120, panelW - padX * 2 - boxSize - boxGap - statusW);
+  var bodyTextW = Math.max(140, panelW - padX * 2);
+  var lineLines = lineText ? copyLines(lineText, headerTextW, 13) : [];
+  var lineStep = 18;
+  var headerH = Math.max(boxSize, lineLines.length * lineStep);
+  var taskLines = taskText ? copyLines(taskText, bodyTextW, 12) : [];
+  var taskStep = 17.5;
+  var mottoLines = mottoText ? copyLines(mottoText, bodyTextW, 10.5) : [];
+  var mottoStep = 15;
+  var h = padY * 2 + headerH;
+  if (taskLines.length) h += 10 + taskLines.length * taskStep;
+  if (mottoLines.length) h += 8 + mottoLines.length * mottoStep;
+  return {
+    padX: padX, padY: padY, boxSize: boxSize, boxGap: boxGap,
+    lineLines: lineLines, lineStep: lineStep, headerH: headerH,
+    taskLines: taskLines, taskStep: taskStep,
+    mottoLines: mottoLines, mottoStep: mottoStep,
+    h: Math.ceil(h),
+  };
+}
+function paintTaskPanel(c, x, y, w, metrics, done) {
+  var h = metrics.h, r = 14;
+  draw.roundRect(x, y, w, h, r);
+  c.fillStyle = done ? 'rgba(243,250,245,0.92)' : 'rgba(255,255,255,0.88)';
+  c.fill();
+  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, r,
+    done ? 'rgba(52,199,89,0.45)' : 'rgba(0,0,0,0.09)', 1);
+
+  var boxX = x + metrics.padX;
+  var boxY = y + metrics.padY + Math.max(0, (metrics.headerH - metrics.boxSize) / 2);
+  var bs = metrics.boxSize;
+  draw.roundRect(boxX, boxY, bs, bs, 6);
+  if (done) {
+    c.fillStyle = '#34c759';
+    c.fill();
+    c.save();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(boxX + bs * 0.25, boxY + bs * 0.52);
+    c.lineTo(boxX + bs * 0.44, boxY + bs * 0.72);
+    c.lineTo(boxX + bs * 0.77, boxY + bs * 0.30);
+    c.stroke();
+    c.restore();
+  } else {
+    c.fillStyle = '#ffffff';
+    c.fill();
+    draw.strokeRoundRect(boxX + 0.75, boxY + 0.75, bs - 1.5, bs - 1.5, 5.5, 'rgba(0,0,0,0.24)', 1.3);
+  }
+
+  var textX = boxX + bs + metrics.boxGap;
+  var lineBaseY = y + metrics.padY + 14;
+  for (var li = 0; li < metrics.lineLines.length; li++) {
+    draw.text(metrics.lineLines[li], textX, lineBaseY + li * metrics.lineStep, {
+      size: 13, weight: '600', color: done ? theme.muted : theme.text,
+    });
+  }
+  draw.text(done ? '已完成' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 13.5, {
+    size: 11, weight: done ? '600' : '400', color: done ? '#248a3d' : theme.muted, align: 'right',
+  });
+
+  var curY = y + metrics.padY + metrics.headerH;
+  if (metrics.taskLines.length) {
+    draw.fillRect(x + metrics.padX, curY + 5, w - metrics.padX * 2, 1, 'rgba(0,0,0,0.06)');
+    curY += 10;
+    var taskBaseY = curY + 12.5;
+    for (var ti = 0; ti < metrics.taskLines.length; ti++) {
+      draw.text(metrics.taskLines[ti], x + metrics.padX, taskBaseY + ti * metrics.taskStep, {
+        size: 12, color: done ? theme.muted : theme.body,
+      });
+    }
+    curY += metrics.taskLines.length * metrics.taskStep;
+  }
+  if (metrics.mottoLines.length) {
+    curY += 8;
+    var mottoBaseY = curY + 10.5;
+    for (var mi = 0; mi < metrics.mottoLines.length; mi++) {
+      draw.text(metrics.mottoLines[mi], x + metrics.padX, mottoBaseY + mi * metrics.mottoStep, {
+        size: 10.5, serif: true, color: theme.muted,
+      });
+    }
+  }
+}
 function render(vp,state,opts) {
   var options=opts || EMPTY_OPTS;
   var now=animation.now();
@@ -523,7 +678,24 @@ function render(vp,state,opts) {
   holoEnabled=Boolean(holo && options.holoEnabled!==false && !(state.anim && state.anim.kind==='reveal'));
   if(holo) holoCard.update(holo,now,holoEnabled,reducedMotion());
   if (!role) return {zones:[],contentH:layout.contentH(vp)};
-  var r=options.rect || rect(vp); bounds=r;
+  var baseRect=options.rect || rect(vp);
+  var showTaskArea=Boolean(holo && showTodayLine && !options.rect && options.hint!==false);
+  var videoHint=showTodayLine && options.videoHint!==false && role && role.owned!==false
+    ? roleLines.videoHintOf(role) : '';
+  var panelX=layout.PAD, panelW=layout.innerW();
+  var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW) : null;
+  var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
+  var hintOffset=16, videoGap=videoHint ? 15 : 0, panelGap=12;
+  var basePanelY=baseRect.y+baseRect.h+hintOffset+videoGap+panelGap;
+  var totalContentH=viewH;
+  if (taskMetrics) {
+    var neededH=basePanelY+taskMetrics.h+12-contentTop;
+    if (neededH>totalContentH) totalContentH=neededH;
+  }
+  var maxScroll=Math.max(0, totalContentH-viewH);
+  var scroll=showTaskArea ? Math.max(0, Math.min((state && state.scroll) || 0, maxScroll)) : 0;
+  var r=scroll ? {x:baseRect.x,y:baseRect.y-scroll,w:baseRect.w,h:baseRect.h} : baseRect;
+  bounds=r;
   var back=Math.cos(yaw)<0;
   var pYaw=yaw+(holoEnabled?holo.tiltY*PI/180:0),pPitch=pitch+(holoEnabled?holo.tiltX*PI/180:0);
   var cy=Math.cos(pYaw),sy=Math.sin(pYaw),cx=Math.cos(pPitch),sx=Math.sin(pPitch);
@@ -532,6 +704,8 @@ function render(vp,state,opts) {
   var outline=fillSilhouette(r,frontZ,midX,midY,cy,sy,cx,sx,outlineBuf);
   var tilted=Math.abs(sy)>.005 || Math.abs(pPitch)>.005;
   var c=draw.getCtx();
+  var clipped=Boolean(showTaskArea && maxScroll>0);
+  if (clipped) draw.clipRect(0, contentTop, layout.W, viewH);
   var shadowRad=r.w*.72;
   if (shadowRad > 0) {
     c.save();c.translate(midX,r.y+r.h+14);c.scale(shadowRad,shadowRad*.12);
@@ -601,45 +775,59 @@ function render(vp,state,opts) {
     if(holoEnabled && !back) draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
   }
   c.restore();
+  var taskZone=null;
   if(options.hint!==false) {
     if(holo) {
-      var videoHint = showTodayLine && options.videoHint !== false && role && role.owned !== false
-        ? roleLines.videoHintOf(role) : '';
-      var frontLine = !back && showTodayLine ? roleLines.todayOf(role) : '';
-      if (frontLine) {
-        var fLines = copyLines(frontLine, layout.W - 36, 11.5);
-        var fStartY = r.y + r.h + 24;
-        for (var fi = 0; fi < fLines.length && fi < 2; fi++) {
-          draw.text(fLines[fi], layout.W/2, fStartY + fi * 15.5, {size:11.5, color:theme.body, align:'center'});
-        }
-        var fBottom = fStartY + (Math.min(fLines.length, 2) - 1) * 15.5;
-        var hintY = Math.min(layout.contentBottom(vp) - (videoHint ? 22 : 10), fBottom + 18);
-        draw.text('按住划划看反光 · 点一下翻面', layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
+      if (taskMetrics) {
+        var hintY=r.y+r.h+hintOffset;
+        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
         if (videoHint) {
-          var vHintY = Math.min(layout.contentBottom(vp) - 7, hintY + 16);
-          draw.text(videoHint, layout.W/2, vHintY, {size:11, color:theme.gold, align:'center'});
+          draw.text(videoHint, layout.W/2, hintY+videoGap, {size:11, color:theme.gold, align:'center'});
+        }
+        var panelY=r.y+r.h+hintOffset+videoGap+panelGap;
+        var taskDate=(state && state.draw && state.draw.date) || (state && state.date) || '';
+        var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);
+        paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, done);
+        var hitTop=Math.max(contentTop, panelY);
+        var hitBottom=Math.min(contentBottom, panelY+taskMetrics.h);
+        if (hitBottom>hitTop) {
+          taskZone={id:'today-task',date:taskDate,roleId:role.id,
+            rect:{x:panelX,y:hitTop,w:panelW,h:hitBottom-hitTop},radius:14};
         }
       } else {
         draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, r.y+r.h+42, {size:12, color:theme.bodyBright, align:'center'});
         if (videoHint) {
-          draw.text(videoHint, layout.W/2, Math.min(layout.contentBottom(vp) - 8, r.y+r.h+60), {size:11, color:theme.gold, align:'center'});
+          draw.text(videoHint, layout.W/2, Math.min(contentBottom - 8, r.y+r.h+60), {size:11, color:theme.gold, align:'center'});
         }
       }
     } else {
       draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});
     }
   }
+  if (clipped) draw.restore();
   var minX=points[0].x,maxX=minX,minY=points[0].y,maxY=minY;
   for(var pi=1;pi<4;pi++) {
     var px=points[pi].x,py=points[pi].y;
     if(px<minX) minX=px; else if(px>maxX) maxX=px;
     if(py<minY) minY=py; else if(py>maxY) maxY=py;
   }
-  return {zones:[{id:options.zoneId || 'today-card',rect:{x:minX-10,y:minY-10,w:maxX-minX+20,h:maxY-minY+20}}],
-    contentH:layout.contentH(vp)};
+  var cardRect={x:minX-10,y:minY-10,w:maxX-minX+20,h:maxY-minY+20};
+  if (clipped) {
+    var cTop=Math.max(contentTop, cardRect.y), cBot=Math.min(contentBottom, cardRect.y+cardRect.h);
+    cardRect={x:cardRect.x,y:cTop,w:cardRect.w,h:Math.max(0,cBot-cTop)};
+  }
+  var zones=[];
+  if (cardRect.h>0) zones.push({id:options.zoneId || 'today-card',rect:cardRect});
+  if (taskZone) zones.push(taskZone);
+  return {zones:zones,contentH:totalContentH};
 }
 return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,setTilt:setTilt,clearTilt:clearTilt,TURN_MS:TURN_MS};
 
 }
 module.exports=createViewer({holo:true,backLabel:'今天这位',showTodayLine:true});
 module.exports.create=createViewer;
+module.exports.TASK_DONE_PREFIX=TASK_DONE_PREFIX;
+module.exports.taskDoneKey=taskDoneKey;
+module.exports.isTaskDone=isTaskDone;
+module.exports.setTaskDone=setTaskDone;
+module.exports.toggleTaskDone=toggleTaskDone;

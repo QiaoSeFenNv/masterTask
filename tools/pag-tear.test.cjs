@@ -280,7 +280,7 @@ test('tear-textures paints jagged neutral-silver cut-edge on packet-body and fro
   assert.deepEqual(interiorCalls[0].opts,{part:'front'});
 });
 
-test('tear-textures card-back prefers remote cardBackImage without double text and uses matching blue-cyan + cream ribbon fallback',()=>{
+test('tear-textures card-back prefers remote cardBackImage without text and uses text-free deep-blue gold-frame fallback',()=>{
   const vm=require('node:vm');
   const textures=require('../game/js/tear-textures.js');
   const isolated=vm.runInNewContext('('+textures.paint.toString()+')');
@@ -289,7 +289,7 @@ test('tear-textures card-back prefers remote cardBackImage without double text a
     ops.length=0;stopsList.length=0;
     return {
       fillStyle:'',strokeStyle:'',lineWidth:1,font:'',textAlign:'',textBaseline:'',
-      save(){},restore(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},closePath(){},clip(){},
+      save(){},restore(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},arc(){},closePath(){},clip(){},
       stroke(){ops.push(['stroke',this.strokeStyle]);},
       fill(){ops.push(['fill',this.fillStyle]);},
       fillRect(...a){ops.push(['fillRect',...a]);},
@@ -302,15 +302,14 @@ test('tear-textures card-back prefers remote cardBackImage without double text a
   const imgCtx=makeCtx();
   isolated(imgCtx,'card-back',92,138,joy,null,null,null,null,spec.packet,null,remoteImg);
   assert.equal(ops.filter(op=>op[0]==='drawImage'&&op[1]===remoteImg).length,1,'paints remote cardBackImage when provided');
-  assert.equal(ops.filter(op=>op[0]==='fillText').length,0,'never overlays double text onto remote cardBackImage');
+  assert.equal(ops.filter(op=>op[0]==='fillText').length,0,'never overlays text onto remote cardBackImage');
 
   const fbCtx=makeCtx();
   isolated(fbCtx,'card-back',92,138,joy,null,null,null,null,spec.packet,null,null);
   assert.equal(ops.filter(op=>op[0]==='drawImage').length,0);
   const colors=stopsList.flatMap(g=>g.stops.map(s=>s[1]));
-  assert.ok(colors.includes('#4e8cc9')&&colors.includes('#cce4f5'),'fallback uses sample-matched blue-cyan gradient');
-  assert.ok(colors.includes('#fdf5e6'),'fallback uses sample-matched cream ribbon');
-  assert.deepEqual(ops.filter(op=>op[0]==='fillText').map(op=>op[1]),['希腊弹']);
+  assert.ok(colors.includes('#152c52')&&colors.includes('#0e1d3b'),'fallback uses deep-blue glass gradient');
+  assert.equal(ops.filter(op=>op[0]==='fillText').length,0,'fallback never overlays text onto card-back');
 });
 
 

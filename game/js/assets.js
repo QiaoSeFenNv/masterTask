@@ -44,10 +44,10 @@ var ROLE_IDS = [
   "psycheeros",
 ];
 
-// 远端托管卡包封面（双人图）、共享卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
+// 远端托管卡包封面（双人图）、统一希腊卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
 var REMOTE_FILES = {
   "pack:joy": "greek-psyche-eros.jpg",
-  "cardback:shared": "card-back.jpg",
+  "cardback:shared": "card-back-greek.jpg",
   "role:athena": "greek-athena.jpg",
   "role:psycheeros": "greek-psyche-eros.jpg",
 };
@@ -205,7 +205,7 @@ function pack(seriesId) {
   return get(key);
 }
 
-/** 共享卡背（2:3 竖图，远端 CARD_BASE_URL/card-back.jpg）；加载中或失败返回 null 退回渐变占位。 */
+/** 统一希腊卡背（2:3 竖图，远端 CARD_BASE_URL/card-back-greek.jpg）；加载中或失败返回 null 退回渐变占位。 */
 function cardBack() {
   var key = "cardback:shared";
   if (!hasAsset(key)) return null;
