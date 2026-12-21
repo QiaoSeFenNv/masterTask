@@ -1436,23 +1436,29 @@ test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art with
   assert.ok(hoverCountMid > hoverCountBefore && grads.length > hoverCountMid, "hover pose emits angle-responsive foil lighting gradients");
 });
 
-test("reveal stage and today card render role lines and fill the lower half of the card back cleanly", () => {
+test("reveal stage and today card back use unified Greek card-back with motto-only overlay and no legacy cream panel", () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
-  const layout = require("../game/js/layout.js");
   const draw = require("../game/js/draw.js");
   const env = require("../game/js/env.js");
   const win = () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } });
   env.setWx({ getWindowInfo: win, getSystemInfoSync: win });
   const textOps = [];
+  const filledGradientStops = [];
   const stack = [];
   const ctx = new Proxy({
     globalAlpha: 1,
+    fillStyle: null,
     save() { stack.push(this.globalAlpha); },
     restore() { this.globalAlpha = stack.pop() ?? 1; },
-    measureText: (s) => ({ width: Array.from(String(s)).length * 10 }),
-    createLinearGradient: () => ({ addColorStop() {} }),
+    measureText: (s) => ({ width: Array.from(String(s)).length * 6 }),
+    createLinearGradient: () => {
+      const stops = [];
+      return { stops, addColorStop: (...s) => stops.push(s[1]) };
+    },
     createRadialGradient: () => ({ addColorStop() {} }),
+    fill() { if (this.fillStyle && Array.isArray(this.fillStyle.stops)) filledGradientStops.push(...this.fillStyle.stops); },
+    fillRect() { if (this.fillStyle && Array.isArray(this.fillStyle.stops)) filledGradientStops.push(...this.fillStyle.stops); },
     fillText: (...args) => textOps.push(args),
   }, { get: (o, k) => (k in o ? o[k] : () => {}) });
   draw.init({ width: 750, height: 1624, getContext: () => ctx });
@@ -1460,7 +1466,8 @@ test("reveal stage and today card render role lines and fill the lower half of t
 
   // Check packview reveal renders new copy + role reveal quote.
   const packview = require("../game/js/packview.js");
-  const athena = shared.roles[0];
+  const athena = shared.roles.find((r) => r.id === "athena");
+  const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
   textOps.length = 0;
   animation.withTime(BASE + pack.REVEAL_FOCUS_MS + 10, () => {
     packview.render(vp, { offer: [], draw: { role: athena }, anim: { kind: "reveal", at: BASE, series: "joy" } });
@@ -1470,9 +1477,9 @@ test("reveal stage and today card render role lines and fill the lower half of t
   assert.ok(revealStrs.includes("点一下，开始今天"));
   assert.ok(revealStrs.join("").includes(roleLines.revealOf(athena)));
 
-  // Check today-card front and back for all Greek test roles.
+  // Check today-card front and back (direct paintFace fallback path without offscreen canvas).
   const todayCard = require("../game/js/today-card.js");
-  for (const role of shared.roles) {
+  for (const role of [athena, psycheeros]) {
     todayCard.reset();
     const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" } };
     textOps.length = 0;
@@ -1480,26 +1487,176 @@ test("reveal stage and today card render role lines and fill the lower half of t
     const frontStrs = textOps.map((op) => op[0]);
     assert.ok(frontStrs.includes("按住划划看反光 · 点一下翻面"), `missing front hint for ${role.id}`);
     assert.ok(frontStrs.join("").includes(roleLines.todayOf(role)), `missing front today line for ${role.id}`);
+    assert.ok(!frontStrs.join("").includes("For the one who doesn"), `task panel must not duplicate motto on front for ${role.id}`);
+    assert.ok(!frontStrs.join("").includes("心有所向"), `task panel must not duplicate Chinese motto on front for ${role.id}`);
 
-    // Flip to back: back card renders 今天这位 + 今天可以试试 + today line in lower half + 点一下翻回正面.
+    // Flip to back: render with hint:false to inspect strictly card-back face drawing (no page hint/task panel).
     animation.withTime(BASE, () => todayCard.flip());
     textOps.length = 0;
+    filledGradientStops.length = 0;
+    animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state, { hint: false }));
+    const backFaceStrs = textOps.map((op) => op[0]);
+    const backFaceJoined = backFaceStrs.join(" ");
+    // Deep-blue glass placeholder from cardback.js (never old cream panel #f8f4e9 / #eee7d8).
+    assert.ok(filledGradientStops.includes("#152c52") && filledGradientStops.includes("#0e1d3b"), `back uses unified cardback deep-blue fallback for ${role.id}`);
+    assert.ok(!filledGradientStops.includes("#f8f4e9") && !filledGradientStops.includes("#eee7d8"), `legacy cream gradient removed for ${role.id}`);
+    for (const banned of ["今天这位", "人物小记", "今天可以试试", "人物一句", "每日角色", role.name, role.tagline, role.intro]) {
+      assert.ok(!backFaceJoined.includes(banned), `legacy back copy "${banned}" must not appear on ${role.id} back`);
+    }
+    if (role.id === "psycheeros") {
+      assert.deepEqual(backFaceStrs, ["For the one who doesn't know.", "心有所向，行有所往。"]);
+      for (const op of textOps) {
+        assert.ok(op[2] >= 290 && op[2] <= 385, `motto line sits in lower blank area of card back, got y=${op[2]}`);
+      }
+    } else {
+      assert.equal(backFaceStrs.length, 0, "athena back shows unified card-back only with zero text");
+    }
+
+    // With normal page chrome (hint enabled): flip hint + task panel render cleanly below card without duplicating motto.
+    textOps.length = 0;
     animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state));
-    const backStrs = textOps.map((op) => op[0]);
-    assert.ok(backStrs.includes("今天这位"), `missing back header for ${role.id}`);
-    assert.ok(backStrs.includes("今天可以试试"), `missing lower note header for ${role.id}`);
-    assert.ok(backStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
-    assert.ok(backStrs.join("").includes(roleLines.todayOf(role)), `missing back today line for ${role.id}`);
-    // Lower card-back content sits cleanly above footer 每日角色 (y = 396) and fills y > 240.
-    const footerOp = textOps.find((op) => op[0] === "每日角色");
-    const noteHeaderOp = textOps.find((op) => op[0] === "今天可以试试");
-    assert.ok(footerOp && noteHeaderOp);
-    assert.ok(noteHeaderOp[2] > 240 && noteHeaderOp[2] < footerOp[2] - 40, `note box out of bounds for ${role.id}: ${noteHeaderOp[2]}`);
+    const pageStrs = textOps.map((op) => op[0]);
+    assert.ok(pageStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
+    assert.ok(pageStrs.join("").includes(roleLines.lineOf(role)), `task panel line still shown for ${role.id}`);
+    if (role.id === "psycheeros") {
+      assert.equal(pageStrs.filter((s) => s.includes("心有所向")).length, 1, "psycheeros motto appears once (on card back only, not duplicated in task panel)");
+    }
   }
   todayCard.reset();
 });
 
-test("today page task area renders v2 line/task/motto below card, keeps short viewports readable, and persists checkmark toggle by date+roleId", () => {
+test("today-card back renders remote card-back-greek.jpg, invalidates cached back surface on late load, and works on direct paintFace path", () => {
+  const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
+  const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
+  const athena = shared.roles.find((r) => r.id === "athena");
+  const draw = require("../game/js/draw.js");
+  const env = require("../game/js/env.js");
+  const win = () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } });
+
+  function runWithMode(useOffscreen) {
+    const requests = [];
+    const mainDrawImages = [];
+    const mainTexts = [];
+    const offCanvases = [];
+    function makeCtx(drawLog, textLog, gradLog) {
+      const stack = [];
+      return new Proxy({
+        globalAlpha: 1,
+        save() { stack.push(this.globalAlpha); },
+        restore() { this.globalAlpha = stack.pop() ?? 1; },
+        measureText: (s) => ({ width: Array.from(String(s)).length * 6 }),
+        createLinearGradient: () => ({ addColorStop: (...s) => gradLog && gradLog.push(s[1]) }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+        drawImage: (...args) => drawLog.push(args),
+        fillText: (...args) => textLog.push(args),
+      }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+    }
+    const mainCtx = makeCtx(mainDrawImages, mainTexts, null);
+    const mainCanvas = { width: 750, height: 1624, getContext: () => mainCtx };
+    const wx = {
+      getWindowInfo: win,
+      getSystemInfoSync: win,
+      createImage: () => {
+        const img = { width: 512, height: 768 };
+        Object.defineProperty(img, "src", { set(src) { img.source = src; requests.push(img); } });
+        return img;
+      },
+    };
+    if (useOffscreen) {
+      wx.createOffscreenCanvas = ({ width, height }) => {
+        const draws = [], texts = [], grads = [];
+        const c = makeCtx(draws, texts, grads);
+        const cv = { width, height, draws, texts, grads, getContext: () => c };
+        offCanvases.push(cv);
+        return cv;
+      };
+    }
+    env.setWx(wx);
+    env.refreshMetrics();
+    draw.init(mainCanvas);
+    for (const mod of ["assets", "cardback", "cardface", "holo-card", "parallax-card", "today-card"]) {
+      delete require.cache[require.resolve("../game/js/" + mod + ".js")];
+    }
+    const todayCard = require("../game/js/today-card.js");
+    const vp = env.viewport();
+    const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-1", role: psycheeros, tasks: [] }, anim: { kind: "" } };
+
+    // Flip to back while card-back-greek.jpg is still loading.
+    animation.withTime(BASE, () => {
+      todayCard.render(vp, state, { hint: false });
+      todayCard.flip();
+    });
+    mainDrawImages.length = 0;
+    mainTexts.length = 0;
+    const offBeforeFlip = offCanvases.length;
+    animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state, { hint: false }));
+    const cardBackReq = requests.find((r) => r.source === "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
+    assert.ok(cardBackReq, `mode=${useOffscreen ? "offscreen" : "direct"} requests card-back-greek.jpg on back render`);
+
+    if (useOffscreen) {
+      assert.equal(offCanvases.length, offBeforeFlip + 1, "caches back surface on first back render");
+      const firstBack = offCanvases[offCanvases.length - 1];
+      assert.equal(firstBack.draws.filter((d) => d[0] === cardBackReq).length, 0, "placeholder before load does not draw unloaded image");
+      assert.ok(firstBack.grads.includes("#152c52"), "placeholder uses deep-blue glass gradient");
+      assert.deepEqual(firstBack.texts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+
+      // Second frame before load reuses cached back surface (no extra allocation).
+      const countBeforeReuse = offCanvases.length;
+      animation.withTime(BASE + todayCard.TURN_MS + 16, () => todayCard.render(vp, state, { hint: false }));
+      assert.equal(offCanvases.length, countBeforeReuse, "cached back surface is reused before image loads");
+
+      // Late image load invalidates cached back surface via assets.onLoad -> releaseTexture(1).
+      cardBackReq.onload();
+      animation.withTime(BASE + todayCard.TURN_MS + 32, () => todayCard.render(vp, state, { hint: false }));
+      assert.equal(offCanvases.length, countBeforeReuse + 1, "card-back load invalidates cached back surface and repaints");
+      const loadedBack = offCanvases[offCanvases.length - 1];
+      assert.ok(loadedBack.draws.some((d) => d[0] === cardBackReq), "rebuilt back surface draws loaded card-back-greek.jpg");
+      assert.deepEqual(loadedBack.texts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+
+      // Athena back with loaded card-back-greek.jpg draws image and zero text.
+      todayCard.reset();
+      const athenaState = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-2", role: athena, tasks: [] }, anim: { kind: "" } };
+      animation.withTime(BASE + 2000, () => {
+        todayCard.render(vp, athenaState, { hint: false });
+        todayCard.flip();
+      });
+      animation.withTime(BASE + 2000 + todayCard.TURN_MS, () => todayCard.render(vp, athenaState, { hint: false }));
+      const athenaBack = offCanvases[offCanvases.length - 1];
+      assert.ok(athenaBack.draws.some((d) => d[0] === cardBackReq), "athena back draws loaded card-back-greek.jpg");
+      assert.equal(athenaBack.texts.length, 0, "athena back draws zero text over card-back-greek.jpg");
+    } else {
+      assert.equal(mainDrawImages.filter((d) => d[0] === cardBackReq).length, 0);
+      assert.deepEqual(mainTexts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+
+      // Direct paintFace path draws loaded card-back-greek.jpg on next frame.
+      cardBackReq.onload();
+      mainDrawImages.length = 0;
+      mainTexts.length = 0;
+      animation.withTime(BASE + todayCard.TURN_MS + 32, () => todayCard.render(vp, state, { hint: false }));
+      assert.ok(mainDrawImages.some((d) => d[0] === cardBackReq), "direct paintFace path draws loaded card-back-greek.jpg");
+      assert.deepEqual(mainTexts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+
+      // Direct paintFace path for athena draws loaded image and zero text.
+      todayCard.reset();
+      const athenaState = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-3", role: athena, tasks: [] }, anim: { kind: "" } };
+      animation.withTime(BASE + 2000, () => {
+        todayCard.render(vp, athenaState, { hint: false });
+        todayCard.flip();
+      });
+      mainDrawImages.length = 0;
+      mainTexts.length = 0;
+      animation.withTime(BASE + 2000 + todayCard.TURN_MS, () => todayCard.render(vp, athenaState, { hint: false }));
+      assert.ok(mainDrawImages.some((d) => d[0] === cardBackReq), "direct paintFace path draws card-back-greek.jpg for athena");
+      assert.equal(mainTexts.length, 0, "direct paintFace path draws zero text for athena");
+    }
+    todayCard.reset();
+  }
+
+  runWithMode(true);
+  runWithMode(false);
+});
+
+test("today page task area renders v2 line/task without motto duplication below card, keeps short viewports readable, and persists checkmark toggle by date+roleId", () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
   const config = require("../game/js/config.js");
@@ -1562,7 +1719,7 @@ test("today page task area renders v2 line/task/motto below card, keeps short vi
   assert.equal(todayCard.toggleTaskDone("2026-12-21", "psycheeros"), false);
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
 
-  // 3. Today page renders line + full task + motto below card across normal & short viewports without squishing card.
+  // 3. Today page renders line + full task (without motto duplication) below card across normal & short viewports without squishing card.
   const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
   const athena = shared.roles.find((r) => r.id === "athena");
   for (const height of [540, 667, 812]) {
@@ -1575,9 +1732,8 @@ test("today page task area renders v2 line/task/motto below card, keeps short vi
       const joined = textOps.map((op) => op[0]).join("");
       assert.ok(joined.includes(roleLines.lineOf(role)), `missing v2 line for ${role.id} at h=${height}`);
       assert.ok(joined.includes(roleLines.taskOf(role)), `missing full v2 task for ${role.id} at h=${height}`);
-      if (role.id === "psycheeros") {
-        assert.ok(joined.includes(roleLines.mottoOf(role)), `missing motto for psycheeros at h=${height}`);
-      }
+      assert.ok(!joined.includes("For the one who doesn"), `task area must not duplicate motto for ${role.id} at h=${height}`);
+      assert.ok(!joined.includes("心有所向"), `task area must not duplicate Chinese motto for ${role.id} at h=${height}`);
       assert.ok(textOps.some((op) => op[0] === "点此打勾"), `unchecked status shown for ${role.id}`);
       const cardRect = todayCard.rect(vp);
       assert.ok(cardRect.h >= 216, `card remains readable on short viewport h=${height}, got ${cardRect.h}`);

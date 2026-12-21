@@ -245,12 +245,13 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(close);
   assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来').every(op => op[3] < close.rect.y));
 
-  // Owned psycheeros detail sheet displays its motto cleanly above the close button.
+  // Owned psycheeros detail sheet does not display motto (exclusive to today card back) and keeps text above close button.
   ops.length = 0;
   const peZones = view.renderSheet(env.viewport(), {selected: card('psycheeros')});
   const peClose = peZones.find(z => z.id === 'sheet-close');
   assert.ok(peClose);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === "For the one who doesn't know. 心有所向，行有所往。"));
+  assert.ok(!ops.some(op => op[0] === 'text' && (String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
+    'collection detail sheet must not display motto');
   assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来').every(op => op[3] < peClose.rect.y));
 });
 

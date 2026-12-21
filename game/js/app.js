@@ -121,6 +121,7 @@ function syncRolePreload(st) {
   if (st.tab === "today" && st.status === "ready" && st.draw && st.draw.role && st.draw.role.id) {
     if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
     if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.draw.role.id);
+    if (typeof assets.cardBack === "function") assets.cardBack();
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
     if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.selected.id);

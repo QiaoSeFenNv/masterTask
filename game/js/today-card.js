@@ -5,6 +5,7 @@ var layout = require('./layout.js');
 var theme = require('./theme.js');
 var animation = require('./animation.js');
 var cardface = require('./cardface.js');
+var cardback = require('./cardback.js');
 var holoCard = require('./holo-card.js');
 var parallaxCard = require('./parallax-card.js');
 var assets = require('./assets.js');
@@ -137,13 +138,12 @@ function reducedMotion() {
 }
 function createViewer(config) {
 var holo=config && config.holo ? holoCard.createHoloState() : null;
-var backLabel=(config && config.backLabel) || '人物小记';
 var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var parallaxRenderer=parallaxCard.createRenderer({width:TW,height:TH,radius:18});
 var deviceTiltActive=false, lastParallaxActive=false;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
-var textures = [null, null], frontImage = null, ratio = 0, bounds = null;
+var textures = [null, null], frontImage = null, backImage = null, ratio = 0, bounds = null;
 var cornerBuf = makePoints(4), outlineBuf = makePoints(20), rearBuf = makePoints(20), gridBuf = makePoints(35);
 function releaseTexture(index) {
   if (textures[index]) {
@@ -151,6 +151,7 @@ function releaseTexture(index) {
     textures[index] = null;
   }
   if (index === 0) frontImage = null;
+  else if (index === 1) backImage = null;
 }
 function releaseTextures() {
   releaseTexture(0);
@@ -159,6 +160,12 @@ function releaseTextures() {
 assets.onLoad(function () {
   if (textures[0] && (!role || !role.id || assets.role(role.id) !== frontImage)) {
     releaseTexture(0);
+  }
+  if (textures[1]) {
+    var curBack = typeof assets.cardBack === 'function' ? assets.cardBack() : null;
+    if (curBack !== backImage) {
+      releaseTexture(1);
+    }
   }
   if (role && role.id && parallaxCard.hasRole(role) && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id)) {
     if (material) material.release();
@@ -372,44 +379,114 @@ function copyLines(text,width,size) {
   if(line) lines.push(line);
   return lines;
 }
-function centeredCopy(text, y, width, size, color) {
-  copyLines(text,width,size).forEach(function(line,i) {
-    draw.text(line,TW/2,y+i*size*1.5,{size:size,color:color,align:'center'});
-  });
+function mottoSegments(text) {
+  var trimmed = String(text || '').trim();
+  if (!trimmed) return [];
+  return trimmed
+    .replace(/([.!?。！？])\s+([一-鿿])/g, '$1\n$2')
+    .split('\n')
+    .map(function (s) { return s.trim(); })
+    .filter(Boolean);
 }
-/** Small four-pointed gold star used as a corner ornament on the back panel. */
-function star4(c, x, y, r, color) {
+function wrapMottoSegment(seg, maxW, size) {
+  var c = draw.getCtx();
   c.save();
-  c.fillStyle = color;
-  c.beginPath();
-  for (var i = 0; i < 8; i++) {
-    var a = i * Math.PI / 4 - Math.PI / 2;
-    var rad = i % 2 === 0 ? r : r * 0.28;
-    var px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
-    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
-  }
-  c.closePath();
-  c.fill();
-  c.restore();
-}
-/** Repeating star-and-dot motif along one edge of the back panel. */
-function edgeOrnament(c, x0, y0, x1, y1) {
-  var dx = x1 - x0, dy = y1 - y0;
-  var len = Math.sqrt(dx * dx + dy * dy);
-  var step = 22;
-  var n = Math.floor(len / step);
-  for (var i = 1; i < n; i++) {
-    var t = i / n;
-    var x = x0 + dx * t, y = y0 + dy * t;
-    if (i % 2 === 1) star4(c, x, y, 2.5, 'rgba(176,132,52,.55)');
-    else {
-      c.save();
-      c.fillStyle = 'rgba(176,132,52,.5)';
-      c.beginPath();
-      c.arc(x, y, 1.2, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
+  try {
+    c.font = draw.font(size, '400', true);
+    if (c.measureText(seg).width <= maxW) return [seg];
+    if (/[A-Za-z]/.test(seg) && seg.indexOf(' ') >= 0) {
+      var words = seg.split(/\s+/);
+      var lines = [], line = '';
+      for (var i = 0; i < words.length; i++) {
+        var word = words[i];
+        var next = line ? line + ' ' + word : word;
+        if (line && c.measureText(next).width > maxW) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
     }
+    var glyphs = Array.from(seg);
+    var out = [], cur = '';
+    for (var g = 0; g < glyphs.length; g++) {
+      var ch = glyphs[g];
+      if (cur && c.measureText(cur + ch).width > maxW) {
+        if (/[，。、；：！？）》】」』”]/.test(ch)) {
+          var chars = Array.from(cur);
+          if (chars.length > 1) {
+            var last = chars.pop();
+            out.push(chars.join(''));
+            cur = last + ch;
+          } else {
+            out.push(cur);
+            cur = ch;
+          }
+        } else {
+          out.push(cur);
+          cur = ch;
+        }
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  } finally {
+    c.restore();
+  }
+}
+function paintBackMotto(c, motto) {
+  var segs = mottoSegments(motto);
+  if (!segs.length) return;
+  var maxW = TW - 44;
+  var items = [];
+  for (var i = 0; i < segs.length; i++) {
+    var seg = segs[i];
+    var isLatin = /[A-Za-z]/.test(seg) && !/[一-鿿]/.test(seg);
+    var size = isLatin ? 11.5 : 13;
+    var wrapped = wrapMottoSegment(seg, maxW, size);
+    for (var j = 0; j < wrapped.length; j++) {
+      items.push({
+        text: wrapped[j],
+        size: size,
+        weight: isLatin ? '400' : '500',
+        color: isLatin ? '#ebd49b' : '#f7e7bc',
+      });
+    }
+  }
+  var step = 20;
+  var blockH = (items.length - 1) * step;
+  var startY = Math.max(296, Math.min(378 - blockH, 344 - blockH / 2));
+  var lastY = startY + blockH;
+
+  // Feathered dark-navy translucent scrim behind the motto in the lower blank area (no cream box).
+  c.save();
+  draw.roundRect(0, 0, TW, TH, 18);
+  if (typeof c.clip === 'function') c.clip();
+  var bandTop = Math.max(274, startY - 26);
+  var bandBot = Math.min(TH - 14, lastY + 22);
+  c.fillStyle = draw.gradient(0, bandTop, 0, bandBot, [
+    [0, 'rgba(8,16,34,0)'],
+    [0.28, 'rgba(8,16,34,0.42)'],
+    [0.72, 'rgba(8,16,34,0.42)'],
+    [1, 'rgba(8,16,34,0)'],
+  ]);
+  c.fillRect(14, bandTop, TW - 28, bandBot - bandTop);
+  c.restore();
+
+  for (var k = 0; k < items.length; k++) {
+    var it = items[k];
+    draw.text(it.text, TW / 2, startY + k * step, {
+      size: it.size,
+      weight: it.weight,
+      serif: true,
+      color: it.color,
+      align: 'center',
+    });
   }
 }
 function paintFace(back, parallaxLayers, parX, parY) {
@@ -426,94 +503,24 @@ function paintFace(back, parallaxLayers, parX, parY) {
       draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
     }
   } else {
-    draw.fillGradientRect(0,0,TW,TH,['#f8f4e9','#eee7d8'],155,18);
-    draw.strokeRoundRect(.7,.7,TW-1.4,TH-1.4,18,'rgba(92,71,38,.36)',1);
-    draw.strokeRoundRect(12,12,TW-24,TH-24,11,'rgba(92,71,38,.17)',.7);
-    // Gold ornamental frame + four corner stars around the text panel.
-    draw.strokeRoundRect(6,6,TW-12,TH-12,15,'rgba(176,132,52,.45)',1);
-    star4(c,12,12,5,'rgba(176,132,52,.65)');
-    star4(c,TW-12,12,5,'rgba(176,132,52,.65)');
-    star4(c,12,TH-12,5,'rgba(176,132,52,.65)');
-    star4(c,TW-12,TH-12,5,'rgba(176,132,52,.65)');
-    // Star-and-dot texture running along all four sides.
-    edgeOrnament(c, 24, 12, TW-24, 12);
-    edgeOrnament(c, 24, TH-12, TW-24, TH-12);
-    edgeOrnament(c, 12, 24, 12, TH-24);
-    edgeOrnament(c, TW-12, 24, TW-12, TH-24);
-    draw.text(backLabel,TW/2,38,{size:11,color:'#80735f',align:'center'});
-    var nameStr = role.name || '';
-    var nameSize = 28;
-    if (typeof draw.measure === 'function') {
-      while (nameSize > 16 && draw.measure(nameStr, nameSize, '600', true) > TW - 44) nameSize -= 1;
-    }
-    draw.text(nameStr,TW/2,78,{size:nameSize,weight:'600',serif:true,color:'#302c28',align:'center'});
-    var tagLines = copyLines(role.tagline || '',TW-52,12);
-    for(var ti=0;ti<tagLines.length && ti<2;ti++) {
-      draw.text(tagLines[ti],TW/2,104+ti*18,{size:12,color:'#77654d',align:'center'});
-    }
-    var divY = tagLines.length > 1 ? 136 : 124;
-    draw.fillRect(TW/2-26,divY,18,1,'rgba(176,132,52,.38)');
-    draw.fillRect(TW/2+8,divY,18,1,'rgba(176,132,52,.38)');
-    star4(c,TW/2,divY+.5,2.6,'rgba(176,132,52,.62)');
-    // Fit every role's description cleanly, then fill the lower card-back with the character's daily quote note.
-    var todayQuote = roleLines.todayOf(role);
-    var introY = divY + 26;
-    var text = role.intro || role.tagline || '';
-    var size = todayQuote ? 13.5 : 14.5;
-    var maxIntroH = todayQuote ? 122 : 176;
-    var bodyLines = copyLines(text,TW-60,size);
-    while(size>10 && bodyLines.length*size*1.6>maxIntroH) {
-      size-=.5;
-      bodyLines = copyLines(text,TW-60,size);
-    }
-    var introStep = size * 1.6;
-    for(var bi=0;bi<bodyLines.length;bi++) {
-      draw.text(bodyLines[bi],30,introY+bi*introStep,{size:size,color:'#403a32'});
-    }
-    var introBottom = introY + Math.max(0, bodyLines.length - 1) * introStep + 8;
-    if (todayQuote) {
-      var qSize = 12;
-      var qLines = copyLines(todayQuote, TW - 68, qSize);
-      while (qSize > 10 && qLines.length > 3) {
-        qSize -= .5;
-        qLines = copyLines(todayQuote, TW - 68, qSize);
-      }
+    cardback.paint(0, 0, TW, TH, 18);
+    if (showTodayLine && role) {
       var backMotto = typeof roleLines.mottoOf === 'function' ? roleLines.mottoOf(role) : '';
-      var mLines = backMotto ? copyLines(backMotto, TW - 68, 9.5) : [];
-      var qStep = qSize * 1.58;
-      var mStep = 13.5;
-      var boxH = 34 + qLines.length * qStep + (mLines.length ? 4 + mLines.length * mStep : 0) + 10;
-      var availTop = introBottom + 10;
-      var availBot = TH - 40;
-      var boxY = Math.max(availTop, Math.min(availBot - boxH, availTop + (availBot - availTop - boxH) / 2));
-      draw.roundRect(24, boxY, TW - 48, boxH, 10);
-      c.fillStyle = 'rgba(176,132,52,.08)';
-      c.fill();
-      draw.strokeRoundRect(24, boxY, TW - 48, boxH, 10, 'rgba(176,132,52,.28)', .75);
-      draw.text(backLabel === '今天这位' ? '今天可以试试' : '人物一句', TW/2, boxY + 19, {size:10,color:'#8b7248',align:'center'});
-      for (var qi = 0; qi < qLines.length; qi++) {
-        draw.text(qLines[qi], TW/2, boxY + 40 + qi * qStep, {size:qSize,color:'#3a3126',align:'center'});
-      }
-      if (mLines.length) {
-        var mStartY = boxY + 40 + qLines.length * qStep + 2;
-        for (var mi = 0; mi < mLines.length; mi++) {
-          draw.text(mLines[mi], TW/2, mStartY + mi * mStep, {size:9.5,serif:true,color:'#8b7248',align:'center'});
-        }
-      }
-    } else {
-      var ornY = Math.min(TH - 62, introBottom + 28);
-      draw.fillRect(TW/2-22,ornY,14,1,'rgba(176,132,52,.28)');
-      draw.fillRect(TW/2+8,ornY,14,1,'rgba(176,132,52,.28)');
-      star4(c,TW/2,ornY+.5,2.4,'rgba(176,132,52,.5)');
+      if (backMotto) paintBackMotto(c, backMotto);
     }
-    draw.text('每日角色',TW/2,TH-24,{size:10,color:'#918471',align:'center'});
   }
 }
 function surface(back) {
   var dpr = Math.max(1,Math.min(1.5,env.size().pixelRatio || 1));
   if (ratio !== dpr) {ratio=dpr;releaseTextures();}
   var index = back ? 1 : 0;
-  if (textures[index]) return textures[index];
+  if (textures[index]) {
+    if (back && typeof assets.cardBack === 'function' && assets.cardBack() !== backImage) {
+      releaseTexture(1);
+    } else {
+      return textures[index];
+    }
+  }
   var w = env.getWx(), canvas = null;
   var cw = Math.ceil(TW*dpr), ch = Math.ceil(TH*dpr);
   try {
@@ -530,6 +537,7 @@ function surface(back) {
     });
     textures[index]=canvas;
     if (!back) frontImage = role && role.id ? assets.role(role.id) : null;
+    else backImage = typeof assets.cardBack === 'function' ? assets.cardBack() : null;
     return canvas;
   } catch (_) {
     shrinkCanvas(canvas);
@@ -583,8 +591,7 @@ function triangle(c, image, a,b,d, ux,uy,vx,vy,wx,wy) {
 function measureTaskPanel(roleObj, panelW) {
   var lineText = typeof roleLines.lineOf === 'function' ? roleLines.lineOf(roleObj) : roleLines.todayOf(roleObj);
   var taskText = typeof roleLines.taskOf === 'function' ? roleLines.taskOf(roleObj) : '';
-  var mottoText = typeof roleLines.mottoOf === 'function' ? roleLines.mottoOf(roleObj) : '';
-  if (!lineText && !taskText && !mottoText) return null;
+  if (!lineText && !taskText) return null;
   var padX = 14, padY = 12, boxSize = 20, boxGap = 10, statusW = 48;
   var headerTextW = Math.max(120, panelW - padX * 2 - boxSize - boxGap - statusW);
   var bodyTextW = Math.max(140, panelW - padX * 2);
@@ -593,16 +600,12 @@ function measureTaskPanel(roleObj, panelW) {
   var headerH = Math.max(boxSize, lineLines.length * lineStep);
   var taskLines = taskText ? copyLines(taskText, bodyTextW, 12) : [];
   var taskStep = 17.5;
-  var mottoLines = mottoText ? copyLines(mottoText, bodyTextW, 10.5) : [];
-  var mottoStep = 15;
   var h = padY * 2 + headerH;
   if (taskLines.length) h += 10 + taskLines.length * taskStep;
-  if (mottoLines.length) h += 8 + mottoLines.length * mottoStep;
   return {
     padX: padX, padY: padY, boxSize: boxSize, boxGap: boxGap,
     lineLines: lineLines, lineStep: lineStep, headerH: headerH,
     taskLines: taskLines, taskStep: taskStep,
-    mottoLines: mottoLines, mottoStep: mottoStep,
     h: Math.ceil(h),
   };
 }
@@ -657,16 +660,6 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
     for (var ti = 0; ti < metrics.taskLines.length; ti++) {
       draw.text(metrics.taskLines[ti], x + metrics.padX, taskBaseY + ti * metrics.taskStep, {
         size: 12, color: done ? theme.muted : theme.body,
-      });
-    }
-    curY += metrics.taskLines.length * metrics.taskStep;
-  }
-  if (metrics.mottoLines.length) {
-    curY += 8;
-    var mottoBaseY = curY + 10.5;
-    for (var mi = 0; mi < metrics.mottoLines.length; mi++) {
-      draw.text(metrics.mottoLines[mi], x + metrics.padX, mottoBaseY + mi * metrics.mottoStep, {
-        size: 10.5, serif: true, color: theme.muted,
       });
     }
   }
@@ -824,7 +817,7 @@ function render(vp,state,opts) {
 return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,setTilt:setTilt,clearTilt:clearTilt,TURN_MS:TURN_MS};
 
 }
-module.exports=createViewer({holo:true,backLabel:'今天这位',showTodayLine:true});
+module.exports=createViewer({holo:true,showTodayLine:true});
 module.exports.create=createViewer;
 module.exports.TASK_DONE_PREFIX=TASK_DONE_PREFIX;
 module.exports.taskDoneKey=taskDoneKey;

@@ -14,15 +14,34 @@ function setup(){
  const vp=env.viewport(),state={status:'ready',tab:'today',draw:{date:'2026-11-27',seed:'a',role:roles[0],tasks:[]},anim:{kind:''},scratch:{complete:false},scroll:250};
  return {vp,state,ops};
 }
-test('The active today page renders 3D card and clickable task panel without old scratch UI',()=>{
- const {vp,state}=setup(),viewer=require('../game/js/today-card.js');viewer.reset();
- const result=require('../game/js/render.js').renderToday(vp,state);
+test('The active today page renders 3D card and clickable task panel without old scratch UI or motto duplication',()=>{
+ const {vp,state,ops}=setup(),viewer=require('../game/js/today-card.js');viewer.reset();
+ const psycheeros=roles.find(r=>r.id==='psycheeros');
+ const peState={...state,draw:{...state.draw,seed:'pe',role:psycheeros}};
+ const result=require('../game/js/render.js').renderToday(vp,peState);
  assert.deepEqual(result.zones.map(z=>z.id),['today-card','today-task']);
  assert.equal(result.contentH,layout.contentH(vp));
  const cardRect=viewer.rect(vp),taskZone=result.zones.find(z=>z.id==='today-task');
  assert.ok(cardRect.h>=216 && Math.abs(cardRect.w/cardRect.h-2/3)<1e-9);
  assert.ok(taskZone.rect.y>cardRect.y+cardRect.h,'task panel sits cleanly below card artwork');
  assert.ok(taskZone.rect.y+taskZone.rect.h<=layout.contentBottom(vp),'task panel fits above tabbar on 812px');
+ const frontTexts=ops.map(op=>op[0]).join(' ');
+ assert.ok(!frontTexts.includes("For the one who doesn") && !frontTexts.includes('心有所向'),'today task panel excludes motto');
+
+ // Flipping today card shows only motto on psycheeros back and zero text on athena back (no legacy cream copy).
+ animation.withTime(1000,()=>viewer.flip());
+ ops.length=0;
+ animation.withTime(1000+viewer.TURN_MS,()=>viewer.render(vp,peState,{hint:false}));
+ assert.deepEqual(ops.map(op=>op[0]),["For the one who doesn't know.",'心有所向，行有所往。']);
+
+ viewer.reset();
+ const athena=roles.find(r=>r.id==='athena');
+ const atState={...state,draw:{...state.draw,seed:'at',role:athena}};
+ animation.withTime(2000,()=>{viewer.render(vp,atState,{hint:false});viewer.flip();});
+ ops.length=0;
+ animation.withTime(2000+viewer.TURN_MS,()=>viewer.render(vp,atState,{hint:false}));
+ assert.equal(ops.length,0,'athena today back renders unified card-back with no text');
+ viewer.reset();
 });
 test('A same-role redraw with a new server seed resets the 3D card to its front',()=>{
  const {vp,state}=setup(),v=require('../game/js/today-card.js').create();
