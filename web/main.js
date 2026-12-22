@@ -43,10 +43,19 @@ function updateHint() {
   const canVideo = role => { try { return requireGame('js/role-video.js').canPlay(role); } catch (_) { return false; } };
   const sheetVideo = state.selected && canVideo(state.selected);
   const todayVideo = state.draw && canVideo(state.draw.role);
+  const multiToday = Array.isArray(state.drawsToday) && state.drawsToday.length > 1;
+  const sheetHint = state.selected && state.selected.id
+    ? (state.selected.isHidden
+      ? (state.selected.activated ? '天使之吻 · 占位（已激活） · 向下滑看故事' : '隐藏卡未激活 · 向下滑看章节进度')
+      : (state.selected.owned === false
+        ? '未拥有 · 向下滑查看章节标题'
+        : '按住划划看反光 · 点一下翻面' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : '')))
+    : '向上滑看图鉴，点开角色查看卡背与故事';
+  const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
   status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
     (state.tab === 'collection'
-      ? (state.selected && state.selected.id ? '按住划划看反光 · 点一下翻面' + (sheetVideo ? ' · 长按3秒看角色动起来' : '') : '向上滑看图鉴，点开抽到过的角色翻翻卡背')
-      : hints[state.anim.kind] || (state.tab === 'today' ? '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '') : '点开看看那天当了谁，或去翻翻图鉴'));
+      ? sheetHint
+      : hints[state.anim.kind] || (state.tab === 'today' ? todayHint : '点开看看那天当了谁，或去翻翻图鉴'));
   canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
     ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
     : '每日角色互动卡包，按屏幕提示选择和拖动');
@@ -67,6 +76,12 @@ canvas.addEventListener('keydown',event=>{
     event.preventDefault();
     const close=history.render(env.viewport()).find(zone=>zone.id==='calendar-card-close').rect;
     game.dispatch(close.x+close.w/2,close.y+close.h/2);
+  } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && Array.isArray(state.drawsToday) && state.drawsToday.length > 1) {
+    event.preventDefault();
+    game.store.prevTodayDraw();
+  } else if(event.key==='ArrowRight' && state.tab==='today' && state.draw && !game.store.stage() && Array.isArray(state.drawsToday) && state.drawsToday.length > 1) {
+    event.preventDefault();
+    game.store.nextTodayDraw();
   } else if(event.key==='Enter' || event.key===' ') {
     if(state.tab==='today' && state.draw && !game.store.stage()) {
       event.preventDefault();const r=requireGame('js/today-card.js').rect(env.viewport());

@@ -18,6 +18,16 @@ var assets = require("./assets.js");
 var glass = require("./glass.js");
 var roleLines = require("./role-lines.js");
 var roleVideo = require("./role-video.js");
+var story;
+try {
+  story = require("./story.js");
+} catch (_) {
+  story = {
+    storyForRole: function () { return null; },
+    storyUnlockState: function () { return null; },
+    hiddenCardState: function () { return null; },
+  };
+}
 var cardLevel;
 try {
   cardLevel = require("./card-level.js");
@@ -156,6 +166,11 @@ function renderToday(vp, state) {
       zones: [{ id: "retry", rect: { x: PAD, y: top + 10, w: layout.innerW(), h: 86 } }],
       contentH: layout.contentH(vp),
     };
+  }
+
+  // 开卡包/环上连翻过场进行中时，今日卡与配额按钮由 packview 全权绘制，避免环上出现重复按钮
+  if (state.inPackFlow && state.offer && state.offer.length) {
+    return { zones: [], contentH: layout.contentH(vp) };
   }
 
   if (!state.draw) {
@@ -350,6 +365,8 @@ function renderCollection(vp, state) {
   var scroll = state.scroll || 0;
   var listTop = top + 42;
   var listBottom = top + layout.contentH(vp);
+  var hiddenCard = typeof story.hiddenCardState === "function" ? story.hiddenCardState(col.cards) : null;
+  var totalSlots = col.cards.length + (hiddenCard ? 1 : 0);
   draw.clipRect(0, listTop, W, listBottom - listTop);
   for (var i = 0; i < col.cards.length; i++) {
     var card = col.cards[i];
@@ -370,9 +387,101 @@ function renderCollection(vp, state) {
       zones.push({ id: "card", card: card, rect: { x: r.x, y: hitTop, w: r.w, h: hitBottom - hitTop }, radius: r.r });
     }
   }
+  if (hiddenCard) {
+    var hr = layout.collectionCardRect(col.cards.length);
+    hr.y += top - scroll;
+    if (hr.y + hr.h > listTop && hr.y < listBottom) {
+      paintHiddenCollectionSlot(hr, hiddenCard);
+      var hHitTop = Math.max(listTop, hr.y);
+      var hHitBot = Math.min(listBottom, hr.y + hr.h);
+      if (hHitBot > hHitTop) {
+        zones.push({ id: "card", card: hiddenCard, rect: { x: hr.x, y: hHitTop, w: hr.w, h: hHitBot - hHitTop }, radius: hr.r });
+      }
+    }
+  }
   draw.restore();
 
-  return { zones: zones, contentH: layout.collectionContentH(col.cards.length) + 40 };
+  return { zones: zones, contentH: layout.collectionContentH(totalSlots) + 40 };
+}
+
+var HIDDEN_SHADE_STOPS = [[0, "rgba(10,12,24,0)"], [0.35, "rgba(10,12,24,0.68)"], [1, "rgba(10,12,24,0.90)"]];
+
+function paintHiddenCollectionSlot(r, hidden) {
+  var c = draw.getCtx();
+  if (hidden.activated) {
+    // 激活态占位：复用普绪克立绘，不生成新图，明确标注占位与 2.5D 预留
+    var placeholderRole = {
+      id: hidden.placeholderRoleId || "psycheeros",
+      name: hidden.displayName,
+      gradient: hidden.gradient,
+      times: 0,
+      level: 3,
+    };
+    roleArt.paint(r, placeholderRole, { caption: false, showLevel: false });
+    cardLevel.paintBorder(r.x, r.y, r.w, r.h, r.r, 3);
+  } else {
+    // 锁定态：复用统一卡背，不发起额外角色图请求
+    cardback.paint(r.x, r.y, r.w, r.h, r.r);
+  }
+
+  // 底部遮罩与状态文案（零 shadowBlur）
+  var shadeTop = r.h * 0.50;
+  c.save();
+  draw.roundRect(r.x, r.y, r.w, r.h, r.r);
+  c.clip();
+  c.translate(r.x, r.y);
+  c.fillStyle = draw.gradient(0, shadeTop, 0, r.h, HIDDEN_SHADE_STOPS);
+  c.fillRect(0, shadeTop, r.w, r.h - shadeTop);
+  c.restore();
+
+  // 右上角标签
+  var tagText = hidden.activated ? "隐藏 · 2.5D" : "隐藏";
+  var tagW = hidden.activated ? 62 : 34;
+  var tagH = 18;
+  var tagX = r.x + r.w - tagW - 8;
+  var tagY = r.y + 8;
+  fill({ x: tagX, y: tagY, w: tagW, h: tagH, r: 9 }, hidden.activated ? "rgba(38,24,52,0.84)" : "rgba(18,22,32,0.72)", 9);
+  stroke({ x: tagX, y: tagY, w: tagW, h: tagH }, hidden.activated ? "rgba(255,240,192,0.72)" : "rgba(255,255,255,0.28)", 9, 0.9);
+  draw.text(tagText, tagX + tagW / 2, tagY + 12.2, {
+    size: 9,
+    weight: "600",
+    color: hidden.activated ? "#fff4c2" : "rgba(255,255,255,0.86)",
+    align: "center",
+  });
+
+  if (hidden.activated) {
+    draw.text(hidden.displayName || "天使之吻 · 占位", r.x + r.w / 2, r.y + r.h - 32, {
+      size: 13.5,
+      weight: "600",
+      serif: true,
+      color: "#ffffff",
+      align: "center",
+    });
+    draw.text("已激活 · " + hidden.progressText, r.x + r.w / 2, r.y + r.h - 14, {
+      size: 10,
+      color: "#fff4c2",
+      align: "center",
+    });
+  } else {
+    draw.text(hidden.name || "天使之吻", r.x + r.w / 2, r.y + r.h - 46, {
+      size: 13.5,
+      weight: "600",
+      serif: true,
+      color: "#ffffff",
+      align: "center",
+    });
+    draw.text("进度 " + hidden.progressText, r.x + r.w / 2, r.y + r.h - 28, {
+      size: 10.5,
+      weight: "600",
+      color: "#ffe9a8",
+      align: "center",
+    });
+    draw.text(hidden.lockHint || "集齐章节插画激活", r.x + r.w / 2, r.y + r.h - 12, {
+      size: 9.5,
+      color: "rgba(255,255,255,0.78)",
+      align: "center",
+    });
+  }
 }
 
 /* ==================== 详情弹层 ==================== */
@@ -385,7 +494,9 @@ var sheetParallax = parallaxCard.createRenderer({width: SHEET_CARD_W, height: SH
 var sheetDeviceTilt = false;
 var sheetParallaxActive = false;
 var sheetRoleKey = "";
+var sheetSelKey = "";
 var sheetRoleLevel = 1;
+var sheetLocked = false;
 var sheetFace = null;
 var sheetFaceKey = "";
 var sheetFaceDpr = 0;
@@ -394,6 +505,7 @@ var sheetGesture = null;
 var SHEET_TURN_MS = 420;
 var sheetYaw = 0, sheetMotion = null;
 var sheetBack = null, sheetBackKey = "", sheetBackDpr = 0, sheetBackImage = null;
+var storyLayoutCache = { key: "", data: null };
 
 function sheetReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -525,7 +637,7 @@ function sheetHoloPoint(x, y) {
 
 var sheetHoloController = {
   begin: function (x, y) {
-    if (sheetMotion) return false;
+    if (sheetMotion || sheetLocked) return false;
     var p = sheetHoloPoint(x, y);
     if (!p) return false;
     sheetDeviceTilt = false;
@@ -543,9 +655,12 @@ var sheetHoloController = {
     if (!sheetGesture) return;
     sheetGesture = null;
     holoCard.release(sheetHolo);
-    if (tapped && !cancelled) sheetFlip();
+    if (tapped && !cancelled && !sheetLocked) sheetFlip();
   },
-  flip: sheetFlip,
+  flip: function () {
+    if (sheetLocked) return;
+    sheetFlip();
+  },
   cancel: function () {
     sheetDeviceTilt = false;
     sheetGesture = null;
@@ -622,33 +737,312 @@ function clearSheetCache() {
   sheetCache = null;
 }
 
+function wrapStoryText(text, maxW, size, weight, serif) {
+  var str = String(text || "");
+  if (!str) return [];
+  var c = draw.getCtx();
+  var lines = [];
+  var line = "";
+  c.save();
+  try {
+    c.font = draw.font(size, weight, serif);
+    var glyphs = Array.from(str);
+    for (var i = 0; i < glyphs.length; i++) {
+      var ch = glyphs[i];
+      if (ch === "\n") { lines.push(line); line = ""; continue; }
+      if (line && c.measureText(line + ch).width > maxW) {
+        if (/[，。、；：！？）》】」』”]/.test(ch)) {
+          var chars = Array.from(line);
+          if (chars.length > 1) {
+            var last = chars.pop();
+            lines.push(chars.join(""));
+            line = last + ch;
+          } else {
+            lines.push(line);
+            line = ch;
+          }
+        } else {
+          lines.push(line);
+          line = ch;
+        }
+      } else {
+        line += ch;
+      }
+    }
+  } finally {
+    c.restore();
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** 根据当前选中卡与状态解析故事解锁态（雅典娜等无故事角色返回 null） */
+function resolveSheetStory(state) {
+  var sel = state && state.selected;
+  if (!sel || !sel.id || typeof story.storyUnlockState !== "function") return null;
+  if (sel.isHidden) {
+    var hiddenStory = typeof story.getStory === "function" ? story.getStory(sel.id) : null;
+    if (!hiddenStory) return null;
+    var ownedIds = [];
+    if (sel.activated && sel.placeholderRoleId) ownedIds.push(sel.placeholderRoleId);
+    if (state && state.collection && Array.isArray(state.collection.cards)) {
+      for (var i = 0; i < state.collection.cards.length; i++) {
+        var cc = state.collection.cards[i];
+        if (cc && cc.id && (cc.owned || cc.times > 0)) ownedIds.push(cc.id);
+      }
+    }
+    return story.storyUnlockState(ownedIds, hiddenStory);
+  }
+  var stObj = typeof story.storyForRole === "function" ? story.storyForRole(sel) : null;
+  if (!stObj) return null;
+  if (sel.owned === false) {
+    return story.storyUnlockState([], stObj);
+  }
+  var owned = [sel.id];
+  if (state && state.collection && Array.isArray(state.collection.cards)) {
+    for (var j = 0; j < state.collection.cards.length; j++) {
+      var c2 = state.collection.cards[j];
+      if (c2 && c2.id && (c2.owned || c2.times > 0)) owned.push(c2.id);
+    }
+  }
+  return story.storyUnlockState(owned, stObj);
+}
+
+/** 预排版故事块（带缓存），渲染时只画可见区，长文滚动流畅无卡顿 */
+function measureStoryLayout(unlock, maxW) {
+  if (!unlock) return null;
+  var lockSig = "";
+  for (var i = 0; i < unlock.chapters.length; i++) {
+    lockSig += unlock.chapters[i].unlocked ? "1" : "0";
+  }
+  var key = unlock.storyId + "|" + lockSig + "|" + Math.round(maxW);
+  if (storyLayoutCache.key === key && storyLayoutCache.data) {
+    return storyLayoutCache.data;
+  }
+
+  var blocks = [];
+  var y = 0;
+  var bodySize = 13.5;
+  var bodyLineH = 22;
+  var paraGap = 11;
+  var titleSize = 15.5;
+  var titleLineH = 23;
+
+  // 故事总头部
+  var statusText = unlock.allUnlocked
+    ? "完整故事 · 共 " + unlock.totalCount + " 章+尾声"
+    : "未解锁 · 抽到普绪克后解锁全文（" + unlock.progressText + "）";
+  blocks.push({
+    kind: "storyHeader",
+    y: y,
+    h: 74,
+    title: unlock.title,
+    subtitle: [unlock.subtitleEn, unlock.subtitleZh].filter(Boolean).join(" · "),
+    statusText: statusText,
+    allUnlocked: unlock.allUnlocked,
+  });
+  y += 82;
+
+  for (var ci = 0; ci < unlock.chapters.length; ci++) {
+    var ch = unlock.chapters[ci];
+    if (ch.unlocked) {
+      if (ci > 0) y += 14;
+      var tLines = wrapStoryText(ch.title, maxW - 10, titleSize, "600", true);
+      var tH = Math.max(24, tLines.length * titleLineH);
+      blocks.push({
+        kind: "chapterTitle",
+        y: y,
+        h: tH,
+        title: ch.title,
+        lines: tLines,
+        lineH: titleLineH,
+        size: titleSize,
+      });
+      y += tH + 10;
+
+      var paras = Array.isArray(ch.paragraphs) ? ch.paragraphs : [];
+      for (var pi = 0; pi < paras.length; pi++) {
+        var pLines = wrapStoryText(paras[pi], maxW, bodySize, "400", false);
+        var pH = pLines.length * bodyLineH;
+        blocks.push({
+          kind: "paragraph",
+          y: y,
+          h: pH,
+          lines: pLines,
+          lineH: bodyLineH,
+          size: bodySize,
+          chapterTitle: ch.title,
+        });
+        y += pH + paraGap;
+      }
+    } else {
+      var rowH = 40;
+      blocks.push({
+        kind: "lockedChapter",
+        y: y,
+        h: rowH,
+        title: ch.title,
+      });
+      y += rowH + 8;
+    }
+  }
+
+  y += 18;
+  var data = { blocks: blocks, totalH: y };
+  storyLayoutCache.key = key;
+  storyLayoutCache.data = data;
+  return data;
+}
+
+function paintStoryBlocks(c, storyLayout, originY, bodyTop, bodyBottom) {
+  if (!storyLayout || !storyLayout.blocks || !storyLayout.blocks.length) return;
+  var blocks = storyLayout.blocks;
+  var x = PAD;
+  var maxW = W - PAD * 2;
+
+  for (var i = 0; i < blocks.length; i++) {
+    var b = blocks[i];
+    var topY = originY + b.y;
+    var botY = topY + b.h;
+    // 严格视口裁剪：完全在可见区外直接跳过，长文滚动只画屏幕内条目
+    if (botY < bodyTop - 4 || topY > bodyBottom + 4) continue;
+
+    if (b.kind === "storyHeader") {
+      draw.fillRect(x, topY, maxW, 1, theme.line);
+      draw.text(b.title, x, topY + 26, {
+        size: 18,
+        weight: "600",
+        serif: true,
+        color: theme.text,
+      });
+      if (b.subtitle) {
+        draw.text(b.subtitle, x, topY + 44, {
+          size: 11.5,
+          color: theme.muted,
+        });
+      }
+      draw.text(b.statusText, x, topY + 62, {
+        size: 11,
+        weight: "600",
+        color: b.allUnlocked ? theme.gold : theme.muted,
+      });
+      draw.fillRect(x, topY + 72, maxW, 1, theme.line);
+    } else if (b.kind === "chapterTitle") {
+      fill({ x: x, y: topY + 3, w: 3, h: 16, r: 1.5 }, theme.gold, 1.5);
+      for (var ti = 0; ti < b.lines.length; ti++) {
+        var ly = topY + 17 + ti * b.lineH;
+        if (ly >= bodyTop - b.lineH && ly <= bodyBottom + b.lineH) {
+          draw.text(b.lines[ti], x + 10, ly, {
+            size: b.size,
+            weight: "600",
+            serif: true,
+            color: theme.text,
+          });
+        }
+      }
+    } else if (b.kind === "paragraph") {
+      for (var li = 0; li < b.lines.length; li++) {
+        var py = topY + 15 + li * b.lineH;
+        if (py < bodyTop - b.lineH || py > bodyBottom + b.lineH) continue;
+        draw.text(b.lines[li], x, py, {
+          size: b.size,
+          color: theme.body,
+        });
+      }
+    } else if (b.kind === "lockedChapter") {
+      fill({ x: x, y: topY, w: maxW, h: b.h, r: 10 }, "rgba(0,0,0,0.035)", 10);
+      stroke({ x: x, y: topY, w: maxW, h: b.h }, theme.softBorder, 10, 0.8);
+      draw.text(b.title, x + 12, topY + 25, {
+        size: 13,
+        weight: "500",
+        serif: true,
+        color: theme.muted,
+      });
+      draw.text("未解锁", x + maxW - 12, topY + 24.5, {
+        size: 10.5,
+        color: theme.faint,
+        align: "right",
+      });
+    }
+  }
+}
+
+function sheetMetricsFor(vp, state) {
+  var sheet = layout.sheetRect(vp);
+  var close = { x: W - PAD - 64, y: sheet.y + sheet.h - 46, w: 64, h: 30, r: 15 };
+  var bodyTop = sheet.y + 4;
+  var bodyBottom = close.y - 8;
+  var unlock = resolveSheetStory(state);
+  var storyLayout = unlock ? measureStoryLayout(unlock, W - PAD * 2) : null;
+  var storyStartY = bodyBottom + 14;
+  var maxScroll = 0;
+  if (storyLayout) {
+    maxScroll = Math.max(0, Math.ceil(storyStartY + storyLayout.totalH - bodyBottom));
+  }
+  var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
+  var sheetScroll = Math.max(0, Math.min(rawScroll, maxScroll));
+  if (state && typeof state === "object") {
+    state.sheetScrollMax = maxScroll;
+    if (typeof state.sheetScroll === "number" && state.sheetScroll !== sheetScroll) {
+      state.sheetScroll = sheetScroll;
+    }
+  }
+  return {
+    sheet: sheet,
+    close: close,
+    bodyTop: bodyTop,
+    bodyBottom: bodyBottom,
+    unlock: unlock,
+    storyLayout: storyLayout,
+    storyStartY: storyStartY,
+    maxScroll: maxScroll,
+    sheetScroll: sheetScroll,
+  };
+}
+
 /** Cache the static scrim/glass/text backdrop separately from the interactive card layer. */
 function renderSheet(vp, state) {
   if (!state.selected) {
-    if (sheetCache || sheetRoleKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw) {
+    if (sheetCache || sheetRoleKey || sheetSelKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw || sheetLocked) {
       clearSheetCache();
       sheetRoleKey = "";
+      sheetSelKey = "";
+      sheetLocked = false;
       sheetCardRectLast = null;
       sheetHoloController.reset();
+    }
+    if (state && typeof state === "object") {
+      state.sheetScroll = 0;
+      state.sheetScrollMax = 0;
     }
     return [];
   }
   var sel = state.selected;
-  if (sel.id && sel.id !== sheetRoleKey) {
+  var isHiddenSel = Boolean(sel.isHidden);
+  var isLockedSel = Boolean(sel.owned === false || (isHiddenSel && !sel.activated));
+  var selKey = sel.id ? sel.id + (isHiddenSel ? ":hidden:" + (sel.activated ? "1" : "0") : ":" + (sel.owned === false ? "0" : "1")) : "";
+  var effRoleId = isLockedSel ? "" : (isHiddenSel ? (sel.placeholderRoleId || "psycheeros") : (sel.id || ""));
+  if (selKey && selKey !== sheetSelKey) {
     sheetHoloController.reset();
-    sheetRoleKey = sel.id;
+    sheetSelKey = selKey;
+    sheetRoleKey = effRoleId;
+  } else if (effRoleId !== sheetRoleKey) {
+    sheetRoleKey = effRoleId;
   }
+  sheetLocked = isLockedSel;
+  var metrics = sheetMetricsFor(vp, state);
   var now = animation.now();
-  if (roleVideo.isActive()) {
+  if (roleVideo.isActive() || sheetLocked) {
     holoCard.reset(sheetHolo);
   } else {
     sheetSample(now);
     if (sel.id) holoCard.update(sheetHolo, now, true, sheetReducedMotion());
   }
   var main = draw.getCanvas(), c = draw.getCtx();
-  if (!main || !main.width || !main.height) return paintSheet(vp, state);
-  var key = JSON.stringify([state.selected, vp.width, vp.height, vp.safeTop, vp.safeBottom,
-    state.scroll || 0, state.sheetScroll || 0, theme.phase, theme.sheetFill, theme.scrim,
+  if (!main || !main.width || !main.height) return paintSheet(vp, state, metrics);
+  var unlockSig = metrics.unlock ? metrics.unlock.storyId + ":" + metrics.unlock.unlockedSections : "";
+  var key = JSON.stringify([state.selected, unlockSig, vp.width, vp.height, vp.safeTop, vp.safeBottom,
+    state.scroll || 0, metrics.sheetScroll, theme.phase, theme.sheetFill, theme.scrim,
     theme.glassTintSheet, theme.glassHairline,
     theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
     theme.gold, theme.packTop, theme.packBottom]);
@@ -658,9 +1052,9 @@ function renderSheet(vp, state) {
       var api = env.getWx();
       var off = api && typeof api.createOffscreenCanvas === "function" &&
         api.createOffscreenCanvas({type:"2d", width:main.width, height:main.height});
-      if (!off || off === main || !off.getContext("2d")) return paintSheet(vp, state);
+      if (!off || off === main || !off.getContext("2d")) return paintSheet(vp, state, metrics);
       sheetCache = {img:off, owner:main, width:main.width, height:main.height};
-    } catch (e) { return paintSheet(vp, state); }
+    } catch (e) { return paintSheet(vp, state, metrics); }
   }
   if (sheetCache.key !== key) {
     // Snapshot the live page (background + content + tab bar) before the
@@ -669,25 +1063,30 @@ function renderSheet(vp, state) {
     sheetCache.zones = draw.withCanvas(sheetCache.img, function (offCtx) {
       offCtx.setTransform(1,0,0,1,0,0);offCtx.clearRect(0,0,main.width,main.height);
       offCtx.setTransform(main.width/env.DESIGN_WIDTH,0,0,main.width/env.DESIGN_WIDTH,0,0);
-      return paintSheetBackdrop(vp, state);
+      return paintSheetBackdrop(vp, state, metrics);
     });
     sheetCache.key = key;
   }
   try { c.drawImage(sheetCache.img,0,0,W,vp.height); }
-  catch (e) { clearSheetCache(); return paintSheet(vp, state); }
+  catch (e) { clearSheetCache(); return paintSheet(vp, state, metrics); }
   if (sel.id) {
-    var cardZone = paintSheetCard(vp, sel);
-    return [cardZone].concat(sheetCache.zones);
+    var cardZone = paintSheetCard(vp, sel, metrics);
+    return cardZone ? [cardZone].concat(sheetCache.zones) : sheetCache.zones;
   }
   sheetCardRectLast = null;
   return sheetCache.zones;
 }
 
-function paintSheetBackdrop(vp, state) {
+function paintSheetBackdrop(vp, state, metrics) {
   var sel = state.selected;
   if (!sel) return [];
+  var m = metrics || sheetMetricsFor(vp, state);
   var zones = [];
-  var sheet = layout.sheetRect(vp);
+  var sheet = m.sheet;
+  var close = m.close;
+  var bodyTop = m.bodyTop;
+  var bodyBottom = m.bodyBottom;
+  var scrollY = m.sheetScroll;
   var c = draw.getCtx();
 
   c.save();
@@ -707,28 +1106,116 @@ function paintSheetBackdrop(vp, state) {
     draw.fillRect(0, sheet.y, W, 1, theme.frame);
   }
 
+  // 可滚动主体区严格裁在底部操作栏上方，绝不遮挡「收起来」按钮
+  draw.clipRect(0, bodyTop, W, Math.max(0, bodyBottom - bodyTop));
   if (sel.id) {
-    var card = layout.sheetCardRect(vp);
-    var canVideo = roleVideo.canPlay(sel);
-    draw.text("划着看反光 · 点一下翻面", W / 2, card.y + card.h + 16, {
-      size: 10.5, color: theme.faint, align: "center",
-    });
-    var infoTop = card.y + card.h + 36;
-    if (canVideo) {
-      draw.text(roleLines.videoHintOf(sel), W / 2, card.y + card.h + 32, {
-        size: 10.5, color: theme.gold, align: "center",
-      });
-      infoTop = card.y + card.h + 50;
+    var baseCard = layout.sheetCardRect(vp);
+    var cardY = baseCard.y - scrollY;
+    var cardBottom = cardY + baseCard.h;
+    var isHidden = Boolean(sel.isHidden);
+    var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
+
+    if (cardBottom < bodyBottom + 240 && cardBottom > bodyTop - 220) {
+      if (isHidden) {
+        var hTitleY = cardBottom + 20;
+        if (hTitleY >= bodyTop - 16 && hTitleY <= bodyBottom - 2) {
+          draw.text(sel.activated ? (sel.displayName || "天使之吻 · 占位") : (sel.name || "天使之吻"), W / 2, hTitleY, {
+            size: 16, weight: "600", serif: true, color: theme.text, align: "center",
+          });
+        }
+        var hSubY = hTitleY + 20;
+        if (hSubY >= bodyTop - 16 && hSubY <= bodyBottom - 2) {
+          draw.text(
+            sel.activated ? ("已激活 · " + (sel.progressText || "12/12") + " · 2.5D 预留") : ("进度 " + (sel.progressText || "0/12") + " · " + (sel.lockHint || "集齐章节插画激活")),
+            W / 2, hSubY, { size: 11.5, weight: "600", color: sel.activated ? theme.gold : theme.muted, align: "center" }
+          );
+        }
+        var hIntroY = hSubY + 22;
+        if (hIntroY >= bodyTop - 60 && hIntroY <= bodyBottom - 10) {
+          draw.wrapText(
+            sel.activated ? (sel.intro || "") : "隐藏卡不进抽卡池、不占抽卡次数，集齐全部章节插画后自动激活。",
+            PAD, hIntroY, W - PAD * 2, 18, { size: 12.5, color: theme.body, maxLines: 3 }
+          );
+        }
+        if (m.unlock && m.maxScroll > 0) {
+          var hCueY = Math.min(bodyBottom - 6, hIntroY + 58);
+          if (hCueY >= bodyTop && hCueY <= bodyBottom - 2) {
+            draw.text(sel.activated ? "↓ 向下滑重温完整故事（12章+尾声）" : "↓ 向下滑查看章节目录（" + m.unlock.progressText + "）", W / 2, hCueY, {
+              size: 11, color: theme.gold, align: "center",
+            });
+          }
+        }
+      } else if (isLocked) {
+        var lHintY = cardBottom + 18;
+        if (lHintY >= bodyTop - 16 && lHintY <= bodyBottom - 2) {
+          draw.text(sel.name || "", W / 2, lHintY, {
+            size: 16, weight: "600", serif: true, color: theme.text, align: "center",
+          });
+        }
+        var lSubY = lHintY + 22;
+        if (lSubY >= bodyTop - 16 && lSubY <= bodyBottom - 2) {
+          draw.text("还没抽到这张卡，抽到后解锁立绘与故事全文", W / 2, lSubY, {
+            size: 12, color: theme.muted, align: "center",
+          });
+        }
+        if (m.unlock && m.maxScroll > 0) {
+          var lCueY = lSubY + 26;
+          if (lCueY >= bodyTop && lCueY <= bodyBottom - 2) {
+            draw.text("↓ 向下滑查看章节标题（未解锁）", W / 2, lCueY, {
+              size: 11.5, color: theme.gold, align: "center",
+            });
+          }
+        }
+      } else {
+        var canVideo = roleVideo.canPlay(sel);
+        var flipHintY = cardBottom + 16;
+        if (flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
+          draw.text("划着看反光 · 点一下翻面", W / 2, flipHintY, {
+            size: 10.5, color: theme.faint, align: "center",
+          });
+        }
+        var infoTop = cardBottom + 36;
+        if (canVideo) {
+          var vY = cardBottom + 32;
+          if (vY >= bodyTop - 16 && vY <= bodyBottom - 2) {
+            draw.text(roleLines.videoHintOf(sel), W / 2, vY, {
+              size: 10.5, color: theme.gold, align: "center",
+            });
+          }
+          infoTop = cardBottom + 50;
+        }
+        if (infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
+          draw.text(sel.tagline || "", W / 2, infoTop, {
+            size: 12, color: theme.muted, align: "center",
+          });
+        }
+        if (infoTop + 18 >= bodyTop - 16 && infoTop + 18 <= bodyBottom - 2) {
+          draw.text("当过 " + sel.times + " 天", W / 2, infoTop + 18, {
+            size: 11, color: theme.muted, align: "center",
+          });
+        }
+        var introStartY = infoTop + 38;
+        var introMaxLines = m.unlock ? 2 : 3;
+        var introLinesCount = 0;
+        if (introStartY >= bodyTop - 60 && introStartY <= bodyBottom - 4) {
+          introLinesCount = draw.wrapText(sel.intro || "", PAD, introStartY, W - PAD * 2, 18, {
+            size: 12.5, color: theme.body, maxLines: introMaxLines,
+          });
+        }
+        if (m.unlock && m.maxScroll > 0) {
+          var cueY = Math.min(bodyBottom - 4, introStartY + Math.max(1, introLinesCount) * 18 + 12);
+          if (cueY >= bodyTop && cueY <= bodyBottom - 2) {
+            draw.text("↓ 向下滑阅读完整故事（12章+尾声）", W / 2, cueY, {
+              size: 11, color: theme.gold, align: "center",
+            });
+          }
+        }
+      }
     }
-    draw.text(sel.tagline || "", W / 2, infoTop, {
-      size: 12, color: theme.muted, align: "center",
-    });
-    draw.text("当过 " + sel.times + " 天", W / 2, infoTop + 18, {
-      size: 11, color: theme.muted, align: "center",
-    });
-    draw.wrapText(sel.intro || "", PAD, infoTop + 38, W - PAD * 2, 18, {
-      size: 12.5, color: theme.body, maxLines: 3,
-    });
+
+    if (m.storyLayout) {
+      paintStoryBlocks(c, m.storyLayout, m.storyStartY - scrollY, bodyTop, bodyBottom);
+    }
   } else {
     draw.text(sel.emoji || "", sheet.x + PAD, sheet.y + 56, { size: 30 });
     draw.text(sel.name || "", sheet.x + PAD + 44, sheet.y + 46, {
@@ -761,8 +1248,31 @@ function paintSheetBackdrop(vp, state) {
       });
     }
   }
+  draw.restore();
 
-  var close = { x: W - PAD - 64, y: sheet.y + sheet.h - 46, w: 64, h: 30, r: 15 };
+  // 底部固定操作栏：仅在向下滚动阅读时显示进度与「回顶部」，首屏保持简洁仅留「收起来」
+  if (m.maxScroll > 0 && scrollY > 0) {
+    draw.fillRect(0, close.y - 7, W, 1, theme.line);
+    var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
+    var progLabel = m.unlock && !m.unlock.allUnlocked
+      ? "章节目录 · " + pct + "%"
+      : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%");
+    draw.text(progLabel, PAD, close.y + 19.5, {
+      size: 11.5,
+      color: theme.muted,
+    });
+    if (scrollY > 180) {
+      var topBtn = { x: close.x - 66, y: close.y, w: 58, h: 30, r: 15 };
+      fill(topBtn, theme.closeFill, topBtn.r);
+      draw.text("回顶部", topBtn.x + topBtn.w / 2, topBtn.y + 20, {
+        size: 11.5,
+        color: theme.body,
+        align: "center",
+      });
+      zones.push({ id: "sheet-top", rect: topBtn, radius: topBtn.r });
+    }
+  }
+
   fill(close, theme.closeFill, close.r);
   draw.text("收起来", close.x + close.w / 2, close.y + 20, {
     size: 12,
@@ -773,18 +1283,47 @@ function paintSheetBackdrop(vp, state) {
   return zones;
 }
 
-function paintSheetCard(vp, sel) {
-  var card = layout.sheetCardRect(vp);
+function paintSheetCard(vp, sel, metrics) {
+  var m = metrics || sheetMetricsFor(vp, { selected: sel });
+  var baseCard = layout.sheetCardRect(vp);
+  var card = { x: baseCard.x, y: baseCard.y - m.sheetScroll, w: baseCard.w, h: baseCard.h, r: baseCard.r };
+  if (card.y + card.h <= m.bodyTop || card.y >= m.bodyBottom) {
+    sheetCardRectLast = null;
+    return null;
+  }
   sheetCardRectLast = card;
   var c = draw.getCtx();
+  var isHidden = Boolean(sel.isHidden);
+  var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
+
+  draw.clipRect(0, m.bodyTop, W, Math.max(0, m.bodyBottom - m.bodyTop));
+  if (isLocked) {
+    // 未拥有角色或未激活隐藏卡：只画统一卡背，绝不请求或露出角色立绘
+    cardback.paint(card.x, card.y, card.w, card.h, card.r);
+    var lockTag = isHidden ? ("隐藏卡 · " + (sel.progressText || "0/12")) : "未拥有";
+    var lw = isHidden ? 92 : 52;
+    fill({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20, r: 10 }, "rgba(18,22,32,0.78)", 10);
+    stroke({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20 }, "rgba(255,255,255,0.28)", 10, 0.8);
+    draw.text(lockTag, card.x + card.w - lw / 2 - 10, card.y + 23.5, {
+      size: 10, weight: "600", color: "#ffe9a8", align: "center",
+    });
+    draw.restore();
+    var lTop = Math.max(m.bodyTop, card.y);
+    var lBot = Math.min(m.bodyBottom, card.y + card.h);
+    return lBot > lTop ? { id: "sheet-card", rect: { x: card.x, y: lTop, w: card.w, h: lBot - lTop }, radius: card.r } : null;
+  }
+
+  var displayRole = isHidden
+    ? { id: sel.placeholderRoleId || "psycheeros", name: sel.displayName || "天使之吻 · 占位", gradient: sel.gradient, times: 3, level: 3 }
+    : sel;
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
-  var selTimes = typeof sel.times === "number" ? sel.times : 0;
-  var selLevel = typeof sel.level === "number" && sel.level > 0 ? sel.level : cardLevel.levelOf(selTimes);
+  var selTimes = typeof displayRole.times === "number" ? displayRole.times : 0;
+  var selLevel = typeof displayRole.level === "number" && displayRole.level > 0 ? displayRole.level : cardLevel.levelOf(selTimes);
   sheetRoleLevel = selLevel || 1;
   var effLevel = sheetRoleLevel;
   var pBoost = 1;
-  var parallaxLayers = !back ? parallaxCard.layersFor(sel) : null;
+  var parallaxLayers = !back ? parallaxCard.layersFor(displayRole) : null;
   var useParallax = Boolean(parallaxLayers);
   if (useParallax !== sheetParallaxActive) {
     sheetParallaxActive = useParallax;
@@ -794,10 +1333,10 @@ function paintSheetCard(vp, sel) {
   var parX = pActive ? sheetHolo.nx : 0;
   var parY = pActive ? sheetHolo.ny : 0;
   var side = back
-    ? sheetBackCanvas(sel)
+    ? sheetBackCanvas(displayRole)
     : (useParallax
-      ? sheetParallax.surface(sel, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost})
-      : sheetFaceCanvas(sel));
+      ? sheetParallax.surface(displayRole, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost})
+      : sheetFaceCanvas(displayRole));
   var drawn = false;
   if (side) {
     var img = side;
@@ -811,33 +1350,48 @@ function paintSheetCard(vp, sel) {
   }
   if (!drawn) {
     sheetDrawSquashed(c, card, squash, function (x, y) {
-      if (back) sheetPaintBack(x, y, sel, card.w, card.h);
+      if (back) sheetPaintBack(x, y, displayRole, card.w, card.h);
       else {
         if (!parallaxLayers || !parallaxCard.paint(
-          x, y, card.w, card.h, 18, sel, parallaxLayers, parX, parY,
+          x, y, card.w, card.h, 18, displayRole, parallaxLayers, parX, parY,
           {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost},
-          sheetParallax.glowCanvasFor(sel, parallaxLayers)
+          sheetParallax.glowCanvasFor(displayRole, parallaxLayers)
         )) {
-          cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+          cardface.paint(x, y, card.w, card.h, 18, displayRole, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
         }
         if (effLevel >= 2) cardLevel.paintBorder(x, y, card.w, card.h, 18, effLevel);
       }
     });
   }
-  if (!back && squash > 0.5 && selLevel >= 1) {
-    cardLevel.paintBadge(card.x + card.w - 10, card.y + 10, selLevel, selTimes, {
-      align: "right",
-      showTimes: selTimes >= 2,
-    });
+  if (!back && squash > 0.5) {
+    if (isHidden) {
+      fill({ x: card.x + 10, y: card.y + 10, w: 86, h: 20, r: 10 }, "rgba(38,24,52,0.84)", 10);
+      stroke({ x: card.x + 10, y: card.y + 10, w: 86, h: 20 }, "rgba(255,240,192,0.72)", 10, 0.9);
+      draw.text("占位 · 2.5D", card.x + 53, card.y + 23.5, {
+        size: 9.5, weight: "600", color: "#fff4c2", align: "center",
+      });
+    } else if (selLevel >= 1) {
+      cardLevel.paintBadge(card.x + card.w - 10, card.y + 10, selLevel, selTimes, {
+        align: "right",
+        showTimes: selTimes >= 2,
+      });
+    }
   }
-  return { id: "sheet-card", rect: card, radius: card.r };
+  draw.restore();
+  var cTop = Math.max(m.bodyTop, card.y);
+  var cBot = Math.min(m.bodyBottom, card.y + card.h);
+  return cBot > cTop ? { id: "sheet-card", rect: { x: card.x, y: cTop, w: card.w, h: cBot - cTop }, radius: card.r } : null;
 }
 
-function paintSheet(vp, state) {
+function paintSheet(vp, state, metrics) {
   var sel = state.selected;
   if (!sel) return [];
-  var zones = paintSheetBackdrop(vp, state);
-  if (sel.id) return [paintSheetCard(vp, sel)].concat(zones);
+  var m = metrics || sheetMetricsFor(vp, state);
+  var zones = paintSheetBackdrop(vp, state, m);
+  if (sel.id) {
+    var cardZone = paintSheetCard(vp, sel, m);
+    return cardZone ? [cardZone].concat(zones) : zones;
+  }
   sheetCardRectLast = null;
   return zones;
 }

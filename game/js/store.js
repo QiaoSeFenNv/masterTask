@@ -40,6 +40,8 @@ var state = {
   selected: null,
   scroll: 0,
   scrollMax: 0,
+  sheetScroll: 0,
+  sheetScrollMax: 0,
 };
 
 function levelOf(times) {
@@ -736,13 +738,53 @@ function resumeDraw() {
     });
 }
 
+/** 纯函数：将今日多张索引限制在合法范围 [0, length - 1]，首尾不越界 */
+function clampTodayIndex(index, length) {
+  var len = Math.max(0, Math.floor(Number(length) || 0));
+  if (len <= 0) return 0;
+  var n = Math.floor(Number(index));
+  if (!isFinite(n)) return 0;
+  if (n < 0) return 0;
+  if (n >= len) return len - 1;
+  return n;
+}
+
 /** 今日页切换查看当天抽到的某张卡 */
 function selectTodayDraw(index) {
-  if (!Array.isArray(state.drawsToday) || index < 0 || index >= state.drawsToday.length) return;
-  state.activeDrawIndex = index;
-  state.draw = state.drawsToday[index];
+  if (!Array.isArray(state.drawsToday) || !state.drawsToday.length) return false;
+  var next = clampTodayIndex(index, state.drawsToday.length);
+  if (next === state.activeDrawIndex && state.draw === state.drawsToday[next]) return false;
+  state.activeDrawIndex = next;
+  state.draw = state.drawsToday[next];
   state.scroll = 0;
   emit();
+  return true;
+}
+
+/** 今日页按步长切换（delta: +1 下一张 / -1 上一张），首尾不越界 */
+function stepTodayDraw(delta) {
+  var list = Array.isArray(state.drawsToday) ? state.drawsToday : [];
+  if (list.length <= 1) {
+    return { changed: false, index: clampTodayIndex(state.activeDrawIndex, list.length), count: list.length };
+  }
+  var cur = clampTodayIndex(state.activeDrawIndex, list.length);
+  var next = clampTodayIndex(cur + (Number(delta) || 0), list.length);
+  if (next === cur) {
+    return { changed: false, index: cur, count: list.length };
+  }
+  state.activeDrawIndex = next;
+  state.draw = list[next];
+  state.scroll = 0;
+  emit();
+  return { changed: true, index: next, count: list.length };
+}
+
+function prevTodayDraw() {
+  return stepTodayDraw(-1);
+}
+
+function nextTodayDraw() {
+  return stepTodayDraw(1);
 }
 
 /** 看激励视频领取 +1 次抽卡机会 */
@@ -935,6 +977,8 @@ function setTab(tab) {
   state.tab = tab;
   state.selected = null;
   state.scroll = 0;
+  state.sheetScroll = 0;
+  state.sheetScrollMax = 0;
   emit();
   if (tab === "calendar" && (state.calendar.year === 0 || state.calendar.error || calendarDirty)) {
     var y = state.calendar.year;
@@ -953,11 +997,15 @@ function setTab(tab) {
 
 function selectCard(card) {
   state.selected = card;
+  state.sheetScroll = 0;
+  state.sheetScrollMax = 0;
   emit();
 }
 
 function closeSelected() {
   state.selected = null;
+  state.sheetScroll = 0;
+  state.sheetScrollMax = 0;
   emit();
 }
 
@@ -994,7 +1042,11 @@ module.exports = {
   finishReveal: finishReveal,
   finishDrawing: finishDrawing,
   resumeDraw: resumeDraw,
+  clampTodayIndex: clampTodayIndex,
   selectTodayDraw: selectTodayDraw,
+  stepTodayDraw: stepTodayDraw,
+  prevTodayDraw: prevTodayDraw,
+  nextTodayDraw: nextTodayDraw,
   watchAdForQuota: watchAdForQuota,
   canWatchAd: canWatchAd,
   levelOf: levelOf,

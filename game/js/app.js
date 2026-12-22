@@ -24,6 +24,14 @@ var sfx = require("./sfx.js");
 var todayCard = require("./today-card.js");
 var calendarCard = require("./calendar-card.js");
 var roleVideo = require("./role-video.js");
+var story;
+try {
+  story = require("./story.js");
+} catch (_) {
+  story = { storyForRole: function () { return null; } };
+}
+var TODAY_SWIPE_ENGAGE_PX = 24;
+var TODAY_SWIPE_COMMIT_PX = 56;
 
 var canvas = null;
 var zones = [];
@@ -132,8 +140,13 @@ function syncRolePreload(st) {
     }
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
-    if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.selected.id);
-    if (typeof assets.cardBackFor === "function") assets.cardBackFor(st.selected.id);
+    var selRoleId = st.selected.isHidden
+      ? (st.selected.activated ? (st.selected.placeholderRoleId || "psycheeros") : "")
+      : st.selected.id;
+    if (selRoleId) {
+      if (typeof assets.preloadParallax === "function") assets.preloadParallax(selRoleId);
+      if (typeof assets.cardBackFor === "function") assets.cardBackFor(selRoleId);
+    }
   }
   if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
     var cards = st.collection.cards || [];
@@ -358,6 +371,18 @@ function todayCardActive(st) {
   return st.tab === 'today' && st.status === 'ready' && st.draw && !store.stage() && !st.selected && !roleVideo.isActive();
 }
 
+function todayCanSwipe(st) {
+  return Boolean(todayCardActive(st) && Array.isArray(st.drawsToday) && st.drawsToday.length > 1);
+}
+
+function todaySwipeVisualOffset(st, dx) {
+  var list = (st && Array.isArray(st.drawsToday)) ? st.drawsToday : [];
+  if (list.length <= 1) return 0;
+  var idx = typeof st.activeDrawIndex === "number" ? st.activeDrawIndex : 0;
+  var atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= list.length - 1);
+  return atEdge ? Math.max(-22, Math.min(22, dx * 0.25)) : Math.max(-105, Math.min(105, dx * 0.65));
+}
+
 function cardController(st) {
   if (roleVideo.isActive()) return null;
   if (st.selected && st.selected.id) return view.sheetHolo;
@@ -524,8 +549,10 @@ function onTouchStart(e) {
     prevY: p.y,
     tearDirection: 0,
     scroll: store.state.scroll,
+    sheetScroll: store.state.sheetScroll || 0,
     moved: false,
     turned: false,
+    todaySwipe: false,
     flipPack: flipPack,
     flipping: false,
     longPressed: false,
@@ -622,6 +649,29 @@ function onTouchMove(e) {
         }
       }
     }
+    if (drag.card === view.sheetHolo && store.state.sheetScrollMax > 0 && !drag.cardMode) {
+      var sAbsX = Math.abs(dx), sAbsY = Math.abs(dy);
+      if (sAbsX > roleVideo.LONG_PRESS_MOVE_PX || sAbsY > roleVideo.LONG_PRESS_MOVE_PX) {
+        var canSheetScrollDir = (dy < 0 && drag.sheetScroll < store.state.sheetScrollMax) || (dy > 0 && drag.sheetScroll > 0);
+        if (sAbsY > sAbsX * 1.65 && canSheetScrollDir) {
+          drag.card.end(true);
+          drag.card = null;
+          drag.moved = true;
+        } else {
+          drag.cardMode = "holo";
+        }
+      }
+    }
+    // 今日多张：小位移留在卡面看反光视差，大位移横向划动切换上一张/下一张
+    if (drag.card === todayCard && todayCanSwipe(store.state)) {
+      var hAbsX = Math.abs(dx), hAbsY = Math.abs(dy);
+      if (hAbsX >= TODAY_SWIPE_COMMIT_PX && hAbsX > hAbsY * 1.35) {
+        drag.card.end(true);
+        drag.card = null;
+        drag.todaySwipe = true;
+        drag.moved = true;
+      }
+    }
     if (drag.card) {
       if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
       if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
@@ -631,6 +681,15 @@ function onTouchMove(e) {
       }
       return;
     }
+  }
+  if (drag.todaySwipe || (todayCanSwipe(store.state) && !(e && e.scrollOnly) && Math.abs(dx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(dx) > Math.abs(dy) * 1.35)) {
+    drag.todaySwipe = true;
+    drag.moved = true;
+    if (typeof todayCard.setSwipeOffset === "function") {
+      todayCard.setSwipeOffset(todaySwipeVisualOffset(store.state, dx));
+    }
+    requestFrame();
+    return;
   }
   if (drag.revealParallax) {
     if (store.stage() !== "reveal") {
@@ -696,6 +755,16 @@ function onTouchMove(e) {
   }
 
   if (Math.abs(dy) > 8 || (e && e.scrollOnly && Math.abs(dy) > 0)) drag.moved = true;
+  if (store.state.selected) {
+    if (drag.moved && store.state.sheetScrollMax > 0) {
+      var nextSheet = drag.sheetScroll - dy;
+      if (nextSheet < 0) nextSheet = 0;
+      if (nextSheet > store.state.sheetScrollMax) nextSheet = store.state.sheetScrollMax;
+      store.state.sheetScroll = nextSheet;
+      requestFrame();
+    }
+    return;
+  }
   if (drag.moved && store.state.scrollMax > 0) {
     var next = drag.scroll - dy;
     if (next < 0) next = 0;
@@ -730,8 +799,10 @@ function onTouchEnd(e) {
     var wasTearing = tearDragging(store.state);
     var wasFlippingCancel = drag.flipping;
     var wasRevealCancel = drag.revealParallax;
+    var wasTodaySwipeCancel = drag.todaySwipe;
     if (drag.card) { drag.card.end(true); requestFrame(); }
     drag = null;
+    if (wasTodaySwipeCancel && typeof todayCard.clearSwipeOffset === "function") { todayCard.clearSwipeOffset(); requestFrame(); }
     if (wasRevealCancel && packview.revealParallax) { packview.revealParallax.end(); requestFrame(); }
     if (wasFlippingCancel) { store.endFlipDrag(); requestFrame(); }
     if (wasTearing) { store.releaseTear(); requestFrame(); }
@@ -742,11 +813,23 @@ function onTouchEnd(e) {
   var wasTurned = drag.turned;
   var wasRing = ringDragging(store.state);
   var point = t ? toDesign(t) : { x: drag.lastX, y: drag.lastY };
+  var totalDx = point.x - drag.startX;
+  var totalDy = point.y - drag.startY;
   var tearing = tearDragging(store.state);
   var wasCard = drag.card;
   var wasFlipping = drag.flipping;
   var wasRevealParallax = drag.revealParallax;
+  var wasTodaySwipe = drag.todaySwipe;
   drag = null;
+  if (wasTodaySwipe) {
+    if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
+    if (todayCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
+      if (totalDx < 0) store.nextTodayDraw();
+      else store.prevTodayDraw();
+    }
+    requestFrame();
+    return;
+  }
   if (wasRevealParallax && packview.revealParallax) {
     packview.revealParallax.end();
     requestFrame();
@@ -845,6 +928,16 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
+  if (z.id === "today-prev" && todayCardActive(st)) {
+    store.prevTodayDraw();
+    requestFrame();
+    return;
+  }
+  if (z.id === "today-next" && todayCardActive(st)) {
+    store.nextTodayDraw();
+    requestFrame();
+    return;
+  }
   if (z.id === "resume-draw") {
     store.resumeDraw();
     return;
@@ -915,8 +1008,20 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "card") {
-    if (z.card && z.card.owned) store.selectCard(z.card);
-    else if (z.card && !z.card.owned) store.toast("还没抽到这位，明天撕包碰碰运气");
+    if (z.card && (z.card.owned || z.card.isHidden)) {
+      store.selectCard(z.card);
+    } else if (z.card && !z.card.owned) {
+      if (typeof story.storyForRole === "function" && story.storyForRole(z.card)) {
+        store.selectCard(z.card);
+      } else {
+        store.toast("还没抽到这位，明天撕包碰碰运气");
+      }
+    }
+    return;
+  }
+  if (z.id === "sheet-top") {
+    store.state.sheetScroll = 0;
+    requestFrame();
     return;
   }
   if (z.id === "sheet-close") {
@@ -966,8 +1071,13 @@ function boot() {
         if (packview.revealParallax && packview.revealParallax.setTilt(nx, ny)) requestFrame();
         return;
       }
-      if (st.selected && st.selected.id && typeof assets.hasParallax === "function" && assets.hasParallax(st.selected.id)) {
-        if (typeof view.sheetHolo.setTilt === "function" && view.sheetHolo.setTilt(nx, ny)) requestFrame();
+      if (st.selected && st.selected.id && st.selected.owned !== false) {
+        var tiltRoleId = st.selected.isHidden
+          ? (st.selected.activated ? (st.selected.placeholderRoleId || "psycheeros") : "")
+          : st.selected.id;
+        if (tiltRoleId && typeof assets.hasParallax === "function" && assets.hasParallax(tiltRoleId)) {
+          if (typeof view.sheetHolo.setTilt === "function" && view.sheetHolo.setTilt(nx, ny)) requestFrame();
+        }
         return;
       }
       if (todayCardActive(st) && st.draw && st.draw.role && typeof assets.hasParallax === "function" && assets.hasParallax(st.draw.role.id)) {
