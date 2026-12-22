@@ -18,6 +18,22 @@ var assets = require("./assets.js");
 var glass = require("./glass.js");
 var roleLines = require("./role-lines.js");
 var roleVideo = require("./role-video.js");
+var cardLevel;
+try {
+  cardLevel = require("./card-level.js");
+} catch (_) {
+  cardLevel = {
+    levelOf: function (t) { return t >= 3 ? 3 : (t >= 2 ? 2 : (t >= 1 ? 1 : 0)); },
+    parallaxBoostOf: function () { return 1; },
+    paintBorder: function () { return false; },
+    paintBadge: function () { return null; },
+    calendarStackLayout: function (entries, r) {
+      var list = Array.isArray(entries) ? entries : [];
+      if (!list.length) return { layers: [], badge: "", count: 0 };
+      return { layers: [{ entry: list[list.length - 1], x: r.x, y: r.y, w: r.w, h: r.h, r: r.r || 4, isTop: true }], badge: "", count: list.length };
+    },
+  };
+}
 
 var W = layout.W;
 var PAD = layout.PAD;
@@ -233,27 +249,49 @@ function renderCalendar(vp, state) {
   for(var i=0;i<cal.cells.length;i++) {
     var cell=cal.cells[i];
     if(cell.type!=='day') continue;
-    if(cell.entry) hasCards=true;
+    var entries=Array.isArray(cell.entries) && cell.entries.length ? cell.entries : (cell.entry ? [cell.entry] : []);
+    if(entries.length) hasCards=true;
     var r=layout.calendarCellRect(i);r.y+=top-scroll;
     // Skip offscreen cells before decoding role portraits or issuing clipped draws.
     if(r.y+r.h+2<=gridTop || r.y-2>=gridBottom) continue;
-    if(cell.entry) {
-      cardface.paint(r.x,r.y,r.w,r.h,r.r,
-        {id:cell.entry.roleId,name:cell.entry.roleName,emoji:cell.entry.emoji,gradient:cell.entry.gradient},
-        {emojiSize:14,nameSize:7,tagline:false,border:'rgba(230,218,187,.32)',borderWidth:.65});
+    if(entries.length) {
+      var stack=cardLevel.calendarStackLayout(entries,r);
+      for(var si=0;si<stack.layers.length;si++) {
+        var lay=stack.layers[si];
+        var ent=lay.entry;
+        cardface.paint(lay.x,lay.y,lay.w,lay.h,lay.r,
+          {id:ent.roleId,name:ent.roleName,emoji:ent.emoji,gradient:ent.gradient},
+          {emojiSize:14,nameSize:7,tagline:false,
+            border:lay.isTop?'rgba(230,218,187,.45)':'rgba(230,218,187,.28)',
+            borderWidth:.65});
+        if(lay.isTop) {
+          var entLv=typeof ent.level==='number' && ent.level>0 ? ent.level : cardLevel.levelOf(ent.times || 0);
+          if(entLv>=2) {
+            cardLevel.paintBorder(lay.x,lay.y,lay.w,lay.h,lay.r,entLv,{lineWidth:1.3,sparkles:false,sheen:false});
+          }
+        }
+      }
       // A quiet date corner, kept separate from the face artwork and role name.
-      fill({x:r.x+2,y:r.y+2,w:14,h:12,r:3},'rgba(12,17,25,.40)',3);
+      fill({x:r.x+2,y:r.y+2,w:14,h:12,r:3},'rgba(12,17,25,.44)',3);
       draw.text(String(cell.day),r.x+9,r.y+11,{size:8,color:'#ffffff',align:'center'});
+      // 当天多张时在右下角显示数量角标（<=3 显示 ×2/×3，超过 3 显示 +N）
+      if(stack.badge) {
+        var bw=stack.badge.length>=3?20:16,bh=12;
+        var bx=r.x+r.w-bw-1.5,by=r.y+r.h-bh-1.5;
+        fill({x:bx,y:by,w:bw,h:bh,r:4},'rgba(24,20,34,.82)',4);
+        stroke({x:bx,y:by,w:bw,h:bh},'rgba(237,220,171,.65)',4,.7);
+        draw.text(stack.badge,bx+bw/2,by+9,{size:7.5,weight:'600',color:'#ffe9a8',align:'center'});
+      }
     } else {
       draw.text(String(cell.day),r.x+r.w/2,r.y+r.h/2+4,
         {size:12,color:cell.future?theme.faint:theme.muted,align:'center'});
     }
     if(cell.isToday) {
-      if(cell.entry) stroke({x:r.x-2,y:r.y-2,w:r.w+4,h:r.h+4},theme.gold,6,1);
+      if(entries.length) stroke({x:r.x-2,y:r.y-2,w:r.w+4,h:r.h+4},theme.gold,6,1);
       else stroke({x:r.x+r.w/2-14,y:r.y+r.h/2-14,w:28,h:28},theme.gold,14,1);
     }
-    if(cell.entry && r.y+r.h>gridTop && r.y<gridBottom) {
-      zones.push({id:'day',date:cell.date,entry:cell.entry,sourceRect:r,
+    if(entries.length && r.y+r.h>gridTop && r.y<gridBottom) {
+      zones.push({id:'day',date:cell.date,entry:cell.entry || entries[entries.length-1],entries:entries,sourceRect:r,
         rect:{x:r.x,y:Math.max(r.y,gridTop),w:r.w,h:Math.min(r.y+r.h,gridBottom)-Math.max(r.y,gridTop)}});
     }
   }
@@ -321,7 +359,7 @@ function renderCollection(vp, state) {
     // Do not decode offscreen/locked portraits; scroll clipping also bounds hit zones.
     if (r.y + r.h <= listTop || r.y >= listBottom) continue;
     if (card.owned) {
-      roleArt.paint(r, card);
+      roleArt.paint(r, card, { showLevel: true });
     } else {
       cardback.paint(r.x, r.y, r.w, r.h, r.r);
     }
@@ -347,6 +385,7 @@ var sheetParallax = parallaxCard.createRenderer({width: SHEET_CARD_W, height: SH
 var sheetDeviceTilt = false;
 var sheetParallaxActive = false;
 var sheetRoleKey = "";
+var sheetRoleLevel = 1;
 var sheetFace = null;
 var sheetFaceKey = "";
 var sheetFaceDpr = 0;
@@ -548,7 +587,7 @@ var sheetHoloController = {
     var r = sheetCardRectNow();
     var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
-      holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active,
+      holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active, level: sheetRoleLevel,
       dragging: Boolean(sheetGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion),
       back: isBack, yaw: sheetYaw, flipping: Boolean(sheetMotion),
       parallax: hasPar ? {ready: pReady, active: pActive, nx: pOff.nx, ny: pOff.ny,
@@ -740,6 +779,11 @@ function paintSheetCard(vp, sel) {
   var c = draw.getCtx();
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
+  var selTimes = typeof sel.times === "number" ? sel.times : 0;
+  var selLevel = typeof sel.level === "number" && sel.level > 0 ? sel.level : cardLevel.levelOf(selTimes);
+  sheetRoleLevel = selLevel || 1;
+  var effLevel = sheetRoleLevel;
+  var pBoost = 1;
   var parallaxLayers = !back ? parallaxCard.layersFor(sel) : null;
   var useParallax = Boolean(parallaxLayers);
   if (useParallax !== sheetParallaxActive) {
@@ -752,13 +796,13 @@ function paintSheetCard(vp, sel) {
   var side = back
     ? sheetBackCanvas(sel)
     : (useParallax
-      ? sheetParallax.surface(sel, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2})
+      ? sheetParallax.surface(sel, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost})
       : sheetFaceCanvas(sel));
   var drawn = false;
   if (side) {
     var img = side;
     if (!back) {
-      try { img = sheetMaterial.surface(side, sheetHolo); } catch (e) { img = null; }
+      try { img = sheetMaterial.surface(side, sheetHolo, effLevel); } catch (e) { img = null; }
     }
     if (img) {
       sheetDrawSquashed(c, card, squash, function (x, y) { c.drawImage(img, x, y, card.w, card.h); });
@@ -768,13 +812,22 @@ function paintSheetCard(vp, sel) {
   if (!drawn) {
     sheetDrawSquashed(c, card, squash, function (x, y) {
       if (back) sheetPaintBack(x, y, sel, card.w, card.h);
-      else if (!parallaxLayers || !parallaxCard.paint(
-        x, y, card.w, card.h, 18, sel, parallaxLayers, parX, parY,
-        {border: "rgba(237,220,171,.65)", borderWidth: 1.2},
-        sheetParallax.glowCanvasFor(sel, parallaxLayers)
-      )) {
-        cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+      else {
+        if (!parallaxLayers || !parallaxCard.paint(
+          x, y, card.w, card.h, 18, sel, parallaxLayers, parX, parY,
+          {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost},
+          sheetParallax.glowCanvasFor(sel, parallaxLayers)
+        )) {
+          cardface.paint(x, y, card.w, card.h, 18, sel, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+        }
+        if (effLevel >= 2) cardLevel.paintBorder(x, y, card.w, card.h, 18, effLevel);
       }
+    });
+  }
+  if (!back && squash > 0.5 && selLevel >= 1) {
+    cardLevel.paintBadge(card.x + card.w - 10, card.y + 10, selLevel, selTimes, {
+      align: "right",
+      showTimes: selTimes >= 2,
     });
   }
   return { id: "sheet-card", rect: card, radius: card.r };

@@ -62,6 +62,8 @@ export const config = {
   },
 };
 
+export { HOLIDAY_RULES, isHoliday, expandHolidayDates, type HolidayRule } from "./lib/holidays.ts";
+
 export function assertRuntimeConfig(): void {
   if (!config.jwtSecret) {
     if (config.isDev) {
@@ -76,4 +78,4 @@ export function assertRuntimeConfig(): void {
   if (config.mockAuth) {
     console.warn("[warn] 未设置 WX_APPSECRET，登录走 mock 模式（不会真正调用微信接口）");
   }
-}
+}

@@ -14,11 +14,19 @@ var state = {
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
   error: "",
   date: "",
-  draw: null, // normalized by layout.normalizeDraw，落定后才有
+  draw: null, // normalized by layout.normalizeDraw，当前展示的今日卡
+  drawsToday: [], // 当天全部已抽卡列表（按抽卡顺序）
+  activeDrawIndex: 0, // 今日页当前选中的卡片索引
+  quota: null, // { base, adGrants, adMax, holiday, cap, used, remaining }
   offer: [], // [{id,name,emoji,tagline,intro,gradient,accent}] 今天摊开的 9 张，只能看外观
-  picked: [], // 已点开的 roleId，最多 1 个
-  pickedIndex: -1, // 已点开的环槽位索引（小卡池含重复 id 时只翻这一槽）
+  picked: [], // 当前待确认翻开的 roleId，最多 1 个
+  pickedIndex: -1, // 当前待确认翻开的环槽位索引（小卡池含重复 id 时只翻这一槽）
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
+  flippedSlots: {}, // 本轮环上已落定槽位 index -> { roleId, draw, times, level, at }，不可重复翻
+  roleTimes: {}, // roleId -> 累计抽到次数（即时反映新抽结果，不等 stats 回包）
+  inPackFlow: false, // 是否处于开包/环上翻卡流程中（多抽时已抽过仍留在环上）
+  packTorn: false, // 本次会话是否已撕过今天的包
+  adBusy: false, // 激励视频播放/领奖进行中
   ringSpin: 0, // 环角度，单位为弧度
   ringMotion: null, // 仅记录玩家拖动产生的速度
   slot: "", // 本次翻开待落定的 roleId
@@ -33,6 +41,28 @@ var state = {
   scroll: 0,
   scrollMax: 0,
 };
+
+function levelOf(times) {
+  var n = Math.max(0, Math.floor(Number(times) || 0));
+  if (n >= 3) return 3;
+  if (n >= 2) return 2;
+  if (n >= 1) return 1;
+  return 0;
+}
+
+function canWatchAd(quota) {
+  if (!quota) return false;
+  var base = typeof quota.base === "number" ? quota.base : 1;
+  var cap = typeof quota.cap === "number" ? quota.cap : 3;
+  var adMax = typeof quota.adMax === "number" ? quota.adMax : 2;
+  var adGrants = Number(quota.adGrants) || 0;
+  return adGrants < adMax && base + adGrants < cap;
+}
+
+function hasRemainingQuota(st) {
+  if (st.quota && typeof st.quota.remaining === "number") return st.quota.remaining > 0;
+  return !st.draw;
+}
 
 var listeners = [];
 var STATS_TTL_MS = 10000;
@@ -75,6 +105,17 @@ function resetToast() {
 
 /* ---------------- 今日 ---------------- */
 
+function syncRoleTimesFromDraws(list) {
+  if (!Array.isArray(list)) return;
+  for (var i = 0; i < list.length; i++) {
+    var d = list[i];
+    if (d && d.role && d.role.id && typeof d.times === "number" && d.times > 0) {
+      var prev = state.roleTimes[d.role.id] || 0;
+      if (d.times > prev) state.roleTimes[d.role.id] = d.times;
+    }
+  }
+}
+
 function loadToday() {
   var reqId = ++todayReqId;
   state.status = "loading";
@@ -90,16 +131,32 @@ function loadToday() {
         collectionDirty = true;
       }
       state.date = res.date;
-      state.draw = layout.normalizeDraw(res.drawn ? res.draw : null);
-      var rawOffer = state.draw ? [] : res.offer || [];
+      state.quota = res.quota || null;
+      var rawList = Array.isArray(res.drawsToday)
+        ? res.drawsToday
+        : (res.drawn && res.draw ? [res.draw] : []);
+      var normalizedList = [];
+      for (var i = 0; i < rawList.length; i++) {
+        var norm = layout.normalizeDraw(rawList[i]);
+        if (norm) normalizedList.push(norm);
+      }
+      state.drawsToday = normalizedList;
+      state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
+      state.draw = normalizedList.length > 0 ? normalizedList[state.activeDrawIndex] : null;
+      syncRoleTimesFromDraws(normalizedList);
+      var canOffer = res.quota ? res.quota.remaining > 0 : !state.draw;
+      var rawOffer = canOffer ? res.offer || [] : [];
       state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
       state.picked = [];
       state.pickedIndex = -1;
       state.pickedAt = {};
+      state.flippedSlots = {};
+      state.packTorn = false;
+      state.inPackFlow = normalizedList.length === 0 && state.offer.length > 0;
       stopRing();
       state.ringSpin = 0;
       state.slot = "";
-      state.anim = { kind: state.draw ? "" : "pack", at: animation.now(), series: "" };
+      state.anim = { kind: state.inPackFlow ? "pack" : "", at: animation.now(), series: "" };
       state.status = "ready";
       emit();
       return loadStats();
@@ -131,6 +188,14 @@ function fetchStats() {
       // A draw/checkin may finish while an older stats request is still pending.
       if (version !== statsVersion) return fetchStats();
       state.stats = s;
+      if (s && Array.isArray(s.collected)) {
+        var nextTimes = {};
+        for (var i = 0; i < s.collected.length; i++) {
+          var c = s.collected[i];
+          if (c && c.roleId) nextTimes[c.roleId] = c.times || 0;
+        }
+        state.roleTimes = nextTimes;
+      }
       statsUpdatedAt = Date.now();
       return s;
     })
@@ -343,6 +408,7 @@ function fallbackTearFinish() {
 function enterRing() {
   if (state.anim.kind !== "tear" && state.anim.kind !== "tearFinish") return;
   if (!state.anim.doneAt) return; // 还没撕通，不许进去
+  state.packTorn = true;
   state.anim = { kind: "ring", at: animation.now(), series: state.anim.series };
   stopRing();
   state.ringSpin = 0;
@@ -472,25 +538,40 @@ function tickRing(tms, reduced) {
 }
 // RING_MOTION_END
 
-/** 环里点一张：翻开的这张就是本次抽取，失败后点它可重试 */
+/** 环里点一张：翻开的这张就是本次抽取，失败后点它可重试；已落定槽位不可再翻 */
 function flipCard(roleId, slotIndex) {
   stopRing(); // 翻牌即停环，残余速度不串到下一阶段
   if (state.anim.kind !== "ring") return;
-  if (state.shifting || state.draw) return;
+  if (state.shifting || !hasRemainingQuota(state)) return;
   var matchedIdx = -1;
   if (typeof slotIndex === "number" && slotIndex >= 0 && slotIndex < state.offer.length &&
       state.offer[slotIndex] && state.offer[slotIndex].id === roleId) {
     matchedIdx = slotIndex;
   } else {
     for (var i = 0; i < state.offer.length; i++) {
-      if (state.offer[i] && state.offer[i].id === roleId) {
+      if (state.offer[i] && state.offer[i].id === roleId && !(state.flippedSlots && state.flippedSlots[i])) {
         matchedIdx = i;
         break;
       }
     }
+    if (matchedIdx < 0) {
+      for (var j = 0; j < state.offer.length; j++) {
+        if (state.offer[j] && state.offer[j].id === roleId) {
+          matchedIdx = j;
+          break;
+        }
+      }
+    }
   }
   if (matchedIdx < 0) return;
-  if (state.picked.indexOf(roleId) >= 0) {
+  // 同一槽位只能翻一次
+  if (state.flippedSlots && state.flippedSlots[matchedIdx]) {
+    toast("这张已经翻过啦，换一张试试");
+    return;
+  }
+  var isRetrySame = state.picked.indexOf(roleId) >= 0 &&
+    (typeof slotIndex !== "number" || state.pickedIndex < 0 || state.pickedIndex === matchedIdx);
+  if (isRetrySame) {
     // 已翻开的牌重试：保留翻面时间与原槽位，不重复播放翻牌音效。
     if (state.pickedIndex < 0) state.pickedIndex = matchedIdx;
     state.anim = { kind: "top", at: animation.now() + pack.FLIP_MS, series: state.anim.series };
@@ -508,14 +589,15 @@ function flipCard(roleId, slotIndex) {
   emit();
 }
 
-/** 翻开的这张就是本次抽取，飞起后自动确认，落定后当天不可再改。 */
+/** 翻开的这张就是本次抽取，飞起后自动确认；剩余次数 > 0 时揭晓后可继续在环上翻卡。 */
 function confirmPick() {
-  if (state.shifting || state.draw) return Promise.resolve();
+  if (state.shifting || !hasRemainingQuota(state)) return Promise.resolve();
   if (!state.slot || state.picked.indexOf(state.slot) < 0) {
     return Promise.resolve();
   }
   var target = state.slot;
   var slotIndex = state.picked.indexOf(target);
+  var ringSlotIndex = state.pickedIndex;
   var series = state.anim.series;
   state.shifting = true;
   emit();
@@ -526,15 +608,48 @@ function confirmPick() {
       calendarDirty = true;
       collectionDirty = true;
       state.date = d.date;
-      state.draw = layout.normalizeDraw(d);
-      state.offer = [];
+      var norm = layout.normalizeDraw(d);
+      if (norm && norm.role && norm.role.id && typeof d.times === "number" && d.times > 0) {
+        state.roleTimes[norm.role.id] = d.times;
+        norm.times = d.times;
+        norm.level = typeof d.level === "number" ? d.level : levelOf(d.times);
+      }
+      if (!Array.isArray(state.drawsToday)) state.drawsToday = [];
+      var dupSeed = norm && norm.seed && state.drawsToday.some(function (item) { return item && item.seed === norm.seed; });
+      if (norm && !dupSeed) state.drawsToday.push(norm);
+      state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
+      state.draw = norm;
+      if (d.quota) {
+        state.quota = d.quota;
+      } else if (state.quota) {
+        var nextUsed = (state.quota.used || 0) + 1;
+        var nextRem = Math.max(0, (state.quota.remaining || 0) - 1);
+        state.quota = Object.assign({}, state.quota, { used: nextUsed, remaining: nextRem });
+      }
+      var moreLeft = Boolean(state.quota && state.quota.remaining > 0);
+      if (ringSlotIndex >= 0) {
+        if (!state.flippedSlots) state.flippedSlots = {};
+        state.flippedSlots[ringSlotIndex] = {
+          roleId: target,
+          draw: norm,
+          times: (norm && norm.times) || state.roleTimes[target] || 1,
+          level: (norm && norm.level) || levelOf((norm && norm.times) || state.roleTimes[target] || 1),
+          at: animation.now(),
+        };
+      }
       state.picked = [];
       state.pickedIndex = -1;
       state.pickedAt = {};
-      stopRing();
-      state.ringSpin = 0;
       state.slot = "";
-      state.anim = { kind: "reveal", at: animation.now(), series: series, slotIndex: slotIndex };
+      if (!moreLeft) {
+        state.offer = [];
+        state.inPackFlow = false;
+        stopRing();
+        state.ringSpin = 0;
+      } else {
+        state.inPackFlow = true;
+      }
+      state.anim = { kind: "reveal", at: animation.now(), series: series, slotIndex: slotIndex, moreLeft: moreLeft };
       state.scroll = 0;
       state.shifting = false;
       sfx.play("settle");
@@ -552,18 +667,143 @@ function confirmPick() {
     });
 }
 
-/** 揭晓只影响展示，角色在接口成功时已经落定。 */
+/** 揭晓只影响展示，角色在接口成功时已经落定；仍有剩余次数时回到环上继续翻卡。 */
 function finishReveal() {
   if (state.anim.kind !== "reveal") return;
-  state.anim = { kind: "", at: 0, series: "" };
+  if (state.inPackFlow && state.quota && state.quota.remaining > 0 && state.offer && state.offer.length) {
+    state.anim = { kind: "ring", at: animation.now(), series: state.anim.series || "joy" };
+  } else {
+    state.inPackFlow = false;
+    state.anim = { kind: "", at: 0, series: "" };
+  }
   emit();
 }
 
-/** 现在流程在哪一步；已落定且揭晓结束则为空 */
+/** 中途点击完成：提前进入今日页，保留剩余次数与今日候选，当天可随时回来继续翻 */
+function finishDrawing() {
+  if (!state.draw && !(state.drawsToday && state.drawsToday.length)) return;
+  stopRing();
+  state.inPackFlow = false;
+  state.anim = { kind: "", at: 0, series: "" };
+  state.scroll = 0;
+  if (state.drawsToday && state.drawsToday.length) {
+    var idx = Math.max(0, Math.min(state.activeDrawIndex, state.drawsToday.length - 1));
+    state.activeDrawIndex = idx;
+    state.draw = state.drawsToday[idx];
+  }
+  emit();
+}
+
+/** 从今日页回到抽卡环继续翻卡（保留剩余次数；已抽过则直接进环不再重复撕包） */
+function resumeDraw() {
+  if (!state.quota || state.quota.remaining <= 0) return Promise.resolve(false);
+  state.tab = "today";
+  state.scroll = 0;
+  if (state.offer && state.offer.length) {
+    state.inPackFlow = true;
+    var goRing = Boolean(state.packTorn || (state.drawsToday && state.drawsToday.length > 0));
+    state.anim = {
+      kind: goRing ? "ring" : "pack",
+      at: animation.now(),
+      series: (state.anim && state.anim.series) || "joy",
+    };
+    emit();
+    return Promise.resolve(true);
+  }
+  return api
+    .get("/api/draw/today")
+    .then(function (res) {
+      if (res.quota) state.quota = res.quota;
+      var rawOffer = res.offer || [];
+      state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
+      if (state.quota && state.quota.remaining > 0 && state.offer.length) {
+        state.inPackFlow = true;
+        var goRing2 = Boolean(state.packTorn || (state.drawsToday && state.drawsToday.length > 0));
+        state.anim = {
+          kind: goRing2 ? "ring" : "pack",
+          at: animation.now(),
+          series: (state.anim && state.anim.series) || "joy",
+        };
+        emit();
+        return true;
+      }
+      emit();
+      return false;
+    })
+    .catch(function (err) {
+      toast(msgOf(err));
+      return false;
+    });
+}
+
+/** 今日页切换查看当天抽到的某张卡 */
+function selectTodayDraw(index) {
+  if (!Array.isArray(state.drawsToday) || index < 0 || index >= state.drawsToday.length) return;
+  state.activeDrawIndex = index;
+  state.draw = state.drawsToday[index];
+  state.scroll = 0;
+  emit();
+}
+
+/** 看激励视频领取 +1 次抽卡机会 */
+function watchAdForQuota(opts) {
+  if (state.adBusy) return Promise.resolve({ ok: false, reason: "busy" });
+  if (state.quota && !canWatchAd(state.quota)) {
+    toast("今天看视频次数已经领完啦");
+    return Promise.resolve({ ok: false, reason: "limit" });
+  }
+  var ad = require("./ad.js");
+  var wasInPack = state.inPackFlow || !state.draw;
+  state.adBusy = true;
+  emit();
+  return ad
+    .showRewardedAd(opts)
+    .then(function (res) {
+      if (!res || !res.completed) {
+        state.adBusy = false;
+        emit();
+        if (res && res.message) toast(res.message);
+        return { ok: false, reason: (res && res.reason) || "incomplete" };
+      }
+      return api.post("/api/draw/ad-grant", {}).then(function (data) {
+        state.adBusy = false;
+        if (data && data.quota) state.quota = data.quota;
+        toast("已获得 +1 次翻卡机会");
+        emit();
+        if (!wasInPack && state.quota && state.quota.remaining > 0) {
+          if (opts && opts.stayOnPage) {
+            if (!state.offer || !state.offer.length) {
+              return api.get("/api/draw/today").then(function (tRes) {
+                var raw = (tRes && tRes.offer) || [];
+                state.offer = raw.length > 9 ? raw.slice(0, 9) : raw;
+                if (tRes && tRes.quota) state.quota = tRes.quota;
+                emit();
+                return { ok: true, quota: state.quota };
+              });
+            }
+            return { ok: true, quota: state.quota };
+          }
+          return resumeDraw().then(function () {
+            return { ok: true, quota: state.quota };
+          });
+        }
+        return { ok: true, quota: state.quota };
+      });
+    })
+    .catch(function (err) {
+      state.adBusy = false;
+      emit();
+      toast(msgOf(err));
+      return { ok: false, reason: "error", error: err };
+    });
+}
+
+/** 现在流程在哪一步；已落定且揭晓结束、且不在多抽流程中则为空 */
 function stage() {
-  if (state.draw && state.anim.kind === "reveal") return "reveal";
+  if (state.draw && state.anim && state.anim.kind === "reveal") return "reveal";
+  if (state.inPackFlow && state.offer && state.offer.length) return (state.anim && state.anim.kind) || "pack";
   if (state.draw) return "";
-  return state.anim.kind || "pack";
+  return (state.anim && state.anim.kind) || "pack";
 }
 
 /* ---------------- 日历 ---------------- */
@@ -607,11 +847,13 @@ function loadCalendar(year, month) {
     });
 }
 
-/** 6 行 x 7 列;首格为周一,空白补 null */
+/** 6 行 x 7 列;首格为周一,空白补 null；同日多抽按日分组到 entries[] */
 function buildCells(year, month, entries, today) {
   var byDate = {};
-  entries.forEach(function (e) {
-    byDate[e.date] = e;
+  (entries || []).forEach(function (e) {
+    if (!e || !e.date) return;
+    if (!byDate[e.date]) byDate[e.date] = [];
+    byDate[e.date].push(e);
   });
   var daysInMonth = new Date(year, month, 0).getDate();
   var firstWeekday = new Date(year, month - 1, 1).getDay(); // 0=周日
@@ -623,11 +865,14 @@ function buildCells(year, month, entries, today) {
   for (var d = 1; d <= daysInMonth; d++) {
     var dd = d < 10 ? "0" + d : String(d);
     var date = year + "-" + mm + "-" + dd;
+    var list = byDate[date] || [];
     cells.push({
       type: "day",
       day: d,
       date: date,
-      entry: byDate[date] || null,
+      entries: list,
+      count: list.length,
+      entry: list.length ? list[list.length - 1] : null,
       isToday: date === today,
       future: today ? date > today : false,
     });
@@ -668,6 +913,7 @@ function loadCollection() {
             accent: r.accent,
             taskCount: (r.tasks || []).length,
             times: map[r.id] || 0,
+            level: levelOf(map[r.id] || 0),
             owned: Boolean(map[r.id]),
           };
         }),
@@ -746,6 +992,12 @@ module.exports = {
   flipProgress: flipProgress,
   stage: stage,
   finishReveal: finishReveal,
+  finishDrawing: finishDrawing,
+  resumeDraw: resumeDraw,
+  selectTodayDraw: selectTodayDraw,
+  watchAdForQuota: watchAdForQuota,
+  canWatchAd: canWatchAd,
+  levelOf: levelOf,
   confirmPick: confirmPick,
   loadCalendar: loadCalendar,
   loadCollection: loadCollection,
@@ -753,4 +1005,4 @@ module.exports = {
   selectCard: selectCard,
   closeSelected: closeSelected,
   buildCells: buildCells,
-};
+};

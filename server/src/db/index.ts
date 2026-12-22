@@ -47,8 +47,32 @@ db.exec(`
     UNIQUE (draw_id, task_id)
   );
 
-  CREATE INDEX IF NOT EXISTS idx_draws_user_date ON draws(user_id, local_date);
-  CREATE INDEX IF NOT EXISTS idx_checkins_draw   ON checkins(draw_id);
+  -- 当天第 2 次起的额外抽卡（不改动生产 draws 表结构与 UNIQUE(user_id, local_date)）
+  CREATE TABLE IF NOT EXISTS extra_draws (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    local_date  TEXT    NOT NULL,
+    seq         INTEGER NOT NULL,
+    source      TEXT    NOT NULL,
+    role_id     TEXT    NOT NULL,
+    seed        TEXT    NOT NULL,
+    task_ids    TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL
+  );
+
+  -- 当天额外配额发放记录（当前仅广告 source='ad'）
+  CREATE TABLE IF NOT EXISTS quota_grants (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    local_date  TEXT    NOT NULL,
+    source      TEXT    NOT NULL CHECK (source IN ('ad')),
+    created_at  TEXT    NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_draws_user_date       ON draws(user_id, local_date);
+  CREATE INDEX IF NOT EXISTS idx_checkins_draw         ON checkins(draw_id);
+  CREATE INDEX IF NOT EXISTS idx_extra_draws_user_date ON extra_draws(user_id, local_date);
+  CREATE INDEX IF NOT EXISTS idx_quota_grants_user_date ON quota_grants(user_id, local_date);
 `);
 
 export type UserRow = { id: number; openid: string; created_at: string };
@@ -59,6 +83,24 @@ export type DrawRow = {
   role_id: string;
   seed: string;
   task_ids: string;
+  created_at: string;
+};
+export type ExtraDrawRow = {
+  id: number;
+  user_id: number;
+  local_date: string;
+  seq: number;
+  source: string;
+  role_id: string;
+  seed: string;
+  task_ids: string;
+  created_at: string;
+};
+export type QuotaGrantRow = {
+  id: number;
+  user_id: number;
+  local_date: string;
+  source: string;
   created_at: string;
 };
 export type CheckinRow = {
@@ -145,8 +187,117 @@ export function listDrawsInRange(userId: number, from: string, to: string): Draw
     .all(userId, from, to) as DrawRow[];
 }
 
-export function listAllDrawDates(userId: number): string[] {
-  return (db.prepare("SELECT local_date FROM draws WHERE user_id = ? ORDER BY local_date DESC").all(userId) as {
-    local_date: string;
-  }[]).map((r) => r.local_date);
+export function listExtraDraws(userId: number, localDate: string): ExtraDrawRow[] {
+  return db
+    .prepare("SELECT * FROM extra_draws WHERE user_id = ? AND local_date = ? ORDER BY seq ASC, id ASC")
+    .all(userId, localDate) as ExtraDrawRow[];
 }
+
+export function insertExtraDraw(
+  userId: number,
+  localDate: string,
+  seq: number,
+  source: string,
+  roleId: string,
+  seed: string,
+  taskIds: string[],
+): ExtraDrawRow {
+  const now = new Date().toISOString();
+  const r = db
+    .prepare(
+      "INSERT INTO extra_draws (user_id, local_date, seq, source, role_id, seed, task_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(userId, localDate, seq, source, roleId, seed, JSON.stringify(taskIds), now);
+  return db
+    .prepare("SELECT * FROM extra_draws WHERE id = ?")
+    .get(Number(r.lastInsertRowid)) as ExtraDrawRow;
+}
+
+export function deleteExtraDraws(userId: number, localDate: string): number {
+  const r = db.prepare("DELETE FROM extra_draws WHERE user_id = ? AND local_date = ?").run(userId, localDate);
+  return Number(r.changes ?? 0);
+}
+
+export function listExtraDrawsInRange(userId: number, from: string, to: string): ExtraDrawRow[] {
+  return db
+    .prepare(
+      "SELECT * FROM extra_draws WHERE user_id = ? AND local_date BETWEEN ? AND ? ORDER BY local_date ASC, seq ASC, id ASC",
+    )
+    .all(userId, from, to) as ExtraDrawRow[];
+}
+
+export function countQuotaGrants(userId: number, localDate: string, source: string = "ad"): number {
+  const row = db
+    .prepare("SELECT COUNT(*) AS cnt FROM quota_grants WHERE user_id = ? AND local_date = ? AND source = ?")
+    .get(userId, localDate, source) as { cnt: number } | undefined;
+  return row ? Number(row.cnt) : 0;
+}
+
+export function insertQuotaGrant(userId: number, localDate: string, source: "ad" = "ad"): QuotaGrantRow {
+  const now = new Date().toISOString();
+  const r = db
+    .prepare("INSERT INTO quota_grants (user_id, local_date, source, created_at) VALUES (?, ?, ?, ?)")
+    .run(userId, localDate, source, now);
+  return db
+    .prepare("SELECT * FROM quota_grants WHERE id = ?")
+    .get(Number(r.lastInsertRowid)) as QuotaGrantRow;
+}
+
+export function deleteQuotaGrants(userId: number, localDate: string): number {
+  const r = db.prepare("DELETE FROM quota_grants WHERE user_id = ? AND local_date = ?").run(userId, localDate);
+  return Number(r.changes ?? 0);
+}
+
+/** 统计某角色跨 draws + extra_draws 的累计抽到次数 */
+export function countRoleDraws(userId: number, roleId: string): number {
+  const r1 = db
+    .prepare("SELECT COUNT(*) AS cnt FROM draws WHERE user_id = ? AND role_id = ?")
+    .get(userId, roleId) as { cnt: number } | undefined;
+  const r2 = db
+    .prepare("SELECT COUNT(*) AS cnt FROM extra_draws WHERE user_id = ? AND role_id = ?")
+    .get(userId, roleId) as { cnt: number } | undefined;
+  return (r1 ? Number(r1.cnt) : 0) + (r2 ? Number(r2.cnt) : 0);
+}
+
+/** 统计用户全部角色的累计抽到次数映射（合并 draws + extra_draws） */
+export function countAllRoleDraws(userId: number): Map<string, number> {
+  const map = new Map<string, number>();
+  const rows1 = db
+    .prepare("SELECT role_id, COUNT(*) AS cnt FROM draws WHERE user_id = ? GROUP BY role_id")
+    .all(userId) as { role_id: string; cnt: number }[];
+  for (const r of rows1) map.set(r.role_id, (map.get(r.role_id) ?? 0) + Number(r.cnt));
+  const rows2 = db
+    .prepare("SELECT role_id, COUNT(*) AS cnt FROM extra_draws WHERE user_id = ? GROUP BY role_id")
+    .all(userId) as { role_id: string; cnt: number }[];
+  for (const r of rows2) map.set(r.role_id, (map.get(r.role_id) ?? 0) + Number(r.cnt));
+  return map;
+}
+
+/** 返回去重后的所有抽卡日期（合并 draws 与 extra_draws），按日期降序 */
+export function listAllDrawDates(userId: number): string[] {
+  return (
+    db
+      .prepare(
+        `SELECT local_date FROM draws WHERE user_id = ?
+         UNION
+         SELECT local_date FROM extra_draws WHERE user_id = ?
+         ORDER BY local_date DESC`,
+      )
+      .all(userId, userId) as { local_date: string }[]
+  ).map((r) => r.local_date);
+}
+
+/** 在 SQLite 事务中执行写操作，避免并发超限 */
+export function runInTransaction<T>(fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw e;
+  }
+}

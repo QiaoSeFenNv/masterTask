@@ -5,11 +5,18 @@ import { config, ROOT, assertRuntimeConfig } from "./config.ts";
 import { cors, fail, ok, readBody, type Ctx } from "./lib/http.ts";
 import { verifyToken } from "./lib/jwt.ts";
 import { loginWithCode } from "./services/auth.ts";
-import { drawForToday, getDrawByIdempotent, offerForToday, redrawToday } from "./services/draw.ts";
+import {
+  drawForToday,
+  getDrawByIdempotent,
+  getTodayState,
+  grantAdQuota,
+  listDrawsForDate,
+  redrawToday,
+} from "./services/draw.ts";
 import { calendar, checkinTask, stats } from "./services/stats.ts";
 import { ROLES, ROLES_VERSION } from "./services/roles.ts";
 import { logicalDate } from "./lib/day.ts";
-import { db, getDrawRound } from "./db/index.ts";
+import { db } from "./db/index.ts";
 
 assertRuntimeConfig();
 
@@ -78,21 +85,10 @@ route("GET", "/api/roles", false, () => ({
 }));
 
 // ---------- draw ----------
-// GET 只读不创建：没选时把今天摊开的三张候选一起返回；
-// POST 才落定，带 roleId 时必须来自这三张，且当天不可更改。
+// GET 只读不创建：返回当日配额 quota、当天全部抽卡 drawsToday[] 与兼容字段 drawn/draw；
+// remaining > 0 时照常给出 offer；POST 消耗一次配额落定，超限返回 QUOTA_EXCEEDED。
 route("GET", "/api/draw/today", true, (ctx) => {
-  const date = logicalDate();
-  const view = getDrawByIdempotent(ctx.userId, date);
-  return {
-    date,
-    drawn: Boolean(view),
-    draw: view,
-    // 没落定时把三张候选一起给出去；已经选定就返回空数组
-    offer: view ? [] : offerForToday(ctx.userId, date),
-    // 客户端据此决定要不要显示「重新抽卡」；生产环境恒为 false
-    canRedraw: config.allowRedraw,
-    round: getDrawRound(ctx.userId, date),
-  };
+  return getTodayState(ctx.userId, logicalDate());
 });
 
 route("POST", "/api/draw", true, (ctx) => {
@@ -107,13 +103,16 @@ route("POST", "/api/draw", true, (ctx) => {
   return drawForToday(ctx.userId, logicalDate(), body.roleId);
 });
 
-// 重新抽卡：作废今天已落定的卡，重新发一包。测试专用，生产环境会被拒绝。
+// 看激励视频广告领取 +1 次（基础+广告上限 3 次，广告最多 +2；超限返回 AD_LIMIT）
+route("POST", "/api/draw/ad-grant", true, (ctx) => grantAdQuota(ctx.userId, logicalDate()));
+
+// 重新抽卡：清当天 draws + extra_draws + quota_grants，重新发一包。测试专用，生产环境会被拒绝。
 route("POST", "/api/draw/redraw", true, (ctx) => redrawToday(ctx.userId, logicalDate()));
 
 route("GET", "/api/draw/:date", true, (ctx) => {
-  const view = getDrawByIdempotent(ctx.userId, ctx.params.date);
-  if (!view) throw Object.assign(new Error("这一天没有抽卡记录"), { status: 404, code: "NOT_FOUND" });
-  return view;
+  const list = listDrawsForDate(ctx.userId, ctx.params.date);
+  if (!list.length) throw Object.assign(new Error("这一天没有抽卡记录"), { status: 404, code: "NOT_FOUND" });
+  return { ...list[list.length - 1], draws: list };
 });
 
 // ---------- checkin ----------
@@ -272,4 +271,4 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
       process.exit(0);
     }, 3000).unref();
   });
-}
+}

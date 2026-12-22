@@ -1,0 +1,242 @@
+/**
+ * 重复累计等级计算与零 shadowBlur 彩光边 / 强化特效绘制工具。
+ * - times >= 3 -> Lv3（强化彩光边 + 光泽折射 + 星芒点缀，普绪克视差略增）
+ * - times >= 2 -> Lv2（彩光边）
+ * - times >= 1 -> Lv1
+ * - times <= 0 -> 0（未拥有）
+ * 性能红线：绝不使用大面积 shadowBlur 逐帧绘制，全部复用 draw.gradient 缓存与轻量路径。
+ */
+
+var draw = require("./draw.js");
+
+var LV2_STOPS = [
+  [0, "#ff87b7"],
+  [0.2, "#ffd17c"],
+  [0.42, "#92ecc2"],
+  [0.64, "#74d0ff"],
+  [0.84, "#b29bff"],
+  [1, "#ff87b7"],
+];
+
+var LV3_STOPS = [
+  [0, "#fff2a8"],
+  [0.18, "#ff7eb8"],
+  [0.38, "#7ce8ff"],
+  [0.58, "#b799ff"],
+  [0.78, "#ffe082"],
+  [1, "#fff2a8"],
+];
+
+var LV3_SHEEN_STOPS = [
+  [0, "rgba(255,255,255,0)"],
+  [0.42, "rgba(255,248,225,0.16)"],
+  [0.5, "rgba(255,255,255,0.28)"],
+  [0.58, "rgba(180,235,255,0.14)"],
+  [1, "rgba(255,255,255,0)"],
+];
+
+function levelOf(times) {
+  var n = Math.max(0, Math.floor(Number(times) || 0));
+  if (n >= 3) return 3;
+  if (n >= 2) return 2;
+  if (n >= 1) return 1;
+  return 0;
+}
+
+function labelOf(level) {
+  if (level >= 3) return "Lv.3";
+  if (level === 2) return "Lv.2";
+  if (level === 1) return "Lv.1";
+  return "";
+}
+
+/** 普绪克 Lv3 视差幅度微增（1.22x，保持在 BG_SCALE=1.1 安全边内不露边） */
+function parallaxBoostOf(level) {
+  return level >= 3 ? 1.22 : 1;
+}
+
+/** 从 state 中解析某角色的累计次数（优先 draw.times -> roleTimes -> stats.collected） */
+function timesOf(state, roleId, fallbackTimes) {
+  if (typeof fallbackTimes === "number" && fallbackTimes > 0) return fallbackTimes;
+  if (!state || !roleId) return 0;
+  var best = 0;
+  if (state.roleTimes && typeof state.roleTimes[roleId] === "number") {
+    best = Math.max(best, state.roleTimes[roleId]);
+  }
+  if (state.stats && Array.isArray(state.stats.collected)) {
+    for (var i = 0; i < state.stats.collected.length; i++) {
+      var c = state.stats.collected[i];
+      if (c && c.roleId === roleId && typeof c.times === "number") {
+        best = Math.max(best, c.times);
+        break;
+      }
+    }
+  }
+  if (state.draw && state.draw.role && state.draw.role.id === roleId && typeof state.draw.times === "number") {
+    best = Math.max(best, state.draw.times);
+  }
+  return best;
+}
+
+function paintSparkle(c, cx, cy, arm, color) {
+  c.save();
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(cx, cy - arm);
+  c.lineTo(cx + arm * 0.28, cy - arm * 0.28);
+  c.lineTo(cx + arm, cy);
+  c.lineTo(cx + arm * 0.28, cy + arm * 0.28);
+  c.lineTo(cx, cy + arm);
+  c.lineTo(cx - arm * 0.28, cy + arm * 0.28);
+  c.lineTo(cx - arm, cy);
+  c.lineTo(cx - arm * 0.28, cy - arm * 0.28);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+/**
+ * 为 Lv2 / Lv3 卡牌绘制彩光边与强化光泽（完全不用 shadowBlur）。
+ */
+function paintBorder(x, y, w, h, r, level, opts) {
+  if (!level || level < 2 || !(w > 0 && h > 0)) return false;
+  var o = opts || {};
+  var c = draw.getCtx();
+  var lw = o.lineWidth || (level >= 3 ? 2.8 : 2.1);
+  var stops = level >= 3 ? LV3_STOPS : LV2_STOPS;
+
+  c.save();
+  // Lv3 轻柔斜向光带（裁在卡内，单次缓存线性渐变，零 shadowBlur）
+  if (level >= 3 && o.sheen !== false && w >= 40) {
+    c.save();
+    draw.roundRect(x, y, w, h, r || 0);
+    c.clip();
+    c.fillStyle = draw.gradient(x, y, x + w, y + h, LV3_SHEEN_STOPS);
+    c.fillRect(x, y, w, h);
+    c.restore();
+  }
+
+  // 主彩光外描边
+  draw.roundRect(x + lw * 0.5, y + lw * 0.5, Math.max(1, w - lw), Math.max(1, h - lw), Math.max(0, (r || 0) - lw * 0.35));
+  c.strokeStyle = draw.gradient(x, y, x + w, y + h, stops);
+  c.lineWidth = lw;
+  c.stroke();
+
+  // 内圈高光细线
+  var inset = lw + 1;
+  if (w > inset * 2 + 4 && h > inset * 2 + 4) {
+    draw.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, (r || 0) - inset * 0.7));
+    c.strokeStyle = level >= 3 ? "rgba(255,248,220,0.68)" : "rgba(255,255,255,0.40)";
+    c.lineWidth = level >= 3 ? 1 : 0.7;
+    c.stroke();
+  }
+
+  // Lv3 边角星芒点缀
+  if (level >= 3 && o.sparkles !== false && w >= 60) {
+    var arm = Math.min(7, Math.max(3.5, w * 0.032));
+    paintSparkle(c, x + Math.max(10, (r || 12) * 0.8), y + Math.max(10, (r || 12) * 0.8), arm, "rgba(255,250,224,0.92)");
+    paintSparkle(c, x + w - Math.max(10, (r || 12) * 0.8), y + h - Math.max(10, (r || 12) * 0.8), arm * 0.85, "rgba(186,238,255,0.88)");
+  }
+  c.restore();
+  return true;
+}
+
+/**
+ * 绘制紧凑等级角标（如 Lv.2 / Lv.3 或 Lv.2 · ×2）。
+ * align='right' 时以 (x, y) 为右上角；align='left' 时以 (x, y) 为左上角；align='center' 时以 (x, y) 为顶中点。
+ */
+function paintBadge(x, y, level, times, opts) {
+  var lv = level || levelOf(times);
+  if (lv < 1) return null;
+  var o = opts || {};
+  var label = labelOf(lv);
+  if (o.showTimes && times > 0) label += " · ×" + times;
+  var fontSize = o.fontSize || 9.5;
+  var h = o.height || 18;
+  var padX = o.padX || 7;
+  var textW = typeof draw.measure === "function" ? draw.measure(label, fontSize, "600") : label.length * fontSize * 0.65;
+  var w = Math.ceil(textW + padX * 2);
+  var bx = x;
+  if (o.align === "right") bx = x - w;
+  else if (o.align === "center") bx = x - w / 2;
+  var by = y;
+  var r = h / 2;
+
+  var c = draw.getCtx();
+  c.save();
+  draw.roundRect(bx, by, w, h, r);
+  if (lv >= 3) {
+    c.fillStyle = "rgba(38,24,52,0.84)";
+  } else if (lv === 2) {
+    c.fillStyle = "rgba(22,30,48,0.82)";
+  } else {
+    c.fillStyle = "rgba(18,22,30,0.68)";
+  }
+  c.fill();
+
+  draw.roundRect(bx + 0.5, by + 0.5, w - 1, h - 1, Math.max(0, r - 0.5));
+  if (lv >= 2) {
+    c.strokeStyle = draw.gradient(bx, by, bx + w, by + h, lv >= 3 ? LV3_STOPS : LV2_STOPS);
+    c.lineWidth = lv >= 3 ? 1.3 : 1.05;
+  } else {
+    c.strokeStyle = "rgba(255,255,255,0.28)";
+    c.lineWidth = 0.8;
+  }
+  c.stroke();
+  c.restore();
+
+  draw.text(label, bx + w / 2, by + h / 2 + fontSize * 0.35, {
+    size: fontSize,
+    weight: "600",
+    color: lv >= 3 ? "#fff4c2" : (lv === 2 ? "#f4f8ff" : "rgba(255,255,255,0.90)"),
+    align: "center",
+  });
+  return { x: bx, y: by, w: w, h: h };
+}
+
+/**
+ * 纯函数计算日历单元格的堆叠卡片几何与角标文案。
+ * - 最多展示 3 张偏移叠放（取最新最多 3 张，底→顶排列）
+ * - <= 1 张：无角标
+ * - 2..3 张：角标显示 ×2 / ×3
+ * - > 3 张：角标显示 +N（例如 4 张显示 +1）
+ */
+function calendarStackLayout(entries, cellRect) {
+  var list = Array.isArray(entries) ? entries : [];
+  var count = list.length;
+  if (!count || !cellRect) return { layers: [], badge: "", count: 0 };
+  var visible = count > 3 ? list.slice(count - 3) : list.slice();
+  var n = visible.length;
+  var dx = n > 1 ? 2.4 : 0;
+  var dy = n > 1 ? 2.2 : 0;
+  var cardW = Math.max(8, cellRect.w - (n - 1) * dx);
+  var cardH = Math.max(12, cellRect.h - (n - 1) * dy);
+  var layers = [];
+  for (var i = 0; i < n; i++) {
+    // 索引 0 在最底层（右上偏移），最后一张在最顶层（左下贴齐基准）
+    var depthFromFront = n - 1 - i;
+    layers.push({
+      entry: visible[i],
+      x: cellRect.x + depthFromFront * dx,
+      y: cellRect.y + (n - 1 - depthFromFront) * dy,
+      w: cardW,
+      h: cardH,
+      r: cellRect.r || 4,
+      isTop: i === n - 1,
+    });
+  }
+  var badge = count > 3 ? "+" + (count - 3) : (count > 1 ? "×" + count : "");
+  return { layers: layers, badge: badge, count: count };
+}
+
+module.exports = {
+  levelOf: levelOf,
+  labelOf: labelOf,
+  parallaxBoostOf: parallaxBoostOf,
+  timesOf: timesOf,
+  paintBorder: paintBorder,
+  paintBadge: paintBadge,
+  calendarStackLayout: calendarStackLayout,
+  LV2_STOPS: LV2_STOPS,
+  LV3_STOPS: LV3_STOPS,
+};

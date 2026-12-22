@@ -105,7 +105,7 @@ function shrinkCanvas(target) {
 function createRenderer(options) {
   var o=options||{},w=o.width||280,h=o.height||420,border=o.borderWidth||BORDER_WIDTH;
   var radius=o.radius||CORNER_RADIUS,cache=null,cacheDpr=0,failed=false,source=null;
-  var hasComposed=false,lastNx=0,lastNy=0,lastAngle=0,lastOpacity=0,lastQuality='',lastFrozenAngle=0;
+  var hasComposed=false,lastNx=0,lastNy=0,lastAngle=0,lastOpacity=0,lastQuality='',lastFrozenAngle=0,lastLevel=1;
   function disposeCache() {
     if (!cache) return;
     shrinkCanvas(cache.film);shrinkCanvas(cache.glare);shrinkCanvas(cache.sweep);
@@ -181,12 +181,13 @@ function createRenderer(options) {
       failed=true;return null;
     }
   }
-  function surface(image,s) {
+  function surface(image,s,level) {
     if (!image) return image;
+    var lv=level>=3?3:(level>=2?2:1);
     var dpr=Math.max(1,Math.min(1.5,env.size().pixelRatio||1)),res=prepare(dpr);
     if (!res || failed) return image;
     if (image===source && hasComposed && s.nx===lastNx && s.ny===lastNy && s.holoAngle===lastAngle &&
-        s.holoOpacity===lastOpacity && s.quality===lastQuality && s.frozenAngle===lastFrozenAngle) return res.output;
+        s.holoOpacity===lastOpacity && s.quality===lastQuality && s.frozenAngle===lastFrozenAngle && lv===lastLevel) return res.output;
     var c=res.ctx,saved=0;c.save();saved++;
     try {
       c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
@@ -196,37 +197,46 @@ function createRenderer(options) {
       c.drawImage(image,0,0,w,h);
       var mag=s.holoOpacity/.55,angle=s.quality==='reduced'?s.frozenAngle:s.holoAngle;
       var filmW=res.filmW,filmH=res.filmH,sourceOver=res.mode==='source-over';
-      // L1 & L2 share the same inner rounded clip (mag>.002 implies holoOpacity>.0011>.001).
-      if (s.holoOpacity>.001) {
+      // L1 & L2 share the same inner rounded clip (Lv3 adds subtle resting prism luster without per-frame gradients/shadowBlur).
+      var effectiveOpacity=lv>=3?Math.max(s.holoOpacity,.16):s.holoOpacity;
+      if (effectiveOpacity>.001) {
         c.save();saved++;clip(c,border,border,w-2*border,h-2*border,radius-border);
         c.globalCompositeOperation=res.mode;
-        // L1: faint film; no idle animation or temporal sweep. Low-quality freezes hue rotation.
+        // L1: faint film; Lv3 boosts prismatic luster while keeping artwork readable.
         c.save();saved++;
-        c.globalAlpha=s.holoOpacity*(sourceOver ? .10 : .62);
+        var filmGain=lv>=3?(sourceOver ? .13 : .76):(sourceOver ? .10 : .62);
+        c.globalAlpha=effectiveOpacity*filmGain;
         c.translate(w/2,h/2);c.rotate(angle);
         c.drawImage(res.film,-filmW/2,-filmH/2,filmW,filmH);
         c.restore();saved--;
         // L2: both light stamps follow the smoothed pose in local card coordinates.
-        if (mag>.002) {
-          c.globalAlpha=mag*(sourceOver ? .12 : .42);
+        var lightMag=lv>=3?Math.min(1,Math.max(.18,mag*1.25)):mag;
+        if (lightMag>.002) {
+          c.globalAlpha=lightMag*(sourceOver ? .12 : (lv>=3 ? .52 : .42));
           c.drawImage(res.glare,s.glareX*w-h*.5,s.glareY*h-h*.5,h,h);
           c.translate(w/2+s.nx*w*.38,h/2+s.ny*h*.10);c.rotate((-22+s.tiltY*.7-s.tiltX*.25)*PI/180);
-          c.globalAlpha=mag*(sourceOver ? .07 : .30);
+          c.globalAlpha=lightMag*(sourceOver ? .08 : (lv>=3 ? .40 : .30));
           c.drawImage(res.sweep,-w*.16,-h,w*.32,h*2);
         }
         c.restore();saved--;
       }
-      // L3: silver dominates at rest. Opposite winding clips a ring without evenodd/mask support.
+      // L3: rim (Lv1 silver at rest, Lv2 vibrant rainbow rim, Lv3 full prismatic rim + golden highlight hairline).
       c.drawImage(res.rim,0,0,w,h);
       c.save();saved++;c.beginPath();roundPath(c,1.5,1.5,w-3,h-3,radius-1.5);
       roundPath(c,border,border,w-2*border,h-2*border,radius-border,true);c.clip();
-      c.globalCompositeOperation='source-over';c.globalAlpha=.24+mag*.72;
+      c.globalCompositeOperation='source-over';
+      c.globalAlpha=lv>=3?(.86+mag*.14):(lv===2?(.60+mag*.38):(.24+mag*.72));
       c.translate(w/2,h/2);c.rotate(angle);
       c.drawImage(res.film,-filmW/2,-filmH/2,filmW,filmH);
       c.restore();saved--;
+      if (lv>=2) {
+        c.beginPath();roundPath(c,border+.5,border+.5,w-2*border-1,h-2*border-1,radius-border);
+        c.strokeStyle=lv>=3?'rgba(255,246,204,.82)':'rgba(255,255,255,.55)';
+        c.lineWidth=lv>=3?1.2:.85;c.stroke();
+      }
       source=image;hasComposed=true;
       lastNx=s.nx;lastNy=s.ny;lastAngle=s.holoAngle;lastOpacity=s.holoOpacity;
-      lastQuality=s.quality;lastFrozenAngle=s.frozenAngle;
+      lastQuality=s.quality;lastFrozenAngle=s.frozenAngle;lastLevel=lv;
       return res.output;
     } catch (_) {failed=true;return image;}
     finally {while(saved>0) {c.restore();saved--;}}

@@ -75,6 +75,10 @@ function normalizeDraw(draw) {
     tasks: tasks,
     doneCount: done,
     noteDraft: note,
+    seq: typeof draw.seq === "number" ? draw.seq : 1,
+    source: draw.source || "base",
+    times: typeof draw.times === "number" ? draw.times : 0,
+    level: typeof draw.level === "number" ? draw.level : 0,
   };
 }
 
@@ -206,4 +210,4 @@ module.exports = {
   collectionContentH: collectionContentH,
   sheetRect: sheetRect,
   sheetCardRect: sheetCardRect,
-};
+};

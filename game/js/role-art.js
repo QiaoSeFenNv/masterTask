@@ -2,6 +2,7 @@
 var draw = require("./draw.js");
 var theme = require("./theme.js");
 var assets = require("./assets.js");
+var cardLevel = require("./card-level.js");
 
 var EMPTY_OPTS = {};
 var CAPTION_SHADE_STOPS = [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.82)"]];
@@ -42,7 +43,18 @@ function paint(rect, role, opts) {
     draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 38, nameOpts);
     draw.text("当过 " + (role.times || 0) + " 天", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
   }
-  draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, rect.r, theme.frame, 1);
+  var lv = typeof role.level === "number" && role.level > 0 ? role.level : cardLevel.levelOf(role.times || 0);
+  if (lv >= 2) {
+    cardLevel.paintBorder(rect.x, rect.y, rect.w, rect.h, rect.r, lv);
+  } else {
+    draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, rect.r, theme.frame, 1);
+  }
+  if (o.showLevel && lv >= 1) {
+    cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, lv, role.times || 0, {
+      align: "right",
+      showTimes: true,
+    });
+  }
   return painted;
 }
 

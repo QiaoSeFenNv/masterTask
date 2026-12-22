@@ -73,7 +73,8 @@ function requestFrame() {
 
 /** Tear owns its file/surface only until the packet opens; the SDK stays shared. */
 function syncTearPag(st, kind) {
-  if (st.tab !== "today" || st.status !== "ready" || st.draw) { pagTear.release(); return; }
+  var stg = store.stage();
+  if (st.tab !== "today" || st.status !== "ready" || !stg || stg === "reveal") { pagTear.release(); return; }
   if (kind === "pack") { pagTear.preload(); return; }
   if (kind === "opening" || kind === "tear" || kind === "tearFinish") {
     if (assets.pack(st.anim.series) || !assets.pending()) pagTear.prepare(pack.seriesOf(st.anim.series));
@@ -98,7 +99,7 @@ function syncPag() {
     pagReveal.prepare(st.draw.role);
     return;
   }
-  if (!st.draw) {
+  if (!st.draw || st.inPackFlow) {
     pagReveal.preload();
     if (kind === "top") {
       for (var i = 0; i < st.offer.length; i++) {
@@ -118,11 +119,17 @@ function syncPag() {
 /** 角色卡图按需 + 图鉴已拥有卡片有界并发预加载；离开图鉴时停止继续排入。 */
 function syncRolePreload(st) {
   if (!st) return;
-  if (st.tab === "today" && st.status === "ready" && st.draw && st.draw.role && st.draw.role.id) {
-    if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
-    if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.draw.role.id);
-    if (typeof assets.cardBackFor === "function") assets.cardBackFor(st.draw.role.id);
-    else if (typeof assets.cardBack === "function") assets.cardBack();
+  if (st.tab === "today" && st.status === "ready") {
+    var todayList = Array.isArray(st.drawsToday) && st.drawsToday.length ? st.drawsToday : (st.draw ? [st.draw] : []);
+    for (var ti = 0; ti < todayList.length; ti++) {
+      var d = todayList[ti];
+      if (d && d.role && d.role.id) {
+        if (typeof assets.preloadRole === "function") assets.preloadRole(d.role.id);
+        if (typeof assets.preloadParallax === "function") assets.preloadParallax(d.role.id);
+        if (typeof assets.cardBackFor === "function") assets.cardBackFor(d.role.id);
+        else if (typeof assets.cardBack === "function") assets.cardBack();
+      }
+    }
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
     if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.selected.id);
@@ -153,7 +160,7 @@ function countOwned(state) {
 function sampleEntry(vp, state, kind, time) {
   var key = state.tab;
   if (state.tab === "today") {
-    key += state.draw ? ":draw:" + state.draw.date + ":" + state.draw.role.id :
+    key += (state.draw && !state.inPackFlow) ? ":draw:" + state.draw.date + ":" + state.draw.role.id :
       state.status === "ready" && state.offer.length ? ":pack" : ":" + state.status;
   }
   if (key !== entryKey) {
@@ -545,16 +552,15 @@ function onTouchStart(e) {
 
 /** 环形阶段：横向拖动 = 转动转盘 */
 function ringDragging(st) {
-  return st.tab === "today" && !st.draw && st.anim && st.anim.kind === "ring";
+  return st.tab === "today" && store.stage() === "ring";
 }
 
 /** 撕开阶段：任意位置、任意方向的划动推进撕开，不要求沿封口划。 */
 function tearDragging(st) {
   return (
     st.tab === "today" &&
-    !st.draw &&
+    store.stage() === "tear" &&
     st.anim &&
-    st.anim.kind === "tear" &&
     !st.anim.doneAt
   );
 }
@@ -792,15 +798,21 @@ function onTouchEnd(e) {
 
 /** 开卡包过场正在（或该）占屏时，内容区的点击只给过场用 */
 function packOwnsScreen(st) {
-  return Boolean(st.offer && st.offer.length) && st.tab === "today" && !st.draw;
+  var stg = store.stage();
+  return Boolean(st.offer && st.offer.length) && st.tab === "today" && Boolean(stg && stg !== "reveal");
 }
 
 function dispatch(x, y) {
   var z = topZoneAt(x, y);
   var st = store.state;
 
-  // 环形阶段要靠几何命中（卡片是转着的，zones 里存不下来）
-  if (st.tab === "today" && st.status === "ready" && !st.draw && st.anim.kind === "ring") {
+  // 环形阶段优先响应底部按钮和导航栏，未命中按钮时再做环形卡片几何命中
+  if (st.tab === "today" && st.status === "ready" && store.stage() === "ring") {
+    if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab")) {
+      if (z.id === "watch-ad") { store.watchAdForQuota(); return; }
+      if (z.id === "finish-draw") { store.finishDrawing(); return; }
+      if (z.id === "tab") { store.setTab(z.tab); return; }
+    }
     var ringPoint = entryPoint(x, y, "ring");
     var hit = typeof packview.hitRingSlot === "function"
       ? packview.hitRingSlot(env.viewport(), st, ringPoint.x, ringPoint.y)
@@ -818,12 +830,32 @@ function dispatch(x, y) {
 
   if (!z) return;
 
-  if(z.id==='calendar-card') {calendarCard.flip();requestFrame();return;}
-  if(z.id==='calendar-card-close' || z.id==='calendar-card-dismiss') {
-    calendarCard.close(env.viewport());requestFrame();return;
+  if (z.id === "calendar-card") { calendarCard.flip(); requestFrame(); return; }
+  if (z.id === "calendar-card-prev") { calendarCard.prev(); requestFrame(); return; }
+  if (z.id === "calendar-card-next") { calendarCard.next(); requestFrame(); return; }
+  if (z.id === "calendar-card-item") { calendarCard.select(z.index); requestFrame(); return; }
+  if (z.id === "calendar-card-close" || z.id === "calendar-card-dismiss") {
+    calendarCard.close(env.viewport()); requestFrame(); return;
   }
   if (z.id === "today-card" && todayCardActive(st)) {
     todayCard.flip(); requestFrame(); return;
+  }
+  if (z.id === "today-thumb" && todayCardActive(st)) {
+    store.selectTodayDraw(z.index);
+    requestFrame();
+    return;
+  }
+  if (z.id === "resume-draw") {
+    store.resumeDraw();
+    return;
+  }
+  if (z.id === "watch-ad") {
+    store.watchAdForQuota();
+    return;
+  }
+  if (z.id === "finish-draw") {
+    store.finishDrawing();
+    return;
   }
   if (z.id === "today-task" && todayCardActive(st)) {
     var taskDate = z.date || (st.draw && st.draw.date) || st.date || "";
@@ -843,7 +875,7 @@ function dispatch(x, y) {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) store.finishReveal();
     return;
   }
-  if (!st.draw && packOwnsScreen(st)) {
+  if (packOwnsScreen(st)) {
     if (z.id === "series") {
       store.chooseSeries(z.seriesId);
       return;
@@ -876,8 +908,8 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === 'day') {
-    if(z.entry) {
-      calendarCard.open(z,env.viewport());
+    if (z.entry || (z.entries && z.entries.length)) {
+      calendarCard.open(z, env.viewport());
       requestFrame();
     }
     return;

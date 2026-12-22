@@ -36,9 +36,10 @@ const game = app.start();
 globalThis.rolesPreview = {game, requireGame};
 function updateHint() {
   const state = game.store.state;
-  const hints = {pack: '点一下拿起来，看看今天轮到谁', opening: '卡包就位，准备撕开',
-    tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张',
-    top: '就这张了', reveal: '点一下，开始今天'};
+  const rem = state.quota ? state.quota.remaining : 0;
+  const hints = {pack: '点一下拿起来，看看今天轮到谁' + (rem > 0 ? '（还可翻 ' + rem + ' 次）' : ''), opening: '卡包就位，准备撕开',
+    tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张' + (rem > 0 ? '（还可翻 ' + rem + ' 次）' : ''),
+    top: '就这张了', reveal: rem > 0 ? '点一下，继续翻下一张' : '点一下，开始今天'};
   const canVideo = role => { try { return requireGame('js/role-video.js').canPlay(role); } catch (_) { return false; } };
   const sheetVideo = state.selected && canVideo(state.selected);
   const todayVideo = state.draw && canVideo(state.draw.role);

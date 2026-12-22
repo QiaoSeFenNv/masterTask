@@ -52,13 +52,15 @@ function shrinkCanvas(target) {
   } catch (_) {}
 }
 
-/** Pure parallax displacement math: bg opposite, fg positive (<= ±14px scaled by cardW), frame small positive. */
-function computeOffsets(nx, ny, cardW, cardH) {
+/** Pure parallax displacement math: bg opposite, fg positive (<= ±14px scaled by cardW; optional boost for Lv3), frame small positive. */
+function computeOffsets(nx, ny, cardW, cardH, boost) {
   var cx = isFinite(nx) ? clamp(nx, -1, 1) : 0;
   var cy = isFinite(ny) ? clamp(ny, -1, 1) : 0;
   var w = cardW > 0 ? cardW : REF_CARD_W;
-  var fgMaxX = Math.min(MAX_FG_PX, MAX_FG_PX * (w / REF_CARD_W));
-  var fgMaxY = Math.min(MAX_FG_PX, fgMaxX * Y_AXIS_RATIO);
+  var scaleBoost = typeof boost === "number" && isFinite(boost) && boost > 0 ? clamp(boost, 0.5, 1.3) : 1;
+  var maxFg = MAX_FG_PX * scaleBoost;
+  var fgMaxX = Math.min(maxFg, maxFg * (w / REF_CARD_W));
+  var fgMaxY = Math.min(maxFg, fgMaxX * Y_AXIS_RATIO);
   return {
     nx: cx || 0,
     ny: cy || 0,
@@ -321,7 +323,9 @@ function paint(x, y, w, h, r, role, layers, nx, ny, opts, glowCanvas) {
   if (!(w > 0 && h > 0)) return false;
   var o = opts || EMPTY_OPTS;
   var c = draw.getCtx();
-  var off = computeOffsets(nx, ny, w, h);
+  var boost = typeof o.parallaxBoost === "number" && o.parallaxBoost > 0 ? o.parallaxBoost : 1;
+  var lv = o.level >= 3 ? 3 : (o.level >= 2 ? 2 : 1);
+  var off = computeOffsets(nx, ny, w, h, boost);
   var mag = Math.min(1, Math.sqrt(off.nx * off.nx + off.ny * off.ny));
 
   c.save();
@@ -336,7 +340,7 @@ function paint(x, y, w, h, r, role, layers, nx, ny, opts, glowCanvas) {
     if (glowCanvas) {
       var prevAlpha = c.globalAlpha;
       var prevOp = c.globalCompositeOperation;
-      var glowAlpha = 0.28 + mag * 0.44;
+      var glowAlpha = lv >= 3 ? Math.min(0.88, 0.42 + mag * 0.46) : (0.28 + mag * 0.44);
       try {
         c.globalCompositeOperation = "screen";
       } catch (_) {}
@@ -390,6 +394,8 @@ function createRenderer(options) {
   var lastNy = 0;
   var lastBorder = "";
   var lastInner = false;
+  var lastLevel = 1;
+  var lastBoost = 1;
 
   function ensureGlow(role, fgImg) {
     var color = glowColorOf(role);
@@ -431,6 +437,8 @@ function createRenderer(options) {
     var po = paintOpts || EMPTY_OPTS;
     var border = po.border || "";
     var inner = Boolean(po.innerFrame);
+    var level = po.level >= 3 ? 3 : (po.level >= 2 ? 2 : 1);
+    var boost = typeof po.parallaxBoost === "number" && po.parallaxBoost > 0 ? po.parallaxBoost : 1;
     var glowImg = ensureGlow(role, layers.fg);
 
     if (
@@ -442,7 +450,9 @@ function createRenderer(options) {
       lastNx === cx &&
       lastNy === cy &&
       lastBorder === border &&
-      lastInner === inner
+      lastInner === inner &&
+      lastLevel === level &&
+      lastBoost === boost
     ) {
       return target;
     }
@@ -471,6 +481,8 @@ function createRenderer(options) {
     lastNy = cy;
     lastBorder = border;
     lastInner = inner;
+    lastLevel = level;
+    lastBoost = boost;
     return target;
   }
 
