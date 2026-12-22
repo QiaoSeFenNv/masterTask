@@ -44,10 +44,11 @@ var ROLE_IDS = [
   "psycheeros",
 ];
 
-// 远端托管卡包封面（双人图）、统一希腊卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
+// 远端托管卡包封面（双人图）、统一希腊卡背、专属角色卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
 var REMOTE_FILES = {
   "pack:joy": "greek-psyche-eros.jpg",
   "cardback:shared": "card-back-greek.jpg",
+  "cardback:psycheeros": "back-psyche-eros.jpg",
   "role:athena": "greek-athena.jpg",
   "role:psycheeros": "greek-psyche-eros.jpg",
 };
@@ -211,6 +212,23 @@ function cardBack() {
   if (!hasAsset(key)) return null;
   load(key);
   return get(key);
+}
+
+/**
+ * 角色专属卡背（仅用于已翻开/今日页翻面/图鉴详情翻面/历史卡翻面，绝不用于盲抽环/撕包/锁定态）。
+ * 若该角色配置了专属卡背（如 psycheeros -> back-psyche-eros.jpg），按需远端加载，加载中或失败返回 null（退回统一背/占位，绝不叠字）；
+ * 无专属卡背的角色（如 athena 或未知 roleId）直接返回统一背 cardBack()。
+ */
+function cardBackFor(roleId) {
+  var id = typeof roleId === "string" ? roleId : (roleId && roleId.id ? String(roleId.id) : "");
+  if (id) {
+    var key = "cardback:" + id;
+    if (hasAsset(key)) {
+      load(key);
+      return get(key);
+    }
+  }
+  return cardBack();
 }
 
 /** Transparent satin highlights for seals and folds; the original art stays separate. */
@@ -455,6 +473,7 @@ module.exports = {
   SOUND_FILES: SOUND_FILES,
   pack: pack,
   cardBack: cardBack,
+  cardBackFor: cardBackFor,
   foil: foil,
   bg: bg,
   role: role,

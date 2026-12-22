@@ -28,11 +28,11 @@ test('The active today page renders 3D card and clickable task panel without old
  const frontTexts=ops.map(op=>op[0]).join(' ');
  assert.ok(!frontTexts.includes("For the one who doesn") && !frontTexts.includes('心有所向'),'today task panel excludes motto');
 
- // Flipping today card shows only motto on psycheeros back and zero text on athena back (no legacy cream copy).
+ // Flipping today card draws exclusive/unified card-back full artwork with zero code-drawn fillText motto (no legacy cream copy).
  animation.withTime(1000,()=>viewer.flip());
  ops.length=0;
  animation.withTime(1000+viewer.TURN_MS,()=>viewer.render(vp,peState,{hint:false}));
- assert.deepEqual(ops.map(op=>op[0]),["For the one who doesn't know.",'心有所向，行有所往。']);
+ assert.equal(ops.length,0,'psycheeros today back draws zero fillText motto (baked into exclusive back art)');
 
  viewer.reset();
  const athena=roles.find(r=>r.id==='athena');

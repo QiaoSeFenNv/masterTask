@@ -40,18 +40,22 @@ const EXPECTED_CARD_FILES = {
   psycheeros: 'greek-psyche-eros.jpg',
 };
 
-test('config.js exposes CARD_BASE_URL and formats cover, card-back-greek, and Greek 2-card URLs', () => {
+test('config.js exposes CARD_BASE_URL and formats cover, card-back-greek, exclusive psyche back, and Greek 2-card URLs', () => {
   const config = require('../game/js/config.js');
   assert.equal(config.CARD_BASE_URL, 'https://roles-api.keyseek.online/cards/');
   assert.equal(config.CARD_FILES.cardBack, 'card-back-greek.jpg');
+  assert.equal(config.CARD_FILES.backPsycheeros, 'back-psyche-eros.jpg');
   assert.equal(config.cardUrl('greek-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
   assert.equal(config.cardUrl('card-back-greek.jpg'), 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.equal(config.cardUrl('cardBack'), 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
+  assert.equal(config.cardUrl('back-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
+  assert.equal(config.cardUrl('backPsycheeros'), 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
   assert.equal(config.cardUrl(''), '');
   assert.equal(config.cardUrl(null), '');
   assert.equal(config.cardUrl('cover', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/greek-psyche-eros.jpg');
   assert.equal(config.cardUrl('cardBack', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/card-back-greek.jpg');
+  assert.equal(config.cardUrl('backPsycheeros', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/back-psyche-eros.jpg');
   for (const [id, file] of Object.entries(EXPECTED_CARD_FILES)) {
     const expected = 'https://roles-api.keyseek.online/cards/' + file;
     assert.equal(config.cardUrl(file), expected, file);
@@ -70,6 +74,7 @@ test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and po
   assert.ok(localFiles.every(file => !file.includes('pack-joy') && !/^role-.*\.jpg$/i.test(file)));
   assert.equal(assets.REMOTE_FILES['pack:joy'], 'greek-psyche-eros.jpg');
   assert.equal(assets.REMOTE_FILES['cardback:shared'], 'card-back-greek.jpg');
+  assert.equal(assets.REMOTE_FILES['cardback:psycheeros'], 'back-psyche-eros.jpg');
   const assetsDir = path.join(__dirname, '../game/assets');
   if (fs.existsSync(assetsDir)) {
     for (const file of localFiles) assert.ok(fs.existsSync(path.join(assetsDir, file)), file);
@@ -283,8 +288,8 @@ test('Sheet holo begin outside the card does not capture the gesture', () => {
   assert.equal(view.sheetHolo.snapshot().dragging, false);
 });
 
-test('Sheet holo card flips to the back on tap and back to the front', () => {
-  const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
+test('Sheet holo card flips to the back on tap (exclusive back for psycheeros, unified back for athena, no legacy cream copy) and back to the front', () => {
+  const {view, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
@@ -294,15 +299,58 @@ test('Sheet holo card flips to the back on tap and back to the front', () => {
   animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
   animation.withTime(1210, () => view.renderSheet(vp, {selected: sel}));
   assert.equal(view.sheetHolo.snapshot().flipping, true, 'flip animates');
+  ops.length = 0;
   animation.withTime(1420, () => view.renderSheet(vp, {selected: sel}));
   const back = view.sheetHolo.snapshot();
   assert.equal(back.back, true, 'tap flips to the back');
   assert.equal(back.flipping, false);
+  const sharedReq = requests.find(r => r.source === 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
+  assert.ok(sharedReq, 'athena sheet back requests unified card-back-greek.jpg');
+  assert.ok(!requests.some(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg'), 'athena sheet back never requests psycheeros exclusive back');
+  assert.ok(!ops.some(op => op[0] === 'text' && (op[1] === '人物小记' || op[1] === '每日角色')), 'sheet back removes legacy cream copy');
+  sharedReq.onload();
+  ops.length = 0;
+  animation.withTime(1440, () => view.renderSheet(vp, {selected: sel}));
+  assert.ok(ops.some(op => op[0] === 'image' && op[1] === sharedReq), 'athena sheet back paints unified card-back-greek.jpg');
+  assert.equal(assets.cardBackFor('athena'), sharedReq);
+  assert.equal(assets.cardBackFor('unknown-role'), sharedReq);
+
   animation.withTime(1500, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
   animation.withTime(1920, () => view.renderSheet(vp, {selected: sel}));
   const front = view.sheetHolo.snapshot();
   assert.equal(front.back, false, 'tap flips back to the front');
   assert.equal(front.flipping, false);
+
+  // Owned psycheeros detail sheet flip requests exclusive back-psyche-eros.jpg and paints full artwork with zero code-drawn motto/legacy copy.
+  const peSel = card('psycheeros');
+  animation.withTime(2000, () => view.renderSheet(vp, {selected: peSel}));
+  animation.withTime(2000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  ops.length = 0;
+  animation.withTime(2420, () => view.renderSheet(vp, {selected: peSel}));
+  assert.equal(view.sheetHolo.snapshot().back, true);
+  const psycheBackReq = requests.find(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
+  assert.ok(psycheBackReq, 'psycheeros sheet back requests exclusive back-psyche-eros.jpg');
+  assert.equal(assets.cardBackFor('psycheeros'), null, 'exclusive back returns null while still loading');
+  // While exclusive back is still loading, cardback falls back cleanly to already-loaded shared back.
+  assert.ok(ops.some(op => op[0] === 'image' && op[1] === sharedReq), 'falls back to shared back while exclusive back is pending');
+  psycheBackReq.onload();
+  assert.equal(assets.cardBackFor('psycheeros'), psycheBackReq, 'exclusive back resolves once loaded');
+  ops.length = 0;
+  animation.withTime(2440, () => view.renderSheet(vp, {selected: peSel}));
+  assert.ok(ops.some(op => op[0] === 'image' && op[1] === psycheBackReq), 'psycheeros sheet back paints exclusive back-psyche-eros.jpg');
+  assert.ok(!ops.some(op => op[0] === 'text' && (op[1] === '人物小记' || op[1] === '每日角色' || String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
+    'psycheeros sheet back draws zero overlay motto or legacy cream text');
+
+  // Exclusive back failure returns null cleanly without retry storm and falls back to shared back.
+  const failed = setup();
+  assert.equal(failed.assets.cardBackFor('psycheeros'), null);
+  const failReq = failed.requests.find(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
+  assert.ok(failReq);
+  failReq.onerror();
+  const reqCountAfterFail = failed.requests.length;
+  assert.equal(failed.assets.cardBackFor('psycheeros'), null);
+  assert.equal(failed.assets.cardBackFor('psycheeros'), null);
+  assert.equal(failed.requests.length, reqCountAfterFail, 'no retry storm on exclusive back error');
 });
 
 test('Changing the selected role resets the sheet card to the front', () => {

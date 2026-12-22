@@ -121,10 +121,12 @@ function syncRolePreload(st) {
   if (st.tab === "today" && st.status === "ready" && st.draw && st.draw.role && st.draw.role.id) {
     if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
     if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.draw.role.id);
-    if (typeof assets.cardBack === "function") assets.cardBack();
+    if (typeof assets.cardBackFor === "function") assets.cardBackFor(st.draw.role.id);
+    else if (typeof assets.cardBack === "function") assets.cardBack();
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
     if (typeof assets.preloadParallax === "function") assets.preloadParallax(st.selected.id);
+    if (typeof assets.cardBackFor === "function") assets.cardBackFor(st.selected.id);
   }
   if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
     var cards = st.collection.cards || [];

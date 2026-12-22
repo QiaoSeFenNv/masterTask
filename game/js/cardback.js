@@ -1,9 +1,10 @@
 /**
- * 共享卡背绘制（环上 9 张背面、撕包抽出卡叠、翻卡背面、图鉴未抽到共用）。
- *
- * 优先使用远端托管统一希腊卡背图（CARD_BASE_URL/card-back-greek.jpg，Art Nouveau 深蓝玻璃金边星月徽章无文字），
- * 成图后仅保留圆角裁切与细金外框，绝不在卡背图之上叠加文字或多余装饰；
- * 图片未就绪或加载失败时，退回同色系深蓝玻璃渐变 + 细金边 + 金星月徽章占位（同样绝不叠字）。
+ * 卡背绘制：
+ * - 统一盲抽卡背（环上 9 张背面、撕包抽出卡叠、翻卡前背面、图鉴未抽到锁定态）：调用 paint(..., opts) 且绝不传 roleId，
+ *   始终使用统一希腊卡背图（CARD_BASE_URL/card-back-greek.jpg）。
+ * - 角色专属卡背（今日页翻面、图鉴详情翻面、历史卡翻面等已翻开态）：调用 paintFor(roleId, ...) 或传 opts.roleId，
+ *   优先使用该角色专属卡背整图（如 psycheeros -> back-psyche-eros.jpg），无专属或未加载就绪时回退统一背 / 深蓝玻璃金边渐变占位。
+ * 成图后仅保留圆角裁切与细金外框，绝不在任何卡背图或占位之上叠加文字。
  */
 
 var draw = require("./draw.js");
@@ -114,18 +115,33 @@ function drawEmblem(c, cx, cy, embR, hasLin) {
   c.stroke();
 }
 
+function resolveImage(roleId) {
+  var img = null;
+  if (roleId && typeof assets.cardBackFor === "function") {
+    img = assets.cardBackFor(roleId);
+  }
+  if (!img && typeof assets.cardBack === "function") {
+    img = assets.cardBack();
+  }
+  return img;
+}
+
 /**
  * 绘制一张卡背。
- * 返回 true 表示已使用远端托管图；返回 false 表示使用同色系渐变 + 背条占位。
+ * opts 为数字时视为 alpha；为对象时支持 { alpha, roleId }。
+ * 未传 roleId 时严格使用统一盲抽卡背（assets.cardBack()）；传入 roleId 时优先使用专属卡背（assets.cardBackFor(roleId)），
+ * 专属图未就绪/失败或无专属图时退回统一背 / 深蓝玻璃金边渐变占位。全程绝不叠字。
+ * 返回 true 表示已使用远端托管图；返回 false 表示使用同色系渐变占位。
  */
 function paint(x, y, w, h, r, opts) {
   if (!(w > 0 && h > 0)) return false;
   var c = draw.getCtx();
   var alpha = typeof opts === "number" ? opts : (opts && opts.alpha != null ? opts.alpha : 1);
+  var roleId = opts && typeof opts === "object" && opts.roleId ? opts.roleId : "";
   var a = alpha * c.globalAlpha;
   var safeR = Math.max(0, Math.min(r || 0, w / 2, h / 2));
 
-  var img = typeof assets.cardBack === "function" ? assets.cardBack() : null;
+  var img = resolveImage(roleId);
   var iw = img ? (img.width || img.naturalWidth || 0) : 0;
   var ih = img ? (img.height || img.naturalHeight || 0) : 0;
   // 翻面或环上侧视角会把卡横向压扁，此时改为拉伸以保持完整构图，避免放大裁切
@@ -137,7 +153,7 @@ function paint(x, y, w, h, r, opts) {
   }
 
   if (draw.image(img, x, y, w, h, safeR, a, fit)) {
-    // 远端统一希腊卡背图（Art Nouveau 深蓝玻璃金边星月徽章无文字），仅补一层极克制的细金外描边，绝不叠字
+    // 远端卡背整图（统一背或角色专属背），仅补一层极克制的细金外描边，绝不叠字
     if (typeof c.quadraticCurveTo === "function") {
       c.save();
       c.globalAlpha = a;
@@ -217,7 +233,17 @@ function paint(x, y, w, h, r, opts) {
   return false;
 }
 
+/** 绘制指定角色的专属卡背（无专属或未加载时自动退回统一背 / 渐变占位，绝不叠字）。 */
+function paintFor(roleId, x, y, w, h, r, opts) {
+  var id = typeof roleId === "string" ? roleId : (roleId && roleId.id ? String(roleId.id) : "");
+  var merged = typeof opts === "number"
+    ? { alpha: opts, roleId: id }
+    : Object.assign({}, opts || null, { roleId: id });
+  return paint(x, y, w, h, r, merged);
+}
+
 module.exports = {
   paint: paint,
+  paintFor: paintFor,
   SKY_BG: SKY_BG,
 };

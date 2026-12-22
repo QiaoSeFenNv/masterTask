@@ -354,7 +354,7 @@ var sheetCardRectLast = null;
 var sheetGesture = null;
 var SHEET_TURN_MS = 420;
 var sheetYaw = 0, sheetMotion = null;
-var sheetBack = null, sheetBackKey = "", sheetBackDpr = 0;
+var sheetBack = null, sheetBackKey = "", sheetBackDpr = 0, sheetBackImage = null;
 
 function sheetReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -390,78 +390,32 @@ function sheetFaceCanvas(role) {
   return canvas;
 }
 
-/** Wrap text like the today card's copyLines, keeping closing punctuation with its word. */
-function sheetCopyLines(text, width, size) {
-  var lines = [], line = "";
-  var c = draw.getCtx();
-  c.save();
-  try {
-    c.font = draw.font(size);
-    var glyphs = Array.from(text);
-    for (var i = 0; i < glyphs.length; i++) {
-      var ch = glyphs[i];
-      if (ch === "\n") { lines.push(line); line = ""; continue; }
-      if (line && c.measureText(line + ch).width > width) {
-        if (/[，。、；：！？）》】」』]/.test(ch)) {
-          var chars = Array.from(line);
-          if (chars.length > 1) {
-            var last = chars.pop();
-            lines.push(chars.join(""));
-            line = last + ch;
-          } else {
-            lines.push(line);
-            line = ch;
-          }
-        } else { lines.push(line); line = ch; }
-      } else line += ch;
-    }
-  } finally {
-    c.restore();
+function sheetCurrentBackImage(role) {
+  var id = role && role.id ? role.id : "";
+  if (id && typeof assets.cardBackFor === "function") {
+    var img = assets.cardBackFor(id);
+    if (img) return img;
   }
-  if (line) lines.push(line);
-  return lines;
+  return typeof assets.cardBack === "function" ? assets.cardBack() : null;
 }
 
-/** Cream description back, same style as the today card's back. Paints at (x, y). */
-function sheetPaintBack(x, y, role) {
-  var w = SHEET_CARD_W, h = SHEET_CARD_H;
-  var c = draw.getCtx();
-  c.save();
-  c.translate(x, y);
-  draw.fillGradientRect(0, 0, w, h, ["#f8f4e9", "#eee7d8"], 155, 18);
-  draw.strokeRoundRect(0.7, 0.7, w - 1.4, h - 1.4, 18, "rgba(92,71,38,.36)", 1);
-  draw.strokeRoundRect(10, 10, w - 20, h - 20, 12, "rgba(92,71,38,.17)", 0.7);
-  draw.text("人物小记", w / 2, 32, {size: 10, color: "#80735f", align: "center"});
-  var nameStr = role.name || "";
-  var nameSize = 22;
-  if (typeof draw.measure === "function") {
-    while (nameSize > 13 && draw.measure(nameStr, nameSize, "600", true) > w - 36) nameSize -= 1;
+/** Collection detail card back: role-exclusive card-back full artwork (fallback to unified back / gradient, never overlays text). */
+function sheetPaintBack(x, y, role, w, h) {
+  var bw = w || SHEET_CARD_W, bh = h || SHEET_CARD_H;
+  var roleId = role && role.id ? role.id : "";
+  if (typeof cardback.paintFor === "function") {
+    cardback.paintFor(roleId, x, y, bw, bh, 18);
+  } else {
+    cardback.paint(x, y, bw, bh, 18, roleId ? {roleId: roleId} : undefined);
   }
-  draw.text(nameStr, w / 2, 74, {size: nameSize, weight: "600", serif: true, color: "#302c28", align: "center"});
-  var tagLines = sheetCopyLines(role.tagline || "", w - 44, 10);
-  for (var ti = 0; ti < tagLines.length && ti < 2; ti++) {
-    draw.text(tagLines[ti], w / 2, 96 + ti * 15, {size: 10, color: "#77654d", align: "center"});
-  }
-  draw.fillRect(w / 2 - 14, 128, 28, 1, "rgba(114,88,49,.35)");
-  var text = role.intro || role.tagline || "";
-  var size = 11;
-  var bodyLines = sheetCopyLines(text, w - 44, size);
-  while (size > 8 && bodyLines.length * size * 1.65 > 118) {
-    size -= 0.5;
-    bodyLines = sheetCopyLines(text, w - 44, size);
-  }
-  for (var bi = 0; bi < bodyLines.length; bi++) {
-    draw.text(bodyLines[bi], 22, 148 + bi * size * 1.65, {size: size, color: "#403a32"});
-  }
-  draw.text("每日角色", w / 2, h - 18, {size: 8, color: "#918471", align: "center"});
-  c.restore();
 }
 
-/** Paint the cream description back to an offscreen canvas; null when none exists. */
+/** Paint the role-exclusive card back to an offscreen canvas; null when none exists. */
 function sheetBackCanvas(role) {
   var dpr = Math.max(1, Math.min(1.5, env.size().pixelRatio || 1));
-  if (sheetBack && sheetBackKey === role.id && sheetBackDpr === dpr) return sheetBack;
-  sheetBack = null; sheetBackKey = role.id; sheetBackDpr = dpr;
+  var curImg = sheetCurrentBackImage(role);
+  if (sheetBack && sheetBackKey === role.id && sheetBackDpr === dpr && sheetBackImage === curImg) return sheetBack;
+  sheetBack = null; sheetBackKey = role.id; sheetBackDpr = dpr; sheetBackImage = null;
   var wx = env.getWx();
   var canvas = null;
   try {
@@ -477,10 +431,11 @@ function sheetBackCanvas(role) {
   try {
     draw.withCanvas(canvas, function (c) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      sheetPaintBack(0, 0, role);
+      sheetPaintBack(0, 0, role, SHEET_CARD_W, SHEET_CARD_H);
     });
   } catch (e) { return null; }
   sheetBack = canvas;
+  sheetBackImage = sheetCurrentBackImage(role);
   return canvas;
 }
 
@@ -608,7 +563,7 @@ var sheetHoloController = {
     sheetParallax.release();
     sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
     sheetYaw = 0; sheetMotion = null;
-    sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0;
+    sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0; sheetBackImage = null;
   },
 };
 
@@ -617,6 +572,7 @@ assets.onLoad(function () {
   if (sheetCache) sheetCache.key = "";
   sheetFace = null;
   sheetBack = null;
+  sheetBackImage = null;
   if (sheetRoleKey) sheetMaterial.release();
 });
 
@@ -811,7 +767,7 @@ function paintSheetCard(vp, sel) {
   }
   if (!drawn) {
     sheetDrawSquashed(c, card, squash, function (x, y) {
-      if (back) sheetPaintBack(x, y, sel);
+      if (back) sheetPaintBack(x, y, sel, card.w, card.h);
       else if (!parallaxLayers || !parallaxCard.paint(
         x, y, card.w, card.h, 18, sel, parallaxLayers, parX, parY,
         {border: "rgba(237,220,171,.65)", borderWidth: 1.2},

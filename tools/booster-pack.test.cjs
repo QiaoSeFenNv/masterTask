@@ -258,6 +258,7 @@ test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text 
   }));
   const ringDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
   assert.equal(ringDraws.length,9,'all 9 ring cards render remote card-back-greek.jpg');
+  assert.ok(!requests.some(r=>r.source.includes('back-psyche-eros')),'draw ring blind-pick never requests exclusive card-back');
   assert.ok(ringDraws.some(op=>op.length===10),'front upright ring card uses cover drawImage');
   assert.ok(ringDraws.some(op=>op.length===6),'foreshortened side ring cards switch to stretch drawImage instead of zooming/cropping');
   const ringBackTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);

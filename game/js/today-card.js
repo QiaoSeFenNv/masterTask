@@ -157,13 +157,20 @@ function releaseTextures() {
   releaseTexture(0);
   releaseTexture(1);
 }
+function currentBackImage() {
+  var id = role && role.id ? role.id : '';
+  if (id && typeof assets.cardBackFor === 'function') {
+    var img = assets.cardBackFor(id);
+    if (img) return img;
+  }
+  return typeof assets.cardBack === 'function' ? assets.cardBack() : null;
+}
 assets.onLoad(function () {
   if (textures[0] && (!role || !role.id || assets.role(role.id) !== frontImage)) {
     releaseTexture(0);
   }
   if (textures[1]) {
-    var curBack = typeof assets.cardBack === 'function' ? assets.cardBack() : null;
-    if (curBack !== backImage) {
+    if (currentBackImage() !== backImage) {
       releaseTexture(1);
     }
   }
@@ -379,118 +386,7 @@ function copyLines(text,width,size) {
   if(line) lines.push(line);
   return lines;
 }
-function mottoSegments(text) {
-  var trimmed = String(text || '').trim();
-  if (!trimmed) return [];
-  return trimmed
-    .replace(/([.!?。！？])\s+([一-鿿])/g, '$1\n$2')
-    .split('\n')
-    .map(function (s) { return s.trim(); })
-    .filter(Boolean);
-}
-function wrapMottoSegment(seg, maxW, size) {
-  var c = draw.getCtx();
-  c.save();
-  try {
-    c.font = draw.font(size, '400', true);
-    if (c.measureText(seg).width <= maxW) return [seg];
-    if (/[A-Za-z]/.test(seg) && seg.indexOf(' ') >= 0) {
-      var words = seg.split(/\s+/);
-      var lines = [], line = '';
-      for (var i = 0; i < words.length; i++) {
-        var word = words[i];
-        var next = line ? line + ' ' + word : word;
-        if (line && c.measureText(next).width > maxW) {
-          lines.push(line);
-          line = word;
-        } else {
-          line = next;
-        }
-      }
-      if (line) lines.push(line);
-      return lines;
-    }
-    var glyphs = Array.from(seg);
-    var out = [], cur = '';
-    for (var g = 0; g < glyphs.length; g++) {
-      var ch = glyphs[g];
-      if (cur && c.measureText(cur + ch).width > maxW) {
-        if (/[，。、；：！？）》】」』”]/.test(ch)) {
-          var chars = Array.from(cur);
-          if (chars.length > 1) {
-            var last = chars.pop();
-            out.push(chars.join(''));
-            cur = last + ch;
-          } else {
-            out.push(cur);
-            cur = ch;
-          }
-        } else {
-          out.push(cur);
-          cur = ch;
-        }
-      } else {
-        cur += ch;
-      }
-    }
-    if (cur) out.push(cur);
-    return out;
-  } finally {
-    c.restore();
-  }
-}
-function paintBackMotto(c, motto) {
-  var segs = mottoSegments(motto);
-  if (!segs.length) return;
-  var maxW = TW - 44;
-  var items = [];
-  for (var i = 0; i < segs.length; i++) {
-    var seg = segs[i];
-    var isLatin = /[A-Za-z]/.test(seg) && !/[一-鿿]/.test(seg);
-    var size = isLatin ? 11.5 : 13;
-    var wrapped = wrapMottoSegment(seg, maxW, size);
-    for (var j = 0; j < wrapped.length; j++) {
-      items.push({
-        text: wrapped[j],
-        size: size,
-        weight: isLatin ? '400' : '500',
-        color: isLatin ? '#ebd49b' : '#f7e7bc',
-      });
-    }
-  }
-  var step = 20;
-  var blockH = (items.length - 1) * step;
-  var startY = Math.max(296, Math.min(378 - blockH, 344 - blockH / 2));
-  var lastY = startY + blockH;
-
-  // Feathered dark-navy translucent scrim behind the motto in the lower blank area (no cream box).
-  c.save();
-  draw.roundRect(0, 0, TW, TH, 18);
-  if (typeof c.clip === 'function') c.clip();
-  var bandTop = Math.max(274, startY - 26);
-  var bandBot = Math.min(TH - 14, lastY + 22);
-  c.fillStyle = draw.gradient(0, bandTop, 0, bandBot, [
-    [0, 'rgba(8,16,34,0)'],
-    [0.28, 'rgba(8,16,34,0.42)'],
-    [0.72, 'rgba(8,16,34,0.42)'],
-    [1, 'rgba(8,16,34,0)'],
-  ]);
-  c.fillRect(14, bandTop, TW - 28, bandBot - bandTop);
-  c.restore();
-
-  for (var k = 0; k < items.length; k++) {
-    var it = items[k];
-    draw.text(it.text, TW / 2, startY + k * step, {
-      size: it.size,
-      weight: it.weight,
-      serif: true,
-      color: it.color,
-      align: 'center',
-    });
-  }
-}
 function paintFace(back, parallaxLayers, parX, parY) {
-  var c = draw.getCtx();
   if (!back) {
     var paintedParallax = parallaxLayers && parallaxCard.paint(
       0, 0, TW, TH, 18, role, parallaxLayers, parX || 0, parY || 0,
@@ -503,10 +399,11 @@ function paintFace(back, parallaxLayers, parX, parY) {
       draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
     }
   } else {
-    cardback.paint(0, 0, TW, TH, 18);
-    if (showTodayLine && role) {
-      var backMotto = typeof roleLines.mottoOf === 'function' ? roleLines.mottoOf(role) : '';
-      if (backMotto) paintBackMotto(c, backMotto);
+    var backRoleId = role && role.id ? role.id : '';
+    if (typeof cardback.paintFor === 'function') {
+      cardback.paintFor(backRoleId, 0, 0, TW, TH, 18);
+    } else {
+      cardback.paint(0, 0, TW, TH, 18, backRoleId ? {roleId: backRoleId} : undefined);
     }
   }
 }
@@ -515,7 +412,7 @@ function surface(back) {
   if (ratio !== dpr) {ratio=dpr;releaseTextures();}
   var index = back ? 1 : 0;
   if (textures[index]) {
-    if (back && typeof assets.cardBack === 'function' && assets.cardBack() !== backImage) {
+    if (back && currentBackImage() !== backImage) {
       releaseTexture(1);
     } else {
       return textures[index];
@@ -537,7 +434,7 @@ function surface(back) {
     });
     textures[index]=canvas;
     if (!back) frontImage = role && role.id ? assets.role(role.id) : null;
-    else backImage = typeof assets.cardBack === 'function' ? assets.cardBack() : null;
+    else backImage = currentBackImage();
     return canvas;
   } catch (_) {
     shrinkCanvas(canvas);

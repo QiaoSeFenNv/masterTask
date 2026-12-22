@@ -1436,7 +1436,7 @@ test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art with
   assert.ok(hoverCountMid > hoverCountBefore && grads.length > hoverCountMid, "hover pose emits angle-responsive foil lighting gradients");
 });
 
-test("reveal stage and today card back use unified Greek card-back with motto-only overlay and no legacy cream panel", () => {
+test("reveal stage and today card back use exclusive/unified card-back without code-drawn motto or legacy cream panel", () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
   const draw = require("../game/js/draw.js");
@@ -1498,34 +1498,25 @@ test("reveal stage and today card back use unified Greek card-back with motto-on
     const backFaceStrs = textOps.map((op) => op[0]);
     const backFaceJoined = backFaceStrs.join(" ");
     // Deep-blue glass placeholder from cardback.js (never old cream panel #f8f4e9 / #eee7d8).
-    assert.ok(filledGradientStops.includes("#152c52") && filledGradientStops.includes("#0e1d3b"), `back uses unified cardback deep-blue fallback for ${role.id}`);
+    assert.ok(filledGradientStops.includes("#152c52") && filledGradientStops.includes("#0e1d3b"), `back uses cardback deep-blue fallback for ${role.id}`);
     assert.ok(!filledGradientStops.includes("#f8f4e9") && !filledGradientStops.includes("#eee7d8"), `legacy cream gradient removed for ${role.id}`);
-    for (const banned of ["今天这位", "人物小记", "今天可以试试", "人物一句", "每日角色", role.name, role.tagline, role.intro]) {
-      assert.ok(!backFaceJoined.includes(banned), `legacy back copy "${banned}" must not appear on ${role.id} back`);
+    for (const banned of ["今天这位", "人物小记", "今天可以试试", "人物一句", "每日角色", role.name, role.tagline, role.intro, "For the one who doesn", "心有所向"]) {
+      assert.ok(!backFaceJoined.includes(banned), `text "${banned}" must not be drawn over ${role.id} back`);
     }
-    if (role.id === "psycheeros") {
-      assert.deepEqual(backFaceStrs, ["For the one who doesn't know.", "心有所向，行有所往。"]);
-      for (const op of textOps) {
-        assert.ok(op[2] >= 290 && op[2] <= 385, `motto line sits in lower blank area of card back, got y=${op[2]}`);
-      }
-    } else {
-      assert.equal(backFaceStrs.length, 0, "athena back shows unified card-back only with zero text");
-    }
+    assert.equal(backFaceStrs.length, 0, `${role.id} back draws zero fillText overlay (motto is baked into exclusive back image)`);
 
-    // With normal page chrome (hint enabled): flip hint + task panel render cleanly below card without duplicating motto.
+    // With normal page chrome (hint enabled): flip hint + task panel render cleanly below card without code-drawn motto.
     textOps.length = 0;
     animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state));
     const pageStrs = textOps.map((op) => op[0]);
     assert.ok(pageStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
     assert.ok(pageStrs.join("").includes(roleLines.lineOf(role)), `task panel line still shown for ${role.id}`);
-    if (role.id === "psycheeros") {
-      assert.equal(pageStrs.filter((s) => s.includes("心有所向")).length, 1, "psycheeros motto appears once (on card back only, not duplicated in task panel)");
-    }
+    assert.equal(pageStrs.filter((s) => s.includes("心有所向") || s.includes("For the one who doesn")).length, 0, `${role.id} never draws fillText motto on back or task panel`);
   }
   todayCard.reset();
 });
 
-test("today-card back renders remote card-back-greek.jpg, invalidates cached back surface on late load, and works on direct paintFace path", () => {
+test("today-card back renders exclusive back-psyche-eros.jpg for psycheeros and unified card-back-greek.jpg for athena without fillText motto, invalidating cached surface on late load", () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
   const athena = shared.roles.find((r) => r.id === "athena");
@@ -1581,7 +1572,7 @@ test("today-card back renders remote card-back-greek.jpg, invalidates cached bac
     const vp = env.viewport();
     const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-1", role: psycheeros, tasks: [] }, anim: { kind: "" } };
 
-    // Flip to back while card-back-greek.jpg is still loading.
+    // Flip to back while back-psyche-eros.jpg and unified card-back-greek.jpg are still loading.
     animation.withTime(BASE, () => {
       todayCard.render(vp, state, { hint: false });
       todayCard.flip();
@@ -1590,30 +1581,40 @@ test("today-card back renders remote card-back-greek.jpg, invalidates cached bac
     mainTexts.length = 0;
     const offBeforeFlip = offCanvases.length;
     animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state, { hint: false }));
-    const cardBackReq = requests.find((r) => r.source === "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
-    assert.ok(cardBackReq, `mode=${useOffscreen ? "offscreen" : "direct"} requests card-back-greek.jpg on back render`);
+    const psycheBackReq = requests.find((r) => r.source === "https://roles-api.keyseek.online/cards/back-psyche-eros.jpg");
+    const sharedBackReq = requests.find((r) => r.source === "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
+    assert.ok(psycheBackReq, `mode=${useOffscreen ? "offscreen" : "direct"} requests back-psyche-eros.jpg for psycheeros back`);
+    assert.ok(sharedBackReq, `mode=${useOffscreen ? "offscreen" : "direct"} falls back to shared card-back-greek.jpg while exclusive back loads`);
 
     if (useOffscreen) {
       assert.equal(offCanvases.length, offBeforeFlip + 1, "caches back surface on first back render");
       const firstBack = offCanvases[offCanvases.length - 1];
-      assert.equal(firstBack.draws.filter((d) => d[0] === cardBackReq).length, 0, "placeholder before load does not draw unloaded image");
+      assert.equal(firstBack.draws.filter((d) => d[0] === psycheBackReq || d[0] === sharedBackReq).length, 0, "placeholder before load does not draw unloaded images");
       assert.ok(firstBack.grads.includes("#152c52"), "placeholder uses deep-blue glass gradient");
-      assert.deepEqual(firstBack.texts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+      assert.equal(firstBack.texts.length, 0, "psycheeros back placeholder never draws fillText motto");
 
       // Second frame before load reuses cached back surface (no extra allocation).
       const countBeforeReuse = offCanvases.length;
       animation.withTime(BASE + todayCard.TURN_MS + 16, () => todayCard.render(vp, state, { hint: false }));
       assert.equal(offCanvases.length, countBeforeReuse, "cached back surface is reused before image loads");
 
-      // Late image load invalidates cached back surface via assets.onLoad -> releaseTexture(1).
-      cardBackReq.onload();
-      animation.withTime(BASE + todayCard.TURN_MS + 32, () => todayCard.render(vp, state, { hint: false }));
-      assert.equal(offCanvases.length, countBeforeReuse + 1, "card-back load invalidates cached back surface and repaints");
-      const loadedBack = offCanvases[offCanvases.length - 1];
-      assert.ok(loadedBack.draws.some((d) => d[0] === cardBackReq), "rebuilt back surface draws loaded card-back-greek.jpg");
-      assert.deepEqual(loadedBack.texts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+      // Shared back arriving first updates cache from gradient -> shared fallback.
+      sharedBackReq.onload();
+      animation.withTime(BASE + todayCard.TURN_MS + 24, () => todayCard.render(vp, state, { hint: false }));
+      assert.equal(offCanvases.length, countBeforeReuse + 1, "shared back load updates fallback surface while exclusive back is pending");
+      assert.ok(offCanvases[offCanvases.length - 1].draws.some((d) => d[0] === sharedBackReq), "draws shared back while exclusive back is still loading");
+      assert.equal(offCanvases[offCanvases.length - 1].texts.length, 0, "zero fillText over shared fallback");
 
-      // Athena back with loaded card-back-greek.jpg draws image and zero text.
+      // Late exclusive back load invalidates cached back surface again and paints back-psyche-eros.jpg with zero fillText.
+      const countBeforeExclusive = offCanvases.length;
+      psycheBackReq.onload();
+      animation.withTime(BASE + todayCard.TURN_MS + 32, () => todayCard.render(vp, state, { hint: false }));
+      assert.equal(offCanvases.length, countBeforeExclusive + 1, "exclusive back load invalidates cached back surface and repaints");
+      const loadedBack = offCanvases[offCanvases.length - 1];
+      assert.ok(loadedBack.draws.some((d) => d[0] === psycheBackReq), "rebuilt back surface draws exclusive back-psyche-eros.jpg");
+      assert.equal(loadedBack.texts.length, 0, "psycheeros exclusive back draws zero fillText motto");
+
+      // Athena back uses unified card-back-greek.jpg with zero text.
       todayCard.reset();
       const athenaState = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-2", role: athena, tasks: [] }, anim: { kind: "" } };
       animation.withTime(BASE + 2000, () => {
@@ -1622,21 +1623,23 @@ test("today-card back renders remote card-back-greek.jpg, invalidates cached bac
       });
       animation.withTime(BASE + 2000 + todayCard.TURN_MS, () => todayCard.render(vp, athenaState, { hint: false }));
       const athenaBack = offCanvases[offCanvases.length - 1];
-      assert.ok(athenaBack.draws.some((d) => d[0] === cardBackReq), "athena back draws loaded card-back-greek.jpg");
+      assert.ok(athenaBack.draws.some((d) => d[0] === sharedBackReq), "athena back draws unified card-back-greek.jpg");
+      assert.equal(athenaBack.draws.filter((d) => d[0] === psycheBackReq).length, 0, "athena back never draws psycheeros exclusive back");
       assert.equal(athenaBack.texts.length, 0, "athena back draws zero text over card-back-greek.jpg");
     } else {
-      assert.equal(mainDrawImages.filter((d) => d[0] === cardBackReq).length, 0);
-      assert.deepEqual(mainTexts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+      assert.equal(mainDrawImages.filter((d) => d[0] === psycheBackReq || d[0] === sharedBackReq).length, 0);
+      assert.equal(mainTexts.length, 0, "direct paintFace path draws zero fillText motto before load");
 
-      // Direct paintFace path draws loaded card-back-greek.jpg on next frame.
-      cardBackReq.onload();
+      // Direct paintFace path draws loaded exclusive back-psyche-eros.jpg on next frame with zero fillText.
+      sharedBackReq.onload();
+      psycheBackReq.onload();
       mainDrawImages.length = 0;
       mainTexts.length = 0;
       animation.withTime(BASE + todayCard.TURN_MS + 32, () => todayCard.render(vp, state, { hint: false }));
-      assert.ok(mainDrawImages.some((d) => d[0] === cardBackReq), "direct paintFace path draws loaded card-back-greek.jpg");
-      assert.deepEqual(mainTexts.map((t) => t[0]), ["For the one who doesn't know.", "心有所向，行有所往。"]);
+      assert.ok(mainDrawImages.some((d) => d[0] === psycheBackReq), "direct paintFace path draws exclusive back-psyche-eros.jpg");
+      assert.equal(mainTexts.length, 0, "direct paintFace path draws zero fillText motto over back-psyche-eros.jpg");
 
-      // Direct paintFace path for athena draws loaded image and zero text.
+      // Direct paintFace path for athena draws unified card-back-greek.jpg and zero text.
       todayCard.reset();
       const athenaState = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: "cb-3", role: athena, tasks: [] }, anim: { kind: "" } };
       animation.withTime(BASE + 2000, () => {
@@ -1646,7 +1649,7 @@ test("today-card back renders remote card-back-greek.jpg, invalidates cached bac
       mainDrawImages.length = 0;
       mainTexts.length = 0;
       animation.withTime(BASE + 2000 + todayCard.TURN_MS, () => todayCard.render(vp, athenaState, { hint: false }));
-      assert.ok(mainDrawImages.some((d) => d[0] === cardBackReq), "direct paintFace path draws card-back-greek.jpg for athena");
+      assert.ok(mainDrawImages.some((d) => d[0] === sharedBackReq), "direct paintFace path draws unified card-back-greek.jpg for athena");
       assert.equal(mainTexts.length, 0, "direct paintFace path draws zero text for athena");
     }
     todayCard.reset();
@@ -1666,8 +1669,9 @@ test("today page task area renders v2 line/task without motto duplication below 
   const todayCard = require("../game/js/today-card.js");
   const cardback = require("../game/js/cardback.js");
 
-  // 1. Unified Greek card-back filename & v2 copy assertions.
+  // 1. Unified Greek card-back & exclusive Psyche back filenames + v2 copy assertions.
   assert.equal(config.CARD_FILES.cardBack, "card-back-greek.jpg");
+  assert.equal(config.CARD_FILES.backPsycheeros, "back-psyche-eros.jpg");
   assert.equal(roleLines.lineOf("psycheeros"), "心里挑个人，今天的事就当做给他看。");
   assert.equal(
     roleLines.taskOf("psycheeros"),
