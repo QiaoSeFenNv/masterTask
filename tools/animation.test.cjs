@@ -1478,17 +1478,25 @@ test("reveal stage and today card back use exclusive/unified card-back without c
   assert.ok(revealStrs.join("").includes(roleLines.revealOf(athena)));
 
   // Check today-card front and back (direct paintFace fallback path without offscreen canvas).
+  const layout = require("../game/js/layout.js");
   const todayCard = require("../game/js/today-card.js");
   for (const role of [athena, psycheeros]) {
     todayCard.reset();
-    const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" } };
+    const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" }, scroll: 0 };
     textOps.length = 0;
-    animation.withTime(BASE, () => todayCard.render(vp, state));
+    const topRes = animation.withTime(BASE, () => todayCard.render(vp, state));
     const frontStrs = textOps.map((op) => op[0]);
     assert.ok(frontStrs.includes("按住划划看反光 · 点一下翻面"), `missing front hint for ${role.id}`);
-    assert.ok(frontStrs.join("").includes(roleLines.todayOf(role)), `missing front today line for ${role.id}`);
-    assert.ok(!frontStrs.join("").includes("For the one who doesn"), `task panel must not duplicate motto on front for ${role.id}`);
-    assert.ok(!frontStrs.join("").includes("心有所向"), `task panel must not duplicate Chinese motto on front for ${role.id}`);
+    assert.ok(!frontStrs.join("").includes(roleLines.todayOf(role)), `first screen (scroll=0) keeps task panel below fold for ${role.id}`);
+    assert.equal(topRes.zones.find((z) => z.id === "today-task"), undefined, `no task hit zone on first screen for ${role.id}`);
+    const maxScroll = Math.max(0, topRes.contentH - layout.contentH(vp));
+    assert.ok(maxScroll > 0, `scroll range exposes task panel below fold for ${role.id}`);
+    textOps.length = 0;
+    animation.withTime(BASE, () => todayCard.render(vp, { ...state, scroll: maxScroll }));
+    const scrolledFrontStrs = textOps.map((op) => op[0]);
+    assert.ok(scrolledFrontStrs.join("").includes(roleLines.todayOf(role)), `missing scrolled front today line for ${role.id}`);
+    assert.ok(!scrolledFrontStrs.join("").includes("For the one who doesn"), `task panel must not duplicate motto on front for ${role.id}`);
+    assert.ok(!scrolledFrontStrs.join("").includes("心有所向"), `task panel must not duplicate Chinese motto on front for ${role.id}`);
 
     // Flip to back: render with hint:false to inspect strictly card-back face drawing (no page hint/task panel).
     animation.withTime(BASE, () => todayCard.flip());
@@ -1505,12 +1513,12 @@ test("reveal stage and today card back use exclusive/unified card-back without c
     }
     assert.equal(backFaceStrs.length, 0, `${role.id} back draws zero fillText overlay (motto is baked into exclusive back image)`);
 
-    // With normal page chrome (hint enabled): flip hint + task panel render cleanly below card without code-drawn motto.
+    // With normal page chrome (hint enabled) scrolled to bottom: flip hint + task panel render cleanly below card without code-drawn motto.
     textOps.length = 0;
-    animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, state));
+    animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, { ...state, scroll: maxScroll }));
     const pageStrs = textOps.map((op) => op[0]);
     assert.ok(pageStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
-    assert.ok(pageStrs.join("").includes(roleLines.lineOf(role)), `task panel line still shown for ${role.id}`);
+    assert.ok(pageStrs.join("").includes(roleLines.lineOf(role)), `task panel line still shown after scrolling for ${role.id}`);
     assert.equal(pageStrs.filter((s) => s.includes("心有所向") || s.includes("For the one who doesn")).length, 0, `${role.id} never draws fillText motto on back or task panel`);
   }
   todayCard.reset();
@@ -1723,34 +1731,44 @@ test("today page task area renders v2 line/task without motto duplication below 
   assert.equal(todayCard.toggleTaskDone("2026-12-21", "psycheeros"), false);
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
 
-  // 3. Today page renders line + full task (without motto duplication) below card across normal & short viewports without squishing card.
+  // 3. Today page keeps first screen purely for appreciating large centered card; task panel sits below fold and becomes fully visible/clickable when scrolled across normal & short viewports.
   const psycheeros = shared.roles.find((r) => r.id === "psycheeros");
   const athena = shared.roles.find((r) => r.id === "athena");
   for (const height of [540, 667, 812]) {
     const vp = { width: 375, height, safeTop: height >= 800 ? 44 : 20, safeBottom: height >= 800 ? 34 : 0 };
+    const viewH = layout.contentH(vp), contentTop = layout.contentTop(vp), contentBottom = layout.contentBottom(vp);
+    const legacyCardH = Math.max(216, Math.min(348, viewH - 216));
     for (const role of [psycheeros, athena]) {
       todayCard.reset();
-      const state = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" }, scroll: 0 };
+      const baseState = { status: "ready", tab: "today", draw: { date: "2026-12-21", seed: role.id, role, tasks: [] }, anim: { kind: "" }, scroll: 0 };
       textOps.length = 0;
-      const res = animation.withTime(BASE, () => todayCard.render(vp, state));
+      const topRes = animation.withTime(BASE, () => todayCard.render(vp, baseState));
+      const cardRect = todayCard.rect(vp);
+      assert.ok(cardRect.h > legacyCardH, `card height at h=${height} (${cardRect.h}) must exceed legacy reserved height (${legacyCardH})`);
+      assert.ok(cardRect.y >= contentTop && cardRect.y + cardRect.h < contentBottom, `card fits inside content area at h=${height}`);
+      assert.equal(topRes.zones.find((z) => z.id === "today-task"), undefined, `first screen (scroll=0) must not expose today-task hit zone at h=${height}`);
+      const topJoined = textOps.map((op) => op[0]).join("");
+      assert.ok(!topJoined.includes(roleLines.lineOf(role)), `first screen (scroll=0) must not render task line for ${role.id} at h=${height}`);
+      const maxScroll = topRes.contentH - viewH;
+      assert.ok(maxScroll > 0, `today page must expose scroll range for task panel at h=${height}`);
+
+      // Scroll to bottom: full v2 line + task panel visible inside viewport and clickable.
+      textOps.length = 0;
+      const botRes = animation.withTime(BASE, () => todayCard.render(vp, { ...baseState, scroll: maxScroll }));
       const joined = textOps.map((op) => op[0]).join("");
-      assert.ok(joined.includes(roleLines.lineOf(role)), `missing v2 line for ${role.id} at h=${height}`);
-      assert.ok(joined.includes(roleLines.taskOf(role)), `missing full v2 task for ${role.id} at h=${height}`);
+      assert.ok(joined.includes(roleLines.lineOf(role)), `missing v2 line after scroll for ${role.id} at h=${height}`);
+      assert.ok(joined.includes(roleLines.taskOf(role)), `missing full v2 task after scroll for ${role.id} at h=${height}`);
       assert.ok(!joined.includes("For the one who doesn"), `task area must not duplicate motto for ${role.id} at h=${height}`);
       assert.ok(!joined.includes("心有所向"), `task area must not duplicate Chinese motto for ${role.id} at h=${height}`);
-      assert.ok(textOps.some((op) => op[0] === "点此打勾"), `unchecked status shown for ${role.id}`);
-      const cardRect = todayCard.rect(vp);
-      assert.ok(cardRect.h >= 216, `card remains readable on short viewport h=${height}, got ${cardRect.h}`);
-      const taskZone = res.zones.find((z) => z.id === "today-task");
-      assert.ok(taskZone && taskZone.rect.h > 0, `clickable today-task zone present at h=${height}`);
-      assert.ok(taskZone.rect.y > cardRect.y + cardRect.h, `task panel sits below card at h=${height}`);
-      if (height === 540) {
-        assert.ok(res.contentH >= layout.contentH(vp), "short screen exposes scroll range when needed");
-      }
+      assert.ok(textOps.some((op) => op[0] === "点此打勾"), `unchecked status shown after scroll for ${role.id}`);
+      const taskZone = botRes.zones.find((z) => z.id === "today-task");
+      assert.ok(taskZone && taskZone.rect.h > 0, `clickable today-task zone present after scroll at h=${height}`);
+      assert.ok(taskZone.rect.y >= contentTop && taskZone.rect.y + taskZone.rect.h <= contentBottom, `scrolled task zone stays strictly within [contentTop, contentBottom] at h=${height}`);
+      assert.ok(taskZone.rect.y > cardRect.y - maxScroll + cardRect.h, `task panel sits below scrolled card at h=${height}`);
     }
   }
 
-  // 4. Wiring through app.js dispatch: clicking today-task toggles storage and updates rendered label.
+  // 4. Wiring through app.js: vertical drag on card scrolls to task panel (while horizontal drag keeps holo), clicking today-task toggles storage & label, and downward drag scrolls back up.
   const app = require("../game/js/app.js");
   const store = require("../game/js/store.js");
   todayCard.reset();
@@ -1770,20 +1788,70 @@ test("today page task area renders v2 line/task without motto duplication below 
   textOps.length = 0;
   app.render(BASE);
   const vp812 = env.viewport();
-  const resBefore = animation.withTime(BASE, () => todayCard.render(vp812, store.state));
-  const tz = resBefore.zones.find((z) => z.id === "today-task");
-  assert.ok(tz);
+  const r812 = todayCard.rect(vp812);
+  assert.ok(store.state.scrollMax > 0, "app.render computes positive scrollMax for today page");
+  assert.equal(animation.withTime(BASE, () => todayCard.render(vp812, store.state)).zones.find((z) => z.id === "today-task"), undefined, "task zone absent before scrolling");
+
+  // Horizontal drag on card stays in holo mode without scrolling.
+  const cx = r812.x + r812.w / 2, cy = r812.y + r812.h / 2;
+  animation.withTime(BASE + 10, () => {
+    app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] });
+    app.onTouchMove({ touches: [{ identifier: 1, clientX: cx + 60, clientY: cy + 10 }] });
+    app.render(BASE + 26);
+  });
+  assert.equal(store.state.scroll, 0, "horizontal drag on card does not scroll page");
+  assert.ok(todayCard.snapshot().holo.tiltY > 0, "horizontal drag still drives holo tilt");
+  animation.withTime(BASE + 30, () => {
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: cx + 60, clientY: cy + 10 }] });
+  });
+  animation.withTime(BASE + 500, () => app.render(BASE + 500));
+  assert.equal(todayCard.snapshot().back, false, "horizontal drag release does not flip");
+
+  // Vertical upward drag starting directly on the card transitions to page scroll and reveals task panel.
+  animation.withTime(BASE + 600, () => {
+    app.onTouchStart({ touches: [{ identifier: 2, clientX: cx, clientY: cy }] });
+    app.onTouchMove({ touches: [{ identifier: 2, clientX: cx + 4, clientY: cy - 260 }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: cx + 4, clientY: cy - 260 }] });
+    app.render(BASE + 616);
+  });
+  assert.equal(store.state.scroll, store.state.scrollMax, "vertical upward drag on card scrolls smoothly to task panel bottom");
+  assert.equal(todayCard.snapshot().back, false, "vertical scroll drag does not flip card");
+  assert.equal(todayCard.snapshot().dragging, false, "vertical scroll handoff releases card drag state");
+
+  const resScrolled = animation.withTime(BASE + 616, () => todayCard.render(vp812, store.state));
+  const tz = resScrolled.zones.find((z) => z.id === "today-task");
+  assert.ok(tz && tz.rect.y >= layout.contentTop(vp812) && tz.rect.y + tz.rect.h <= layout.contentBottom(vp812));
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
   app.dispatch(tz.rect.x + tz.rect.w / 2, tz.rect.y + tz.rect.h / 2);
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), true);
   textOps.length = 0;
-  app.render(BASE + 16);
+  app.render(BASE + 632);
   assert.ok(textOps.some((op) => op[0] === "已完成"), "checked status rendered after click");
   app.dispatch(tz.rect.x + tz.rect.w / 2, tz.rect.y + tz.rect.h / 2);
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
   textOps.length = 0;
-  app.render(BASE + 32);
+  app.render(BASE + 648);
   assert.ok(textOps.some((op) => op[0] === "点此打勾"), "unchecked status rendered after second click");
+
+  // Vertical downward drag on the visible lower portion of the scrolled card scrolls back up to top.
+  const scrolledCardMidY = r812.y - store.state.scroll + r812.h * 0.75;
+  animation.withTime(BASE + 700, () => {
+    app.onTouchStart({ touches: [{ identifier: 3, clientX: cx, clientY: scrolledCardMidY }] });
+    app.onTouchMove({ touches: [{ identifier: 3, clientX: cx, clientY: scrolledCardMidY + 260 }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 3, clientX: cx, clientY: scrolledCardMidY + 260 }] });
+    app.render(BASE + 716);
+  });
+  assert.equal(store.state.scroll, 0, "vertical downward drag on scrolled card returns to top");
+
+  // Mouse wheel (scrollOnly) over card scrolls without arming card drag or flip.
+  animation.withTime(BASE + 800, () => {
+    app.onTouchStart({ touches: [{ identifier: 4, clientX: cx, clientY: cy }], scrollOnly: true });
+    app.onTouchMove({ touches: [{ identifier: 4, clientX: cx, clientY: cy - 80 }], scrollOnly: true });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 4, clientX: cx, clientY: cy - 80 }], scrollOnly: true });
+    app.render(BASE + 816);
+  });
+  assert.equal(store.state.scroll, 80, "scrollOnly wheel gesture scrolls page over card");
+  assert.equal(todayCard.snapshot().back, false, "scrollOnly wheel gesture does not flip card");
   todayCard.reset();
 });
 

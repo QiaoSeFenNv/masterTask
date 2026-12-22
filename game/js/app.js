@@ -528,7 +528,7 @@ function onTouchStart(e) {
   }
   var zone = topZoneAt(p.x, p.y);
   var controller=cardController(store.state);
-  if(controller && zone && (zone.id==='today-card' || zone.id==='calendar-card' || zone.id==='sheet-card')) {
+  if(!(e && e.scrollOnly) && controller && zone && (zone.id==='today-card' || zone.id==='calendar-card' || zone.id==='sheet-card')) {
     var cardPoint=controller===todayCard?entryPoint(p.x,p.y,''):p;
     if(controller.begin(cardPoint.x,cardPoint.y)!==false) {
       drag.card=controller;
@@ -537,7 +537,7 @@ function onTouchStart(e) {
       if (target) armLongPress(target);
       requestFrame();
     }
-  } else if (store.stage() === "reveal" && packview.revealParallax && packview.revealParallax.begin(vp, store.state, p.x, p.y)) {
+  } else if (!(e && e.scrollOnly) && store.stage() === "reveal" && packview.revealParallax && packview.revealParallax.begin(vp, store.state, p.x, p.y)) {
     drag.revealParallax = true;
     requestFrame();
   }
@@ -603,13 +603,28 @@ function onTouchMove(e) {
       }
     }
     if(cardController(store.state)!==drag.card) {clearLongPress(false);drag.card.cancel();return;}
-    if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
-    if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
-      var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
-      drag.card.move(cardPoint.x,cardPoint.y);
-      requestFrame();
+    if (drag.card === todayCard && store.state.scrollMax > 0 && !drag.cardMode) {
+      var absX = Math.abs(dx), absY = Math.abs(dy);
+      if (absX > roleVideo.LONG_PRESS_MOVE_PX || absY > roleVideo.LONG_PRESS_MOVE_PX) {
+        var canScrollDir = (dy < 0 && drag.scroll < store.state.scrollMax) || (dy > 0 && drag.scroll > 0);
+        if (absY > absX * 1.65 && canScrollDir) {
+          drag.card.end(true);
+          drag.card = null;
+          drag.moved = true;
+        } else {
+          drag.cardMode = "holo";
+        }
+      }
     }
-    return;
+    if (drag.card) {
+      if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
+      if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
+        var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
+        drag.card.move(cardPoint.x,cardPoint.y);
+        requestFrame();
+      }
+      return;
+    }
   }
   if (drag.revealParallax) {
     if (store.stage() !== "reveal") {
@@ -674,7 +689,7 @@ function onTouchMove(e) {
     if (drag.flipping) { store.dragFlip(dx, drag.flipPack.packW); requestFrame(); return; }
   }
 
-  if (Math.abs(dy) > 8) drag.moved = true;
+  if (Math.abs(dy) > 8 || (e && e.scrollOnly && Math.abs(dy) > 0)) drag.moved = true;
   if (drag.moved && store.state.scrollMax > 0) {
     var next = drag.scroll - dy;
     if (next < 0) next = 0;

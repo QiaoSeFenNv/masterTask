@@ -292,11 +292,12 @@ function snapshot() {
 function rect(vp) {
   var ch = layout.contentH(vp);
   if (showTodayLine) {
-    var h = ch < 246
-      ? Math.max(150, ch - 30)
-      : Math.max(216, Math.min(348, ch - 216));
+    var maxW = layout.innerW() - 8;
+    var maxH = maxW * TH / TW;
+    var h = Math.max(120, Math.min(maxH, ch - 60));
     var w = h * TW / TH;
-    return {x:(layout.W-w)/2, y:layout.contentTop(vp)+6, w:w, h:h};
+    var y = layout.contentTop(vp) + Math.max(6, (ch - h - 42) / 2);
+    return {x:(layout.W-w)/2, y:y, w:w, h:h};
   }
   var h2 = Math.max(150, Math.min(TH, ch - 104));
   var w2 = h2 * TW / TH;
@@ -575,11 +576,11 @@ function render(vp,state,opts) {
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW) : null;
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
-  var hintOffset=16, videoGap=videoHint ? 15 : 0, panelGap=12;
-  var basePanelY=baseRect.y+baseRect.h+hintOffset+videoGap+panelGap;
+  var hintOffset=22, videoGap=videoHint ? 16 : 0, panelGap=16, panelBottomPad=18;
+  var basePanelY=Math.max(contentBottom+panelGap, baseRect.y+baseRect.h+hintOffset+videoGap+panelGap);
   var totalContentH=viewH;
   if (taskMetrics) {
-    var neededH=basePanelY+taskMetrics.h+12-contentTop;
+    var neededH=basePanelY+taskMetrics.h+panelBottomPad-contentTop;
     if (neededH>totalContentH) totalContentH=neededH;
   }
   var maxScroll=Math.max(0, totalContentH-viewH);
@@ -674,20 +675,23 @@ function render(vp,state,opts) {
         if (videoHint) {
           draw.text(videoHint, layout.W/2, hintY+videoGap, {size:11, color:theme.gold, align:'center'});
         }
-        var panelY=r.y+r.h+hintOffset+videoGap+panelGap;
-        var taskDate=(state && state.draw && state.draw.date) || (state && state.date) || '';
-        var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);
-        paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, done);
-        var hitTop=Math.max(contentTop, panelY);
-        var hitBottom=Math.min(contentBottom, panelY+taskMetrics.h);
-        if (hitBottom>hitTop) {
-          taskZone={id:'today-task',date:taskDate,roleId:role.id,
-            rect:{x:panelX,y:hitTop,w:panelW,h:hitBottom-hitTop},radius:14};
+        var panelY=basePanelY-scroll;
+        if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
+          var taskDate=(state && state.draw && state.draw.date) || (state && state.date) || '';
+          var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);
+          paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, done);
+          var hitTop=Math.max(contentTop, panelY);
+          var hitBottom=Math.min(contentBottom, panelY+taskMetrics.h);
+          if (hitBottom>hitTop) {
+            taskZone={id:'today-task',date:taskDate,roleId:role.id,
+              rect:{x:panelX,y:hitTop,w:panelW,h:hitBottom-hitTop},radius:14};
+          }
         }
       } else {
-        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, r.y+r.h+42, {size:12, color:theme.bodyBright, align:'center'});
+        var plainHintY=r.y+r.h+(showTodayLine ? hintOffset : 42);
+        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, plainHintY, {size:12, color:theme.bodyBright, align:'center'});
         if (videoHint) {
-          draw.text(videoHint, layout.W/2, Math.min(contentBottom - 8, r.y+r.h+60), {size:11, color:theme.gold, align:'center'});
+          draw.text(videoHint, layout.W/2, Math.min(contentBottom - 8, plainHintY+(showTodayLine ? videoGap : 18)), {size:11, color:theme.gold, align:'center'});
         }
       }
     } else {

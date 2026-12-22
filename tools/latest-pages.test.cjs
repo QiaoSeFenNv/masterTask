@@ -14,29 +14,40 @@ function setup(){
  const vp=env.viewport(),state={status:'ready',tab:'today',draw:{date:'2026-11-27',seed:'a',role:roles[0],tasks:[]},anim:{kind:''},scratch:{complete:false},scroll:250};
  return {vp,state,ops};
 }
-test('The active today page renders 3D card and clickable task panel without old scratch UI or motto duplication',()=>{
+test('The active today page renders large centered 3D card on first screen and reveals clickable task panel on scroll without old scratch UI or motto duplication',()=>{
  const {vp,state,ops}=setup(),viewer=require('../game/js/today-card.js');viewer.reset();
  const psycheeros=roles.find(r=>r.id==='psycheeros');
- const peState={...state,draw:{...state.draw,seed:'pe',role:psycheeros}};
- const result=require('../game/js/render.js').renderToday(vp,peState);
- assert.deepEqual(result.zones.map(z=>z.id),['today-card','today-task']);
- assert.equal(result.contentH,layout.contentH(vp));
- const cardRect=viewer.rect(vp),taskZone=result.zones.find(z=>z.id==='today-task');
- assert.ok(cardRect.h>=216 && Math.abs(cardRect.w/cardRect.h-2/3)<1e-9);
- assert.ok(taskZone.rect.y>cardRect.y+cardRect.h,'task panel sits cleanly below card artwork');
- assert.ok(taskZone.rect.y+taskZone.rect.h<=layout.contentBottom(vp),'task panel fits above tabbar on 812px');
+ const viewH=layout.contentH(vp),contentTop=layout.contentTop(vp),contentBottom=layout.contentBottom(vp);
+ const peTopState={...state,scroll:0,draw:{...state.draw,seed:'pe',role:psycheeros}};
+ ops.length=0;
+ const topResult=require('../game/js/render.js').renderToday(vp,peTopState);
+ const cardRect=viewer.rect(vp);
+ const legacyH=Math.max(216,Math.min(348,viewH-216));
+ assert.ok(cardRect.h>legacyH && Math.abs(cardRect.w/cardRect.h-2/3)<1e-9,'first-screen card is significantly larger than legacy reserved height');
+ assert.ok(cardRect.y>=contentTop && cardRect.y+cardRect.h<contentBottom,'card fits cleanly inside first-screen content area');
+ assert.deepEqual(topResult.zones.map(z=>z.id),['today-card'],'first screen (scroll=0) exposes only card zone, hiding task panel below fold');
+ assert.ok(topResult.contentH>viewH,'today page exposes vertical scroll range for task panel below fold');
+
+ const maxScroll=topResult.contentH-viewH;
+ const peBottomState={...peTopState,scroll:maxScroll};
+ ops.length=0;
+ const bottomResult=require('../game/js/render.js').renderToday(vp,peBottomState);
+ assert.deepEqual(bottomResult.zones.map(z=>z.id),['today-card','today-task']);
+ const taskZone=bottomResult.zones.find(z=>z.id==='today-task');
+ assert.ok(taskZone.rect.y>=contentTop && taskZone.rect.y+taskZone.rect.h<=contentBottom,'scrolled task panel fits completely within viewport above tabbar');
+ assert.ok(taskZone.rect.y>cardRect.y-maxScroll+cardRect.h,'task panel sits cleanly below scrolled card artwork');
  const frontTexts=ops.map(op=>op[0]).join(' ');
  assert.ok(!frontTexts.includes("For the one who doesn") && !frontTexts.includes('心有所向'),'today task panel excludes motto');
 
  // Flipping today card draws exclusive/unified card-back full artwork with zero code-drawn fillText motto (no legacy cream copy).
  animation.withTime(1000,()=>viewer.flip());
  ops.length=0;
- animation.withTime(1000+viewer.TURN_MS,()=>viewer.render(vp,peState,{hint:false}));
+ animation.withTime(1000+viewer.TURN_MS,()=>viewer.render(vp,peTopState,{hint:false}));
  assert.equal(ops.length,0,'psycheeros today back draws zero fillText motto (baked into exclusive back art)');
 
  viewer.reset();
  const athena=roles.find(r=>r.id==='athena');
- const atState={...state,draw:{...state.draw,seed:'at',role:athena}};
+ const atState={...state,scroll:0,draw:{...state.draw,seed:'at',role:athena}};
  animation.withTime(2000,()=>{viewer.render(vp,atState,{hint:false});viewer.flip();});
  ops.length=0;
  animation.withTime(2000+viewer.TURN_MS,()=>viewer.render(vp,atState,{hint:false}));
