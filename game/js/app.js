@@ -371,8 +371,39 @@ function todayCardActive(st) {
   return st.tab === 'today' && st.status === 'ready' && st.draw && !store.stage() && !st.selected && !roleVideo.isActive();
 }
 
+function todayUniqueDraws(st) {
+  if (typeof todayCard.dedupeDrawsToday === "function") {
+    return todayCard.dedupeDrawsToday(st && st.drawsToday);
+  }
+  return (st && Array.isArray(st.drawsToday)) ? st.drawsToday : [];
+}
+
+function selectTodayCard(uniqueIndex) {
+  var st = store.state;
+  var list = todayUniqueDraws(st);
+  if (!list.length) return false;
+  var nextIdx = Math.max(0, Math.min(list.length - 1, Math.floor(Number(uniqueIndex) || 0)));
+  var item = list[nextIdx];
+  if (!item || typeof item.rawIndex !== "number") return false;
+  return store.selectTodayDraw(item.rawIndex);
+}
+
+function stepTodayCard(delta) {
+  var st = store.state;
+  var list = todayUniqueDraws(st);
+  if (list.length <= 1) return false;
+  var curIdx = typeof todayCard.activeUniqueIndex === "function"
+    ? todayCard.activeUniqueIndex(list, st)
+    : 0;
+  var nextIdx = Math.max(0, Math.min(list.length - 1, curIdx + (Number(delta) || 0)));
+  if (nextIdx === curIdx) return false;
+  var item = list[nextIdx];
+  if (!item || typeof item.rawIndex !== "number") return false;
+  return store.selectTodayDraw(item.rawIndex);
+}
+
 function todayCanSwipe(st) {
-  return Boolean(todayCardActive(st) && Array.isArray(st.drawsToday) && st.drawsToday.length > 1);
+  return Boolean(todayCardActive(st) && todayUniqueDraws(st).length > 1);
 }
 
 function calendarCanSwipe(st) {
@@ -380,9 +411,11 @@ function calendarCanSwipe(st) {
 }
 
 function todaySwipeVisualOffset(st, dx) {
-  var list = (st && Array.isArray(st.drawsToday)) ? st.drawsToday : [];
+  var list = todayUniqueDraws(st);
   if (list.length <= 1) return 0;
-  var idx = typeof st.activeDrawIndex === "number" ? st.activeDrawIndex : 0;
+  var idx = typeof todayCard.activeUniqueIndex === "function"
+    ? todayCard.activeUniqueIndex(list, st)
+    : (typeof st.activeDrawIndex === "number" ? st.activeDrawIndex : 0);
   var atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= list.length - 1);
   return atEdge ? Math.max(-22, Math.min(22, dx * 0.25)) : Math.max(-105, Math.min(105, dx * 0.65));
 }
@@ -848,8 +881,8 @@ function onTouchEnd(e) {
   if (wasTodaySwipe) {
     if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
     if (todayCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
-      if (totalDx < 0) store.nextTodayDraw();
-      else store.prevTodayDraw();
+      if (totalDx < 0) stepTodayCard(1);
+      else stepTodayCard(-1);
     }
     requestFrame();
     return;
@@ -955,17 +988,17 @@ function dispatch(x, y) {
     todayCard.flip(); requestFrame(); return;
   }
   if (z.id === "today-thumb" && todayCardActive(st)) {
-    store.selectTodayDraw(z.index);
+    selectTodayCard(z.index);
     requestFrame();
     return;
   }
   if (z.id === "today-prev" && todayCardActive(st)) {
-    store.prevTodayDraw();
+    stepTodayCard(-1);
     requestFrame();
     return;
   }
   if (z.id === "today-next" && todayCardActive(st)) {
-    store.nextTodayDraw();
+    stepTodayCard(1);
     requestFrame();
     return;
   }
@@ -1153,6 +1186,8 @@ function start() {
     dispatch: dispatch,
     setCanvas: setCanvas,
     resize: resize,
+    selectTodayCard: selectTodayCard,
+    stepTodayCard: stepTodayCard,
   };
 }
 
@@ -1162,6 +1197,8 @@ module.exports = {
   resize: resize,
   render: render,
   dispatch: dispatch,
+  selectTodayCard: selectTodayCard,
+  stepTodayCard: stepTodayCard,
   onTouchStart: onTouchStart,
   onTouchMove: onTouchMove,
   onTouchEnd: onTouchEnd,

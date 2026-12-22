@@ -43,7 +43,11 @@ function updateHint() {
   const canVideo = role => { try { return requireGame('js/role-video.js').canPlay(role); } catch (_) { return false; } };
   const sheetVideo = state.selected && canVideo(state.selected);
   const todayVideo = state.draw && canVideo(state.draw.role);
-  const multiToday = Array.isArray(state.drawsToday) && state.drawsToday.length > 1;
+  const todayCard = requireGame('js/today-card.js');
+  const uniqueToday = typeof todayCard.dedupeDrawsToday === 'function'
+    ? todayCard.dedupeDrawsToday(state.drawsToday)
+    : (Array.isArray(state.drawsToday) ? state.drawsToday : []);
+  const multiToday = uniqueToday.length > 1;
   const sheetHint = state.selected && state.selected.id
     ? (state.selected.isHidden
       ? (state.selected.activated ? '天使之吻 · 占位（已激活） · 向下滑看故事' : '隐藏卡未激活 · 向下滑看章节进度')
@@ -76,12 +80,14 @@ canvas.addEventListener('keydown',event=>{
     event.preventDefault();
     const close=history.render(env.viewport()).find(zone=>zone.id==='calendar-card-close').rect;
     game.dispatch(close.x+close.w/2,close.y+close.h/2);
-  } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && Array.isArray(state.drawsToday) && state.drawsToday.length > 1) {
+  } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && requireGame('js/today-card.js').dedupeDrawsToday(state.drawsToday).length > 1) {
     event.preventDefault();
-    game.store.prevTodayDraw();
-  } else if(event.key==='ArrowRight' && state.tab==='today' && state.draw && !game.store.stage() && Array.isArray(state.drawsToday) && state.drawsToday.length > 1) {
+    if (typeof game.stepTodayCard === 'function') game.stepTodayCard(-1);
+    else game.store.prevTodayDraw();
+  } else if(event.key==='ArrowRight' && state.tab==='today' && state.draw && !game.store.stage() && requireGame('js/today-card.js').dedupeDrawsToday(state.drawsToday).length > 1) {
     event.preventDefault();
-    game.store.nextTodayDraw();
+    if (typeof game.stepTodayCard === 'function') game.stepTodayCard(1);
+    else game.store.nextTodayDraw();
   } else if(event.key==='Enter' || event.key===' ') {
     if(state.tab==='today' && state.draw && !game.store.stage()) {
       event.preventDefault();const r=requireGame('js/today-card.js').rect(env.viewport());

@@ -332,7 +332,7 @@ test("Collection renders locked and activated hidden card slot, and detail sheet
   assert.equal(athenaState.sheetScrollMax, 0, "athena detail sheet has no story scroll");
 });
 
-test("Today multi-card horizontal swipe clamps boundaries, handles duplicate same-role cards, preserves single-card behavior, and avoids gesture conflicts", () => {
+test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only unique cards, omits 同角 copy, and preserves raw drawsToday", () => {
   const storage = new Map();
   const { vp, ops, canvas } = makeCanvasSetup({ storage });
   freshModules(["store", "today-card", "render", "app"]);
@@ -351,7 +351,7 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
   const athena = roles.find((r) => r.id === "athena");
   const psyche = roles.find((r) => r.id === "psycheeros");
 
-  // 1. Single-card mode behaves identically to before (no prev/next/thumb zones)
+  // 1. Single-card mode behaves identically to before (no prev/next/thumb zones, no ×N)
   const singleDraw = { date: "2026-12-22", seed: "single-1", role: athena, tasks: [], seq: 1, times: 1, level: 1 };
   Object.assign(store.state, {
     tab: "today",
@@ -360,6 +360,7 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
     draw: singleDraw,
     drawsToday: [singleDraw],
     activeDrawIndex: 0,
+    roleTimes: { athena: 1 },
     quota: null,
     inPackFlow: false,
     offer: [],
@@ -370,15 +371,29 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
   ops.length = 0;
   const singleRes = todayCard.render(vp, store.state);
   assert.deepEqual(singleRes.zones.map((z) => z.id), ["today-card"], "single draw exposes only today-card at scroll=0");
+  const singleTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(!singleTexts.some((t) => t.includes("×")), "single draw has no ×N badge");
 
-  // 2. Multi-card mode with duplicate same-role cards: [athena #1, psyche #2, athena #3]
+  // 2. 3 draws with 2 duplicate athena + 1 psycheeros: [athena #1, psyche #2, athena #3]
+  //    Cumulative roleTimes.athena = 3 (Lv.3) while today's athena count is ×2
   const d1 = { date: "2026-12-22", seed: "m-1", role: athena, tasks: [], seq: 1, times: 2, level: 2 };
   const d2 = { date: "2026-12-22", seed: "m-2", role: psyche, tasks: [], seq: 2, times: 1, level: 1 };
-  const d3 = { date: "2026-12-22", seed: "m-3", role: athena, tasks: [], seq: 3, times: 2, level: 2 };
+  const d3 = { date: "2026-12-22", seed: "m-3", role: athena, tasks: [], seq: 3, times: 3, level: 3 };
+
+  const deduped = todayCard.dedupeDrawsToday([d1, d2, d3]);
+  assert.equal(deduped.length, 2, "dedupeDrawsToday merges 3 draws with 2 duplicates into 2 unique items");
+  assert.equal(deduped[0].roleId, "athena");
+  assert.equal(deduped[0].count, 2);
+  assert.equal(deduped[0].rawIndex, 2);
+  assert.equal(deduped[1].roleId, "psycheeros");
+  assert.equal(deduped[1].count, 1);
+  assert.equal(deduped[1].rawIndex, 1);
+
   Object.assign(store.state, {
-    draw: d1,
+    draw: d3,
     drawsToday: [d1, d2, d3],
-    activeDrawIndex: 0,
+    activeDrawIndex: 2,
+    roleTimes: { athena: 3, psycheeros: 1 },
     scroll: 0,
   });
 
@@ -387,23 +402,31 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
   ops.length = 0;
   const multi0 = todayCard.render(vp, store.state);
   const multi0Ids = multi0.zones.map((z) => z.id);
-  assert.ok(!multi0Ids.includes("today-prev"), "index 0 has no prev button");
-  assert.ok(multi0Ids.includes("today-next"), "index 0 exposes next button");
-  assert.equal(multi0.zones.filter((z) => z.id === "today-thumb").length, 3);
+  assert.equal(store.state.drawsToday.length, 3, "raw store.state.drawsToday remains untouched (3 items)");
+  assert.ok(!multi0Ids.includes("today-prev"), "unique index 0 has no prev button");
+  assert.ok(multi0Ids.includes("today-next"), "unique index 0 exposes next button");
+  const thumbs0 = multi0.zones.filter((z) => z.id === "today-thumb");
+  assert.equal(thumbs0.length, 2, "renders only 2 deduplicated thumbnails for 3 draws with 2 duplicates");
+  assert.deepEqual(thumbs0.map((z) => z.roleId), ["athena", "psycheeros"]);
   const texts0 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(texts0.some((t) => t.includes("1/3") && t.includes("同角#1")), "duplicate same-role card labels ordinal #1");
+  assert.ok(texts0.some((t) => t.includes("1/2") && t.includes("×2")), "duplicate card shows 1/2 page and today's ×2 count");
+  assert.ok(texts0.some((t) => t.includes("Lv.3")), "duplicate card keeps cumulative card-level Lv badge");
+  assert.ok(texts0.some((t) => t === "×2"), "duplicate thumbnail shows ×2 count badge");
+  assert.ok(!texts0.some((t) => t.includes("同角")), "omits legacy 同角#N copy");
+  assert.ok(!texts0.some((t) => t.includes("1/3") || t.includes("3/3")), "page count uses deduplicated total (2), not raw 3");
 
   const cardRect = todayCard.rect(vp);
   const cx = cardRect.x + cardRect.w / 2;
   const cy = cardRect.y + cardRect.h / 2;
 
-  // At index 0, swiping right (prev) stays clamped at 0
+  // At unique index 0 (athena), swiping right (prev) stays clamped at athena
   animation.withTime(1100, () => {
     app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] });
     app.onTouchMove({ touches: [{ identifier: 1, clientX: cx + 80, clientY: cy }] });
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: cx + 80, clientY: cy }] });
   });
-  assert.equal(store.state.activeDrawIndex, 0, "swiping right at index 0 stays clamped at 0");
+  assert.equal(store.state.draw.role.id, "athena", "swiping right at unique index 0 stays clamped at athena");
+  assert.equal(todayCard.activeUniqueIndex(deduped, store.state), 0);
 
   // Small horizontal drag (30px) stays in holo/parallax and does NOT switch cards
   animation.withTime(1200, () => {
@@ -411,26 +434,36 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
     app.onTouchMove({ touches: [{ identifier: 2, clientX: cx - 30, clientY: cy }] });
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: cx - 30, clientY: cy }] });
   });
-  assert.equal(store.state.activeDrawIndex, 0, "small horizontal drag does not switch cards");
+  assert.equal(store.state.draw.role.id, "athena", "small horizontal drag does not switch cards");
 
-  // Large left swipe (-80px) switches to index 1 (psycheeros)
+  // Large left swipe (-80px) switches to unique index 1 (psycheeros)
   animation.withTime(1300, () => {
     app.onTouchStart({ touches: [{ identifier: 3, clientX: cx, clientY: cy }] });
     app.onTouchMove({ touches: [{ identifier: 3, clientX: cx - 80, clientY: cy + 4 }] });
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 3, clientX: cx - 80, clientY: cy + 4 }] });
   });
-  assert.equal(store.state.activeDrawIndex, 1, "large left swipe advances to index 1");
-  assert.equal(store.state.draw.role.id, "psycheeros");
+  assert.equal(store.state.draw.role.id, "psycheeros", "large left swipe advances to unique index 1 (psycheeros)");
+  assert.equal(store.state.activeDrawIndex, 1);
+  assert.equal(todayCard.activeUniqueIndex(deduped, store.state), 1);
 
-  // Render index 1 -> tap flips card without switching index
+  // Render index 1 -> verify 2/2, prev enabled, next hidden, no 同角 copy, tap flips without switching
+  ops.length = 0;
   animation.withTime(1400, () => app.render(1400));
+  const texts1 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(texts1.some((t) => t.includes("2/2")), "second unique card displays 2/2");
+  assert.ok(!texts1.some((t) => t.includes("同角")), "second card omits 同角 copy");
+  const multi1 = todayCard.render(vp, store.state);
+  const multi1Ids = multi1.zones.map((z) => z.id);
+  assert.ok(multi1Ids.includes("today-prev"), "unique index 1 exposes prev button");
+  assert.ok(!multi1Ids.includes("today-next"), "unique index 1 has no next button");
+
   animation.withTime(1500, () => {
     app.onTouchStart({ touches: [{ identifier: 4, clientX: cx, clientY: cy }] });
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 4, clientX: cx, clientY: cy }] });
   });
   animation.withTime(1500 + todayCard.TURN_MS, () => app.render(1500 + todayCard.TURN_MS));
   assert.equal(todayCard.snapshot().back, true, "tap flips multi-draw card to back");
-  assert.equal(store.state.activeDrawIndex, 1, "tap flip does not change activeDrawIndex");
+  assert.equal(store.state.draw.role.id, "psycheeros", "tap flip does not change active card");
 
   // Vertical drag scrolls down to reveal task panel without switching cards
   animation.withTime(2100, () => {
@@ -439,9 +472,9 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 5, clientX: cx + 4, clientY: cy - 120 }] });
   });
   assert.ok(store.state.scroll > 0, "vertical drag scrolls down to task panel");
-  assert.equal(store.state.activeDrawIndex, 1, "vertical scroll does not switch card");
+  assert.equal(store.state.draw.role.id, "psycheeros", "vertical scroll does not switch card");
 
-  // Large left swipe advances to index 2 (second athena), resets flip to front and scroll to 0
+  // At last unique card (index 1, psycheeros), swiping left again stays clamped at psycheeros (no 3rd duplicate card!)
   store.state.scroll = 0;
   animation.withTime(2200, () => app.render(2200));
   animation.withTime(2300, () => {
@@ -449,21 +482,55 @@ test("Today multi-card horizontal swipe clamps boundaries, handles duplicate sam
     app.onTouchMove({ touches: [{ identifier: 6, clientX: cx - 90, clientY: cy }] });
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 6, clientX: cx - 90, clientY: cy }] });
   });
-  assert.equal(store.state.activeDrawIndex, 2, "large left swipe advances to index 2 (duplicate athena)");
-  assert.equal(store.state.draw.seed, "m-3");
-  ops.length = 0;
-  animation.withTime(2400, () => app.render(2400));
-  assert.equal(todayCard.snapshot().back, false, "switching cards resets to front");
-  const texts2 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(texts2.some((t) => t.includes("3/3") && t.includes("同角#2")), "duplicate same-role card labels ordinal #2");
+  assert.equal(store.state.draw.role.id, "psycheeros", "swiping left at last unique card stays clamped (only 2 cards in swipe cycle)");
+  assert.equal(todayCard.activeUniqueIndex(deduped, store.state), 1);
 
-  // At last card (index 2), swiping left stays clamped at 2
-  animation.withTime(2500, () => {
+  // Swiping right returns to unique index 0 (athena), resets flip to front
+  animation.withTime(2400, () => {
     app.onTouchStart({ touches: [{ identifier: 7, clientX: cx, clientY: cy }] });
-    app.onTouchMove({ touches: [{ identifier: 7, clientX: cx - 90, clientY: cy }] });
-    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 7, clientX: cx - 90, clientY: cy }] });
+    app.onTouchMove({ touches: [{ identifier: 7, clientX: cx + 90, clientY: cy }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 7, clientX: cx + 90, clientY: cy }] });
   });
-  assert.equal(store.state.activeDrawIndex, 2, "swiping left at last card stays clamped at last index");
+  assert.equal(store.state.draw.role.id, "athena", "swiping right returns to unique index 0 (athena)");
+  assert.equal(store.state.draw.seed, "m-3", "points to latest draw of the merged role");
+  assert.equal(todayCard.activeUniqueIndex(deduped, store.state), 0);
+  animation.withTime(2500, () => app.render(2500));
+  assert.equal(todayCard.snapshot().back, false, "switching cards resets to front");
+
+  // Clicking thumbnails and arrows switches across the 2 deduplicated cards
+  const liveZones0 = todayCard.render(vp, store.state).zones;
+  const thumbPsyche = liveZones0.find((z) => z.id === "today-thumb" && z.roleId === "psycheeros");
+  assert.ok(thumbPsyche, "psycheeros thumbnail zone exists");
+  animation.withTime(2600, () => app.render(2600));
+  app.dispatch(thumbPsyche.rect.x + thumbPsyche.rect.w / 2, thumbPsyche.rect.y + thumbPsyche.rect.h / 2);
+  assert.equal(store.state.draw.role.id, "psycheeros", "clicking 2nd thumbnail selects psycheeros");
+
+  animation.withTime(2700, () => app.render(2700));
+  const prevBtn = todayCard.render(vp, store.state).zones.find((z) => z.id === "today-prev");
+  assert.ok(prevBtn, "prev arrow exists on 2nd unique card");
+  app.dispatch(prevBtn.rect.x + prevBtn.rect.w / 2, prevBtn.rect.y + prevBtn.rect.h / 2);
+  assert.equal(store.state.draw.role.id, "athena", "clicking prev arrow returns to athena");
+
+  // 3. All-duplicate draws (2 draws of same role -> 1 unique card: shows ×2 & Lv.2, no thumbs/arrows, no swipe)
+  const dupA1 = { date: "2026-12-22", seed: "dup-1", role: athena, tasks: [], seq: 1, times: 1, level: 1 };
+  const dupA2 = { date: "2026-12-22", seed: "dup-2", role: athena, tasks: [], seq: 2, times: 2, level: 2 };
+  Object.assign(store.state, {
+    draw: dupA2,
+    drawsToday: [dupA1, dupA2],
+    activeDrawIndex: 1,
+    roleTimes: { athena: 2 },
+    scroll: 0,
+  });
+  ops.length = 0;
+  animation.withTime(2800, () => app.render(2800));
+  const allDupRes = todayCard.render(vp, store.state);
+  const allDupIds = allDupRes.zones.map((z) => z.id);
+  assert.ok(!allDupIds.includes("today-thumb"), "all-duplicate draws render no thumbnail strip");
+  assert.ok(!allDupIds.includes("today-prev") && !allDupIds.includes("today-next"), "all-duplicate draws render no prev/next arrows");
+  const allDupTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(allDupTexts.some((t) => t === "×2"), "all-duplicate single card shows ×2 badge");
+  assert.ok(allDupTexts.some((t) => t.includes("Lv.2")), "all-duplicate single card shows Lv.2 badge");
+  assert.ok(!allDupTexts.some((t) => t.includes("同角") || t.includes("1/2") || t.includes("1/1")), "no 同角 or redundant page indicator");
 
   // Each card maintains independent task checkmark by date + roleId
   assert.equal(todayCard.isTaskDone("2026-12-22", "athena"), false);

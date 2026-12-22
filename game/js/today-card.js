@@ -62,6 +62,57 @@ function setTaskDone(date, roleId, done) {
 function toggleTaskDone(date, roleId) {
   return setTaskDone(date, roleId, !isTaskDone(date, roleId));
 }
+/** 按 roleId 去重当天已抽卡（保首次出现顺序），记录该角色当天抽到次数与最新一次 draw */
+function dedupeDrawsToday(drawsToday) {
+  if (!Array.isArray(drawsToday) || !drawsToday.length) return [];
+  var out = [];
+  var byRole = {};
+  for (var i = 0; i < drawsToday.length; i++) {
+    var d = drawsToday[i];
+    if (!d || !d.role || !d.role.id) continue;
+    var rid = d.role.id;
+    if (Object.prototype.hasOwnProperty.call(byRole, rid)) {
+      var entry = byRole[rid];
+      entry.count++;
+      entry.draw = d;
+      entry.rawIndex = i;
+      entry.rawIndices.push(i);
+    } else {
+      var item = {
+        roleId: rid,
+        draw: d,
+        count: 1,
+        rawIndex: i,
+        firstIndex: i,
+        rawIndices: [i],
+      };
+      byRole[rid] = item;
+      out.push(item);
+    }
+  }
+  return out;
+}
+/** 根据 state.draw / state.activeDrawIndex 解析当前展示卡在去重列表中的索引 */
+function activeUniqueIndex(uniqueList, state) {
+  if (!Array.isArray(uniqueList) || !uniqueList.length) return 0;
+  var curRoleId = state && state.draw && state.draw.role && state.draw.role.id;
+  if (curRoleId) {
+    for (var i = 0; i < uniqueList.length; i++) {
+      if (uniqueList[i].roleId === curRoleId) return i;
+    }
+  }
+  var rawList = state && Array.isArray(state.drawsToday) ? state.drawsToday : null;
+  var rawIdx = state && typeof state.activeDrawIndex === 'number' ? state.activeDrawIndex : -1;
+  if (rawList && rawIdx >= 0 && rawIdx < rawList.length) {
+    var rawRoleId = rawList[rawIdx] && rawList[rawIdx].role && rawList[rawIdx].role.id;
+    if (rawRoleId) {
+      for (var j = 0; j < uniqueList.length; j++) {
+        if (uniqueList[j].roleId === rawRoleId) return j;
+      }
+    }
+  }
+  return Math.max(0, Math.min(uniqueList.length - 1, rawIdx >= 0 ? rawIdx : uniqueList.length - 1));
+}
 var SHADOW_STOPS = [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']];
 var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
 var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
@@ -181,11 +232,15 @@ assets.onLoad(function () {
 });
 
 function sync(state) {
-  var multi = Boolean(state && Array.isArray(state.drawsToday) && state.drawsToday.length > 1);
-  var activePart = multi ? ':' + (typeof state.activeDrawIndex === 'number' ? state.activeDrawIndex : 0) + ':' + ((state.draw && state.draw.seq) || '') : '';
-  var next = state && state.draw && state.draw.role ? state.draw.date + ':' + state.draw.role.id + ':' + (state.draw.seed || '') + activePart : '';
+  var uniqueDraws = showTodayLine ? dedupeDrawsToday(state && state.drawsToday) : [];
+  var activeIdx = uniqueDraws.length ? activeUniqueIndex(uniqueDraws, state) : 0;
+  var activeDraw = (uniqueDraws.length && uniqueDraws[activeIdx] && uniqueDraws[activeIdx].draw) || (state && state.draw) || null;
+  var activeRole = (activeDraw && activeDraw.role) || null;
+  var multi = uniqueDraws.length > 1;
+  var activePart = multi ? ':' + activeIdx : '';
+  var next = activeDraw && activeRole ? activeDraw.date + ':' + activeRole.id + ':' + (activeDraw.seed || '') + activePart : '';
   if (next !== key) {
-    key = next; role = state && state.draw && state.draw.role || null;
+    key = next; role = activeRole;
     yaw = 0; pitch = 0; gesture = null; motion = null; swipeOffsetX = 0; releaseTextures(); ratio = 0;
     deviceTiltActive = false; lastParallaxActive = false;
     parallaxRenderer.release();
@@ -641,15 +696,25 @@ function render(vp,state,opts) {
   holoEnabled=Boolean(holo && options.holoEnabled!==false && !(state.anim && state.anim.kind==='reveal'));
   if(holo) holoCard.update(holo,now,holoEnabled,reducedMotion());
   if (!role) return {zones:[],contentH:layout.contentH(vp)};
-  var roleTimes = cardLevel.timesOf(state, role.id, options.times);
-  var roleLevel = typeof options.level === 'number' && options.level > 0 ? options.level : cardLevel.levelOf(roleTimes);
-  currentLevel = roleLevel || 1;
   var baseRect=options.rect || rect(vp);
   var showTaskArea=Boolean(holo && showTodayLine && !options.rect && options.hint!==false);
+  var uniqueDraws = showTaskArea ? dedupeDrawsToday(state && state.drawsToday) : [];
+  var hasMultiDraws = uniqueDraws.length > 1;
+  var activeIdx = uniqueDraws.length ? activeUniqueIndex(uniqueDraws, state) : 0;
+  var activeItem = uniqueDraws.length ? uniqueDraws[activeIdx] : null;
+  var activeDraw = (activeItem && activeItem.draw) || (state && state.draw) || null;
+  var todayCount = activeItem ? activeItem.count : 1;
+  var roleTimes = cardLevel.timesOf(state, role.id, options.times);
+  if (typeof options.times !== 'number') {
+    if (activeDraw && typeof activeDraw.times === 'number' && activeDraw.times > roleTimes) {
+      roleTimes = activeDraw.times;
+    }
+    if (todayCount > roleTimes) roleTimes = todayCount;
+  }
+  var roleLevel = typeof options.level === 'number' && options.level > 0 ? options.level : cardLevel.levelOf(roleTimes);
+  currentLevel = roleLevel || 1;
   var videoHint=showTodayLine && options.videoHint!==false && role && role.owned!==false
     ? roleLines.videoHintOf(role) : '';
-  var drawsToday = showTaskArea && Array.isArray(state && state.drawsToday) ? state.drawsToday : [];
-  var hasMultiDraws = drawsToday.length > 1;
   var quota = showTaskArea && state && state.quota ? state.quota : null;
   var showResume = Boolean(quota && quota.remaining > 0);
   var showAd = Boolean(quota && quota.adGrants < quota.adMax && (quota.base || 1) + quota.adGrants < (quota.cap || 3));
@@ -765,27 +830,21 @@ function render(vp,state,opts) {
   }
   c.restore();
   // 正面显示累计等级标识（仅当 times >= 1 且正面可见、未关闭提示时，背面不叠任何文字）
-  var activeIdx = hasMultiDraws
-    ? Math.max(0, Math.min(drawsToday.length - 1, typeof state.activeDrawIndex === 'number' ? state.activeDrawIndex : drawsToday.length - 1))
-    : 0;
   if (!back && Math.cos(yaw) > 0.5 && options.hint !== false && roleLevel >= 1) {
     cardLevel.paintBadge(r.x + r.w - 10, r.y + 10, roleLevel, roleTimes, {
       align: 'right',
       showTimes: roleTimes >= 2,
     });
   }
-  if (hasMultiDraws && !back && Math.cos(yaw) > 0.5 && options.hint !== false) {
-    var sameRoleCount = 0;
-    var sameRoleRank = 0;
-    for (var sr = 0; sr < drawsToday.length; sr++) {
-      if (drawsToday[sr] && drawsToday[sr].role && drawsToday[sr].role.id === role.id) {
-        sameRoleCount++;
-        if (sr === activeIdx) sameRoleRank = sameRoleCount;
-      }
+  if (showTaskArea && (hasMultiDraws || todayCount > 1) && !back && Math.cos(yaw) > 0.5 && options.hint !== false) {
+    var ordLabel = '';
+    if (hasMultiDraws && todayCount > 1) {
+      ordLabel = (activeIdx + 1) + '/' + uniqueDraws.length + ' · ×' + todayCount;
+    } else if (hasMultiDraws) {
+      ordLabel = (activeIdx + 1) + '/' + uniqueDraws.length;
+    } else {
+      ordLabel = '×' + todayCount;
     }
-    var ordLabel = sameRoleCount > 1
-      ? '第' + (activeIdx + 1) + '/' + drawsToday.length + '张 · 同角#' + sameRoleRank
-      : '第 ' + (activeIdx + 1) + ' / ' + drawsToday.length + ' 张';
     paintTodayOrdinalBadge(c, r.x + 10, r.y + 10, ordLabel);
   }
   var extraZones=[];
@@ -797,7 +856,7 @@ function render(vp,state,opts) {
       var leftX = Math.max(6, Math.min(layout.PAD - 6, baseRect.x - arrowW - 8));
       var rightX = Math.min(layout.W - arrowW - 6, Math.max(layout.W - layout.PAD - arrowW + 6, baseRect.x + baseRect.w + 8));
       var canPrev = activeIdx > 0;
-      var canNext = activeIdx < drawsToday.length - 1;
+      var canNext = activeIdx < uniqueDraws.length - 1;
       paintSideArrow(c, leftX, arrowY, arrowW, arrowH, '‹', canPrev);
       paintSideArrow(c, rightX, arrowY, arrowW, arrowH, '›', canNext);
       var aHitTop = Math.max(contentTop, arrowY - 6);
@@ -817,7 +876,7 @@ function render(vp,state,opts) {
       if (taskMetrics) {
         var hintY=r.y+r.h+hintOffset;
         var frontHint = hasMultiDraws
-          ? (activeIdx + 1) + '/' + drawsToday.length + ' · 左右滑切卡 · 按住看反光 · 点一下翻面'
+          ? (activeIdx + 1) + '/' + uniqueDraws.length + ' · 左右滑切卡 · 按住看反光 · 点一下翻面'
           : '按住划划看反光 · 点一下翻面';
         draw.text(back ? '点一下翻回正面' : frontHint, layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
         if (videoHint) {
@@ -826,16 +885,19 @@ function render(vp,state,opts) {
         var cursorY = hintY + videoGap;
         if (hasMultiDraws) {
           var tw = 34, th = 50, tgap = 10;
-          var totalW = drawsToday.length * tw + (drawsToday.length - 1) * tgap;
+          var totalW = uniqueDraws.length * tw + (uniqueDraws.length - 1) * tgap;
           var startX = (layout.W - totalW) / 2;
           var ty = cursorY + stripGap;
-          for (var di = 0; di < drawsToday.length; di++) {
-            var itemDraw = drawsToday[di];
+          for (var di = 0; di < uniqueDraws.length; di++) {
+            var item = uniqueDraws[di];
+            var itemDraw = item && item.draw;
             if (!itemDraw || !itemDraw.role) continue;
             var tx = startX + di * (tw + tgap);
             var isSelected = di === activeIdx;
-            var itemTimes = cardLevel.timesOf(state, itemDraw.role.id, itemDraw.times);
-            var itemLv = itemDraw.level || cardLevel.levelOf(itemTimes);
+            var itemTimes = cardLevel.timesOf(state, itemDraw.role.id);
+            if (typeof itemDraw.times === 'number' && itemDraw.times > itemTimes) itemTimes = itemDraw.times;
+            if (item.count > itemTimes) itemTimes = item.count;
+            var itemLv = Math.max(itemDraw.level || 0, cardLevel.levelOf(itemTimes));
             cardface.paint(tx, ty, tw, th, 6, itemDraw.role, {
               border: isSelected ? theme.gold : 'rgba(230,218,187,.35)',
               borderWidth: isSelected ? 1.8 : 0.8,
@@ -843,11 +905,22 @@ function render(vp,state,opts) {
             if (itemLv >= 2) {
               cardLevel.paintBorder(tx, ty, tw, th, 6, itemLv, { lineWidth: 1.5, sparkles: false, sheen: false });
             }
-            // 缩略图左上角标出序号，重复角色也能一眼区分第几张
-            draw.roundRect(tx + 2, ty + 2, 12, 11, 3);
-            c.fillStyle = isSelected ? 'rgba(0,122,255,0.88)' : 'rgba(18,22,30,0.68)';
-            c.fill();
-            draw.text(String(di + 1), tx + 8, ty + 10.2, { size: 7.5, weight: '600', color: '#ffffff', align: 'center' });
+            if (item.count > 1) {
+              var countLabel = '×' + item.count;
+              var bw = countLabel.length >= 3 ? 20 : 16;
+              var bh = 11;
+              var bx = tx + tw - bw - 2;
+              var by = ty + 2;
+              draw.roundRect(bx, by, bw, bh, 3.5);
+              c.fillStyle = isSelected ? 'rgba(218,178,92,0.94)' : 'rgba(18,22,30,0.78)';
+              c.fill();
+              draw.text(countLabel, bx + bw / 2, by + 8.2, {
+                size: 7.5,
+                weight: '700',
+                color: isSelected ? '#2a1e0a' : '#ffffff',
+                align: 'center',
+              });
+            }
             if (isSelected) {
               draw.strokeRoundRect(tx - 2.5, ty - 2.5, tw + 5, th + 5, 8, theme.gold, 1.6);
             }
@@ -857,6 +930,8 @@ function render(vp,state,opts) {
               extraZones.push({
                 id: 'today-thumb',
                 index: di,
+                rawIndex: item.rawIndex,
+                roleId: item.roleId,
                 rect: { x: tx - 3, y: tHitTop, w: tw + 6, h: tHitBot - tHitTop },
                 radius: 6,
               });
@@ -897,7 +972,7 @@ function render(vp,state,opts) {
         }
         var panelY=basePanelY-scroll;
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
-          var taskDate=(state && state.draw && state.draw.date) || (state && state.date) || '';
+          var taskDate=(activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
           var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);
           paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, done);
           var hitTop=Math.max(contentTop, panelY);
@@ -946,3 +1021,5 @@ module.exports.taskDoneKey=taskDoneKey;
 module.exports.isTaskDone=isTaskDone;
 module.exports.setTaskDone=setTaskDone;
 module.exports.toggleTaskDone=toggleTaskDone;
+module.exports.dedupeDrawsToday=dedupeDrawsToday;
+module.exports.activeUniqueIndex=activeUniqueIndex;
