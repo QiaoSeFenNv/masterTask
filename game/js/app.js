@@ -375,6 +375,10 @@ function todayCanSwipe(st) {
   return Boolean(todayCardActive(st) && Array.isArray(st.drawsToday) && st.drawsToday.length > 1);
 }
 
+function calendarCanSwipe(st) {
+  return Boolean(st && st.tab === "calendar" && calendarCard.interactive() && calendarCard.snapshot().count > 1);
+}
+
 function todaySwipeVisualOffset(st, dx) {
   var list = (st && Array.isArray(st.drawsToday)) ? st.drawsToday : [];
   if (list.length <= 1) return 0;
@@ -553,6 +557,7 @@ function onTouchStart(e) {
     moved: false,
     turned: false,
     todaySwipe: false,
+    calendarSwipe: false,
     flipPack: flipPack,
     flipping: false,
     longPressed: false,
@@ -672,6 +677,16 @@ function onTouchMove(e) {
         drag.moved = true;
       }
     }
+    // 日历详情多张：小位移留在卡面看反光视差，大位移横向划动切换上一张/下一张
+    if (drag.card === calendarCard && calendarCanSwipe(store.state)) {
+      var cAbsX = Math.abs(dx), cAbsY = Math.abs(dy);
+      if (cAbsX >= TODAY_SWIPE_COMMIT_PX && cAbsX > cAbsY * 1.35) {
+        drag.card.end(true);
+        drag.card = null;
+        drag.calendarSwipe = true;
+        drag.moved = true;
+      }
+    }
     if (drag.card) {
       if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
       if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
@@ -688,6 +703,12 @@ function onTouchMove(e) {
     if (typeof todayCard.setSwipeOffset === "function") {
       todayCard.setSwipeOffset(todaySwipeVisualOffset(store.state, dx));
     }
+    requestFrame();
+    return;
+  }
+  if (drag.calendarSwipe || (calendarCanSwipe(store.state) && !(e && e.scrollOnly) && Math.abs(dx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(dx) > Math.abs(dy) * 1.35)) {
+    drag.calendarSwipe = true;
+    drag.moved = true;
     requestFrame();
     return;
   }
@@ -800,9 +821,11 @@ function onTouchEnd(e) {
     var wasFlippingCancel = drag.flipping;
     var wasRevealCancel = drag.revealParallax;
     var wasTodaySwipeCancel = drag.todaySwipe;
+    var wasCalendarSwipeCancel = drag.calendarSwipe;
     if (drag.card) { drag.card.end(true); requestFrame(); }
     drag = null;
     if (wasTodaySwipeCancel && typeof todayCard.clearSwipeOffset === "function") { todayCard.clearSwipeOffset(); requestFrame(); }
+    if (wasCalendarSwipeCancel) { requestFrame(); }
     if (wasRevealCancel && packview.revealParallax) { packview.revealParallax.end(); requestFrame(); }
     if (wasFlippingCancel) { store.endFlipDrag(); requestFrame(); }
     if (wasTearing) { store.releaseTear(); requestFrame(); }
@@ -820,12 +843,21 @@ function onTouchEnd(e) {
   var wasFlipping = drag.flipping;
   var wasRevealParallax = drag.revealParallax;
   var wasTodaySwipe = drag.todaySwipe;
+  var wasCalendarSwipe = drag.calendarSwipe;
   drag = null;
   if (wasTodaySwipe) {
     if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
     if (todayCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
       if (totalDx < 0) store.nextTodayDraw();
       else store.prevTodayDraw();
+    }
+    requestFrame();
+    return;
+  }
+  if (wasCalendarSwipe) {
+    if (calendarCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
+      if (totalDx < 0) calendarCard.next();
+      else calendarCard.prev();
     }
     requestFrame();
     return;
@@ -916,7 +948,6 @@ function dispatch(x, y) {
   if (z.id === "calendar-card") { calendarCard.flip(); requestFrame(); return; }
   if (z.id === "calendar-card-prev") { calendarCard.prev(); requestFrame(); return; }
   if (z.id === "calendar-card-next") { calendarCard.next(); requestFrame(); return; }
-  if (z.id === "calendar-card-item") { calendarCard.select(z.index); requestFrame(); return; }
   if (z.id === "calendar-card-close" || z.id === "calendar-card-dismiss") {
     calendarCard.close(env.viewport()); requestFrame(); return;
   }

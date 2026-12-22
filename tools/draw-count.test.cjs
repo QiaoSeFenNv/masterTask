@@ -440,10 +440,13 @@ test('Calendar groups multi-draws per day, caps stacked thumbnails at 3 with +N 
   assert.equal(calendarCard.snapshot().activeIndex, 0);
   assert.equal(calendarCard.snapshot().roleId, 'athena');
 
+  const opsBeforeCard = ops.length;
   const cardZones = animation.withTime(1300, () => calendarCard.render(vp));
-  assert.equal(cardZones.filter(z => z.id === 'calendar-card-item').length, 4);
+  assert.equal(cardZones.filter(z => z.id === 'calendar-card-item').length, 0);
   assert.ok(cardZones.some(z => z.id === 'calendar-card-next'));
   assert.ok(cardZones.some(z => z.id === 'calendar-card-prev'));
+  const cardTexts = ops.slice(opsBeforeCard).filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(!cardTexts.some(t => t.includes('划着转转')), 'calendar lightbox omits rotate/flip hint text');
 
   calendarCard.next();
   assert.equal(calendarCard.snapshot().activeIndex, 1);
@@ -455,6 +458,64 @@ test('Calendar groups multi-draws per day, caps stacked thumbnails at 3 with +N 
   calendarCard.select(3);
   assert.equal(calendarCard.snapshot().activeIndex, 3);
   assert.equal(calendarCard.snapshot().back, false, 'switching card resets to front');
+
+  // Swipe gestures on multi-card calendar lightbox (left->next, right->prev, small drag/cancel no-op)
+  const app = require('../game/js/app.js');
+  const prevTab = store.state.tab;
+  const prevCal = store.state.calendar;
+  store.state.tab = 'calendar';
+  store.state.calendar = { year: 2026, month: 12, cells, streak: 1, loading: false, error: '' };
+  calendarCard.select(0);
+  app.render(2000);
+  const cardRect = calendarCard.rect(vp);
+  const cx = cardRect.x + cardRect.w / 2;
+  const cy = cardRect.y + cardRect.h / 2;
+  const touchEv = (x, y) => ({ touches: [{ identifier: 1, clientX: x, clientY: y }], changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
+
+  // Small drag stays on current card (left for holo/parallax)
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx - 28, cy));
+  app.onTouchEnd(touchEv(cx - 28, cy));
+  assert.equal(calendarCard.snapshot().activeIndex, 0, 'small drag does not switch card');
+
+  // Left swipe >= 56px advances to next card
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx - 80, cy + 4));
+  app.onTouchEnd(touchEv(cx - 80, cy + 4));
+  assert.equal(calendarCard.snapshot().activeIndex, 1, 'left swipe switches to next card');
+
+  // Right swipe >= 56px goes to previous card (and wraps around)
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx + 80, cy - 4));
+  app.onTouchEnd(touchEv(cx + 80, cy - 4));
+  assert.equal(calendarCard.snapshot().activeIndex, 0, 'right swipe switches to prev card');
+
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx + 80, cy));
+  app.onTouchEnd(touchEv(cx + 80, cy));
+  assert.equal(calendarCard.snapshot().activeIndex, 3, 'right swipe wraps to last card');
+
+  // Touch cancel clears calendarSwipe without switching
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx - 90, cy));
+  app.onTouchEnd(Object.assign({}, touchEv(cx - 90, cy), { canceled: true }));
+  assert.equal(calendarCard.snapshot().activeIndex, 3, 'canceled swipe does not switch card');
+
+  // Single-card day also omits hint text and does not trigger swipe
+  calendarCard.release();
+  const zone22 = calRes.zones.find(z => z.id === 'day' && z.date === '2026-12-22');
+  animation.withTime(2100, () => calendarCard.open(zone22, vp));
+  const opsBeforeSingle = ops.length;
+  app.render(2400);
+  const singleTexts = ops.slice(opsBeforeSingle).filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(!singleTexts.some(t => t.includes('划着转转')), 'single-card calendar lightbox omits rotate/flip hint text');
+  app.onTouchStart(touchEv(cx, cy));
+  app.onTouchMove(touchEv(cx - 90, cy));
+  app.onTouchEnd(touchEv(cx - 90, cy));
+  assert.equal(calendarCard.snapshot().activeIndex, 0);
+
+  store.state.tab = prevTab;
+  store.state.calendar = prevCal;
   calendarCard.release();
 });
 

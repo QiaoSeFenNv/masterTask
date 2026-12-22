@@ -3,7 +3,6 @@ var draw=require('./draw.js');
 var layout=require('./layout.js');
 var theme=require('./theme.js');
 var animation=require('./animation.js');
-var cardface=require('./cardface.js');
 var cardLevel=require('./card-level.js');
 var roles=require('../data/roles.js').roles;
 var viewer=require('./today-card.js').create();
@@ -62,14 +61,7 @@ function reduced() {
 }
 function blend(a,b,p) {return {x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p,w:a.w+(b.w-a.w)*p,h:a.h+(b.h-a.h)*p};}
 function cardTargetRect(vp) {
-  var base=viewer.rect(vp);
-  if(items.length<=1) return base;
-  // 多卡日为底部缩略图条留出 64px，保持 2:3 居中不挤出导航栏
-  var ch=layout.contentH(vp);
-  var h=Math.max(140,Math.min(base.h,ch-136));
-  var w=h*2/3;
-  var y=layout.contentTop(vp)+Math.max(6,(ch-h-96)/2);
-  return {x:(layout.W-w)/2,y:y,w:w,h:h};
+  return viewer.rect(vp);
 }
 function sample(vp) {
   if(!item) return null;
@@ -179,7 +171,6 @@ function render(vp) {
   var extraZones=[];
   if(!closing) {
     c.save();c.globalAlpha*=pose.opacity;
-    var r=cardTargetRect(vp);
     var vSnap=viewer.snapshot();
     if(!vSnap.back && curLevel>=1) {
       cardLevel.paintBadge(pose.rect.x+pose.rect.w-10,pose.rect.y+10,curLevel,curTimes,{
@@ -187,9 +178,8 @@ function render(vp) {
         showTimes:curTimes>=2,
       });
     }
-    var hintY=r.y+r.h+(items.length>1?24:48);
-    draw.text('划着转转 · 点一下翻面',layout.W/2,hintY,{size:12,color:theme.bodyBright,align:'center'});
     if(items.length>1) {
+      var r=cardTargetRect(vp);
       // 左右快速切换箭头
       var arrowY=r.y+r.h/2-20;
       var prevRect={x:Math.max(4,r.x-42),y:arrowY,w:36,h:40};
@@ -198,24 +188,6 @@ function render(vp) {
       draw.text('›',nextRect.x+18,nextRect.y+28,{size:28,color:theme.bodyBright,align:'center'});
       extraZones.push({id:'calendar-card-prev',rect:prevRect});
       extraZones.push({id:'calendar-card-next',rect:nextRect});
-      // 底部当天多张卡缩略图条
-      var tw=34,th=50,gap=10;
-      var totalW=items.length*tw+(items.length-1)*gap;
-      var startX=(layout.W-totalW)/2;
-      var ty=Math.min(bottom-th-10,hintY+14);
-      for(var ti=0;ti<items.length;ti++) {
-        var it=items[ti].draw;
-        var tx=startX+ti*(tw+gap);
-        var isSel=ti===activeIndex;
-        var itLv=it.level || cardLevel.levelOf(it.times || 0);
-        cardface.paint(tx,ty,tw,th,6,it.role,{
-          border:isSel?theme.gold:'rgba(230,218,187,.35)',
-          borderWidth:isSel?1.8:.8,
-        });
-        if(itLv>=2) cardLevel.paintBorder(tx,ty,tw,th,6,itLv,{lineWidth:1.5,sparkles:false,sheen:false});
-        if(isSel) draw.strokeRoundRect(tx-2.5,ty-2.5,tw+5,th+5,8,theme.gold,1.6);
-        extraZones.push({id:'calendar-card-item',index:ti,rect:{x:tx-3,y:ty-3,w:tw+6,h:th+6},radius:6});
-      }
     }
     c.restore();
   }
