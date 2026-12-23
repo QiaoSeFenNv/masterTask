@@ -426,6 +426,37 @@ function isViewerOpen() {
   return Boolean(view.cardViewer && typeof view.cardViewer.isOpen === "function" && view.cardViewer.isOpen());
 }
 
+function syncViewerSelectionToStore() {
+  if (!isViewerOpen()) return;
+  var active = typeof view.cardViewer.activeCard === "function" ? view.cardViewer.activeCard() : null;
+  var st = store.state;
+  if (!active || !active.id || !st || !st.selected) return;
+  if (st.selected.id === active.id) return;
+  var originId = typeof view.cardViewer.originId === "function" ? view.cardViewer.originId() : "";
+  var originScroll = typeof view.cardViewer.originScroll === "function" ? view.cardViewer.originScroll() : 0;
+  st.selected = active;
+  st.sheetScroll = active.id === originId ? originScroll : 0;
+  st.sheetScrollMax = 0;
+  st.sheetAutoScrollTo = "";
+  store.emit();
+}
+
+function stepViewerCard(delta) {
+  if (!isViewerOpen()) return false;
+  var ok = (Number(delta) || 0) < 0 ? view.cardViewer.prev() : view.cardViewer.next();
+  if (!ok) return false;
+  syncViewerSelectionToStore();
+  requestFrame();
+  return true;
+}
+
+function closeViewer() {
+  if (!isViewerOpen()) return false;
+  view.cardViewer.close();
+  requestFrame();
+  return true;
+}
+
 function cardController(st) {
   if (roleVideo.isActive()) return null;
   if (isViewerOpen()) return null;
@@ -572,40 +603,24 @@ function onTouchStart(e) {
   if (roleVideo.chargeSnapshot().phase === "bursting") return;
   if (drag && drag.longPressed) drag = null;
   if (isViewerOpen()) {
+    if (e && e.scrollOnly) return;
+    if (drag && drag.viewer) return;
     var vt = firstTouch(e);
     if (!vt) return;
     sfx.unlock();
     var vp0 = toDesign(vt);
-    if (e && e.scrollOnly) {
-      drag = { viewerWheel: true, startX: vp0.x, startY: vp0.y, lastY: vp0.y };
-      return;
-    }
-    // 面板内双指捏合：自己处理第二指，不被单指逻辑吞掉
-    if (e && e.touches && e.touches.length >= 2) {
-      var pt0 = toDesign(e.touches[0]);
-      var pt1 = toDesign(e.touches[1]);
-      drag = {
-        viewer: true,
-        mode: "pinch",
-        ids: [e.touches[0].identifier, e.touches[1].identifier],
-        moved: true,
-      };
-      view.cardViewer.beginPinch(pt0, pt1);
-      requestFrame();
-      return;
-    }
-    if (drag && drag.viewer) return;
     var vZone = topZoneAt(vp0.x, vp0.y);
     if (vZone && vZone.id === "viewer-card") {
       drag = {
         viewer: true,
-        mode: "single",
+        mode: "card",
         primaryId: vt.identifier,
         startX: vp0.x,
         startY: vp0.y,
         lastX: vp0.x,
         lastY: vp0.y,
         moved: false,
+        swiping: false,
       };
       view.cardViewer.begin(vp0.x, vp0.y);
       requestFrame();
@@ -620,6 +635,8 @@ function onTouchStart(e) {
       lastX: vp0.x,
       lastY: vp0.y,
       moved: false,
+      swiping: false,
+      canSwipe: Boolean(vZone && vZone.id === "viewer-backdrop"),
     };
     return;
   }
@@ -731,34 +748,10 @@ function onMouseLeave() {
 function onTouchMove(e) {
   if (!drag || drag.dismissVideo) return;
   if (drag.longPressed) return;
-  if (drag.viewerWheel) {
-    if (!isViewerOpen()) { drag = null; return; }
-    var wt = firstTouch(e);
-    if (!wt) return;
-    var wp = toDesign(wt);
-    var wStepY = wp.y - drag.lastY;
-    drag.lastY = wp.y;
-    if (wStepY !== 0) {
-      view.cardViewer.zoomBy(Math.pow(1.004, wStepY), env.viewport());
-      requestFrame();
-    }
-    return;
-  }
   if (drag.viewer) {
     if (!isViewerOpen()) {
       view.cardViewer.cancel();
       drag = null;
-      return;
-    }
-    if (drag.mode === "pinch") {
-      var list = e && e.touches;
-      if (!list || list.length < 2) return;
-      var t0 = findTouchById(list, drag.ids[0]) || list[0];
-      var t1 = findTouchById(list, drag.ids[1]) || (list[0] === t0 ? list[1] : list[0]);
-      if (t0 && t1 && t0 !== t1) {
-        view.cardViewer.movePinch(toDesign(t0), toDesign(t1), env.viewport());
-        requestFrame();
-      }
       return;
     }
     var vt = (drag.primaryId != null && e && e.touches) ? findTouchById(e.touches, drag.primaryId) : firstTouch(e);
@@ -768,9 +761,31 @@ function onTouchMove(e) {
     var vdy = vp.y - drag.startY;
     drag.lastX = vp.x;
     drag.lastY = vp.y;
-    if (drag.mode === "single") {
+    var canSwitch = view.cardViewer.snapshot().count > 1;
+    if (drag.mode === "card") {
+      if (drag.swiping) {
+        view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
+        requestFrame();
+        return;
+      }
+      // 小位移留在卡面看反光/2.5D视差，大位移横向划动切换上一张/下一张
+      if (canSwitch && Math.abs(vdx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(vdx) > Math.abs(vdy) * 1.35) {
+        view.cardViewer.end(true, false);
+        drag.swiping = true;
+        drag.moved = true;
+        view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
+        requestFrame();
+        return;
+      }
       if (Math.abs(vdx) > 5 || Math.abs(vdy) > 5) drag.moved = true;
-      view.cardViewer.move(vp.x, vp.y, env.viewport());
+      view.cardViewer.move(vp.x, vp.y);
+      requestFrame();
+      return;
+    }
+    if (drag.swiping || (drag.canSwipe && canSwitch && Math.abs(vdx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(vdx) > Math.abs(vdy) * 1.35)) {
+      drag.swiping = true;
+      drag.moved = true;
+      view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
       requestFrame();
       return;
     }
@@ -935,13 +950,10 @@ function onTouchEnd(e) {
     requestFrame();
     return;
   }
-  if (drag.viewerWheel) {
-    drag = null;
-    return;
-  }
   if (drag.viewer) {
     if (e && e.canceled) {
-      view.cardViewer.end(true);
+      view.cardViewer.clearSwipeOffset();
+      view.cardViewer.end(true, false);
       drag = null;
       requestFrame();
       return;
@@ -951,47 +963,29 @@ function onTouchEnd(e) {
       drag = null;
       return;
     }
-    if (drag.mode === "pinch") {
-      var rem = e && e.touches ? e.touches : [];
-      if (rem.length >= 2) {
-        if (findTouchById(rem, drag.ids[0]) && findTouchById(rem, drag.ids[1])) return;
-        drag.ids = [rem[0].identifier, rem[1].identifier];
-        view.cardViewer.beginPinch(toDesign(rem[0]), toDesign(rem[1]));
-        requestFrame();
-        return;
-      }
-      view.cardViewer.endPinch();
-      if (rem.length === 1) {
-        var rp = toDesign(rem[0]);
-        drag = {
-          viewer: true,
-          mode: "single",
-          primaryId: rem[0].identifier,
-          startX: rp.x,
-          startY: rp.y,
-          lastX: rp.x,
-          lastY: rp.y,
-          moved: true,
-        };
-        view.cardViewer.begin(rp.x, rp.y, true);
-        requestFrame();
-        return;
-      }
-      drag = null;
-      requestFrame();
-      return;
-    }
     if (drag.primaryId != null && e && e.changedTouches && !findTouchById(e.changedTouches, drag.primaryId)) return;
-    if (drag.mode === "single") {
-      view.cardViewer.end(false);
-      drag = null;
-      requestFrame();
-      return;
-    }
     var vtEnd = findTouchById(e && e.changedTouches, drag.primaryId) || firstTouch(e);
     var vPoint = vtEnd ? toDesign(vtEnd) : { x: drag.lastX, y: drag.lastY };
+    var vTotalDx = vPoint.x - drag.startX;
+    var vTotalDy = vPoint.y - drag.startY;
+    var vWasSwiping = drag.swiping;
+    var vWasMode = drag.mode;
     var vWasDrag = drag.moved;
     drag = null;
+    if (vWasSwiping) {
+      view.cardViewer.clearSwipeOffset();
+      if (Math.abs(vTotalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(vTotalDx) > Math.abs(vTotalDy) * 1.15) {
+        if (vTotalDx < 0) stepViewerCard(1);
+        else stepViewerCard(-1);
+      }
+      requestFrame();
+      return;
+    }
+    if (vWasMode === "card") {
+      view.cardViewer.end(false, !vWasDrag);
+      requestFrame();
+      return;
+    }
     if (!vWasDrag) dispatch(vPoint.x, vPoint.y);
     return;
   }
@@ -1204,30 +1198,24 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "viewer-close" || z.id === "viewer-backdrop") {
-    if (view.cardViewer) view.cardViewer.close();
-    requestFrame();
+    closeViewer();
     return;
   }
-  if (z.id === "viewer-flip") {
+  if (z.id === "viewer-prev") {
+    stepViewerCard(-1);
+    return;
+  }
+  if (z.id === "viewer-next") {
+    stepViewerCard(1);
+    return;
+  }
+  if (z.id === "viewer-card") {
     if (view.cardViewer) view.cardViewer.flip();
     requestFrame();
     return;
   }
-  if (z.id === "viewer-zoom-in") {
-    if (view.cardViewer) view.cardViewer.zoomIn(env.viewport());
-    requestFrame();
-    return;
-  }
-  if (z.id === "viewer-zoom-out") {
-    if (view.cardViewer) view.cardViewer.zoomOut(env.viewport());
-    requestFrame();
-    return;
-  }
-  if (z.id === "viewer-card") {
-    return;
-  }
   if (z.id === "sheet-card" && st.selected && st.selected.id && view.cardViewer && !isViewerOpen()) {
-    view.cardViewer.open();
+    view.cardViewer.open(st);
     requestFrame();
     return;
   }
@@ -1317,9 +1305,9 @@ function start() {
     var prevId = prevSelectedId;
     prevStage = curStage;
     prevSelectedId = curSelectedId;
-    if (curSelectedId !== prevId && isViewerOpen()) {
+    if (curSelectedId !== prevId && isViewerOpen() && curSelectedId !== view.cardViewer.activeId()) {
       view.cardViewer.close();
-      if (drag && (drag.viewer || drag.viewerWheel)) drag = null;
+      if (drag && drag.viewer) drag = null;
     }
     if (prevS === "reveal" && !curStage && st.tab === "today" && st.draw && st.draw.role) {
       var unlockHint = roleVideo.consumeFirstUnlockHint(st.draw.role);
@@ -1342,6 +1330,8 @@ function start() {
     resize: resize,
     selectTodayCard: selectTodayCard,
     stepTodayCard: stepTodayCard,
+    stepViewerCard: stepViewerCard,
+    closeViewer: closeViewer,
   };
 }
 
@@ -1353,6 +1343,8 @@ module.exports = {
   dispatch: dispatch,
   selectTodayCard: selectTodayCard,
   stepTodayCard: stepTodayCard,
+  stepViewerCard: stepViewerCard,
+  closeViewer: closeViewer,
   onTouchStart: onTouchStart,
   onTouchMove: onTouchMove,
   onTouchEnd: onTouchEnd,

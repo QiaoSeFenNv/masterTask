@@ -48,13 +48,18 @@ function updateHint() {
     ? todayCard.dedupeDrawsToday(state.drawsToday)
     : (Array.isArray(state.drawsToday) ? state.drawsToday : []);
   const multiToday = uniqueToday.length > 1;
-  const sheetHint = state.selected && state.selected.id
-    ? (state.selected.isHidden
-      ? (state.selected.activated ? '天使之吻 · 占位（已激活） · 向下滑看故事' : '隐藏卡未激活 · 向下滑看章节进度')
-      : (state.selected.owned === false
-        ? '未拥有 · 向下滑查看章节标题'
-        : '按住划划看反光 · 点一下翻面' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : '')))
-    : '向上滑看图鉴，点开角色查看卡背与故事';
+  const renderView = requireGame('js/render.js');
+  const viewerOpen = Boolean(renderView.cardViewer && renderView.cardViewer.isOpen());
+  const viewerCount = viewerOpen ? (renderView.cardViewer.snapshot().count || 1) : 0;
+  const sheetHint = viewerOpen
+    ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
+    : (state.selected && state.selected.id
+      ? (state.selected.isHidden
+        ? (state.selected.activated ? '天使之吻 · 占位（已激活） · 点一下大图欣赏 · 向下滑看故事' : '隐藏卡未激活 · 向下滑看章节进度')
+        : (state.selected.owned === false
+          ? '未拥有 · 向下滑查看章节标题'
+          : '划着看反光 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : '')))
+      : '向上滑看图鉴，点开角色查看卡背与故事');
   const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
   status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
     (state.tab === 'collection'
@@ -75,9 +80,26 @@ window.addEventListener('keydown', event => {
 });
 canvas.addEventListener('keydown',event=>{
   const state=game.store.state;
-  if(event.key==='Escape' && state.selected) {
+  const renderView=requireGame('js/render.js');
+  const viewerOpen=Boolean(renderView.cardViewer && renderView.cardViewer.isOpen());
+  if(event.key==='Escape' && viewerOpen) {
+    event.preventDefault();
+    if (typeof game.closeViewer === 'function') game.closeViewer();
+    else renderView.cardViewer.close();
+    updateHint();
+  } else if(event.key==='Escape' && state.selected) {
     event.preventDefault();
     game.store.closeSelected();
+  } else if(event.key==='ArrowLeft' && viewerOpen) {
+    event.preventDefault();
+    if (typeof game.stepViewerCard === 'function') game.stepViewerCard(-1);
+  } else if(event.key==='ArrowRight' && viewerOpen) {
+    event.preventDefault();
+    if (typeof game.stepViewerCard === 'function') game.stepViewerCard(1);
+  } else if((event.key==='Enter' || event.key===' ') && viewerOpen) {
+    event.preventDefault();
+    const vr=renderView.cardViewer.rect(env.viewport());
+    if (vr) game.dispatch(vr.x+vr.w/2, vr.y+vr.h/2);
   } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && requireGame('js/today-card.js').dedupeDrawsToday(state.drawsToday).length > 1) {
     event.preventDefault();
     if (typeof game.stepTodayCard === 'function') game.stepTodayCard(-1);
