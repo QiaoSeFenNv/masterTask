@@ -110,19 +110,6 @@ function parseStoryMarkdown(rawText) {
     title,
     subtitleEn,
     subtitleZh,
-    hiddenCard: {
-      id: "angel-kiss",
-      packId: "greek",
-      name: "天使之吻",
-      placeholderName: "天使之吻 · 占位",
-      // 本轮占位复用普绪克立绘，不生成新图；未来替换为专属 2.5D 卡面资源
-      placeholderRoleId: "psycheeros",
-      parallax25d: true,
-      isHidden: true,
-      inPool: false,
-      tagline: "灵魂与爱相认的瞬间。",
-      intro: "集齐全部章节插画后激活的希腊主题隐藏卡，当前为占位预览，后续接入 2.5D 专属卡面。",
-    },
     stats: {
       mainChapterCount: mainChapters.length,
       epilogueCount: epilogues.length,

@@ -313,8 +313,8 @@ test('Sheet tap opens fullscreen card viewer without flipping; tapping card face
   assert.equal(view.sheetHolo.snapshot().back, false, 'tap on sheet card does not flip');
   assert.equal(view.sheetHolo.snapshot().flipping, false);
   assert.deepEqual(viewerZones.map(z => z.id), [
-    'viewer-backdrop', 'viewer-card', 'viewer-close',
-  ], 'single owned card exposes backdrop, card, and close zones only (no zoom/arrows)');
+    'viewer-backdrop', 'viewer-card', 'viewer-tier', 'viewer-tier', 'viewer-tier', 'viewer-close',
+  ], 'single owned card exposes backdrop, card, 3 tier selector buttons, and close zones only (no zoom/arrows)');
   assert.ok(!viewerZones.some(z => z.id === 'sheet-close' || z.id === 'sheet-card'), 'viewer owns hit zones exclusively');
   assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('第 1 / 1 张')), 'viewer shows header with N/M count');
   assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('点一下翻面')), 'viewer shows tap-to-flip hint');
@@ -407,7 +407,7 @@ test('Changing the selected role externally or closing detail resets viewer and 
   assert.equal(view.sheetHolo.snapshot().back, false, 'new role starts on the front');
 });
 
-test('Locked role and unactivated hidden card taps never open card viewer', () => {
+test('Locked role taps never open card viewer', () => {
   const {view} = setup();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
@@ -416,14 +416,9 @@ test('Locked role and unactivated hidden card taps never open card viewer', () =
   const lockedRole = {...roles.find(r => r.id === 'athena'), owned: false, times: 0};
   const zones = animation.withTime(1000, () => view.renderSheet(vp, {selected: lockedRole}));
   assert.ok(zones.some(z => z.id === 'sheet-card'));
+  assert.ok(!zones.some(z => z.id === 'sheet-tier'), 'locked role exposes no tier selector');
   assert.equal(view.sheetHolo.begin(cx, cy), false, 'locked role rejects holo capture');
   assert.equal(view.cardViewer.open(), false, 'locked role cannot open card viewer');
-  assert.equal(view.cardViewer.isOpen(), false);
-
-  const lockedHidden = {id: 'hidden-angel-kiss', name: '天使之吻', isHidden: true, activated: false, owned: false, progressText: '0/12'};
-  animation.withTime(1100, () => view.renderSheet(vp, {selected: lockedHidden}));
-  assert.equal(view.sheetHolo.begin(cx, cy), false);
-  assert.equal(view.cardViewer.open(), false, 'unactivated hidden card cannot open card viewer');
   assert.equal(view.cardViewer.isOpen(), false);
 });
 
@@ -469,17 +464,19 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
   const session = app.start();
   await new Promise(resolve => setTimeout(resolve, 20));
 
-  // Verify short/tall viewport layout preserves 2:3 ratio without overlapping close button, arrows, or hint.
+  // Verify short/tall viewport layout preserves 2:3 ratio without overlapping close button, arrows, tier selector, or hint.
   for (const h of [540, 667, 812]) {
     const vl = view.cardViewer.layout({width: 375, height: h, safeTop: h === 812 ? 44 : 0, safeBottom: h === 812 ? 34 : 0});
     assert.ok(Math.abs(vl.card.w / vl.card.h - 2 / 3) < 1e-6, `2:3 ratio at height ${h}`);
     assert.ok(vl.card.y > vl.close.y + vl.close.h, `card below close button at height ${h}`);
-    assert.ok(vl.card.y + vl.card.h < vl.hintY, `card above bottom hint at height ${h}`);
+    assert.ok(Array.isArray(vl.tierSelector) && vl.tierSelector.length === 3, `3 tier selector slots at height ${h}`);
+    assert.ok(vl.card.y + vl.card.h < vl.tierSelector[0].y, `card above tier selector at height ${h}`);
+    assert.ok(vl.tierSelector[0].y + vl.tierSelector[0].h < vl.hintY, `tier selector above bottom hint at height ${h}`);
     assert.ok(vl.prev.x + vl.prev.w <= vl.card.x, `left arrow does not overlap card at height ${h}`);
     assert.ok(vl.next.x >= vl.card.x + vl.card.w, `right arrow does not overlap card at height ${h}`);
   }
 
-  // Load collection (both psycheeros + athena owned -> hidden angel-kiss is also activated = 3 owned items).
+  // Load collection (both psycheeros + athena owned = 2 owned items).
   session.store.setTab('collection');
   await new Promise(resolve => setTimeout(resolve, 20));
   const psycheCard = session.store.state.collection.cards.find(c => c.id === 'psycheeros');
@@ -504,7 +501,7 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
   const tStart = (id, x, y, extra) => ({touches: [{identifier: id, clientX: x, clientY: y}], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
   const tEnd = (id, x, y, extra) => ({touches: [], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
 
-  // 1. Tap detail card -> opens fullscreen viewer on psycheeros, stays front, sees all owned cards (including activated hidden slot).
+  // 1. Tap detail card -> opens fullscreen viewer on psycheeros, stays front, sees all owned roles.
   animation.withTime(1010, () => {
     app.onTouchStart(tStart(1, sx, sy));
     app.onTouchEnd(tEnd(1, sx, sy));
@@ -513,7 +510,7 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
   assert.equal(view.cardViewer.isOpen(), true);
   assert.equal(view.cardViewer.snapshot().back, false);
   assert.equal(view.cardViewer.snapshot().roleId, 'psycheeros');
-  assert.equal(view.cardViewer.snapshot().count, 3, 'owned roles + activated hidden card enter viewer');
+  assert.equal(view.cardViewer.snapshot().count, 2, 'only owned roles enter viewer (no legacy bonus slot)');
   assert.equal(view.cardViewer.snapshot().tier, 3, 'psycheeros keeps effect tier in viewer');
   assert.equal(view.cardViewer.snapshot().holoMaterial, true);
   assert.ok(view.cardViewer.snapshot().parallax, 'psycheeros effect tier enables 2.5D parallax in viewer');
@@ -568,7 +565,7 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
   animation.withTime(3020, () => app.onTouchEnd(tEnd(6, vcx - 50, vcy + 4)));
   animation.withTime(3040, () => app.render(3040));
   const afterLeftSwipe = view.cardViewer.snapshot();
-  assert.equal(afterLeftSwipe.activeIndex, (firstIdx + 1) % 3, 'left swipe moves to next owned card');
+  assert.equal(afterLeftSwipe.activeIndex, (firstIdx + 1) % 2, 'left swipe moves to next owned card');
   assert.equal(afterLeftSwipe.back, false, 'switching card resets to front');
   assert.equal(afterLeftSwipe.swipeOffsetX, 0);
   assert.equal(session.store.state.selected.id, afterLeftSwipe.roleId, 'store.state.selected tracks switched card');
@@ -673,7 +670,7 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
   });
   animation.withTime(3820, () => app.render(3820));
   assert.equal(view.cardViewer.isOpen(), true);
-  assert.equal(view.cardViewer.snapshot().count, 1, 'locked card and unactivated hidden card excluded from viewer list');
+  assert.equal(view.cardViewer.snapshot().count, 1, 'locked card excluded from viewer list');
   assert.equal(view.cardViewer.next(), false, 'single owned card cannot switch');
   assert.equal(view.cardViewer.prev(), false);
   view.cardViewer.close();

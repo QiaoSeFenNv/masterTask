@@ -82,8 +82,8 @@ function timesOf(state, roleId, fallbackTimes) {
 }
 
 /**
- * 解析展示档位：严格以合成库存 fusion.tierOf 为准（绝不再按 times 自动升级）。
- * 若显式传入 fallbackTier（如测试/隐藏占位卡），直接采用；否则查 state.fusion；
+ * 解析展示档位（今日页按最高档展示）：严格以合成库存 fusion.tierOf 为准（绝不再按 times 自动升级）。
+ * 若显式传入 fallbackTier（如测试覆盖），直接采用；否则查 state.fusion；
  * 若简化测试 state 未挂 fusion 但已拥有该角色，一律回落为 1（普卡）。
  */
 function tierOfState(state, roleId, fallbackTier) {
@@ -104,6 +104,21 @@ function tierOfState(state, roleId, fallbackTier) {
     }
   }
   return 0;
+}
+
+/**
+ * 解析图鉴侧展示档位：优先跟随用户在 state.fusion 中选择的 displayTier（未选或未解锁回退最高档）。
+ * 今日页严禁调用此函数，保持使用 tierOfState。
+ */
+function displayTierOfState(state, roleId, fallbackTier) {
+  if (state && state.fusion && roleId && typeof fusion.displayTierOf === "function") {
+    var dt = fusion.displayTierOf(state.fusion, roleId);
+    if (dt > 0) return dt;
+  }
+  if (typeof fallbackTier === "number" && isFinite(fallbackTier) && fallbackTier >= 0) {
+    return Math.floor(fallbackTier);
+  }
+  return tierOfState(state, roleId);
 }
 
 function paintSparkle(c, cx, cy, arm, color) {
@@ -263,6 +278,7 @@ module.exports = {
   parallaxBoostOf: parallaxBoostOf,
   timesOf: timesOf,
   tierOfState: tierOfState,
+  displayTierOfState: displayTierOfState,
   paintBorder: paintBorder,
   paintBadge: paintBadge,
   calendarStackLayout: calendarStackLayout,

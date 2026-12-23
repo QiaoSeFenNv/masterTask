@@ -1,13 +1,12 @@
 /**
- * 故事线解锁与隐藏卡激活的纯逻辑模块（零画布依赖，可直接单测）。
+ * 故事线解锁的纯逻辑模块（零画布依赖，可直接单测）。
  *
  * 扩展说明（2卡测试 -> 未来18卡）：
  * - 本轮 2 卡测试：普绪克与厄洛斯（psycheeros）为希腊包故事卡，story-data.js 中
  *   全部 12 章 + 尾声的 cardId 均指向 "psycheeros"，拥有该卡（owned / times > 0）即解锁全文。
  * - 雅典娜（athena）暂无故事，storyForRole("athena") 返回 null，详情不显示故事区。
  * - 未来 18 卡：只需将 story-data.js 中每章的 cardId 改为对应章节插画卡 id，
- *   storyUnlockState / hiddenCardState 与 UI 均无需改动即可按章解锁并统计 x/12 进度。
- * - 隐藏卡「天使之吻」不进抽卡池、不占抽卡次数，当全部章节解锁（unlockedCount === totalCount）时激活。
+ *   storyUnlockState 与 UI 均无需改动即可按章解锁并统计 x/12 进度。
  */
 
 var storyData = require("./story-data.js");
@@ -111,7 +110,6 @@ function getStory(storyOrRoleId) {
   for (var i = 0; i < list.length; i++) {
     var st = list[i];
     if (st.id === key || st.packId === key || st.roleId === key) return st;
-    if (st.hiddenCard && st.hiddenCard.id === key) return st;
     for (var j = 0; j < (st.chapters || []).length; j++) {
       if (st.chapters[j] && st.chapters[j].cardId === key) return st;
     }
@@ -217,45 +215,10 @@ function storyUnlockState(ownedRoleIds, storyOrRoleId) {
   };
 }
 
-/**
- * 纯函数：计算本主题包隐藏卡「天使之吻」激活状态与进度。
- * - 集齐全部章节（allUnlocked === true）即激活；否则保持锁定态并显示进度 x/12。
- * - 隐藏卡不进抽卡池（inPool: false）、不占抽卡次数。
- */
-function hiddenCardState(ownedRoleIds, storyOrRoleId) {
-  var story = getStory(storyOrRoleId || "psycheeros");
-  if (!story || !story.hiddenCard) return null;
-  var unlock = storyUnlockState(ownedRoleIds, story);
-  var hc = story.hiddenCard;
-  var activated = Boolean(unlock && unlock.allUnlocked);
-  return {
-    id: hc.id,
-    packId: hc.packId || story.packId || "greek",
-    name: hc.name,
-    placeholderName: hc.placeholderName || (hc.name + " · 占位"),
-    displayName: activated ? (hc.placeholderName || (hc.name + " · 占位")) : hc.name,
-    placeholderRoleId: hc.placeholderRoleId || story.roleId || "psycheeros",
-    parallax25d: Boolean(hc.parallax25d),
-    isHidden: true,
-    inPool: false,
-    activated: activated,
-    owned: activated,
-    unlockedChapters: unlock ? unlock.unlockedCount : 0,
-    totalChapters: unlock ? unlock.totalCount : 0,
-    progressText: unlock ? unlock.progressText : "0/12",
-    lockHint: "集齐章节插画激活",
-    tagline: hc.tagline || "",
-    intro: hc.intro || "",
-    gradient: ["#f5d8e4", "#9a74b8", "#2d1f47"],
-    accent: "#e894a8",
-  };
-}
-
 module.exports = {
   normalizeOwnedIds: normalizeOwnedIds,
   getStory: getStory,
   storyForRole: storyForRole,
   isChapterUnlocked: isChapterUnlocked,
   storyUnlockState: storyUnlockState,
-  hiddenCardState: hiddenCardState,
 };

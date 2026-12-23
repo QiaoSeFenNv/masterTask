@@ -184,6 +184,29 @@ function sheetCardRect(vp) {
   return { x: (W - w) / 2, y: sheet.y + 16, w: w, h: h, r: 18 };
 }
 
+/** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */
+function tierSelectorRects(x, y, w, h) {
+  var gap = 8;
+  var itemH = h || 38;
+  var itemW = (w - gap * 2) / 3;
+  var items = [
+    { tier: 1, label: "普卡" },
+    { tier: 2, label: "彩光" },
+    { tier: 3, label: "特效" },
+  ];
+  return items.map(function (it, i) {
+    return {
+      tier: it.tier,
+      label: it.label,
+      x: x + i * (itemW + gap),
+      y: y,
+      w: itemW,
+      h: itemH,
+      r: 10,
+    };
+  });
+}
+
 module.exports = {
   W: W,
   PAD: PAD,
@@ -210,4 +233,5 @@ module.exports = {
   collectionContentH: collectionContentH,
   sheetRect: sheetRect,
   sheetCardRect: sheetCardRect,
+  tierSelectorRects: tierSelectorRects,
 };

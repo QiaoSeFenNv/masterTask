@@ -128,11 +128,13 @@ test("Story data matches story-psyche.md verbatim: 12 chapters + epilogue, title
   assert.equal(st.stats.charCount, 6636);
 });
 
-test("Pure storyUnlockState and hiddenCardState enforce locked titles-only, owned full unlock, future 18-card mapping, and hidden card activation", () => {
+test("Pure storyUnlockState enforces locked titles-only, owned full unlock, future 18-card mapping, and removes legacy hidden card state", () => {
   // Athena has no story (do not fabricate)
   assert.equal(story.storyForRole("athena"), null);
   assert.equal(story.storyForRole({ id: "athena" }), null);
   assert.ok(story.storyForRole("psycheeros"), "psycheeros maps to Greek story");
+  assert.equal(story.hiddenCardState, undefined, "legacy hiddenCardState is removed");
+  assert.equal(storyData.stories.psycheeros.hiddenCard, undefined, "story-data has no hidden card metadata");
 
   // Unowned psycheeros -> 0/12, titles only, ZERO paragraphs exposed
   const locked1 = story.storyUnlockState([]);
@@ -163,27 +165,6 @@ test("Pure storyUnlockState and hiddenCardState enforce locked titles-only, owne
     assert.deepEqual(unlocked.chapters[i].paragraphs, storyData.stories.psycheeros.chapters[i].paragraphs);
   }
 
-  // Hidden card locked vs activated
-  const hiddenLocked = story.hiddenCardState(["athena"]);
-  assert.equal(hiddenLocked.id, "angel-kiss");
-  assert.equal(hiddenLocked.name, "天使之吻");
-  assert.equal(hiddenLocked.activated, false);
-  assert.equal(hiddenLocked.owned, false);
-  assert.equal(hiddenLocked.inPool, false);
-  assert.equal(hiddenLocked.isHidden, true);
-  assert.equal(hiddenLocked.parallax25d, true);
-  assert.equal(hiddenLocked.progressText, "0/12");
-  assert.equal(hiddenLocked.lockHint, "集齐章节插画激活");
-
-  const hiddenActive = story.hiddenCardState([{ id: "psycheeros", owned: true, times: 1 }]);
-  assert.equal(hiddenActive.activated, true);
-  assert.equal(hiddenActive.owned, true);
-  assert.equal(hiddenActive.inPool, false);
-  assert.equal(hiddenActive.displayName, "天使之吻 · 占位");
-  assert.equal(hiddenActive.placeholderRoleId, "psycheeros");
-  assert.equal(hiddenActive.parallax25d, true);
-  assert.equal(hiddenActive.progressText, "12/12");
-
   // Future 18-card extensibility: distinct cardId per chapter
   const customStory = {
     ...storyData.stories.psycheeros,
@@ -200,17 +181,14 @@ test("Pure storyUnlockState and hiddenCardState enforce locked titles-only, owne
   assert.equal(partialUnlock.allUnlocked, false);
   assert.ok(partialUnlock.chapters[0].paragraphs.length > 0, "owned chapter 1 exposes paragraphs");
   assert.deepEqual(partialUnlock.chapters[5].paragraphs, [], "unowned chapter 6 exposes zero paragraphs");
-  const partialHidden = story.hiddenCardState(partialOwned, customStory);
-  assert.equal(partialHidden.activated, false);
-  assert.equal(partialHidden.progressText, "5/12");
 
   const all13 = [...Array.from({ length: 12 }, (_, i) => `greek-ch-${i + 1}`), "greek-epilogue"];
-  const fullHidden = story.hiddenCardState(all13, customStory);
-  assert.equal(fullHidden.activated, true);
-  assert.equal(fullHidden.progressText, "12/12");
+  const fullUnlock = story.storyUnlockState(all13, customStory);
+  assert.equal(fullUnlock.allUnlocked, true);
+  assert.equal(fullUnlock.progressText, "12/12");
 });
 
-test("Hidden card never enters draw pool or consumes draw quota in Web preview API", async () => {
+test("Draw pool in Web preview API strictly contains only the 2 Greek roles and rejects unknown card IDs without consuming quota", async () => {
   const preview = await import("../web/preview-api.js");
   const mem = new Map();
   const storage = {
@@ -221,34 +199,32 @@ test("Hidden card never enters draw pool or consumes draw quota in Web preview A
   const api = preview.createPreviewAPI(roles, { storage, getToday: () => "2026-12-22" });
   const today = api.request("GET", "/api/draw/today").data.data;
   assert.equal(today.offer.length, 9);
-  assert.ok(today.offer.every((c) => c.id !== "angel-kiss"), "hidden card never appears in draw offer");
-  const badDraw = api.request("POST", "/api/draw", { roleId: "angel-kiss" });
+  assert.ok(today.offer.every((c) => c.id === "athena" || c.id === "psycheeros"), "offer strictly uses the 2-card pool");
+  const badDraw = api.request("POST", "/api/draw", { roleId: "nonexistent-card" });
   assert.equal(badDraw.statusCode, 400);
   assert.equal(badDraw.data.error.code, "NOT_IN_OFFER");
   const after = api.request("GET", "/api/draw/today").data.data;
-  assert.equal(after.quota.used, 0, "rejected hidden card draw consumes zero quota");
+  assert.equal(after.quota.used, 0, "rejected draw consumes zero quota");
   assert.equal(after.quota.remaining, 1);
 });
 
-test("Collection renders locked and activated hidden card slot, and detail sheet renders locked titles-only vs owned full scrollable story with viewport culling", () => {
+test("Collection renders only role slots without extra bonus slot, and detail sheet renders locked titles-only vs owned full scrollable story with viewport culling", () => {
   const { vp, ops, requests, getShadowBlurWrites } = makeCanvasSetup();
   freshModules(["assets", "role-art", "cardback", "cardface", "holo-card", "render"]);
   const view = require("../game/js/render.js");
 
-  // 1. All locked collection: hidden slot shows locked state + 0/12 + hint without requesting portraits
+  // 1. All locked collection: strictly 2 role slots, no extra slot or legacy copy, zero portrait requests
   const lockedCards = roles.map((r) => ({ ...r, owned: false, times: 0, level: 0 }));
   ops.length = 0;
   requests.length = 0;
   const colLocked = view.renderCollection(vp, { collection: { cards: lockedCards, loading: false }, scroll: 0 });
   assert.equal(requests.length, 1, "only requests unified card-back-greek.jpg");
   assert.equal(requests[0].source, "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
-  const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => op[1]);
-  assert.ok(lockedTexts.includes("天使之吻"), "renders hidden card name");
-  assert.ok(lockedTexts.includes("进度 0/12"), "renders locked hidden progress 0/12");
-  assert.ok(lockedTexts.includes("集齐章节插画激活"), "renders hidden lock hint");
-  assert.ok(colLocked.zones.some((z) => z.card && z.card.id === "angel-kiss" && z.card.isHidden && !z.card.activated));
+  assert.equal(colLocked.zones.length, roles.length, "collection grid has strictly roles.length slots (no extra slot)");
+  const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(!lockedTexts.some((t) => t.includes("隐藏") || t.includes("集齐章节插画激活")), "no legacy bonus slot text");
 
-  // 2. Owned psycheeros -> hidden slot shows activated placeholder with zero shadowBlur
+  // 2. Owned psycheeros: still strictly 2 role slots with zero shadowBlur
   const ownedCards = roles.map((r) => ({
     ...r,
     owned: r.id === "psycheeros",
@@ -257,10 +233,9 @@ test("Collection renders locked and activated hidden card slot, and detail sheet
   }));
   ops.length = 0;
   const colOwned = view.renderCollection(vp, { collection: { cards: ownedCards, loading: false }, scroll: 0 });
-  const ownedTexts = ops.filter((op) => op[0] === "text").map((op) => op[1]);
-  assert.ok(ownedTexts.includes("天使之吻 · 占位"), "renders activated hidden placeholder name");
-  assert.ok(ownedTexts.includes("已激活 · 12/12"), "renders activated hidden progress 12/12");
-  assert.ok(colOwned.zones.some((z) => z.card && z.card.id === "angel-kiss" && z.card.activated && z.card.parallax25d));
+  const ownedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.equal(colOwned.zones.length, roles.length, "owned collection grid still has strictly roles.length slots");
+  assert.ok(!ownedTexts.some((t) => t.includes("隐藏") || t.includes("已激活 · 12/12")), "no activated legacy slot text");
   assert.equal(getShadowBlurWrites(), 0, "collection renders with zero shadowBlur");
 
   // 3. Unowned psycheeros detail sheet: locked card back + chapter titles on scroll, ZERO body paragraphs
@@ -308,7 +283,7 @@ test("Collection renders locked and activated hidden card slot, and detail sheet
 
   // Scroll to Chapter 1 start: viewport culling renders only a small window of lines per frame
   ops.length = 0;
-  ownedSheetState.sheetScroll = 260;
+  ownedSheetState.sheetScroll = 320;
   view.renderSheet(vp, ownedSheetState);
   const ch1FrameTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(ch1FrameTexts.length < 40, "viewport culling bounds per-frame text draws (" + ch1FrameTexts.length + ")");
@@ -587,7 +562,7 @@ test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn 
   assert.equal(finishTexts.length, 1, "ring screen renders finish button once");
 });
 
-test("Collection tap opens locked story sheet for unowned psycheeros, opens hidden slot sheet, and supports sheet touch scroll & back-to-top", () => {
+test("Collection tap opens locked story sheet for unowned psycheeros and supports sheet touch scroll & back-to-top", () => {
   const { vp, canvas } = makeCanvasSetup();
   freshModules(["store", "today-card", "render", "app"]);
   const store = require("../game/js/store.js");

@@ -12,18 +12,6 @@ module.exports = {
       "title": "普绪克与厄洛斯",
       "subtitleEn": "Psyche & Eros",
       "subtitleZh": "灵魂与爱的故事",
-      "hiddenCard": {
-        "id": "angel-kiss",
-        "packId": "greek",
-        "name": "天使之吻",
-        "placeholderName": "天使之吻 · 占位",
-        "placeholderRoleId": "psycheeros",
-        "parallax25d": true,
-        "isHidden": true,
-        "inPool": false,
-        "tagline": "灵魂与爱相认的瞬间。",
-        "intro": "集齐全部章节插画后激活的希腊主题隐藏卡，当前为占位预览，后续接入 2.5D 专属卡面。"
-      },
       "stats": {
         "mainChapterCount": 12,
         "epilogueCount": 1,

@@ -54,11 +54,9 @@ function updateHint() {
   const sheetHint = viewerOpen
     ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
     : (state.selected && state.selected.id
-      ? (state.selected.isHidden
-        ? (state.selected.activated ? '天使之吻 · 占位（已激活） · 点一下大图欣赏 · 向下滑看故事' : '隐藏卡未激活 · 向下滑看章节进度')
-        : (state.selected.owned === false
-          ? '未拥有 · 向下滑查看章节标题'
-          : '划着看反光 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : '')))
+      ? (state.selected.owned === false
+        ? '未拥有 · 向下滑查看章节标题'
+        : '划着看反光 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
       : '向上滑看图鉴，点开角色查看卡背与故事');
   const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
   status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :

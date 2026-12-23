@@ -142,16 +142,11 @@ function syncRolePreload(st) {
     }
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
-    var selRoleId = st.selected.isHidden
-      ? (st.selected.activated ? (st.selected.placeholderRoleId || "psycheeros") : "")
-      : st.selected.id;
-    if (selRoleId) {
-      var allowSelPar = st.selected.isHidden
-        ? Boolean(st.selected.activated && st.selected.parallax25d)
-        : fusion.shouldUseParallax(selRoleId, cardLevel.tierOfState(st, selRoleId, st.selected.tier), "sheet");
-      if (allowSelPar && typeof assets.preloadParallax === "function") assets.preloadParallax(selRoleId);
-      if (typeof assets.cardBackFor === "function") assets.cardBackFor(selRoleId);
-    }
+    var selRoleId = st.selected.id;
+    var selDisplayTier = cardLevel.displayTierOfState(st, selRoleId, st.selected.displayTier || st.selected.tier);
+    var allowSelPar = fusion.shouldUseParallax(selRoleId, selDisplayTier, "sheet");
+    if (allowSelPar && typeof assets.preloadParallax === "function") assets.preloadParallax(selRoleId);
+    if (typeof assets.cardBackFor === "function") assets.cardBackFor(selRoleId);
   }
   if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
     var cards = st.collection.cards || [];
@@ -1147,6 +1142,11 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
+  if (z.id === "sheet-tier" || z.id === "viewer-tier") {
+    store.setCardDisplayTier(z.roleId, z.tier);
+    requestFrame();
+    return;
+  }
   if (z.id === "resume-draw") {
     store.resumeDraw();
     return;
@@ -1268,12 +1268,11 @@ function boot() {
       var nx = Number(ev.nx), ny = Number(ev.ny);
       if (!isFinite(nx) || !isFinite(ny)) return;
       if (st.selected && st.selected.id && st.selected.owned !== false) {
-        var tiltRoleId = st.selected.isHidden
-          ? (st.selected.activated ? (st.selected.placeholderRoleId || "psycheeros") : "")
-          : st.selected.id;
-        var allowSheetTilt = st.selected.isHidden
-          ? Boolean(st.selected.activated && st.selected.parallax25d)
-          : fusion.shouldUseParallax(tiltRoleId, cardLevel.tierOfState(st, tiltRoleId, st.selected.tier), "sheet");
+        var activeViewerCard = isViewerOpen() && typeof view.cardViewer.activeCard === "function" ? view.cardViewer.activeCard() : null;
+        var tiltCard = activeViewerCard || st.selected;
+        var tiltRoleId = tiltCard.id;
+        var tiltTier = cardLevel.displayTierOfState(st, tiltRoleId, tiltCard.displayTier || tiltCard.tier);
+        var allowSheetTilt = fusion.shouldUseParallax(tiltRoleId, tiltTier, "sheet");
         if (allowSheetTilt && tiltRoleId && typeof assets.hasParallax === "function" && assets.hasParallax(tiltRoleId)) {
           if (typeof view.sheetHolo.setTilt === "function" && view.sheetHolo.setTilt(nx, ny)) requestFrame();
         }

@@ -6,7 +6,10 @@
  * - 合成配方：由单一配置常量 COST_HOLO / COST_EFFECT 决定（当前测试档：普卡 ×2 -> 彩光 ×1；彩光 ×2 -> 特效 ×1）
  * - 特效卡只能合成兑换、不能直接抽到；抽到的永远是普卡材料
  * - 已拥有特效卡（effect === 1）时禁止再合成特效，不扣材料
- * - 展示档位按已拥有最高档决定：effect(3) > holo(2) > plain(1) > none(0)
+ * - 最高已拥有档位 tierOf：effect(3) > holo(2) > plain(1) > none(0)
+ * - 图鉴展示档位 displayTierOf：支持按卡持久保存用户选择的展示档位（entry.displayTier，0/缺省=跟随最高档）；
+ *   合成会消耗低档材料（plain/holo 可能变 0），但低档是该卡的基础/前置形态，因此最高档 >= 目标档即算已解锁可选；
+ *   若所选档位未解锁则安全回退至最高档。
  * - 同步水位：以累计抽卡次数 times 为水位 seenTimes，times > seenTimes 时 plain += (times - seenTimes)
  *   首次迁移无记录时 plain = times；times 变小（换账号/重置）不扣材料不崩溃，保留原水位与材料
  */
@@ -53,19 +56,26 @@ function roleIdOf(roleOrId) {
   return "";
 }
 
+function normalizeDisplayTier(v) {
+  var n = Math.floor(Number(v));
+  if (n === TIER_PLAIN || n === TIER_HOLO || n === TIER_EFFECT) return n;
+  return TIER_NONE;
+}
+
 function createEmptyInventory() {
   return { version: VERSION, roles: {} };
 }
 
 function normalizeRoleEntry(entry) {
   if (!entry || typeof entry !== "object") {
-    return { plain: 0, holo: 0, effect: 0, seenTimes: 0 };
+    return { plain: 0, holo: 0, effect: 0, seenTimes: 0, displayTier: TIER_NONE };
   }
   return {
     plain: toNonNegInt(entry.plain),
     holo: toNonNegInt(entry.holo),
     effect: toNonNegInt(entry.effect) >= 1 ? 1 : 0,
     seenTimes: toNonNegInt(entry.seenTimes),
+    displayTier: normalizeDisplayTier(entry.displayTier),
   };
 }
 
@@ -104,6 +114,7 @@ function cloneInventory(inv) {
       holo: r.holo,
       effect: r.effect,
       seenTimes: r.seenTimes,
+      displayTier: r.displayTier,
     };
   }
   return out;
@@ -177,6 +188,7 @@ function syncRoleTimes(inv, roleId, times) {
       holo: 0,
       effect: 0,
       seenTimes: t,
+      displayTier: TIER_NONE,
     };
     return { inventory: firstInv, changed: true };
   }
@@ -250,13 +262,94 @@ function hasOwned(inv, roleId) {
   return c.plain > 0 || c.holo > 0 || c.effect > 0 || c.seenTimes > 0;
 }
 
-/** 返回某角色已拥有的最高展示档位：effect(3) > holo(2) > plain(1) > none(0) */
+/** 返回某角色已拥有的最高档位：effect(3) > holo(2) > plain(1) > none(0) */
 function tierOf(inv, roleId) {
   var c = getRoleCounts(inv, roleId);
   if (c.effect >= 1) return TIER_EFFECT;
   if (c.holo >= 1) return TIER_HOLO;
   if (c.plain >= 1) return TIER_PLAIN;
   return TIER_NONE;
+}
+
+/**
+ * 判定某角色的目标展示档位是否已解锁可选：
+ * - 合成会消耗普卡/彩光材料（plain 或 holo 数量可能归 0），但普卡是基础形态、彩光是前置形态，
+ *   因此只要角色已拥有的最高档位 >= 目标档（含曾拥有过时的普卡档），该档位即算已解锁可选。
+ * - tier 必须为 1(普卡) / 2(彩光) / 3(特效)，其余返回 false。
+ */
+function isTierUnlocked(inv, roleId, tier) {
+  var target = normalizeDisplayTier(tier);
+  if (target < TIER_PLAIN) return false;
+  var maxTier = tierOf(inv, roleId);
+  if (maxTier === TIER_NONE && hasOwned(inv, roleId)) maxTier = TIER_PLAIN;
+  return maxTier >= target;
+}
+
+/**
+ * 纯函数：返回某角色在图鉴中实际应展示的档位（普卡1 / 彩光2 / 特效3 / 未拥有0）。
+ * - 未拥有（maxTier === 0）-> 返回 0。
+ * - 未主动选择（entry.displayTier 为 0 或缺省）-> 回退最高档 maxTier。
+ * - 选过某档位 -> 若该档位已解锁（maxTier >= 所选档）则返回所选档，否则安全回退最高档。
+ */
+function displayTierOf(inv, roleId) {
+  var id = roleIdOf(roleId);
+  if (!id) return TIER_NONE;
+  var maxTier = tierOf(inv, id);
+  if (maxTier === TIER_NONE && hasOwned(inv, id)) maxTier = TIER_PLAIN;
+  if (maxTier === TIER_NONE) return TIER_NONE;
+  var norm = inv && inv.roles ? inv : normalizeInventory(inv);
+  var rawEntry = norm.roles && norm.roles[id];
+  var chosen = rawEntry ? normalizeDisplayTier(rawEntry.displayTier) : TIER_NONE;
+  if (chosen >= TIER_PLAIN && maxTier >= chosen) return chosen;
+  return maxTier;
+}
+
+/**
+ * 纯函数：设置某角色在图鉴中的展示档位（1=普卡 / 2=彩光 / 3=特效；0=恢复默认跟随最高档）。
+ * - 若目标档位未解锁，拒绝切换且不修改库存。
+ */
+function setDisplayTier(inv, roleId, tier) {
+  var id = roleIdOf(roleId);
+  var norm = normalizeInventory(inv);
+  if (!id) {
+    return { ok: false, code: "INVALID_ROLE", reason: "无效的角色", inventory: norm, displayTier: TIER_NONE, maxTier: TIER_NONE };
+  }
+  var maxTier = tierOf(norm, id);
+  if (maxTier === TIER_NONE && hasOwned(norm, id)) maxTier = TIER_PLAIN;
+  var rawTier = Math.floor(Number(tier));
+  if (rawTier === TIER_NONE) {
+    var resetInv = cloneInventory(norm);
+    if (resetInv.roles[id]) resetInv.roles[id].displayTier = TIER_NONE;
+    return { ok: true, code: "OK", reason: "", inventory: resetInv, displayTier: maxTier, maxTier: maxTier };
+  }
+  var target = normalizeDisplayTier(rawTier);
+  if (target < TIER_PLAIN) {
+    return { ok: false, code: "INVALID_TIER", reason: "无效的档位", inventory: norm, displayTier: displayTierOf(norm, id), maxTier: maxTier };
+  }
+  if (!isTierUnlocked(norm, id, target)) {
+    return {
+      ok: false,
+      code: "LOCKED_TIER",
+      reason: tierNameOf(target) + "档需合成解锁",
+      inventory: norm,
+      displayTier: displayTierOf(norm, id),
+      maxTier: maxTier,
+    };
+  }
+  var next = cloneInventory(norm);
+  if (!next.roles[id]) {
+    next.roles[id] = { plain: 0, holo: 0, effect: 0, seenTimes: 0, displayTier: target };
+  } else {
+    next.roles[id].displayTier = target;
+  }
+  return {
+    ok: true,
+    code: "OK",
+    reason: "",
+    inventory: next,
+    displayTier: target,
+    maxTier: maxTier,
+  };
 }
 
 function tierNameOf(tier) {
@@ -371,7 +464,7 @@ function fuse(inv, roleId, target) {
     };
   }
   var next = cloneInventory(norm);
-  var entry = next.roles[id] || { plain: 0, holo: 0, effect: 0, seenTimes: 0 };
+  var entry = next.roles[id] || { plain: 0, holo: 0, effect: 0, seenTimes: 0, displayTier: TIER_NONE };
   if (target === "holo") {
     entry.plain -= COST_HOLO;
     entry.holo += 1;
@@ -486,6 +579,9 @@ module.exports = {
   getRoleCounts: getRoleCounts,
   hasOwned: hasOwned,
   tierOf: tierOf,
+  isTierUnlocked: isTierUnlocked,
+  displayTierOf: displayTierOf,
+  setDisplayTier: setDisplayTier,
   tierNameOf: tierNameOf,
   missingFor: missingFor,
   canFuse: canFuse,

@@ -918,7 +918,7 @@ test("Preview restart clears fusion inventory (roles.fusion.v1): clearInventory 
   const sampleInv = {
     version: 1,
     roles: {
-      athena: { plain: 2, holo: 1, effect: 1, seenTimes: 14 },
+      athena: { plain: 2, holo: 1, effect: 1, seenTimes: 14, displayTier: 0 },
     },
   };
   assert.equal(fusion.saveInventory(sampleInv, st), true);
@@ -933,4 +933,296 @@ test("Preview restart clears fusion inventory (roles.fusion.v1): clearInventory 
     /#restart[\s\S]*requireGame\(['"]js\/fusion\.js['"]\)\.clearInventory\(\)[\s\S]*location\.reload\(\)/,
     "web/main.js #restart handler clears fusion inventory before reload"
   );
+});
+
+test("Display tier pure logic: defaults to highest tier, persists selection across save/load, falls back when locked, and keeps lower tiers unlocked after fusion consumes materials", () => {
+  const st = makeMemoryStorage();
+
+  // Legacy saved payload without displayTier field loads cleanly and defaults to highest tier
+  st.setStorageSync(
+    fusion.STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      roles: {
+        athena: { plain: 0, holo: 0, effect: 1, seenTimes: 4 },
+        psycheeros: { plain: 0, holo: 1, effect: 0, seenTimes: 2 },
+      },
+    })
+  );
+  const legacyLoaded = fusion.loadInventory(st);
+  assert.equal(legacyLoaded.roles.athena.displayTier, 0, "legacy entry normalizes missing displayTier to 0");
+  assert.equal(fusion.displayTierOf(legacyLoaded, "athena"), fusion.TIER_EFFECT, "unselected defaults to highest owned tier (3)");
+  assert.equal(fusion.displayTierOf(legacyLoaded, "psycheeros"), fusion.TIER_HOLO, "unselected defaults to highest owned tier (2)");
+  assert.equal(fusion.displayTierOf(legacyLoaded, "missing"), fusion.TIER_NONE);
+
+  // After fusion consumes plain & holo to 0, owning effect (tier 3) keeps plain (1) and holo (2) unlocked and selectable
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "athena", fusion.TIER_PLAIN), true, "plain unlocked when effect owned even if plain=0");
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "athena", fusion.TIER_HOLO), true, "holo unlocked when effect owned even if holo=0");
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "athena", fusion.TIER_EFFECT), true);
+
+  // Owning holo (plain=0, holo=1, effect=0): plain & holo unlocked, effect locked
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "psycheeros", fusion.TIER_PLAIN), true, "plain unlocked after 2 plain fused into 1 holo");
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "psycheeros", fusion.TIER_HOLO), true);
+  assert.equal(fusion.isTierUnlocked(legacyLoaded, "psycheeros", fusion.TIER_EFFECT), false, "effect locked when maxTier=2");
+
+  // Selecting plain (1) on effect-owned athena -> displayTierOf=1, persists round-trip, tierOf still=3
+  const selPlain = fusion.setDisplayTier(legacyLoaded, "athena", fusion.TIER_PLAIN);
+  assert.equal(selPlain.ok, true);
+  assert.equal(selPlain.displayTier, fusion.TIER_PLAIN);
+  assert.equal(selPlain.maxTier, fusion.TIER_EFFECT);
+  assert.equal(fusion.displayTierOf(selPlain.inventory, "athena"), fusion.TIER_PLAIN);
+  assert.equal(fusion.tierOf(selPlain.inventory, "athena"), fusion.TIER_EFFECT, "tierOf (highest owned) remains 3");
+  assert.equal(legacyLoaded.roles.athena.displayTier, 0, "setDisplayTier is pure and does not mutate input");
+
+  assert.equal(fusion.saveInventory(selPlain.inventory, st), true);
+  const reloaded = fusion.loadInventory(st);
+  assert.equal(reloaded.roles.athena.displayTier, fusion.TIER_PLAIN, "displayTier persists across save/load");
+  assert.equal(fusion.displayTierOf(reloaded, "athena"), fusion.TIER_PLAIN);
+
+  // Selecting a locked tier (effect on holo-only psycheeros) is rejected without mutating inventory
+  const selLocked = fusion.setDisplayTier(reloaded, "psycheeros", fusion.TIER_EFFECT);
+  assert.equal(selLocked.ok, false);
+  assert.equal(selLocked.code, "LOCKED_TIER");
+  assert.match(selLocked.reason, /合成解锁/);
+  assert.equal(fusion.displayTierOf(selLocked.inventory, "psycheeros"), fusion.TIER_HOLO);
+
+  // Corrupted/manually-set displayTier higher than unlocked maxTier safely falls back to highest owned tier
+  const corruptedInv = {
+    version: 1,
+    roles: {
+      athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 3 },
+      psycheeros: { plain: 0, holo: 1, effect: 0, seenTimes: 2, displayTier: 3 },
+    },
+  };
+  assert.equal(fusion.displayTierOf(corruptedInv, "athena"), fusion.TIER_PLAIN, "falls back to plain (1) when displayTier=3 is locked");
+  assert.equal(fusion.displayTierOf(corruptedInv, "psycheeros"), fusion.TIER_HOLO, "falls back to holo (2) when displayTier=3 is locked");
+});
+
+test("Collection grid, detail sheet, and fullscreen viewer follow selected displayTier (plain=zero holo/FX/parallax), support selector hit switching, and leave Today page on highest tier", () => {
+  const holoCard = require("../game/js/holo-card.js");
+  let surfaceCalls = [];
+  const origCreateRenderer = holoCard.createRenderer;
+  holoCard.createRenderer = function (opts) {
+    const inst = origCreateRenderer.call(this, opts);
+    return {
+      release: inst.release,
+      surface(img, s, lv) {
+        surfaceCalls.push(lv);
+        return inst.surface(img, s, lv);
+      },
+    };
+  };
+
+  try {
+    let offscreenTexts = [];
+    function makeOffscreenCanvas(w, h) {
+      const stack = [];
+      const ctx = new Proxy(
+        {
+          globalAlpha: 1,
+          globalCompositeOperation: "source-over",
+          save() { stack.push(this.globalAlpha); },
+          restore() { this.globalAlpha = stack.pop() ?? 1; },
+          measureText: (s) => ({ width: String(s).length * 6 }),
+          createLinearGradient: () => ({ addColorStop() {} }),
+          createRadialGradient: () => ({ addColorStop() {} }),
+          fillText: (...args) => offscreenTexts.push(String(args[0])),
+        },
+        { get: (o, k) => (k in o ? o[k] : () => {}) }
+      );
+      return { width: w || 1, height: h || 1, getContext: () => ctx };
+    }
+
+    let tiltListener = null;
+    const { vp, ops, canvas, storage } = makeCanvasSetup({
+      createOffscreenCanvas: (opts) => makeOffscreenCanvas(opts && opts.width, opts && opts.height),
+      onDeviceTilt: (cb) => { tiltListener = cb; },
+      createCanvas: () => canvas,
+      onTouchStart() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
+      onHide() {}, onShow() {},
+    });
+    freshModules(["store", "today-card", "render", "app"]);
+    const store = require("../game/js/store.js");
+    const todayCard = require("../game/js/today-card.js");
+    const render = require("../game/js/render.js");
+    const app = require("../game/js/app.js");
+
+    app.setCanvas(canvas);
+    const athena = roles.find((r) => r.id === "athena");
+    const psyche = roles.find((r) => r.id === "psycheeros");
+
+    // Athena owns effect (plain=0, holo=0, effect=1); Psyche owns holo only (plain=0, holo=1, effect=0)
+    const startInv = {
+      version: 1,
+      roles: {
+        athena: { plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 0 },
+        psycheeros: { plain: 0, holo: 1, effect: 0, seenTimes: 2, displayTier: 0 },
+      },
+    };
+    const atCard = { ...athena, owned: true, times: 4, tier: 3, level: 3, taskCount: 4 };
+    const peCard = { ...psyche, owned: true, times: 2, tier: 2, level: 2, taskCount: 4 };
+    const todayDrawAthena = { date: "2026-12-25", seed: "td-at", role: athena, tasks: [], times: 4 };
+
+    Object.assign(store.state, {
+      tab: "collection",
+      status: "ready",
+      date: "2026-12-25",
+      draw: todayDrawAthena,
+      drawsToday: [todayDrawAthena],
+      activeDrawIndex: 0,
+      fusion: startInv,
+      collection: { cards: [atCard, peCard], loading: false, error: "" },
+      selected: atCard,
+      scroll: 0,
+      sheetScroll: 0,
+      sheetScrollMax: 0,
+      anim: { kind: "" },
+    });
+
+    // 1. Athena detail sheet starts on default highest tier (effect=3): holoMaterial=true, athenaFx=true
+    surfaceCalls = [];
+    animation.withTime(1000, () => app.render(1000));
+    assert.equal(render.sheetHolo.snapshot().tier, 3);
+    assert.equal(render.sheetHolo.snapshot().holoMaterial, true);
+    assert.equal(render.sheetHolo.snapshot().athenaFx, true);
+
+    const sheetZones0 = render.renderSheet(vp, store.state);
+    const tierZones0 = sheetZones0.filter((z) => z.id === "sheet-tier");
+    assert.equal(tierZones0.length, 3, "detail sheet renders 3 tier selector buttons");
+    assert.deepEqual(tierZones0.map((z) => z.tier), [1, 2, 3]);
+    assert.equal(tierZones0[2].active, true, "effect tier highlighted by default");
+    assert.equal(tierZones0[0].unlocked, true, "plain tier unlocked despite plain=0 after fusion");
+    assert.equal(tierZones0[1].unlocked, true, "holo tier unlocked despite holo=0 after fusion");
+
+    // Shared layout check: hit zone matches layout.tierSelectorRects exactly
+    const expectedRects = layout.tierSelectorRects(
+      layout.PAD,
+      layout.sheetCardRect(vp).y + layout.sheetCardRect(vp).h + 24,
+      layout.W - layout.PAD * 2,
+      38
+    );
+    for (let i = 0; i < 3; i++) {
+      assert.equal(tierZones0[i].rect.x, expectedRects[i].x);
+      assert.equal(tierZones0[i].rect.y, expectedRects[i].y);
+      assert.equal(tierZones0[i].rect.w, expectedRects[i].w);
+      assert.equal(tierZones0[i].rect.h, expectedRects[i].h);
+    }
+
+    // 2. Tap 普卡 (tier 1) on detail sheet selector -> switches to plain: zero holoMaterial, zero athenaFx, persists!
+    const plainBtn = tierZones0[0];
+    app.dispatch(plainBtn.rect.x + plainBtn.rect.w / 2, plainBtn.rect.y + plainBtn.rect.h / 2);
+    assert.equal(fusion.displayTierOf(store.state.fusion, "athena"), 1);
+    assert.equal(fusion.displayTierOf(fusion.loadInventory(storage), "athena"), 1, "selection persisted to wx storage");
+    assert.equal(store.state.selected.tier, 1);
+    assert.equal(store.state.collection.cards[0].tier, 1);
+    assert.equal(render.cardViewer.isOpen(), false, "tapping tier selector does not open fullscreen viewer");
+    assert.equal(render.sheetHolo.snapshot().back, false, "tapping tier selector does not flip card");
+
+    surfaceCalls = [];
+    animation.withTime(1100, () => app.render(1100));
+    assert.equal(render.sheetHolo.snapshot().tier, 1);
+    assert.equal(render.sheetHolo.snapshot().holoMaterial, false, "plain display disables holo material even when effect is owned");
+    assert.equal(render.sheetHolo.snapshot().athenaFx, false, "plain display disables Athena FX even when effect is owned");
+    assert.equal(surfaceCalls.length, 0, "plain display never invokes holo material.surface");
+
+    // Collection grid also paints Athena as 普卡 (zero rainbow border)
+    ops.length = 0;
+    render.renderCollection(vp, store.state);
+    const colTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+    assert.ok(colTexts.includes("普卡"), "collection grid badge reflects selected 普卡 tier");
+
+    // 3. Tap 彩光 (tier 2) -> holoMaterial=true, athenaFx=false
+    const holoBtn = tierZones0[1];
+    app.dispatch(holoBtn.rect.x + holoBtn.rect.w / 2, holoBtn.rect.y + holoBtn.rect.h / 2);
+    surfaceCalls = [];
+    animation.withTime(1200, () => app.render(1200));
+    assert.equal(render.sheetHolo.snapshot().tier, 2);
+    assert.equal(render.sheetHolo.snapshot().holoMaterial, true, "holo display enables holo material");
+    assert.equal(render.sheetHolo.snapshot().athenaFx, false, "holo display keeps Athena FX off");
+
+    // 4. Today page is untouched: continues to show highest owned tier (3 + Athena FX) even while collection displays tier 2/1
+    store.setCardDisplayTier("athena", 1);
+    store.closeSelected();
+    store.setTab("today");
+    todayCard.reset();
+    animation.withTime(1300, () => app.render(1300));
+    assert.equal(todayCard.snapshot().tier, 3, "Today page ignores collection displayTier=1 and keeps highest owned tier 3");
+    assert.equal(todayCard.snapshot().athenaFx, true, "Today page keeps Athena FX active");
+    assert.equal(todayCard.snapshot().holoMaterial, true);
+
+    // 5. Psycheeros with holo (maxTier=2): effect button shows 「合成解锁」 and tapping it does NOT switch
+    store.setTab("collection");
+    store.selectCard(peCard);
+    ops.length = 0;
+    offscreenTexts = [];
+    animation.withTime(1400, () => app.render(1400));
+    const peZones = render.renderSheet(vp, store.state);
+    const peTierZones = peZones.filter((z) => z.id === "sheet-tier");
+    assert.equal(peTierZones[2].unlocked, false, "effect tier is locked when psycheeros maxTier=2");
+    const peTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).concat(offscreenTexts);
+    assert.ok(peTexts.includes("合成解锁"), "locked tier displays 合成解锁 hint copy");
+    app.dispatch(peTierZones[2].rect.x + peTierZones[2].rect.w / 2, peTierZones[2].rect.y + peTierZones[2].rect.h / 2);
+    assert.equal(fusion.displayTierOf(store.state.fusion, "psycheeros"), 2, "tapping locked effect tier does not switch");
+    assert.match(store.state.toast, /合成解锁/);
+
+    // 6. Psycheeros owning effect (tier 3) -> fullscreen viewer & parallax gate follow displayTier!
+    store.state.fusion = {
+      version: 1,
+      roles: {
+        athena: { plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 1 },
+        psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 0 },
+      },
+    };
+    store.selectCard(peCard);
+    animation.withTime(1500, () => app.render(1500));
+    assert.equal(render.sheetHolo.snapshot().tier, 3);
+    assert.ok(render.sheetHolo.snapshot().parallax, "psycheeros at tier 3 enables 2.5D parallax");
+
+    // Open fullscreen card viewer -> tap viewer-tier 普卡 (tier 1) -> disables parallax & holo without flipping/swiping/closing
+    assert.equal(render.cardViewer.open(store.state), true);
+    const viewerZones = animation.withTime(1520, () => render.renderSheet(vp, store.state));
+    animation.withTime(1520, () => app.render(1520));
+    assert.equal(render.cardViewer.snapshot().tier, 3);
+    assert.ok(render.cardViewer.snapshot().parallax, "viewer starts with 2.5D parallax at tier 3");
+    const vPlainBtn = viewerZones.find((z) => z.id === "viewer-tier" && z.tier === 1);
+    assert.ok(vPlainBtn, "fullscreen viewer exposes viewer-tier buttons");
+
+    const tStart = (id, x, y) => ({ touches: [{ identifier: id, clientX: x, clientY: y }], changedTouches: [{ identifier: id, clientX: x, clientY: y }] });
+    const tEnd = (id, x, y) => ({ touches: [], changedTouches: [{ identifier: id, clientX: x, clientY: y }] });
+    const vpx = vPlainBtn.rect.x + vPlainBtn.rect.w / 2;
+    const vpy = vPlainBtn.rect.y + vPlainBtn.rect.h / 2;
+    animation.withTime(1550, () => {
+      app.onTouchStart(tStart(91, vpx, vpy));
+      app.onTouchEnd(tEnd(91, vpx, vpy));
+    });
+    animation.withTime(1570, () => app.render(1570));
+    assert.equal(render.cardViewer.isOpen(), true, "tapping viewer-tier does not close fullscreen viewer");
+    assert.equal(render.cardViewer.snapshot().back, false, "tapping viewer-tier does not flip card");
+    assert.equal(render.cardViewer.snapshot().roleId, "psycheeros", "tapping viewer-tier does not switch role");
+    assert.equal(render.cardViewer.snapshot().tier, 1, "fullscreen viewer switches immediately to plain tier 1");
+    assert.equal(render.cardViewer.snapshot().holoMaterial, false, "fullscreen viewer plain tier disables holo");
+    assert.equal(render.cardViewer.snapshot().parallax, null, "fullscreen viewer plain tier disables 2.5D parallax even when effect owned");
+
+    // Even dragging horizontally on viewer-tier area must NOT swipe-switch cards
+    animation.withTime(1600, () => {
+      app.onTouchStart(tStart(92, vpx, vpy));
+      app.onTouchMove(tStart(92, vpx - 80, vpy));
+      app.onTouchEnd(tEnd(92, vpx - 80, vpy));
+    });
+    assert.equal(render.cardViewer.snapshot().roleId, "psycheeros", "dragging on viewer-tier does not swipe-switch card");
+    assert.equal(render.cardViewer.snapshot().back, false);
+
+    // Switch back to tier 3 in viewer -> restores 2.5D parallax
+    const vEffBtn = viewerZones.find((z) => z.id === "viewer-tier" && z.tier === 3);
+    app.dispatch(vEffBtn.rect.x + vEffBtn.rect.w / 2, vEffBtn.rect.y + vEffBtn.rect.h / 2);
+    animation.withTime(1650, () => app.render(1650));
+    assert.equal(render.cardViewer.snapshot().tier, 3);
+    assert.ok(render.cardViewer.snapshot().parallax, "switching back to effect tier restores 2.5D parallax");
+    render.cardViewer.close();
+
+    // Suppress unused warning if tiltListener wasn't registered via boot()
+    assert.equal(tiltListener, null);
+  } finally {
+    holoCard.createRenderer = origCreateRenderer;
+  }
 });

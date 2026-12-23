@@ -28,7 +28,6 @@ try {
   story = {
     storyForRole: function () { return null; },
     storyUnlockState: function () { return null; },
-    hiddenCardState: function () { return null; },
   };
 }
 var cardLevel;
@@ -283,8 +282,6 @@ function renderCollection(vp, state) {
   var scroll = state.scroll || 0;
   var listTop = top + 42;
   var listBottom = top + layout.contentH(vp);
-  var hiddenCard = typeof story.hiddenCardState === "function" ? story.hiddenCardState(col.cards) : null;
-  var totalSlots = col.cards.length + (hiddenCard ? 1 : 0);
   draw.clipRect(0, listTop, W, listBottom - listTop);
   for (var i = 0; i < col.cards.length; i++) {
     var card = col.cards[i];
@@ -296,8 +293,14 @@ function renderCollection(vp, state) {
     if (card.owned) {
       var hasFusionInv = Boolean(state && state.fusion);
       var colCounts = hasFusionInv ? fusion.getRoleCounts(state.fusion, card.id) : card.fusionCounts;
-      var colTier = hasFusionInv ? (fusion.tierOf(state.fusion, card.id) || 1) : 0;
-      if (!colTier) colTier = typeof card.tier === "number" && card.tier > 0 ? card.tier : (typeof card.level === "number" && card.level > 0 ? card.level : 1);
+      var colTier = hasFusionInv ? (fusion.displayTierOf(state.fusion, card.id) || 1) : 0;
+      if (!colTier) {
+        colTier = typeof card.displayTier === "number" && card.displayTier > 0
+          ? card.displayTier
+          : (typeof card.tier === "number" && card.tier > 0
+            ? card.tier
+            : (typeof card.level === "number" && card.level > 0 ? card.level : 1));
+      }
       roleArt.paint(r, card, { showLevel: true, tier: colTier, counts: colCounts });
     } else {
       cardback.paint(r.x, r.y, r.w, r.h, r.r);
@@ -309,101 +312,9 @@ function renderCollection(vp, state) {
       zones.push({ id: "card", card: card, rect: { x: r.x, y: hitTop, w: r.w, h: hitBottom - hitTop }, radius: r.r });
     }
   }
-  if (hiddenCard) {
-    var hr = layout.collectionCardRect(col.cards.length);
-    hr.y += top - scroll;
-    if (hr.y + hr.h > listTop && hr.y < listBottom) {
-      paintHiddenCollectionSlot(hr, hiddenCard);
-      var hHitTop = Math.max(listTop, hr.y);
-      var hHitBot = Math.min(listBottom, hr.y + hr.h);
-      if (hHitBot > hHitTop) {
-        zones.push({ id: "card", card: hiddenCard, rect: { x: hr.x, y: hHitTop, w: hr.w, h: hHitBot - hHitTop }, radius: hr.r });
-      }
-    }
-  }
   draw.restore();
 
-  return { zones: zones, contentH: layout.collectionContentH(totalSlots) + 40 };
-}
-
-var HIDDEN_SHADE_STOPS = [[0, "rgba(10,12,24,0)"], [0.35, "rgba(10,12,24,0.68)"], [1, "rgba(10,12,24,0.90)"]];
-
-function paintHiddenCollectionSlot(r, hidden) {
-  var c = draw.getCtx();
-  if (hidden.activated) {
-    // 激活态占位：复用普绪克立绘，不生成新图，明确标注占位与 2.5D 预留
-    var placeholderRole = {
-      id: hidden.placeholderRoleId || "psycheeros",
-      name: hidden.displayName,
-      gradient: hidden.gradient,
-      times: 0,
-      level: 3,
-    };
-    roleArt.paint(r, placeholderRole, { caption: false, showLevel: false });
-    cardLevel.paintBorder(r.x, r.y, r.w, r.h, r.r, 3);
-  } else {
-    // 锁定态：复用统一卡背，不发起额外角色图请求
-    cardback.paint(r.x, r.y, r.w, r.h, r.r);
-  }
-
-  // 底部遮罩与状态文案（零 shadowBlur）
-  var shadeTop = r.h * 0.50;
-  c.save();
-  draw.roundRect(r.x, r.y, r.w, r.h, r.r);
-  c.clip();
-  c.translate(r.x, r.y);
-  c.fillStyle = draw.gradient(0, shadeTop, 0, r.h, HIDDEN_SHADE_STOPS);
-  c.fillRect(0, shadeTop, r.w, r.h - shadeTop);
-  c.restore();
-
-  // 右上角标签
-  var tagText = hidden.activated ? "隐藏 · 2.5D" : "隐藏";
-  var tagW = hidden.activated ? 62 : 34;
-  var tagH = 18;
-  var tagX = r.x + r.w - tagW - 8;
-  var tagY = r.y + 8;
-  fill({ x: tagX, y: tagY, w: tagW, h: tagH, r: 9 }, hidden.activated ? "rgba(38,24,52,0.84)" : "rgba(18,22,32,0.72)", 9);
-  stroke({ x: tagX, y: tagY, w: tagW, h: tagH }, hidden.activated ? "rgba(255,240,192,0.72)" : "rgba(255,255,255,0.28)", 9, 0.9);
-  draw.text(tagText, tagX + tagW / 2, tagY + 12.2, {
-    size: 9,
-    weight: "600",
-    color: hidden.activated ? "#fff4c2" : "rgba(255,255,255,0.86)",
-    align: "center",
-  });
-
-  if (hidden.activated) {
-    draw.text(hidden.displayName || "天使之吻 · 占位", r.x + r.w / 2, r.y + r.h - 32, {
-      size: 13.5,
-      weight: "600",
-      serif: true,
-      color: "#ffffff",
-      align: "center",
-    });
-    draw.text("已激活 · " + hidden.progressText, r.x + r.w / 2, r.y + r.h - 14, {
-      size: 10,
-      color: "#fff4c2",
-      align: "center",
-    });
-  } else {
-    draw.text(hidden.name || "天使之吻", r.x + r.w / 2, r.y + r.h - 46, {
-      size: 13.5,
-      weight: "600",
-      serif: true,
-      color: "#ffffff",
-      align: "center",
-    });
-    draw.text("进度 " + hidden.progressText, r.x + r.w / 2, r.y + r.h - 28, {
-      size: 10.5,
-      weight: "600",
-      color: "#ffe9a8",
-      align: "center",
-    });
-    draw.text(hidden.lockHint || "集齐章节插画激活", r.x + r.w / 2, r.y + r.h - 12, {
-      size: 9.5,
-      color: "rgba(255,255,255,0.78)",
-      align: "center",
-    });
-  }
+  return { zones: zones, contentH: layout.collectionContentH(col.cards.length) + 40 };
 }
 
 /* ==================== 详情弹层 ==================== */
@@ -571,19 +482,16 @@ function sheetHoloPoint(x, y) {
 
 function isViewerCardLocked(card) {
   if (!card || !card.id) return true;
-  if (card.isHidden) return !card.activated;
   return card.owned === false;
 }
 
 function sheetSelKeyOf(sel) {
   if (!sel || !sel.id) return "";
-  if (sel.isHidden) return sel.id + ":hidden:" + (sel.activated ? "1" : "0");
   return sel.id + ":" + (sel.owned === false ? "0" : "1");
 }
 
 function sheetEffRoleIdOf(sel) {
   if (isViewerCardLocked(sel)) return "";
-  if (sel.isHidden) return sel.placeholderRoleId || "psycheeros";
   return sel.id || "";
 }
 
@@ -598,13 +506,6 @@ function ownedViewerCards(state, fallbackSel) {
     if (!c || !c.id || c.owned !== true || seen[c.id]) continue;
     seen[c.id] = true;
     list.push(c);
-  }
-  if (rawCards.length && typeof story.hiddenCardState === "function") {
-    var hidden = story.hiddenCardState(rawCards);
-    if (hidden && hidden.id && hidden.activated && !seen[hidden.id]) {
-      seen[hidden.id] = true;
-      list.push(hidden);
-    }
   }
   if (fallbackSel && fallbackSel.id && !isViewerCardLocked(fallbackSel) && !seen[fallbackSel.id]) {
     list.unshift(fallbackSel);
@@ -626,9 +527,12 @@ function viewerLayout(vp) {
   };
   var headerY = close.y + 25;
   var hintY = v.height - Math.max(22, safeBottom + 18);
+  var selectorH = 34;
+  var selectorY = hintY - 14 - selectorH;
+  var tierSelector = layout.tierSelectorRects(PAD, selectorY, W - PAD * 2, selectorH);
 
   var availTop = close.y + close.h + 14;
-  var availBottom = hintY - 26;
+  var availBottom = selectorY - 12;
   var availH = Math.max(150, availBottom - availTop);
   var maxW = Math.min(284, W - 88);
   var cardW = maxW;
@@ -666,6 +570,7 @@ function viewerLayout(vp) {
     close: close,
     prev: prev,
     next: next,
+    tierSelector: tierSelector,
     headerY: headerY,
     hintY: hintY,
   };
@@ -1022,19 +927,6 @@ function wrapStoryText(text, maxW, size, weight, serif) {
 function resolveSheetStory(state) {
   var sel = state && state.selected;
   if (!sel || !sel.id || typeof story.storyUnlockState !== "function") return null;
-  if (sel.isHidden) {
-    var hiddenStory = typeof story.getStory === "function" ? story.getStory(sel.id) : null;
-    if (!hiddenStory) return null;
-    var ownedIds = [];
-    if (sel.activated && sel.placeholderRoleId) ownedIds.push(sel.placeholderRoleId);
-    if (state && state.collection && Array.isArray(state.collection.cards)) {
-      for (var i = 0; i < state.collection.cards.length; i++) {
-        var cc = state.collection.cards[i];
-        if (cc && cc.id && (cc.owned || cc.times > 0)) ownedIds.push(cc.id);
-      }
-    }
-    return story.storyUnlockState(ownedIds, hiddenStory);
-  }
   var stObj = typeof story.storyForRole === "function" ? story.storyForRole(sel) : null;
   if (!stObj) return null;
   if (sel.owned === false) {
@@ -1210,7 +1102,7 @@ function paintStoryBlocks(c, storyLayout, originY, bodyTop, bodyBottom) {
 }
 
 function resolveSheetFusion(state, sel) {
-  if (!sel || !sel.id || sel.isHidden) return null;
+  if (!sel || !sel.id) return null;
   var isLocked = sel.owned === false;
   var inv = state && state.fusion ? state.fusion : null;
   var counts = inv
@@ -1228,14 +1120,22 @@ function resolveSheetFusion(state, sel) {
         effect: 0,
         seenTimes: isLocked ? 0 : Math.max(1, Number(sel.times) || 1),
       });
-  var tier = 0;
+  var maxTier = 0;
+  var displayTier = 0;
   if (!isLocked) {
     if (inv) {
-      tier = fusion.tierOf(inv, sel.id) || 1;
+      maxTier = fusion.tierOf(inv, sel.id) || 1;
+      displayTier = fusion.displayTierOf(inv, sel.id) || maxTier;
     } else {
-      if (typeof sel.tier === "number" && sel.tier > 0) tier = Math.floor(sel.tier);
-      else if (typeof sel.level === "number" && sel.level > 0) tier = Math.floor(sel.level);
-      else tier = counts.effect >= 1 ? 3 : (counts.holo >= 1 ? 2 : 1);
+      if (typeof sel.maxTier === "number" && sel.maxTier > 0) maxTier = Math.floor(sel.maxTier);
+      else if (typeof sel.tier === "number" && sel.tier > 0) maxTier = Math.floor(sel.tier);
+      else if (typeof sel.level === "number" && sel.level > 0) maxTier = Math.floor(sel.level);
+      else maxTier = counts.effect >= 1 ? 3 : (counts.holo >= 1 ? 2 : 1);
+      if (typeof sel.displayTier === "number" && sel.displayTier >= 1 && sel.displayTier <= maxTier) {
+        displayTier = Math.floor(sel.displayTier);
+      } else {
+        displayTier = maxTier;
+      }
     }
   }
   var synthInv = inv || { version: 1, roles: {} };
@@ -1246,10 +1146,92 @@ function resolveSheetFusion(state, sel) {
     roleId: sel.id,
     isLocked: isLocked,
     counts: counts,
-    tier: tier,
+    maxTier: maxTier,
+    displayTier: displayTier,
+    tier: displayTier,
+    unlockedTiers: {
+      1: maxTier >= 1,
+      2: maxTier >= 2,
+      3: maxTier >= 3,
+    },
     holoCheck: fusion.canFuse(synthInv, sel.id, "holo"),
     effectCheck: fusion.canFuse(synthInv, sel.id, "effect"),
   };
+}
+
+/**
+ * 绘制三档（普卡/彩光/特效）展示档位选择器并返回与绘制位置完全一致的命中区（零 shadowBlur）。
+ * - 已解锁且当前选中：高亮边框与底色 + 「展示中」
+ * - 已解锁未选中：清晰可点 + 「可切换」
+ * - 未解锁：灰显 + 「合成解锁」（点击仍命中以提示不可切换）
+ */
+function paintTierSelector(rects, fInfo, opts) {
+  var zones = [];
+  if (!rects || !rects.length || !fInfo || fInfo.isLocked) return zones;
+  var o = opts || {};
+  var zoneId = o.zoneId || "sheet-tier";
+  var hasClip = typeof o.clipTop === "number" && typeof o.clipBottom === "number";
+  var clipTop = hasClip ? o.clipTop : -1e9;
+  var clipBottom = hasClip ? o.clipBottom : 1e9;
+  var offsetY = typeof o.offsetY === "number" ? o.offsetY : 0;
+
+  for (var i = 0; i < rects.length; i++) {
+    var base = rects[i];
+    var y = base.y + offsetY;
+    var r = { x: base.x, y: y, w: base.w, h: base.h, r: base.r };
+    if (r.y + r.h <= clipTop || r.y >= clipBottom) continue;
+
+    var unlocked = Boolean(fInfo.unlockedTiers && fInfo.unlockedTiers[base.tier]);
+    var active = unlocked && fInfo.displayTier === base.tier;
+    var bgColor = active
+      ? (base.tier >= 3 ? "rgba(255,244,210,0.96)" : (base.tier === 2 ? "rgba(232,240,255,0.96)" : "rgba(255,255,255,0.96)"))
+      : (unlocked ? "rgba(255,255,255,0.72)" : "rgba(0,0,0,0.045)");
+    var borderColor = active
+      ? theme.gold
+      : (unlocked ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.08)");
+    var labelColor = active
+      ? theme.text
+      : (unlocked ? theme.body : theme.faint);
+    var subText = active ? "展示中" : (unlocked ? "可切换" : "合成解锁");
+    var subColor = active ? theme.gold : (unlocked ? theme.muted : theme.faint);
+
+    fill(r, bgColor, r.r);
+    stroke(r, borderColor, r.r, active ? 1.4 : 0.85);
+
+    var labelY = r.y + Math.round(r.h * 0.44);
+    var subY = r.y + Math.round(r.h * 0.82);
+    if (labelY >= clipTop && labelY <= clipBottom - 2) {
+      draw.text(base.label, r.x + r.w / 2, labelY, {
+        size: 11.5,
+        weight: active || unlocked ? "600" : "400",
+        color: labelColor,
+        align: "center",
+      });
+    }
+    if (subY >= clipTop && subY <= clipBottom - 2) {
+      draw.text(subText, r.x + r.w / 2, subY, {
+        size: 9,
+        weight: active ? "600" : "400",
+        color: subColor,
+        align: "center",
+      });
+    }
+
+    var hitTop = Math.max(clipTop, r.y);
+    var hitBot = Math.min(clipBottom, r.y + r.h);
+    if (hitBot > hitTop) {
+      zones.push({
+        id: zoneId,
+        roleId: fInfo.roleId,
+        tier: base.tier,
+        unlocked: unlocked,
+        active: active,
+        rect: { x: r.x, y: hitTop, w: r.w, h: hitBot - hitTop },
+        radius: r.r,
+      });
+    }
+  }
+  return zones;
 }
 
 function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
@@ -1297,7 +1279,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
     for (var si = 0; si < slots.length; si++) {
       var s = slots[si];
       var sx = x + 12 + si * (colW + colGap);
-      var isTop = !fInfo.isLocked && fInfo.tier === s.tier;
+      var isTop = !fInfo.isLocked && fInfo.maxTier === s.tier;
       fill({ x: sx, y: colY, w: colW, h: colH, r: 8 }, isTop ? "rgba(255,248,226,0.92)" : "rgba(0,0,0,0.035)", 8);
       stroke({ x: sx, y: colY, w: colW, h: colH }, isTop ? theme.gold : "rgba(0,0,0,0.06)", 8, isTop ? 1.1 : 0.7);
       if (colY + 13.5 >= bodyTop && colY + 13.5 <= bodyBottom - 2) {
@@ -1423,6 +1405,9 @@ function sheetMetricsFor(vp, state) {
   var fInfo = sel ? resolveSheetFusion(state, sel) : null;
   var baseCard = layout.sheetCardRect(vp);
   var baseCardBottom = baseCard.y + baseCard.h;
+  var tierSelectorY = 0;
+  var tierSelectorH = 0;
+  var tierSelectorRects = null;
   var fusionY = 0;
   var fusionH = 0;
   if (fInfo) {
@@ -1430,10 +1415,13 @@ function sheetMetricsFor(vp, state) {
     if (fInfo.isLocked) {
       fusionY = baseCardBottom + 56;
     } else {
+      tierSelectorY = baseCardBottom + 24;
+      tierSelectorH = 38;
+      tierSelectorRects = layout.tierSelectorRects(PAD, tierSelectorY, W - PAD * 2, tierSelectorH);
       var canVid = roleVideo.canPlay(sel);
-      var infoTop = baseCardBottom + (canVid ? 50 : 36);
-      var introStart = infoTop + 38;
-      var introHeight = sel.intro ? 38 : 6;
+      var infoTop = tierSelectorY + tierSelectorH + (canVid ? 28 : 16);
+      var introStart = infoTop + 36;
+      var introHeight = sel.intro ? 36 : 6;
       fusionY = introStart + introHeight + 10;
     }
   }
@@ -1470,6 +1458,9 @@ function sheetMetricsFor(vp, state) {
     storyLayout: storyLayout,
     storyStartY: storyStartY,
     fusion: fInfo,
+    tierSelectorY: tierSelectorY,
+    tierSelectorH: tierSelectorH,
+    tierSelectorRects: tierSelectorRects,
     fusionY: fusionY,
     fusionH: fusionH,
     maxScroll: maxScroll,
@@ -1535,7 +1526,7 @@ function renderSheet(vp, state) {
   if (!main || !main.width || !main.height) return paintSheet(vp, state, metrics);
   var unlockSig = metrics.unlock ? metrics.unlock.storyId + ":" + metrics.unlock.unlockedSections : "";
   var fusionSig = metrics.fusion
-    ? [metrics.fusion.tier, metrics.fusion.counts.plain, metrics.fusion.counts.holo, metrics.fusion.counts.effect].join(",")
+    ? [metrics.fusion.displayTier, metrics.fusion.maxTier, metrics.fusion.counts.plain, metrics.fusion.counts.holo, metrics.fusion.counts.effect].join(",")
     : "";
   var key = JSON.stringify([state.selected, unlockSig, fusionSig, vp.width, vp.height, vp.safeTop, vp.safeBottom,
     state.scroll || 0, metrics.sheetScroll, theme.phase, theme.sheetFill, theme.scrim,
@@ -1611,40 +1602,10 @@ function paintSheetBackdrop(vp, state, metrics) {
     var baseCard = layout.sheetCardRect(vp);
     var cardY = baseCard.y - scrollY;
     var cardBottom = cardY + baseCard.h;
-    var isHidden = Boolean(sel.isHidden);
-    var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
+    var isLocked = Boolean(sel.owned === false);
 
     if (cardBottom < bodyBottom + 240 && cardBottom > bodyTop - 220) {
-      if (isHidden) {
-        var hTitleY = cardBottom + 20;
-        if (hTitleY >= bodyTop - 16 && hTitleY <= bodyBottom - 2) {
-          draw.text(sel.activated ? (sel.displayName || "天使之吻 · 占位") : (sel.name || "天使之吻"), W / 2, hTitleY, {
-            size: 16, weight: "600", serif: true, color: theme.text, align: "center",
-          });
-        }
-        var hSubY = hTitleY + 20;
-        if (hSubY >= bodyTop - 16 && hSubY <= bodyBottom - 2) {
-          draw.text(
-            sel.activated ? ("已激活 · " + (sel.progressText || "12/12") + " · 2.5D 预留") : ("进度 " + (sel.progressText || "0/12") + " · " + (sel.lockHint || "集齐章节插画激活")),
-            W / 2, hSubY, { size: 11.5, weight: "600", color: sel.activated ? theme.gold : theme.muted, align: "center" }
-          );
-        }
-        var hIntroY = hSubY + 22;
-        if (hIntroY >= bodyTop - 60 && hIntroY <= bodyBottom - 10) {
-          draw.wrapText(
-            sel.activated ? (sel.intro || "") : "隐藏卡不进抽卡池、不占抽卡次数，集齐全部章节插画后自动激活。",
-            PAD, hIntroY, W - PAD * 2, 18, { size: 12.5, color: theme.body, maxLines: 3 }
-          );
-        }
-        if (m.unlock && m.maxScroll > 0) {
-          var hCueY = Math.min(bodyBottom - 6, hIntroY + 58);
-          if (hCueY >= bodyTop && hCueY <= bodyBottom - 2) {
-            draw.text(sel.activated ? "↓ 向下滑重温完整故事（12章+尾声）" : "↓ 向下滑查看章节目录（" + m.unlock.progressText + "）", W / 2, hCueY, {
-              size: 11, color: theme.gold, align: "center",
-            });
-          }
-        }
-      } else if (isLocked) {
+      if (isLocked) {
         var lHintY = cardBottom + 18;
         if (lHintY >= bodyTop - 16 && lHintY <= bodyBottom - 2) {
           draw.text(sel.name || "", W / 2, lHintY, {
@@ -1660,21 +1621,31 @@ function paintSheetBackdrop(vp, state, metrics) {
         }
       } else {
         var canVideo = roleVideo.canPlay(sel);
-        var flipHintY = cardBottom + 16;
+        var flipHintY = cardBottom + 15;
         if (flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
           draw.text("划着看反光 · 点一下大图欣赏", W / 2, flipHintY, {
             size: 10.5, color: theme.faint, align: "center",
           });
         }
-        var infoTop = cardBottom + 36;
+        if (m.tierSelectorRects && m.fusion) {
+          var tierZones = paintTierSelector(m.tierSelectorRects, m.fusion, {
+            zoneId: "sheet-tier",
+            clipTop: bodyTop,
+            clipBottom: bodyBottom,
+            offsetY: -scrollY,
+          });
+          for (var tzi = 0; tzi < tierZones.length; tzi++) zones.push(tierZones[tzi]);
+        }
+        var selectorBottom = (m.tierSelectorY + m.tierSelectorH) - scrollY;
+        var infoTop = selectorBottom + 16;
         if (canVideo) {
-          var vY = cardBottom + 32;
+          var vY = selectorBottom + 12;
           if (vY >= bodyTop - 16 && vY <= bodyBottom - 2) {
             draw.text(roleLines.videoHintOf(sel), W / 2, vY, {
               size: 10.5, color: theme.gold, align: "center",
             });
           }
-          infoTop = cardBottom + 50;
+          infoTop = selectorBottom + 28;
         }
         if (infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
           draw.text(sel.tagline || "", W / 2, infoTop, {
@@ -1686,7 +1657,7 @@ function paintSheetBackdrop(vp, state, metrics) {
             size: 11, color: theme.muted, align: "center",
           });
         }
-        var introStartY = infoTop + 38;
+        var introStartY = infoTop + 36;
         if (introStartY >= bodyTop - 60 && introStartY <= bodyBottom - 4) {
           draw.wrapText(sel.intro || "", PAD, introStartY, W - PAD * 2, 18, {
             size: 12.5, color: theme.body, maxLines: 2,
@@ -1776,24 +1747,26 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
   var c = draw.getCtx();
   var o = opts || {};
   var m = metrics || {};
-  var isHidden = Boolean(sel.isHidden);
-  var displayRole = isHidden
-    ? { id: sel.placeholderRoleId || "psycheeros", name: sel.displayName || "天使之吻 · 占位", gradient: sel.gradient, times: 3, level: 3 }
-    : sel;
+  var displayRole = sel;
   var radius = card.r || 18;
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
   var selTimes = typeof displayRole.times === "number" ? displayRole.times : 0;
-  var selLevel = isHidden
-    ? 3
-    : (m.fusion ? (m.fusion.tier || 1) : (typeof sel.tier === "number" && sel.tier > 0 ? sel.tier : (typeof sel.level === "number" && sel.level > 0 ? sel.level : 1)));
-  sheetRoleLevel = selLevel || 1;
-  var effLevel = sheetRoleLevel;
+  var selLevel = m.fusion
+    ? (m.fusion.displayTier || 1)
+    : (typeof sel.displayTier === "number" && sel.displayTier > 0
+      ? sel.displayTier
+      : (typeof sel.tier === "number" && sel.tier > 0
+        ? sel.tier
+        : (typeof sel.level === "number" && sel.level > 0 ? sel.level : 1)));
+  var effLevel = selLevel || 1;
+  if (effLevel !== sheetRoleLevel) {
+    sheetMaterial.release();
+  }
+  sheetRoleLevel = effLevel;
   var pBoost = cardLevel.parallaxBoostOf(effLevel);
-  // 普绪克只有特效档（tier 3）才启用 2.5D 视差；隐藏激活占位卡保留 2.5D 预留
-  var allowParallax = isHidden
-    ? Boolean(sel.activated && sel.parallax25d)
-    : fusion.shouldUseParallax(displayRole, effLevel, "sheet");
+  // 普绪克只有展示档位为特效（tier 3）时才启用 2.5D 视差
+  var allowParallax = fusion.shouldUseParallax(displayRole, effLevel, "sheet");
   sheetAllowParallax = allowParallax;
   var parallaxLayers = (!back && allowParallax) ? parallaxCard.layersFor(displayRole) : null;
   var useParallax = Boolean(parallaxLayers);
@@ -1801,7 +1774,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
     sheetParallaxActive = useParallax;
     sheetMaterial.release();
   }
-  var useAthenaFx = Boolean(!isHidden && !back && fusion.shouldUseAthenaFx(displayRole, effLevel, "sheet"));
+  var useAthenaFx = Boolean(!back && fusion.shouldUseAthenaFx(displayRole, effLevel, "sheet"));
   sheetAthenaFxActive = useAthenaFx;
   var pActive = useParallax && !sheetMotion && !roleVideo.isActive();
   var parX = pActive ? sheetHolo.nx : 0;
@@ -1864,19 +1837,11 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       effects.sweep(card, fxElapsed / 580);
     }
   }
-  if (!back && squash > 0.5) {
-    if (isHidden) {
-      fill({ x: card.x + 10, y: card.y + 10, w: 86, h: 20, r: 10 }, "rgba(38,24,52,0.84)", 10);
-      stroke({ x: card.x + 10, y: card.y + 10, w: 86, h: 20 }, "rgba(255,240,192,0.72)", 10, 0.9);
-      draw.text("占位 · 2.5D", card.x + 53, card.y + 23.5, {
-        size: 9.5, weight: "600", color: "#fff4c2", align: "center",
-      });
-    } else if (selLevel >= 1) {
-      cardLevel.paintBadge(card.x + card.w - 10, card.y + 10, selLevel, selTimes, {
-        align: "right",
-        showTimes: false,
-      });
-    }
+  if (!back && squash > 0.5 && selLevel >= 1) {
+    cardLevel.paintBadge(card.x + card.w - 10, card.y + 10, selLevel, selTimes, {
+      align: "right",
+      showTimes: false,
+    });
   }
 }
 
@@ -1890,17 +1855,16 @@ function paintSheetCard(vp, sel, metrics, state) {
     return null;
   }
   sheetCardRectLast = card;
-  var isHidden = Boolean(sel.isHidden);
-  var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
+  var isLocked = Boolean(sel.owned === false);
 
   draw.clipRect(0, m.bodyTop, W, Math.max(0, m.bodyBottom - m.bodyTop));
   if (isLocked) {
     sheetAllowParallax = false;
     sheetAthenaFxActive = false;
-    // 未拥有角色或未激活隐藏卡：只画统一卡背，绝不请求或露出角色立绘
+    // 未拥有角色：只画统一卡背，绝不请求或露出角色立绘
     cardback.paint(card.x, card.y, card.w, card.h, card.r);
-    var lockTag = isHidden ? ("隐藏卡 · " + (sel.progressText || "0/12")) : "未拥有";
-    var lw = isHidden ? 92 : 52;
+    var lockTag = "未拥有";
+    var lw = 52;
     fill({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20, r: 10 }, "rgba(18,22,32,0.78)", 10);
     stroke({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20 }, "rgba(255,255,255,0.28)", 10, 0.8);
     draw.text(lockTag, card.x + card.w - lw / 2 - 10, card.y + 23.5, {
@@ -1921,13 +1885,8 @@ function paintSheetCard(vp, sel, metrics, state) {
 
 function paintCardViewer(vp, sel, metrics, state) {
   var activeSel = (viewerItems[viewerIndex]) || sel;
-  var cardMetrics = activeSel === sel
-    ? metrics
-    : {
-      fusion: (!activeSel.isHidden && state && state.fusion && typeof fusion.infoFor === "function")
-        ? fusion.infoFor(state.fusion, activeSel.id)
-        : null,
-    };
+  var activeFusion = resolveSheetFusion(state, activeSel);
+  var cardMetrics = { fusion: activeFusion };
   var vl = viewerLayout(vp);
   var baseCard = vl.card;
   viewerCardRectLast = baseCard;
@@ -1949,7 +1908,7 @@ function paintCardViewer(vp, sel, metrics, state) {
   c.restore();
 
   // 顶部标题与第 N / M 张
-  var titleName = activeSel.isHidden ? (activeSel.displayName || activeSel.name || "天使之吻") : (activeSel.name || "");
+  var titleName = activeSel.name || "";
   var totalCount = Math.max(1, viewerItems.length);
   var curNum = Math.min(totalCount, viewerIndex + 1);
   var headerText = titleName ? (titleName + " · 第 " + curNum + " / " + totalCount + " 张") : ("第 " + curNum + " / " + totalCount + " 张");
@@ -1984,7 +1943,7 @@ function paintCardViewer(vp, sel, metrics, state) {
     } catch (e) {}
   }
 
-  // 复用 sheet 卡面/卡背/holo/视差/雅典娜FX 与档位规则
+  // 复用 sheet 卡面/卡背/holo/视差/雅典娜FX 与所选展示档位规则
   paintSheetCardBody(card, activeSel, cardMetrics, state, {
     showFusionFx: false,
   });
@@ -2007,6 +1966,11 @@ function paintCardViewer(vp, sel, metrics, state) {
     });
   }
 
+  // 底部档位选择器（点击只切档位，不触发翻面/左右滑/关闭）
+  var viewerTierZones = activeFusion
+    ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier" })
+    : [];
+
   // 底部交互提示文案
   var isBack = Math.cos(sheetYaw) < 0;
   var hintText = isBack
@@ -2025,6 +1989,9 @@ function paintCardViewer(vp, sel, metrics, state) {
   if (totalCount > 1) {
     out.push({ id: "viewer-prev", rect: vl.prev, radius: vl.prev.r });
     out.push({ id: "viewer-next", rect: vl.next, radius: vl.next.r });
+  }
+  for (var vti = 0; vti < viewerTierZones.length; vti++) {
+    out.push(viewerTierZones[vti]);
   }
   out.push({ id: "viewer-close", rect: vl.close, radius: vl.close.r });
   return out;

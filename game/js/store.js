@@ -65,25 +65,33 @@ function refreshCollectionFusion() {
   if (state.collection && Array.isArray(state.collection.cards)) {
     for (var i = 0; i < state.collection.cards.length; i++) {
       var card = state.collection.cards[i];
-      if (!card || !card.id || card.isHidden) continue;
+      if (!card || !card.id) continue;
       var counts = fusion.getRoleCounts(inv, card.id);
-      var tier = fusion.tierOf(inv, card.id);
+      var maxTier = fusion.tierOf(inv, card.id);
+      var dispTier = fusion.displayTierOf(inv, card.id);
       var owned = Boolean(card.owned) || fusion.hasOwned(inv, card.id);
+      var effTier = dispTier || (owned ? 1 : 0);
       card.owned = owned;
-      card.tier = tier || (owned ? 1 : 0);
-      card.level = card.tier;
+      card.maxTier = maxTier || (owned ? 1 : 0);
+      card.displayTier = effTier;
+      card.tier = effTier;
+      card.level = effTier;
       card.fusionCounts = counts;
     }
   }
-  if (state.selected && state.selected.id && !state.selected.isHidden) {
+  if (state.selected && state.selected.id) {
     var sId = state.selected.id;
     var sCounts = fusion.getRoleCounts(inv, sId);
-    var sTier = fusion.tierOf(inv, sId);
+    var sMaxTier = fusion.tierOf(inv, sId);
+    var sDispTier = fusion.displayTierOf(inv, sId);
     var sOwned = Boolean(state.selected.owned) || fusion.hasOwned(inv, sId);
+    var sEffTier = sDispTier || (sOwned ? 1 : 0);
     state.selected = Object.assign({}, state.selected, {
       owned: sOwned,
-      tier: sTier || (sOwned ? 1 : 0),
-      level: sTier || (sOwned ? 1 : 0),
+      maxTier: sMaxTier || (sOwned ? 1 : 0),
+      displayTier: sEffTier,
+      tier: sEffTier,
+      level: sEffTier,
       fusionCounts: sCounts,
     });
   }
@@ -122,6 +130,25 @@ function fuseCard(roleId, target) {
   };
   refreshCollectionFusion();
   toast(target === "effect" ? "合成成功！已兑换特效卡" : "合成成功！获得彩光卡 ×1");
+  return res;
+}
+
+function setCardDisplayTier(roleId, tier) {
+  var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
+  var prevDisplay = fusion.displayTierOf(state.fusion, id);
+  var res = fusion.setDisplayTier(state.fusion, id, tier);
+  if (!res.ok) {
+    toast(res.reason || "合成解锁后可切换");
+    return res;
+  }
+  state.fusion = res.inventory;
+  fusion.saveInventory(state.fusion);
+  refreshCollectionFusion();
+  if (prevDisplay !== res.displayTier) {
+    toast("已切换为" + fusion.tierNameOf(res.displayTier) + "展示");
+  } else {
+    emit();
+  }
   return res;
 }
 
@@ -1039,7 +1066,8 @@ function loadCollection() {
         cards: roles.roles.map(function (r) {
           var counts = fusion.getRoleCounts(inv, r.id);
           var owned = Boolean(map[r.id]) || fusion.hasOwned(inv, r.id);
-          var tier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
+          var maxTier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
+          var dispTier = fusion.displayTierOf(inv, r.id) || (owned ? 1 : 0);
           return {
             id: r.id,
             name: r.name,
@@ -1051,8 +1079,10 @@ function loadCollection() {
             accent: r.accent,
             taskCount: (r.tasks || []).length,
             times: map[r.id] || 0,
-            tier: tier,
-            level: tier,
+            maxTier: maxTier,
+            displayTier: dispTier,
+            tier: dispTier,
+            level: dispTier,
             fusionCounts: counts,
             owned: owned,
           };
@@ -1120,7 +1150,7 @@ function selectCard(card) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetAutoScrollTo = "";
-  if (card && card.id && !card.isHidden) {
+  if (card && card.id) {
     refreshCollectionFusion();
   }
   emit();
@@ -1177,6 +1207,7 @@ module.exports = {
   levelOf: levelOf,
   normalizeTab: normalizeTab,
   fuseCard: fuseCard,
+  setCardDisplayTier: setCardDisplayTier,
   reloadFusion: reloadFusion,
   syncFusionFromTimes: syncFusionFromTimes,
   openCollectionRole: openCollectionRole,

@@ -567,7 +567,7 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
 
   // Frame 1: builds static glass backdrop once.
   const z1 = animation.withTime(1000, () => renderMod.renderSheet(vp, { selected: sel }));
-  assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-close"]);
+  assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-tier", "sheet-tier", "sheet-tier", "sheet-close"]);
   assert.equal(captures, 1);
   assert.equal(glassPaints, 1);
   const initialBackdropTexts = backdropTexts;
