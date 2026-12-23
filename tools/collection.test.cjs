@@ -768,3 +768,337 @@ test('serve-web CSP allows remote card images from https://roles-api.keyseek.onl
   }
 });
 
+test('Shared pack drag-flip state machine and axis classifier handle over-half flip, under-half spring-back, cancel, and x/y direction lock', () => {
+  const pack = require('../game/js/pack.js');
+
+  // Direction classification: deadzone <= 6px -> '', horizontal dominant -> 'x', vertical dominant -> 'y'
+  assert.equal(pack.classifyDragAxis(0, 0), '');
+  assert.equal(pack.classifyDragAxis(5, 4), '');
+  assert.equal(pack.classifyDragAxis(6, -6), '');
+  assert.equal(pack.classifyDragAxis(7, 0), 'x');
+  assert.equal(pack.classifyDragAxis(-12, 10), 'x');
+  assert.equal(pack.classifyDragAxis(10, 10), 'x');
+  assert.equal(pack.classifyDragAxis(10, -18), 'y');
+  assert.equal(pack.classifyDragAxis(0, 24), 'y');
+
+  // Front -> drag right > 50% -> completes flip to back (1)
+  const f = pack.createFlipState();
+  assert.equal(pack.beginDragFlip(f, 1000, pack.PACK_FLIP_MS, false), true);
+  assert.equal(pack.updateDragFlip(f, 120, 200), true);
+  assert.ok(Math.abs(f.flipP - 0.6) < 1e-6);
+  assert.ok(Math.cos(pack.flipYawOf(f, f.flipP)) < 0, 'past 50% already faces back');
+  const overRes = pack.endDragFlip(f, 1050, {durationMs: pack.PACK_FLIP_MS});
+  assert.equal(overRes.flipped, true);
+  assert.equal(overRes.to, 1);
+  assert.equal(pack.isFlipAnimating(f, 1050 + 100, pack.PACK_FLIP_MS, false), true);
+  assert.ok(pack.sampleFlip(f, 1050 + pack.PACK_FLIP_MS, pack.PACK_FLIP_MS, false) >= 0.999);
+
+  // Back -> drag left < 50% -> springs back to back (1)
+  assert.equal(pack.beginDragFlip(f, 2000, pack.PACK_FLIP_MS, false), true);
+  assert.equal(f.flipDragFrom, 1);
+  assert.equal(pack.updateDragFlip(f, -60, 200), true);
+  assert.ok(Math.abs(f.flipP - 0.7) < 1e-6);
+  assert.equal(f.flipDir, -1);
+  const backSpring = pack.endDragFlip(f, 2050, {durationMs: pack.PACK_FLIP_MS});
+  assert.equal(backSpring.flipped, false);
+  assert.equal(backSpring.to, 1);
+
+  // Back -> drag left > 50% -> flips back to front (0)
+  assert.equal(pack.beginDragFlip(f, 3000, pack.PACK_FLIP_MS, false), true);
+  assert.equal(pack.updateDragFlip(f, -130, 200), true);
+  assert.ok(Math.abs(f.flipP - 0.35) < 1e-6);
+  assert.ok(Math.cos(pack.flipYawOf(f, f.flipP)) > 0, 'back dragged past halfway faces front');
+  const backToFront = pack.endDragFlip(f, 3050, {durationMs: pack.PACK_FLIP_MS});
+  assert.equal(backToFront.flipped, true);
+  assert.equal(backToFront.to, 0);
+  assert.ok(pack.sampleFlip(f, 3050 + pack.PACK_FLIP_MS, pack.PACK_FLIP_MS, false) <= 0.001);
+
+  // Cancel mid-drag past halfway springs back to starting face without flipping
+  assert.equal(pack.beginDragFlip(f, 4000, pack.PACK_FLIP_MS, false), true);
+  assert.equal(pack.updateDragFlip(f, 150, 200), true);
+  const cancelRes = pack.endDragFlip(f, 4050, {cancel: true, durationMs: pack.PACK_FLIP_MS});
+  assert.equal(cancelRes.flipped, false);
+  assert.equal(cancelRes.to, 0);
+});
+
+test('Collection detail sheet card supports pack-style 3D drag-flip (over-half flip, under-half spring-back, axis lock vs sheet scroll, tier parity & viewer isolation)', () => {
+  const holoCard = require('../game/js/holo-card.js');
+  const athenaFx = require('../game/js/athena-fx.js');
+  const pack = require('../game/js/pack.js');
+  const surfaceCalls = [];
+  const athenaFxCalls = [];
+  const origCreateRenderer = holoCard.createRenderer;
+  const origAthenaPaint = athenaFx.paint;
+  holoCard.createRenderer = function (opts) {
+    const inst = origCreateRenderer.call(this, opts);
+    return {
+      release: inst.release,
+      surface(img, s, lv) {
+        surfaceCalls.push({lv, nx: s.nx, ny: s.ny, holoOpacity: s.holoOpacity});
+        return inst.surface(img, s, lv);
+      },
+    };
+  };
+  athenaFx.paint = function (ctx, rectArg, timeMs, opts) {
+    athenaFxCalls.push({nx: opts && opts.nx, ny: opts && opts.ny});
+    return origAthenaPaint.call(this, ctx, rectArg, timeMs, opts);
+  };
+
+  try {
+    const requests = [];
+    const win = () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: {top: 44, bottom: 778}});
+    function makeCtx() {
+      const stack = [];
+      return new Proxy({
+        globalAlpha: 1,
+        globalCompositeOperation: 'source-over',
+        save() { stack.push(this.globalAlpha); },
+        restore() { this.globalAlpha = stack.pop() ?? 1; },
+        measureText: text => ({width: String(text).length * 6}),
+        createLinearGradient: () => ({addColorStop() {}}),
+        createRadialGradient: () => ({addColorStop() {}}),
+      }, {get(target, key) { return key in target ? target[key] : () => {}; }});
+    }
+    const mainCanvas = {width: 750, height: 1624, getContext: () => makeCtx()};
+    const wx = {
+      getWindowInfo: win,
+      getSystemInfoSync: win,
+      getStorageSync: () => 'tok',
+      setStorageSync() {},
+      removeStorageSync() {},
+      createCanvas: () => mainCanvas,
+      createOffscreenCanvas: ({width, height}) => ({width: width || 1, height: height || 1, getContext: () => makeCtx()}),
+      createImage: () => {
+        const img = {width: 720, height: 1280};
+        Object.defineProperty(img, 'src', {
+          get() { return img.source || ''; },
+          set(src) { img.source = src; requests.push(img); },
+        });
+        return img;
+      },
+      onTouchStart() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
+      onHide() {}, onShow() {},
+    };
+    env.setWx(wx);
+    env.refreshMetrics();
+    draw.init(mainCanvas);
+    const mods = ['config', 'assets', 'parallax-card', 'role-art', 'cardface', 'cardback', 'today-card', 'render', 'packview', 'store', 'app'];
+    for (const name of mods) delete require.cache[require.resolve('../game/js/' + name + '.js')];
+
+    const app = require('../game/js/app.js');
+    const store = require('../game/js/store.js');
+    const view = require('../game/js/render.js');
+    const assets = require('../game/js/assets.js');
+    app.setCanvas(mainCanvas);
+
+    const psyche = {...roles.find(r => r.id === 'psycheeros'), owned: true, times: 4, tier: 3, level: 3, taskCount: 4};
+    const athena = {...roles.find(r => r.id === 'athena'), owned: true, times: 4, tier: 3, level: 3, taskCount: 4};
+    Object.assign(store.state, {
+      tab: 'collection',
+      status: 'ready',
+      date: '2026-12-25',
+      fusion: {
+        version: 1,
+        roles: {
+          psycheeros: {plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 3},
+          athena: {plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 3},
+        },
+      },
+      collection: {cards: [athena, psyche], loading: false, error: ''},
+      selected: psyche,
+      scroll: 0,
+      sheetScroll: 0,
+      sheetScrollMax: 0,
+      anim: {kind: ''},
+    });
+
+    // Load Psyche 3-layer parallax assets & initial render
+    animation.withTime(1000, () => app.render(1000));
+    for (const req of requests) if (typeof req.onload === 'function') req.onload();
+    animation.withTime(1020, () => app.render(1020));
+    assert.ok(store.state.sheetScrollMax > 0, 'psyche detail sheet is vertically scrollable (fusion + story)');
+    assert.equal(view.sheetHolo.snapshot().parallax.ready, true);
+
+    const tStart = (id, x, y) => ({touches: [{identifier: id, clientX: x, clientY: y}], changedTouches: [{identifier: id, clientX: x, clientY: y}]});
+    const tEnd = (id, x, y, extra) => ({touches: [], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
+    const r = view.sheetHolo.rect();
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+
+    // 1. Vertical-dominant drag starting ON the detail card releases to sheetScroll (never flips)
+    animation.withTime(1050, () => {
+      app.onTouchStart(tStart(1, cx, cy));
+      app.onTouchMove(tStart(1, cx + 10, cy - 50));
+      app.onTouchMove(tStart(1, cx + 14, cy - 110));
+      app.onTouchEnd(tEnd(1, cx + 14, cy - 110));
+    });
+    animation.withTime(1070, () => app.render(1070));
+    assert.ok(store.state.sheetScroll > 80, 'vertical drag on detail card scrolls story/fusion area');
+    assert.equal(view.sheetHolo.snapshot().back, false, 'vertical scroll never flips card');
+    assert.equal(view.sheetHolo.snapshot().dragFlipping, false);
+    assert.equal(view.sheetHolo.snapshot().flipP, 0);
+    assert.equal(view.cardViewer.isOpen(), false);
+
+    // Scroll back to top vertically from visible card area
+    const rScrolled = view.sheetHolo.rect();
+    const scx = rScrolled.x + rScrolled.w / 2;
+    const scy = rScrolled.y + rScrolled.h - 24;
+    animation.withTime(1100, () => {
+      app.onTouchStart(tStart(2, scx, scy));
+      app.onTouchMove(tStart(2, scx - 6, scy + 120));
+      app.onTouchEnd(tEnd(2, scx - 6, scy + 120));
+    });
+    animation.withTime(1120, () => app.render(1120));
+    assert.equal(store.state.sheetScroll, 0, 'downward vertical drag on card scrolls sheet back to top');
+    assert.equal(view.sheetHolo.snapshot().back, false);
+
+    // 2. Horizontal drag < 50% on effect-tier Psyche: follows finger with 3D yaw + holo + 2.5D parallax, does NOT scroll sheet, springs back on release
+    surfaceCalls.length = 0;
+    animation.withTime(1200, () => {
+      app.onTouchStart(tStart(3, cx, cy));
+      app.onTouchMove(tStart(3, cx + 70, cy + 12));
+    });
+    for (let i = 1; i <= 10; i++) animation.withTime(1200 + i * 16, () => app.render(1200 + i * 16));
+    const midUnder = view.sheetHolo.snapshot();
+    assert.equal(store.state.sheetScroll, 0, 'horizontal drag locks to flip and does not scroll sheet');
+    assert.equal(midUnder.dragFlipping, true);
+    assert.ok(midUnder.flipP > 0.3 && midUnder.flipP < 0.4, 'flipP tracks dx/cardW (70/200=0.35)');
+    assert.ok(midUnder.yaw > 0.3 * Math.PI && midUnder.yaw < 0.5 * Math.PI, '3D yaw follows horizontal drag');
+    assert.equal(midUnder.back, false);
+    assert.ok(midUnder.holoOpacity > 0 && midUnder.nx > 0, 'holo follows drag angle');
+    assert.equal(midUnder.holoMaterial, true);
+    assert.ok(midUnder.parallax.active && midUnder.parallax.fgX > 0 && midUnder.parallax.bgX < 0, 'effect-tier Psyche 2.5D parallax follows drag angle');
+    assert.ok(surfaceCalls.some(c => c.lv === 3 && c.nx > 0), 'holo material rendered with live drag nx');
+
+    // Release under 50% -> springs smoothly back to front over PACK_FLIP_MS
+    const relUnderAt = 1380;
+    animation.withTime(relUnderAt, () => app.onTouchEnd(tEnd(3, cx + 70, cy + 12)));
+    animation.withTime(relUnderAt + 120, () => app.render(relUnderAt + 120));
+    const springing = view.sheetHolo.snapshot();
+    assert.equal(springing.flipping, true, 'under-half release animates spring-back');
+    assert.equal(springing.back, false);
+    assert.ok(springing.flipP > 0 && springing.flipP < 0.35, 'spring-back progress moves back toward 0');
+    animation.withTime(relUnderAt + pack.PACK_FLIP_MS + 100, () => app.render(relUnderAt + pack.PACK_FLIP_MS + 100));
+    const settledFront = view.sheetHolo.snapshot();
+    assert.equal(settledFront.flipping, false);
+    assert.equal(settledFront.back, false);
+    assert.equal(settledFront.flipP, 0);
+    assert.equal(settledFront.yaw, 0);
+    assert.equal(view.cardViewer.isOpen(), false, 'drag release never accidentally opens fullscreen viewer');
+
+    // 3. Horizontal drag > 50% -> completes flip to exclusive back; dragging left > 50% flips back to front
+    animation.withTime(2000, () => {
+      app.onTouchStart(tStart(4, cx, cy));
+      app.onTouchMove(tStart(4, cx + 125, cy - 8));
+    });
+    animation.withTime(2016, () => app.render(2016));
+    const midOver = view.sheetHolo.snapshot();
+    assert.equal(midOver.dragFlipping, true);
+    assert.ok(midOver.flipP > 0.6, 'past halfway flipP > 0.5');
+    assert.equal(midOver.back, true, 'past halfway renders card back immediately');
+    assert.equal(midOver.parallax.active, false, 'parallax turns off on card back');
+    assert.equal(midOver.holoMaterial, false, 'holo foil turns off on card back');
+    animation.withTime(2030, () => app.onTouchEnd(tEnd(4, cx + 125, cy - 8)));
+    animation.withTime(2030 + pack.PACK_FLIP_MS, () => app.render(2030 + pack.PACK_FLIP_MS));
+    assert.equal(view.sheetHolo.snapshot().back, true, 'release past halfway completes flip to back');
+    assert.equal(view.sheetHolo.snapshot().flipP, 1);
+    assert.equal(view.sheetHolo.snapshot().flipping, false);
+
+    // Drag left > 50% from back -> completes flip back to front
+    animation.withTime(2500, () => {
+      app.onTouchStart(tStart(5, cx, cy));
+      app.onTouchMove(tStart(5, cx - 130, cy + 6));
+      app.onTouchEnd(tEnd(5, cx - 130, cy + 6));
+    });
+    animation.withTime(2500 + pack.PACK_FLIP_MS, () => app.render(2500 + pack.PACK_FLIP_MS));
+    assert.equal(view.sheetHolo.snapshot().back, false, 'dragging past halfway from back returns to front');
+    assert.equal(view.sheetHolo.snapshot().flipP, 0);
+
+    // 4. Plain tier (tier 1) via 3-tier selector: drag-flip still works, ZERO holo material, ZERO parallax
+    store.setCardDisplayTier('psycheeros', 1);
+    surfaceCalls.length = 0;
+    animation.withTime(3000, () => app.render(3000));
+    assert.equal(view.sheetHolo.snapshot().tier, 1);
+    assert.equal(view.sheetHolo.snapshot().holoMaterial, false);
+    assert.equal(view.sheetHolo.snapshot().parallax, null);
+    animation.withTime(3020, () => {
+      app.onTouchStart(tStart(6, cx, cy));
+      app.onTouchMove(tStart(6, cx + 70, cy));
+    });
+    for (let i = 1; i <= 5; i++) animation.withTime(3020 + i * 16, () => app.render(3020 + i * 16));
+    assert.ok(view.sheetHolo.snapshot().yaw > 0, 'plain card still 3D drag-tilts');
+    assert.equal(view.sheetHolo.snapshot().holoMaterial, false, 'plain card has zero holo during drag');
+    assert.equal(surfaceCalls.length, 0, 'plain card NEVER invokes holo material.surface during drag-flip');
+    animation.withTime(3120, () => {
+      app.onTouchMove(tStart(6, cx + 130, cy));
+      app.onTouchEnd(tEnd(6, cx + 130, cy));
+    });
+    animation.withTime(3120 + pack.PACK_FLIP_MS, () => app.render(3120 + pack.PACK_FLIP_MS));
+    assert.equal(view.sheetHolo.snapshot().back, true, 'plain card completes flip to back past halfway');
+    assert.equal(surfaceCalls.length, 0, 'plain card never invokes holo material.surface across full flip');
+
+    // 5. Effect-tier Athena (tier 3): AthenaFX follows drag angle (nx != 0); plain tier disables AthenaFX & holo
+    store.selectCard(athena);
+    animation.withTime(3600, () => app.render(3600));
+    for (const req of requests) if (typeof req.onload === 'function') req.onload();
+    athenaFxCalls.length = 0;
+    surfaceCalls.length = 0;
+    animation.withTime(3620, () => {
+      app.onTouchStart(tStart(7, cx, cy));
+      app.onTouchMove(tStart(7, cx + 80, cy - 10));
+    });
+    for (let i = 1; i <= 8; i++) animation.withTime(3620 + i * 16, () => app.render(3620 + i * 16));
+    assert.equal(view.sheetHolo.snapshot().tier, 3);
+    assert.equal(view.sheetHolo.snapshot().athenaFx, true);
+    assert.ok(athenaFxCalls.some(c => typeof c.nx === 'number' && c.nx > 0), 'AthenaFX follows horizontal drag angle');
+    animation.withTime(3800, () => app.onTouchEnd(tEnd(7, cx + 80, cy - 10)));
+    animation.withTime(3800 + pack.PACK_FLIP_MS, () => app.render(3800 + pack.PACK_FLIP_MS));
+    assert.equal(view.sheetHolo.snapshot().back, false);
+
+    // Switch Athena to tier 1 (plain) via 3-tier selector -> zero holo, zero AthenaFX
+    store.setCardDisplayTier('athena', 1);
+    athenaFxCalls.length = 0;
+    surfaceCalls.length = 0;
+    animation.withTime(4200, () => app.render(4200));
+    assert.equal(view.sheetHolo.snapshot().tier, 1);
+    assert.equal(view.sheetHolo.snapshot().holoMaterial, false);
+    assert.equal(view.sheetHolo.snapshot().athenaFx, false);
+    assert.equal(athenaFxCalls.length, 0);
+    assert.equal(surfaceCalls.length, 0);
+
+    // 6. Tap (no drag) on detail card opens fullscreen viewer cleanly, where swipe switches card and tap flips without gesture conflict
+    animation.withTime(4300, () => {
+      app.onTouchStart(tStart(8, cx, cy));
+      app.onTouchEnd(tEnd(8, cx + 2, cy - 1));
+    });
+    animation.withTime(4320, () => app.render(4320));
+    assert.equal(view.cardViewer.isOpen(), true, 'tap on detail card opens fullscreen viewer');
+    assert.equal(view.cardViewer.snapshot().back, false, 'tap on detail card does not flip');
+    const vl = view.cardViewer.layout(env.viewport());
+    const vcx = vl.card.x + vl.card.w / 2;
+    const vcy = vl.card.y + vl.card.h / 2;
+    // Tap inside viewer flips
+    animation.withTime(4400, () => {
+      app.onTouchStart(tStart(9, vcx, vcy));
+      app.onTouchEnd(tEnd(9, vcx, vcy));
+    });
+    animation.withTime(4400 + 420, () => app.render(4400 + 420));
+    assert.equal(view.cardViewer.snapshot().back, true, 'viewer tap still flips');
+    // Horizontal swipe inside viewer switches card instead of triggering detail drag-flip
+    animation.withTime(4900, () => {
+      app.onTouchStart(tStart(10, vcx + 40, vcy));
+      app.onTouchMove(tStart(10, vcx - 50, vcy));
+      app.onTouchEnd(tEnd(10, vcx - 50, vcy));
+    });
+    animation.withTime(4920, () => app.render(4920));
+    assert.equal(view.cardViewer.snapshot().roleId, 'psycheeros', 'viewer horizontal swipe still switches owned card');
+    assert.equal(view.cardViewer.snapshot().back, false, 'switched viewer card resets to front');
+    assert.equal(view.sheetHolo.snapshot().dragFlipping, false, 'viewer gesture stays isolated from detail drag-flip');
+    view.cardViewer.close();
+    assert.ok(assets.peekParallax('psycheeros'), 'assets remain healthy');
+  } finally {
+    holoCard.createRenderer = origCreateRenderer;
+    athenaFx.paint = origAthenaPaint;
+  }
+});
+

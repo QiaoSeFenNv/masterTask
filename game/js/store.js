@@ -445,9 +445,7 @@ function tickTear(tms) {
 
 /** 单击卡包：3D 翻面（正面 <-> 背面封条），只在还没开始撕时有效 */
 function flipProgress(a, now) {
-  if (!a) return 0;
-  if (!a.flipAt) return a.flipTo || 0;
-  return animation.tween(a.flipFrom || 0, a.flipTo || 0, a.flipAt, pack.PACK_FLIP_MS, "outCubic", now);
+  return pack.sampleFlip(a, now, pack.PACK_FLIP_MS, false);
 }
 function flipPack() {
   var a = state.anim;
@@ -461,29 +459,23 @@ function flipPack() {
   emit();
 }
 
-/** 拖着翻面（选包页）：手指划过卡包，翻面跟着手指走；松手过半就翻过去，不到半就弹回来 */
+/** 拖着翻面（选包页）：复用 pack.js 共享拖翻状态机；松手过半翻过去，不到半弹回来 */
 function beginFlipDrag() {
   var a = state.anim;
   if (!a || a.kind !== "pack") return false;
-  a.flipDragFrom = flipProgress(a, animation.now()) >= 0.5 ? 1 : 0;
-  a.flipP = a.flipDragFrom; a.flipAt = 0;
-  return true;
+  return pack.beginDragFlip(a, animation.now(), pack.PACK_FLIP_MS, false);
 }
 function dragFlip(dx, packW) {
   var a = state.anim;
-  if (!a || a.kind !== "pack" || a.flipDragFrom == null || !packW) return;
-  var t = Math.abs(dx) / packW;
-  a.flipP = a.flipDragFrom === 0 ? Math.max(0, Math.min(1, t)) : Math.max(0, Math.min(1, 1 - t));
-  emit();
+  if (!a || a.kind !== "pack") return;
+  if (pack.updateDragFlip(a, dx, packW)) emit();
 }
 function endFlipDrag() {
   var a = state.anim;
-  if (!a || a.kind !== "pack" || a.flipP == null || a.flipDragFrom == null) return;
-  var from = a.flipDragFrom, p = a.flipP;
-  var to = from === 0 ? (p > 0.5 ? 1 : 0) : (p < 0.5 ? 0 : 1);
-  a.flipFrom = p; a.flipTo = to; a.flipAt = animation.now();
-  a.flipP = null; a.flipDragFrom = null;
-  if (to !== from) sfx.play("flip");
+  if (!a || a.kind !== "pack") return;
+  var res = pack.endDragFlip(a, animation.now(), { durationMs: pack.PACK_FLIP_MS });
+  if (!res.active) return;
+  if (res.flipped) sfx.play("flip");
   emit();
 }
 /** 双击卡包：直接拆包（等同于一次划满的撕开），从正面开始撕 */

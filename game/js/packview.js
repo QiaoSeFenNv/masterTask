@@ -2609,13 +2609,9 @@ function drawPackSide(c, rect, flipP, m) {
   }
   c.restore();
 }
-/** 卡包翻面进度：0=正面，1=背面（封条）；没有翻面记录就是正面 */
+/** 卡包翻面进度：0=正面，1=背面（封条）；复用 pack.sampleFlip 共享实现 */
 function packFlipOf(anim) {
-  if (!anim) return 0;
-  if (anim.flipP != null) return anim.flipP; // 拖着翻面：进度跟着手指走
-  if (!anim.flipAt) return anim.flipTo || 0;
-  if (packMotion.reduced()) return anim.flipTo || 0;
-  return animation.tween(anim.flipFrom || 0, anim.flipTo || 0, anim.flipAt, pack.PACK_FLIP_MS, "outCubic");
+  return pack.sampleFlip(anim, now(), pack.PACK_FLIP_MS, packMotion.reduced());
 }
 
 function ringMotionReduced() {

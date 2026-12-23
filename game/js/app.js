@@ -816,17 +816,22 @@ function onTouchMove(e) {
         }
       }
     }
-    if (drag.card === view.sheetHolo && store.state.sheetScrollMax > 0 && !drag.cardMode) {
-      var sAbsX = Math.abs(dx), sAbsY = Math.abs(dy);
-      if (sAbsX > roleVideo.LONG_PRESS_MOVE_PX || sAbsY > roleVideo.LONG_PRESS_MOVE_PX) {
-        var canSheetScrollDir = (dy < 0 && drag.sheetScroll < store.state.sheetScrollMax) || (dy > 0 && drag.sheetScroll > 0);
-        if (sAbsY > sAbsX * 1.65 && canSheetScrollDir) {
+    if (drag.card === view.sheetHolo && !drag.cardMode) {
+      var sheetAxis = pack.classifyDragAxis(dx, dy);
+      if (sheetAxis === "y") {
+        if (store.state.sheetScrollMax > 0) {
+          // 纵向为主：放行详情页滚动（故事/合成区），不触发横拖翻面
+          if (longPressTimer !== null) clearLongPress(true);
           drag.card.end(true);
           drag.card = null;
           drag.moved = true;
         } else {
-          drag.cardMode = "holo";
+          drag.cardMode = "tilt";
         }
+      } else if (sheetAxis === "x") {
+        // 横向为主：接管卡包式 3D 拖翻，并取消长按蓄力
+        if (longPressTimer !== null) clearLongPress(true);
+        drag.cardMode = "flip";
       }
     }
     // 今日多张：小位移留在卡面看反光视差，大位移横向划动切换上一张/下一张
@@ -840,10 +845,14 @@ function onTouchMove(e) {
       }
     }
     if (drag.card) {
-      if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
+      if(Math.abs(dx)>5 || Math.abs(dy)>5 || drag.cardMode==="flip") drag.moved=true;
       if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
         var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
-        drag.card.move(cardPoint.x,cardPoint.y);
+        if (drag.card === view.sheetHolo) {
+          drag.card.move(cardPoint.x, cardPoint.y, drag.cardMode === "flip" ? "flip" : "tilt");
+        } else {
+          drag.card.move(cardPoint.x, cardPoint.y);
+        }
         requestFrame();
       }
       return;
@@ -908,7 +917,7 @@ function onTouchMove(e) {
 
   // 选包页：横着划卡包就翻面，翻面跟着手指走
   if (drag.flipPack && (store.state.anim || {}).kind === "pack") {
-    if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+    if (pack.classifyDragAxis(dx, dy) === "x") {
       if (!drag.flipping) { drag.flipping = store.beginFlipDrag(); }
       if (drag.flipping) { drag.moved = true; store.dragFlip(dx, drag.flipPack.packW); requestFrame(); }
       return;

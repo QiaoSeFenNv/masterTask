@@ -190,15 +190,169 @@ function reducedMotion() {
   }
   return reducedListening ? reducedValue : Boolean(reducedMql && reducedMql.matches);
 }
+function createProjector() {
+  var cornerBuf = makePoints(4);
+  var outlineBuf = makePoints(20);
+  var rearBuf = makePoints(20);
+  var gridBuf = makePoints(35);
+
+  function projectWith(x, y, z, midX, midY, cy, sy, cx, sx, out) {
+    var px = x * cy + z * sy;
+    var zz = -x * sy + z * cy;
+    var py = y * cx - zz * sx;
+    zz = y * sx + zz * cx;
+    var k = 900 / (900 - zz);
+    out.x = midX + px * k;
+    out.y = midY + py * k;
+  }
+  function fillCorners(r, z, midX, midY, cy, sy, cx, sx) {
+    var hw = r.w / 2, hh = r.h / 2;
+    projectWith(-hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[0]);
+    projectWith(hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[1]);
+    projectWith(hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[2]);
+    projectWith(-hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[3]);
+    return cornerBuf;
+  }
+  function fillSilhouette(r, z, radius, midX, midY, cy, sy, cx, sx, buf) {
+    var rad = Math.max(0, Math.min(radius, r.w / 2, r.h / 2));
+    var dx = r.w / 2 - rad, dy = r.h / 2 - rad;
+    for (var i = 0; i < 20; i++) {
+      var pt = CORNER_ARC[i];
+      projectWith(pt.sx * dx + pt.cos * rad, pt.sy * dy + pt.sin * rad,
+        z, midX, midY, cy, sy, cx, sx, buf[i]);
+    }
+    return buf;
+  }
+  function path(c, points) {
+    c.beginPath(); c.moveTo(points[0].x, points[0].y);
+    for (var i = 1; i < points.length; i++) c.lineTo(points[i].x, points[i].y);
+    c.closePath();
+  }
+  /** Fixed gradient ramps move/rotate with the light; tilt only changes their opacity. */
+  function paintLight(c, r, lightYaw, lightPitch) {
+    var sinYaw = Math.sin(lightYaw || 0);
+    var white = Math.abs(sinYaw) * .13, black = Math.abs(Math.sin(lightPitch || 0)) * .16;
+    if (!white && !black) return;
+    var dx = r.w * (1 + .3 * sinYaw), dy = r.h, length = Math.sqrt(dx * dx + dy * dy);
+    var span = Math.max(r.w, r.h) * 4, alpha = c.globalAlpha;
+    c.save(); c.beginPath(); c.rect(r.x - r.w, r.y - r.h, r.w * 3, r.h * 3); c.clip();
+    c.translate(r.x - r.w * .3 * sinYaw, r.y); c.rotate(Math.atan2(dy, dx)); c.scale(length, 1);
+    if (white) {
+      c.globalAlpha = alpha * white;
+      c.fillStyle = draw.gradient(0, 0, 1, 0, LIGHT_WHITE_STOPS);
+      c.fillRect(-span / length, -span, span * 2 / length, span * 2);
+    }
+    if (black) {
+      c.globalAlpha = alpha * black;
+      c.fillStyle = draw.gradient(0, 0, 1, 0, LIGHT_BLACK_STOPS);
+      c.fillRect(-span / length, -span, span * 2 / length, span * 2);
+    }
+    c.restore();
+  }
+  /** Affine triangles of a small mesh approximate a projective texture without WebGL. */
+  function triangle(c, image, a, b, d, ux, uy, vx, vy, wx, wy) {
+    var det = (vx - ux) * (wy - uy) - (wx - ux) * (vy - uy);
+    if (Math.abs(det) < .0001) return;
+    var ax = ((b.x - a.x) * (wy - uy) - (d.x - a.x) * (vy - uy)) / det;
+    var ay = ((b.y - a.y) * (wy - uy) - (d.y - a.y) * (vy - uy)) / det;
+    var bx = ((d.x - a.x) * (vx - ux) - (b.x - a.x) * (wx - ux)) / det;
+    var by = ((d.y - a.y) * (vx - ux) - (b.y - a.y) * (wx - ux)) / det;
+    // Overlap subpixel clip edges; the outer card silhouette clips the mesh as a whole.
+    var mx = (a.x + b.x + d.x) / 3, my = (a.y + b.y + d.y) / 3;
+    var adx = a.x - mx, ady = a.y - my, al = Math.sqrt(adx * adx + ady * ady) || 1;
+    var bdx = b.x - mx, bdy = b.y - my, bl = Math.sqrt(bdx * bdx + bdy * bdy) || 1;
+    var ddx = d.x - mx, ddy = d.y - my, dl = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+    c.save();
+    c.beginPath();
+    c.moveTo(a.x + adx / al * 2, a.y + ady / al * 2);
+    c.lineTo(b.x + bdx / bl * 2, b.y + bdy / bl * 2);
+    c.lineTo(d.x + ddx / dl * 2, d.y + ddy / dl * 2);
+    c.closePath();
+    c.clip();
+    c.transform(ax, ay, bx, by, a.x - ax * ux - bx * uy, a.y - ay * ux - by * uy);
+    c.drawImage(image, 0, 0); c.restore();
+  }
+  /** 共享 3D 透视卡面绘制（供今日大卡与图鉴详情/全屏欣赏大卡复用） */
+  function paintSurface(c, r, image, opts) {
+    var o = opts || EMPTY_OPTS;
+    var yaw = o.yaw || 0;
+    var pitch = o.pitch || 0;
+    var pYaw = o.pYaw != null ? o.pYaw : yaw;
+    var pPitch = o.pPitch != null ? o.pPitch : pitch;
+    var back = Boolean(o.back);
+    var radius = o.radius != null ? o.radius : (18 * r.w / TW);
+    var cy = Math.cos(pYaw), sy = Math.sin(pYaw), cx = Math.cos(pPitch), sx = Math.sin(pPitch);
+    var midX = r.x + r.w / 2, midY = r.y + r.h / 2, frontZ = back ? -1 : 1;
+    var points = fillCorners(r, frontZ, midX, midY, cy, sy, cx, sx);
+    var outline = fillSilhouette(r, frontZ, radius, midX, midY, cy, sy, cx, sx, outlineBuf);
+    var tilted = Math.abs(sy) > .005 || Math.abs(pPitch) > .005;
+    if (!image || typeof c.transform !== 'function') {
+      return { drawn: false, points: points, outline: outline, cy: cy, sy: sy, cx: cx, sx: sx, midX: midX, midY: midY };
+    }
+    c.save();
+    if (tilted) {
+      var rear = fillSilhouette(r, -frontZ, radius, midX, midY, cy, sy, cx, sx, rearBuf);
+      var sideLight = o.hasHoloFoil ? '#d7dee7' : '#dacda9';
+      var sideDark = o.hasHoloFoil ? '#8995a4' : '#928062';
+      for (var side = 0; side < outline.length; side++) {
+        var j = (side + 1) % outline.length;
+        c.beginPath();
+        c.moveTo(rear[side].x, rear[side].y);
+        c.lineTo(rear[j].x, rear[j].y);
+        c.lineTo(outline[j].x, outline[j].y);
+        c.lineTo(outline[side].x, outline[side].y);
+        c.closePath();
+        c.fillStyle = side < 10 ? sideLight : sideDark; c.fill();
+      }
+    }
+    // Rounded corners are projected with the face, including at steep angles.
+    path(c, outline); c.clip();
+    if (Math.abs(sy) < .0001 && Math.abs(pPitch) < .0001) {
+      c.drawImage(image, r.x, r.y, r.w, r.h);
+    } else {
+      var nx = o.reducedMesh ? 2 : 4, ny = o.reducedMesh ? 3 : 6, idx = 0;
+      for (var gy = 0; gy <= ny; gy++) for (var gx = 0; gx <= nx; gx++) {
+        projectWith((back ? 1 - gx / nx : gx / nx) * r.w - r.w / 2, gy / ny * r.h - r.h / 2, frontZ, midX, midY, cy, sy, cx, sx, gridBuf[idx++]);
+      }
+      var iw = image.width, ih = image.height;
+      for (var iy = 0; iy < ny; iy++) {
+        var v0 = iy / ny * ih, v1 = (iy + 1) / ny * ih;
+        for (var ix = 0; ix < nx; ix++) {
+          var n = iy * (nx + 1) + ix;
+          var a = gridBuf[n], b = gridBuf[n + 1], d = gridBuf[n + nx + 1], e = gridBuf[n + nx + 2];
+          var u0 = ix / nx * iw, u1 = (ix + 1) / nx * iw;
+          triangle(c, image, a, b, d, u0, v0, u1, v0, u0, v1);
+          triangle(c, image, b, e, d, u1, v0, u1, v1, u0, v1);
+        }
+      }
+    }
+    if (typeof o.afterFace === 'function') {
+      o.afterFace(c, r, { midX: midX, midY: midY, cy: cy, sy: sy, cx: cx, sx: sx });
+    }
+    if (!o.showingHolo) {
+      paintLight(c, r, o.lightYaw != null ? o.lightYaw : yaw, o.lightPitch != null ? o.lightPitch : pitch);
+    }
+    c.restore();
+    return { drawn: true, points: points, outline: outline, cy: cy, sy: sy, cx: cx, sx: sx, midX: midX, midY: midY };
+  }
+  return {
+    projectWith: projectWith,
+    fillCorners: fillCorners,
+    fillSilhouette: fillSilhouette,
+    paintLight: paintLight,
+    paintSurface: paintSurface,
+  };
+}
+
 function createViewer(config) {
 var holo=config && config.holo ? holoCard.createHoloState() : null;
 var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var parallaxRenderer=parallaxCard.createRenderer({width:TW,height:TH,radius:18});
+var projector=createProjector();
 var deviceTiltActive=false, lastParallaxActive=false, currentLevel=1, currentAthenaFx=false, swipeOffsetX=0;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], frontImage = null, backImage = null, frontLevel = 1, ratio = 0, bounds = null;
-var cornerBuf = makePoints(4), outlineBuf = makePoints(20), rearBuf = makePoints(20), gridBuf = makePoints(35);
 function releaseTexture(index) {
   if (textures[index]) {
     shrinkCanvas(textures[index]);
@@ -406,38 +560,6 @@ function hover(x,y) {
   return p?holoCard.setTarget(holo,p.nx,p.ny):holoCard.release(holo);
 }
 function leave() {return holoEnabled && !gesture ? holoCard.release(holo) : false;}
-function projectWith(x, y, z, midX, midY, cy, sy, cx, sx, out) {
-  var px = x * cy + z * sy;
-  var zz = -x * sy + z * cy;
-  var py = y * cx - zz * sx;
-  zz = y * sx + zz * cx;
-  var k = 900 / (900 - zz);
-  out.x = midX + px * k;
-  out.y = midY + py * k;
-}
-function fillCorners(r, z, midX, midY, cy, sy, cx, sx) {
-  var hw = r.w / 2, hh = r.h / 2;
-  projectWith(-hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[0]);
-  projectWith(hw, -hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[1]);
-  projectWith(hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[2]);
-  projectWith(-hw, hh, z, midX, midY, cy, sy, cx, sx, cornerBuf[3]);
-  return cornerBuf;
-}
-function fillSilhouette(r, z, midX, midY, cy, sy, cx, sx, buf) {
-  var radius = 18 * r.w / TW;
-  var dx = r.w / 2 - radius, dy = r.h / 2 - radius;
-  for (var i = 0; i < 20; i++) {
-    var pt = CORNER_ARC[i];
-    projectWith(pt.sx * dx + pt.cos * radius, pt.sy * dy + pt.sin * radius,
-      z, midX, midY, cy, sy, cx, sx, buf[i]);
-  }
-  return buf;
-}
-function path(c, points) {
-  c.beginPath(); c.moveTo(points[0].x,points[0].y);
-  for (var i=1;i<points.length;i++) c.lineTo(points[i].x,points[i].y);
-  c.closePath();
-}
 function copyLines(text,width,size) {
   var lines=[],line='';
   var c=draw.getCtx();
@@ -526,50 +648,6 @@ function surface(back, level) {
     shrinkCanvas(canvas);
     return null;
   }
-}
-/** Fixed gradient ramps move/rotate with the light; tilt only changes their opacity. */
-function paintLight(c,r) {
-  var sinYaw=Math.sin(yaw);
-  var white=Math.abs(sinYaw)*.13,black=Math.abs(Math.sin(pitch))*.16;
-  if (!white && !black) return;
-  var dx=r.w*(1+.3*sinYaw),dy=r.h,length=Math.sqrt(dx*dx+dy*dy);
-  var span=Math.max(r.w,r.h)*4,alpha=c.globalAlpha;
-  c.save();c.beginPath();c.rect(r.x-r.w,r.y-r.h,r.w*3,r.h*3);c.clip();
-  c.translate(r.x-r.w*.3*sinYaw,r.y);c.rotate(Math.atan2(dy,dx));c.scale(length,1);
-  if (white) {
-    c.globalAlpha=alpha*white;
-    c.fillStyle=draw.gradient(0,0,1,0,LIGHT_WHITE_STOPS);
-    c.fillRect(-span/length,-span,span*2/length,span*2);
-  }
-  if (black) {
-    c.globalAlpha=alpha*black;
-    c.fillStyle=draw.gradient(0,0,1,0,LIGHT_BLACK_STOPS);
-    c.fillRect(-span/length,-span,span*2/length,span*2);
-  }
-  c.restore();
-}
-/** Affine triangles of a small mesh approximate a projective texture without WebGL. */
-function triangle(c, image, a,b,d, ux,uy,vx,vy,wx,wy) {
-  var det=(vx-ux)*(wy-uy)-(wx-ux)*(vy-uy);
-  if (Math.abs(det)<.0001) return;
-  var ax=((b.x-a.x)*(wy-uy)-(d.x-a.x)*(vy-uy))/det;
-  var ay=((b.y-a.y)*(wy-uy)-(d.y-a.y)*(vy-uy))/det;
-  var bx=((d.x-a.x)*(vx-ux)-(b.x-a.x)*(wx-ux))/det;
-  var by=((d.y-a.y)*(vx-ux)-(b.y-a.y)*(wx-ux))/det;
-  // Overlap subpixel clip edges; the outer card silhouette clips the mesh as a whole.
-  var mx=(a.x+b.x+d.x)/3, my=(a.y+b.y+d.y)/3;
-  var adx=a.x-mx, ady=a.y-my, al=Math.sqrt(adx*adx+ady*ady)||1;
-  var bdx=b.x-mx, bdy=b.y-my, bl=Math.sqrt(bdx*bdx+bdy*bdy)||1;
-  var ddx=d.x-mx, ddy=d.y-my, dl=Math.sqrt(ddx*ddx+ddy*ddy)||1;
-  c.save();
-  c.beginPath();
-  c.moveTo(a.x+adx/al*2,a.y+ady/al*2);
-  c.lineTo(b.x+bdx/bl*2,b.y+bdy/bl*2);
-  c.lineTo(d.x+ddx/dl*2,d.y+ddy/dl*2);
-  c.closePath();
-  c.clip();
-  c.transform(ax,ay,bx,by,a.x-ax*ux-bx*uy,a.y-ay*ux-by*uy);
-  c.drawImage(image,0,0); c.restore();
 }
 function measureTaskPanel(roleObj, panelW) {
   var lineText = typeof roleLines.lineOf === 'function' ? roleLines.lineOf(roleObj) : roleLines.todayOf(roleObj);
@@ -766,11 +844,7 @@ function render(vp,state,opts) {
   bounds=r;
   var back=Math.cos(yaw)<0;
   var pYaw=yaw+(holoEnabled?holo.tiltY*PI/180:0),pPitch=pitch+(holoEnabled?holo.tiltX*PI/180:0);
-  var cy=Math.cos(pYaw),sy=Math.sin(pYaw),cx=Math.cos(pPitch),sx=Math.sin(pPitch);
-  var midX=r.x+r.w/2,midY=r.y+r.h/2,frontZ=back?-1:1;
-  var points=fillCorners(r,frontZ,midX,midY,cy,sy,cx,sx);
-  var outline=fillSilhouette(r,frontZ,midX,midY,cy,sy,cx,sx,outlineBuf);
-  var tilted=Math.abs(sy)>.005 || Math.abs(pPitch)>.005;
+  var midX=r.x+r.w/2,midY=r.y+r.h/2;
   var c=draw.getCtx();
   var clipped=Boolean(showTaskArea && maxScroll>0);
   if (clipped) draw.clipRect(0, contentTop, layout.W, viewH);
@@ -782,21 +856,6 @@ function render(vp,state,opts) {
   }
   var effLevel = roleLevel || 1;
   var hasHoloFoil = Boolean(holoEnabled && effLevel >= 2);
-  c.save();
-  if(tilted) {
-    var rear=fillSilhouette(r,-frontZ,midX,midY,cy,sy,cx,sx,rearBuf);
-    var sideLight=hasHoloFoil?'#d7dee7':'#dacda9',sideDark=hasHoloFoil?'#8995a4':'#928062';
-    for(var side=0;side<outline.length;side++) {
-      var j=(side+1)%outline.length;
-      c.beginPath();
-      c.moveTo(rear[side].x,rear[side].y);
-      c.lineTo(rear[j].x,rear[j].y);
-      c.lineTo(outline[j].x,outline[j].y);
-      c.lineTo(outline[side].x,outline[side].y);
-      c.closePath();
-      c.fillStyle=side<10?sideLight:sideDark;c.fill();
-    }
-  }
   var isRevealStage = Boolean(state && state.anim && state.anim.kind === 'reveal');
   var stageName = isRevealStage ? 'reveal' : 'today';
   var allowParallax = fusion.shouldUseParallax(role, effLevel, stageName);
@@ -818,44 +877,33 @@ function render(vp,state,opts) {
   // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面手势但绝无彩光
   var showingHolo=hasHoloFoil && !back && !motion;
   if(showingHolo && image) image=material.surface(image,holo,effLevel);
-  if (image && typeof c.transform === 'function') {
-    // Rounded corners are projected with the face, including at steep angles.
-    path(c,outline);c.clip();
-    if (Math.abs(sy)<.0001 && Math.abs(pPitch)<.0001) {
-      c.drawImage(image,r.x,r.y,r.w,r.h);
-    } else {
-      var reducedMesh=showingHolo && holo.quality==='reduced';
-      var nx=reducedMesh?2:4,ny=reducedMesh?3:6,idx=0;
-      for (var gy=0;gy<=ny;gy++) for (var gx=0;gx<=nx;gx++) {
-        projectWith((back?1-gx/nx:gx/nx)*r.w-r.w/2,gy/ny*r.h-r.h/2,frontZ,midX,midY,cy,sy,cx,sx,gridBuf[idx++]);
-      }
-      var iw=image.width,ih=image.height;
-      for (var iy=0;iy<ny;iy++) {
-        var v0=iy/ny*ih,v1=(iy+1)/ny*ih;
-        for (var ix=0;ix<nx;ix++) {
-          var n=iy*(nx+1)+ix;
-          var a=gridBuf[n],b=gridBuf[n+1],d=gridBuf[n+nx+1],e=gridBuf[n+nx+2];
-          var u0=ix/nx*iw,u1=(ix+1)/nx*iw;
-          triangle(c,image,a,b,d,u0,v0,u1,v0,u0,v1);
-          triangle(c,image,b,e,d,u1,v0,u1,v1,u0,v1);
-        }
-      }
-    }
-    if (useAthenaFx && Math.cos(yaw) > 0.25) {
-      athenaFx.paint(c, r, now, {
-        radius: 18 * r.w / TW,
+  var proj = projector.paintSurface(c, r, image, {
+    yaw: yaw,
+    pitch: pitch,
+    pYaw: pYaw,
+    pPitch: pPitch,
+    lightYaw: yaw,
+    lightPitch: pitch,
+    back: back,
+    radius: 18 * r.w / TW,
+    hasHoloFoil: hasHoloFoil,
+    showingHolo: showingHolo,
+    reducedMesh: showingHolo && holo.quality === 'reduced',
+    afterFace: useAthenaFx && Math.cos(yaw) > 0.25 ? function (ctx, rectNow) {
+      athenaFx.paint(ctx, rectNow, now, {
+        radius: 18 * rectNow.w / TW,
         reduced: reducedMotion(),
         nx: holo ? holo.nx : 0,
         ny: holo ? holo.ny : 0,
         skipClip: true,
       });
-    }
-    if(!showingHolo) {
-      paintLight(c,r);
-    }
-  } else {
+    } : null,
+  });
+  var points = proj.points;
+  if (!proj.drawn) {
     // Old Canvas implementations still show both sides and a compressed flip.
-    c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(cy))*r.w/TW,cx*r.h/TH);
+    c.save();
+    c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(proj.cy))*r.w/TW,proj.cx*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back, parallaxLayers, parX, parY, effLevel);
     if (useAthenaFx && Math.cos(yaw) > 0.25) {
       athenaFx.paint(c, { x: 0, y: 0, w: TW, h: TH, r: 18 }, now, {
@@ -868,8 +916,8 @@ function render(vp,state,opts) {
     if(holoEnabled && !back && effLevel >= 2) {
       cardLevel.paintBorder(0,0,TW,TH,18,effLevel);
     }
+    c.restore();
   }
-  c.restore();
   // 正面显示合成最高档位标识（背面不叠任何文字）
   if (!back && Math.cos(yaw) > 0.5 && options.hint !== false && roleLevel >= 1) {
     cardLevel.paintBadge(r.x + r.w - 10, r.y + 10, roleLevel, roleTimes, {
@@ -1089,6 +1137,7 @@ return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:c
 }
 module.exports=createViewer({holo:true,showTodayLine:true});
 module.exports.create=createViewer;
+module.exports.createProjector=createProjector;
 module.exports.TASK_DONE_PREFIX=TASK_DONE_PREFIX;
 module.exports.taskDoneKey=taskDoneKey;
 module.exports.isTaskDone=isTaskDone;

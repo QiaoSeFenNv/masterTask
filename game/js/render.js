@@ -21,6 +21,13 @@ var roleVideo = require("./role-video.js");
 var fusion = require("./fusion.js");
 var athenaFx = require("./athena-fx.js");
 var effects = require("./effects.js");
+var pack = require("./pack.js");
+var sfx;
+try {
+  sfx = require("./sfx.js");
+} catch (_) {
+  sfx = { play: function () {} };
+}
 var story;
 try {
   story = require("./story.js");
@@ -324,6 +331,7 @@ var SHEET_CARD_W = 200, SHEET_CARD_H = 300;
 var sheetHolo = holoCard.createHoloState();
 var sheetMaterial = holoCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H});
 var sheetParallax = parallaxCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H, radius: 18});
+var sheetProjector = typeof todayCard.createProjector === "function" ? todayCard.createProjector() : null;
 var sheetDeviceTilt = false;
 var sheetParallaxActive = false;
 var sheetAllowParallax = false;
@@ -338,7 +346,9 @@ var sheetFaceDpr = 0;
 var sheetCardRectLast = null;
 var sheetGesture = null;
 var SHEET_TURN_MS = 420;
-var sheetYaw = 0, sheetMotion = null;
+var sheetYaw = 0;
+var sheetFlipLastP = 0;
+var sheetFlipState = pack.createFlipState();
 var sheetBack = null, sheetBackKey = "", sheetBackDpr = 0, sheetBackImage = null;
 var storyLayoutCache = { key: "", data: null };
 var VIEWER_SHADOW_STOPS = [[0, "rgba(18,15,22,.13)"], [0.55, "rgba(18,15,22,.06)"], [1, "rgba(18,15,22,0)"]];
@@ -435,36 +445,85 @@ function sheetBackCanvas(role) {
   return canvas;
 }
 
-/** Advance the flip animation; same pattern as the today card's sample(). */
-function sheetSample(time) {
-  if (!sheetMotion) return;
-  var p = animation.progress(sheetMotion.at, sheetMotion.ms, time);
-  var k = animation.easing.outCubic(p);
-  sheetYaw = sheetMotion.yaw + (sheetMotion.toYaw - sheetMotion.yaw) * k;
-  if (p === 1) { sheetYaw = sheetMotion.toYaw % (2 * Math.PI); sheetMotion = null; }
+/** 复用 pack.js 共享拖翻状态机，推进详情卡 3D 翻面/回弹进度。 */
+function sheetFlipProgressNow(time) {
+  var t = time == null ? animation.now() : time;
+  return pack.sampleFlip(sheetFlipState, t, sheetFlipState.flipMs || pack.PACK_FLIP_MS, sheetReducedMotion());
 }
 
-function sheetSettle(target) {
-  sheetMotion = {at: animation.now(), ms: sheetReducedMotion() ? 0 : SHEET_TURN_MS,
-    yaw: sheetYaw, toYaw: target};
-  sheetSample(animation.now());
+function isSheetFlipAnimating(time) {
+  var t = time == null ? animation.now() : time;
+  return pack.isFlipAnimating(sheetFlipState, t, sheetFlipState.flipMs || pack.PACK_FLIP_MS, sheetReducedMotion());
+}
+
+function sheetSample(time) {
+  var t = time == null ? animation.now() : time;
+  var p = sheetFlipProgressNow(t);
+  sheetFlipLastP = p;
+  sheetYaw = pack.flipYawOf(sheetFlipState, p);
+  if (sheetFlipState.flipAnimating && !isSheetFlipAnimating(t)) {
+    var settled = sheetFlipState.flipTo ? 1 : 0;
+    sheetFlipState.flipAnimating = false;
+    sheetFlipState.flipAt = 0;
+    sheetFlipState.flipFrom = settled;
+    sheetFlipState.flipTo = settled;
+    sheetFlipState.flipBase = settled;
+    sheetFlipState.flipDir = 1;
+    sheetFlipLastP = settled;
+    sheetYaw = settled ? Math.PI : 0;
+  }
+}
+
+function sheetSnapFlipToTarget() {
+  var t = animation.now();
+  var p = sheetFlipProgressNow(t);
+  var settled = sheetFlipState.flipP != null
+    ? (sheetFlipState.flipDragFrom === 0 ? (p > 0.5 ? 1 : 0) : (p < 0.5 ? 0 : 1))
+    : (sheetFlipState.flipTo ? 1 : 0);
+  sheetFlipState.flipP = null;
+  sheetFlipState.flipDragFrom = null;
+  sheetFlipState.flipAnimating = false;
+  sheetFlipState.flipAt = 0;
+  sheetFlipState.flipFrom = settled;
+  sheetFlipState.flipTo = settled;
+  sheetFlipState.flipBase = settled;
+  sheetFlipState.flipDir = 1;
+  sheetFlipLastP = settled;
+  sheetYaw = settled ? Math.PI : 0;
 }
 
 function sheetFlip() {
-  if (sheetMotion) return;
+  var now = animation.now();
+  if (isSheetFlipAnimating(now) || sheetFlipState.flipP != null) return;
   sheetDeviceTilt = false;
   holoCard.release(sheetHolo);
-  sheetSettle(Math.round(sheetYaw / Math.PI) * Math.PI + Math.PI);
+  var cur = sheetFlipProgressNow(now);
+  var from = cur >= 0.5 ? 1 : 0;
+  var to = from ? 0 : 1;
+  var ms = sheetReducedMotion() ? 0 : SHEET_TURN_MS;
+  sheetFlipState.flipP = null;
+  sheetFlipState.flipDragFrom = null;
+  sheetFlipState.flipBase = from;
+  sheetFlipState.flipDir = 1;
+  sheetFlipState.flipFrom = cur;
+  sheetFlipState.flipTo = to;
+  sheetFlipState.flipMs = ms;
+  sheetFlipState.flipAt = ms > 0 ? now : 0;
+  sheetFlipState.flipAnimating = ms > 0;
+  sheetSample(now);
 }
 
-/** Draw fn(x, y) with the card's width squashed by the flip; no transform at rest. */
-function sheetDrawSquashed(c, card, squash, fn) {
-  if (squash > 0.995) { fn(card.x, card.y); return; }
-  var s = Math.max(squash, 0.02);
+/** Draw fn(x, y) with the card's width/height squashed by 3D tilt/flip (fallback when no offscreen canvas exists). */
+function sheetDrawSquashed(c, card, squash, scaleY, fn) {
+  var sy = typeof scaleY === "number" ? scaleY : 1;
+  var drawFn = typeof scaleY === "function" ? scaleY : fn;
+  if (squash > 0.995 && sy > 0.995) { drawFn(card.x, card.y); return; }
+  var sx = Math.max(squash, 0.02);
+  var clampedSy = Math.max(sy, 0.5);
   c.save();
   c.translate(card.x + card.w / 2, card.y + card.h / 2);
-  c.scale(s, 1);
-  fn(-card.w / 2, -card.h / 2);
+  c.scale(sx, clampedSy);
+  drawFn(-card.w / 2, -card.h / 2);
   c.restore();
 }
 
@@ -473,11 +532,17 @@ function sheetCardRectNow() {
   try { return layout.sheetCardRect(env.viewport()); } catch (e) { return null; }
 }
 
-function sheetHoloPoint(x, y) {
+function sheetHoloPoint(x, y, clampOutside) {
   var r = sheetCardRectNow();
-  if (!r) return null;
-  if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return null;
-  return {nx: (x - (r.x + r.w / 2)) / (r.w / 2), ny: (y - (r.y + r.h / 2)) / (r.h / 2)};
+  if (!r || !r.w || !r.h) return null;
+  if (!clampOutside && (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h)) return null;
+  var nx = (x - (r.x + r.w / 2)) / (r.w / 2);
+  var ny = (y - (r.y + r.h / 2)) / (r.h / 2);
+  if (clampOutside) {
+    if (nx < -1) nx = -1; else if (nx > 1) nx = 1;
+    if (ny < -1) ny = -1; else if (ny > 1) ny = 1;
+  }
+  return {nx: nx, ny: ny};
 }
 
 function isViewerCardLocked(card) {
@@ -612,7 +677,7 @@ function resetSheetCardForViewerSwitch(card) {
   sheetMaterial.release();
   sheetParallax.release();
   sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
-  sheetYaw = 0; sheetMotion = null;
+  sheetYaw = 0; sheetFlipLastP = 0; pack.resetFlipState(sheetFlipState);
   sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0; sheetBackImage = null;
   sheetRoleKey = sheetEffRoleIdOf(card);
   sheetLocked = isViewerCardLocked(card);
@@ -647,6 +712,8 @@ var cardViewerController = {
     viewerGesture = null;
     sheetGesture = null;
     sheetDeviceTilt = false;
+    // 打开全屏欣赏时将详情卡可能残留的拖翻回弹归整，隔离全屏欣赏手势
+    sheetSnapFlipToTarget();
     holoCard.release(sheetHolo);
     return true;
   },
@@ -654,7 +721,8 @@ var cardViewerController = {
     if (!viewerOpen) return false;
     resetCardViewerState();
     sheetYaw = 0;
-    sheetMotion = null;
+    sheetFlipLastP = 0;
+    pack.resetFlipState(sheetFlipState);
     sheetDeviceTilt = false;
     holoCard.reset(sheetHolo);
     return true;
@@ -690,7 +758,7 @@ var cardViewerController = {
     return this.select((viewerIndex + 1) % viewerItems.length);
   },
   flip: function () {
-    if (!viewerOpen || sheetLocked || sheetMotion) return false;
+    if (!viewerOpen || sheetLocked || isSheetFlipAnimating(animation.now())) return false;
     sheetFlip();
     return true;
   },
@@ -703,7 +771,7 @@ var cardViewerController = {
     viewerSwipeOffsetX = 0;
   },
   begin: function (x, y) {
-    if (!viewerOpen || sheetLocked || sheetMotion) return false;
+    if (!viewerOpen || sheetLocked || isSheetFlipAnimating(animation.now())) return false;
     var p = viewerHoloPoint(x, y, false);
     if (!p) return false;
     sheetDeviceTilt = false;
@@ -721,7 +789,7 @@ var cardViewerController = {
     if (!viewerGesture) return;
     viewerGesture = null;
     holoCard.release(sheetHolo);
-    if (tapped && !cancelled && !sheetLocked && !sheetMotion) sheetFlip();
+    if (tapped && !cancelled && !sheetLocked && !isSheetFlipAnimating(animation.now())) sheetFlip();
   },
   hover: function (x, y) {
     if (!viewerOpen || viewerGesture) return false;
@@ -738,8 +806,7 @@ var cardViewerController = {
     viewerSwipeOffsetX = 0;
     sheetDeviceTilt = false;
     holoCard.reset(sheetHolo);
-    sheetYaw = Math.round(sheetYaw / Math.PI) * Math.PI % (2 * Math.PI);
-    sheetMotion = null;
+    sheetSnapFlipToTarget();
   },
   layout: viewerLayout,
   rect: function (vp) {
@@ -774,25 +841,66 @@ var cardViewerController = {
 
 var sheetHoloController = {
   begin: function (x, y) {
-    if (viewerOpen || sheetMotion || sheetLocked) return false;
-    var p = sheetHoloPoint(x, y);
-    if (!p) return false;
+    if (viewerOpen || sheetLocked) return false;
+    var r = sheetCardRectNow();
+    var p = sheetHoloPoint(x, y, false);
+    if (!p || !r) return false;
     sheetDeviceTilt = false;
-    sheetGesture = {active: true};
+    // 允许在拖翻回弹中途重新按住接管，手感与卡包 picker 一致且不阻塞紧随其后的轻点
+    sheetSample(animation.now());
+    sheetGesture = {
+      active: true,
+      startX: x,
+      startY: y,
+      cardW: r.w,
+      flipping: false,
+    };
     holoCard.setTarget(sheetHolo, p.nx, p.ny);
     return true;
   },
-  move: function (x, y) {
+  move: function (x, y, mode) {
     if (!sheetGesture) return;
-    var p = sheetHoloPoint(x, y);
-    if (!p) return;
-    holoCard.setTarget(sheetHolo, p.nx, p.ny);
+    var r = sheetCardRectNow();
+    var spanW = (r && r.w) || sheetGesture.cardW || SHEET_CARD_W;
+    var dx = x - sheetGesture.startX;
+    var dy = y - sheetGesture.startY;
+    var p = sheetHoloPoint(x, y, true);
+    if (!sheetGesture.flipping && mode !== "tilt") {
+      var engageFlip = mode === "flip" || pack.classifyDragAxis(dx, dy) === "x";
+      if (engageFlip) {
+        pack.beginDragFlip(sheetFlipState, animation.now(), sheetFlipState.flipMs || pack.PACK_FLIP_MS, sheetReducedMotion());
+        sheetGesture.flipping = true;
+      }
+    }
+    if (sheetGesture.flipping) {
+      pack.updateDragFlip(sheetFlipState, dx, spanW);
+      sheetSample(animation.now());
+      var dragNx = Math.max(-1, Math.min(1, dx / Math.max(1, spanW * 0.5)));
+      var dragNy = p ? p.ny : Math.max(-1, Math.min(1, dy / Math.max(1, (r && r.h ? r.h : SHEET_CARD_H) * 0.5)));
+      holoCard.setTarget(sheetHolo, dragNx, dragNy);
+      return;
+    }
+    if (p) holoCard.setTarget(sheetHolo, p.nx, p.ny);
   },
   end: function (cancelled, tapped) {
     if (!sheetGesture) return;
+    var wasFlipping = sheetGesture.flipping;
     sheetGesture = null;
     holoCard.release(sheetHolo);
-    if (tapped && !cancelled && !sheetLocked) cardViewerController.open();
+    if (wasFlipping) {
+      var res = pack.endDragFlip(sheetFlipState, animation.now(), {
+        cancel: Boolean(cancelled),
+        durationMs: sheetReducedMotion() ? 0 : pack.PACK_FLIP_MS,
+      });
+      sheetSample(animation.now());
+      if (res.flipped && !cancelled) sfx.play("flip");
+      return;
+    }
+    // 点击策略（与卡包选包页一致）：取消详情卡点按翻面，横向拖动负责翻面；点按保留进入全屏大图欣赏（欣赏页内支持点按翻面与左右滑切卡）。
+    if (tapped && !cancelled && !sheetLocked) {
+      sheetSnapFlipToTarget();
+      cardViewerController.open();
+    }
   },
   flip: function () {
     if (sheetLocked) return;
@@ -803,13 +911,12 @@ var sheetHoloController = {
     sheetGesture = null;
     viewerGesture = null;
     holoCard.reset(sheetHolo);
-    sheetYaw = Math.round(sheetYaw / Math.PI) * Math.PI % (2 * Math.PI);
-    sheetMotion = null;
+    sheetSnapFlipToTarget();
   },
   hover: function (x, y) {
     if (viewerOpen) return cardViewerController.hover(x, y);
     if (sheetGesture) return false;
-    var p = sheetHoloPoint(x, y);
+    var p = sheetHoloPoint(x, y, false);
     if (!p) return holoCard.release(sheetHolo);
     return holoCard.setTarget(sheetHolo, p.nx, p.ny);
   },
@@ -819,7 +926,7 @@ var sheetHoloController = {
     return holoCard.release(sheetHolo);
   },
   setTilt: function (nx, ny) {
-    if (sheetGesture || viewerGesture || sheetMotion || Math.cos(sheetYaw) < 0 || roleVideo.isActive()) return false;
+    if (sheetGesture || viewerGesture || isSheetFlipAnimating(animation.now()) || Math.cos(sheetYaw) < 0 || roleVideo.isActive()) return false;
     if (!sheetAllowParallax || !sheetRoleKey || !parallaxCard.hasRole({id: sheetRoleKey})) return false;
     sheetDeviceTilt = true;
     return holoCard.setTarget(sheetHolo, nx, ny);
@@ -835,10 +942,13 @@ var sheetHoloController = {
   },
   rect: sheetCardRectNow,
   snapshot: function () {
+    var flipP = sheetFlipState.flipP != null ? sheetFlipState.flipP : sheetFlipLastP;
+    var isFlipping = Boolean(sheetFlipState.flipAnimating);
+    var isDragFlipping = Boolean(sheetGesture && sheetGesture.flipping);
     var isBack = Math.cos(sheetYaw) < 0;
     var hasPar = Boolean(sheetAllowParallax && sheetRoleKey && parallaxCard.hasRole({id: sheetRoleKey}));
     var pReady = Boolean(hasPar && typeof assets.peekParallax === "function" && assets.peekParallax(sheetRoleKey));
-    var pActive = Boolean(pReady && !isBack && !sheetMotion && !roleVideo.isActive());
+    var pActive = Boolean(pReady && !isBack && !roleVideo.isActive());
     var r = viewerOpen ? (viewerCardRectLast || sheetCardRectNow()) : sheetCardRectNow();
     var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
     var fxBusy = Boolean(sheetAthenaFxActive && !isBack && !roleVideo.isActive() && !sheetReducedMotion());
@@ -846,8 +956,11 @@ var sheetHoloController = {
       holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active, level: sheetRoleLevel, tier: sheetRoleLevel,
       holoMaterial: Boolean(!isBack && !sheetLocked && sheetRoleLevel >= 2),
       athenaFx: Boolean(sheetAthenaFxActive && !isBack),
-      dragging: Boolean(sheetGesture || viewerGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion) || fxBusy,
-      back: isBack, yaw: sheetYaw, flipping: Boolean(sheetMotion),
+      dragging: Boolean(sheetGesture || viewerGesture),
+      dragFlipping: isDragFlipping,
+      flipP: flipP,
+      busy: holoCard.busy(sheetHolo) || isFlipping || isDragFlipping || fxBusy,
+      back: isBack, yaw: sheetYaw, pitch: sheetHolo.tiltX * Math.PI / 180, flipping: isFlipping,
       viewerOpen: viewerOpen,
       parallax: hasPar ? {ready: pReady, active: pActive, nx: pOff.nx, ny: pOff.ny,
         bgX: pOff.bgX, bgY: pOff.bgY, fgX: pOff.fgX, fgY: pOff.fgY, frameX: pOff.frameX, frameY: pOff.frameY} : null};
@@ -863,7 +976,7 @@ var sheetHoloController = {
     sheetMaterial.release();
     sheetParallax.release();
     sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
-    sheetYaw = 0; sheetMotion = null;
+    sheetYaw = 0; pack.resetFlipState(sheetFlipState);
     sheetBack = null; sheetBackKey = ""; sheetBackDpr = 0; sheetBackImage = null;
   },
 };
@@ -1472,7 +1585,7 @@ function sheetMetricsFor(vp, state) {
 function renderSheet(vp, state) {
   if (!state.selected) {
     viewerLastState = null;
-    if (sheetCache || sheetRoleKey || sheetSelKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw || sheetLocked || viewerOpen) {
+    if (sheetCache || sheetRoleKey || sheetSelKey || sheetFace || sheetBack || sheetGesture || sheetFlipState.flipAnimating || sheetFlipState.flipP != null || sheetYaw || sheetLocked || viewerOpen) {
       clearSheetCache();
       sheetRoleKey = "";
       sheetSelKey = "";
@@ -1623,7 +1736,7 @@ function paintSheetBackdrop(vp, state, metrics) {
         var canVideo = roleVideo.canPlay(sel);
         var flipHintY = cardBottom + 15;
         if (flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text("划着看反光 · 点一下大图欣赏", W / 2, flipHintY, {
+          draw.text("横划翻面看反光 · 点一下大图欣赏", W / 2, flipHintY, {
             size: 10.5, color: theme.faint, align: "center",
           });
         }
@@ -1776,7 +1889,9 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
   }
   var useAthenaFx = Boolean(!back && fusion.shouldUseAthenaFx(displayRole, effLevel, "sheet"));
   sheetAthenaFxActive = useAthenaFx;
-  var pActive = useParallax && !sheetMotion && !roleVideo.isActive();
+  var now = animation.now();
+  var isFlipSettling = isSheetFlipAnimating(now);
+  var pActive = useParallax && !roleVideo.isActive();
   var parX = pActive ? sheetHolo.nx : 0;
   var parY = pActive ? sheetHolo.ny : 0;
   var side = back
@@ -1784,31 +1899,66 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
     : (useParallax
       ? sheetParallax.surface(displayRole, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost})
       : sheetFaceCanvas(displayRole));
-  var now = animation.now();
+  // 复用 today-card 共享 3D 透视投影；翻起初段平滑衰减额外 tiltY，保证 90° 附近 cos(pYaw) 与 cos(sheetYaw) 同号零穿帮
+  var sinYaw = Math.abs(Math.sin(sheetYaw));
+  var yawTiltDamp = isFlipSettling ? 0 : Math.max(0, 1 - sinYaw * 4);
+  var pYaw = sheetYaw + (sheetHolo.tiltY * Math.PI / 180) * yawTiltDamp;
+  var pPitch = isFlipSettling ? 0 : (sheetHolo.tiltX * Math.PI / 180);
+  var hasHoloFoil = Boolean(!back && !sheetLocked && effLevel >= 2);
   var drawn = false;
   if (side) {
     var img = side;
     // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质；普卡（tier 1）保持无彩光
-    if (!back && effLevel >= 2) {
+    if (hasHoloFoil) {
       try { img = sheetMaterial.surface(side, sheetHolo, effLevel); } catch (e) { img = null; }
     }
     if (img) {
-      sheetDrawSquashed(c, card, squash, function (x, y) {
-        c.drawImage(img, x, y, card.w, card.h);
-        if (useAthenaFx && squash > 0.25) {
-          athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
+      var proj = sheetProjector ? sheetProjector.paintSurface(c, card, img, {
+        yaw: sheetYaw,
+        pitch: pPitch,
+        pYaw: pYaw,
+        pPitch: pPitch,
+        lightYaw: pYaw,
+        lightPitch: pPitch,
+        back: back,
+        radius: radius,
+        hasHoloFoil: hasHoloFoil,
+        showingHolo: hasHoloFoil,
+        reducedMesh: hasHoloFoil && sheetHolo.quality === "reduced",
+        afterFace: useAthenaFx && squash > 0.25 ? function (ctx, rectNow, pose) {
+          ctx.save();
+          ctx.translate(pose.midX, pose.midY);
+          ctx.scale(Math.max(0.02, Math.abs(pose.cy)), Math.max(0.5, pose.cx));
+          athenaFx.paint(ctx, { x: -rectNow.w / 2, y: -rectNow.h / 2, w: rectNow.w, h: rectNow.h, r: radius }, now, {
             radius: radius,
             reduced: sheetReducedMotion(),
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
+            skipClip: true,
           });
-        }
-      });
-      drawn = true;
+          ctx.restore();
+        } : null,
+      }) : { drawn: false };
+      if (proj.drawn) {
+        drawn = true;
+      } else {
+        sheetDrawSquashed(c, card, Math.abs(Math.cos(pYaw)), Math.cos(pPitch), function (x, y) {
+          c.drawImage(img, x, y, card.w, card.h);
+          if (useAthenaFx && squash > 0.25) {
+            athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
+              radius: radius,
+              reduced: sheetReducedMotion(),
+              nx: sheetHolo.nx,
+              ny: sheetHolo.ny,
+            });
+          }
+        });
+        drawn = true;
+      }
     }
   }
   if (!drawn) {
-    sheetDrawSquashed(c, card, squash, function (x, y) {
+    sheetDrawSquashed(c, card, Math.abs(Math.cos(pYaw)), Math.cos(pPitch), function (x, y) {
       if (back) sheetPaintBack(x, y, displayRole, card.w, card.h, radius);
       else {
         if (!parallaxLayers || !parallaxCard.paint(
@@ -1890,8 +2040,9 @@ function paintCardViewer(vp, sel, metrics, state) {
   var vl = viewerLayout(vp);
   var baseCard = vl.card;
   viewerCardRectLast = baseCard;
-  var tiltDx = !sheetMotion ? sheetHolo.nx * 3 : 0;
-  var tiltDy = !sheetMotion ? sheetHolo.ny * 2 : 0;
+  var viewerFlipping = isSheetFlipAnimating(animation.now());
+  var tiltDx = !viewerFlipping ? sheetHolo.nx * 3 : 0;
+  var tiltDy = !viewerFlipping ? sheetHolo.ny * 2 : 0;
   var card = {
     x: baseCard.x + viewerSwipeOffsetX + tiltDx,
     y: baseCard.y + tiltDy,

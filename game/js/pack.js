@@ -148,6 +148,128 @@ var clamp01 = animation.clamp01;
 var easeOut = animation.easing.outCubic;
 var easeBack = animation.easing.outBack;
 
+/* ---------------- 共享 3D 拖翻状态机（卡包选包页 & 图鉴详情大卡共用） ---------------- */
+
+var DRAG_FLIP_THRESHOLD = 6; // 横/纵方向判定死区（设计稿单位，与选包页一致）
+
+/**
+ * 方向判定：横向为主（|dx| >= |dy| 且 |dx| > threshold）接管 3D 拖翻；
+ * 纵向为主（|dy| > |dx| 且 |dy| > threshold）放行页面/弹层滚动；
+ * 未越过死区返回 ""，保持点击与长按互不冲突。
+ */
+function classifyDragAxis(dx, dy, threshold) {
+  var th = threshold != null ? threshold : DRAG_FLIP_THRESHOLD;
+  var ax = Math.abs(dx || 0);
+  var ay = Math.abs(dy || 0);
+  if (ax <= th && ay <= th) return "";
+  return ax >= ay ? "x" : "y";
+}
+
+function createFlipState() {
+  return {
+    flipP: null,
+    flipDragFrom: null,
+    flipBase: 0,
+    flipDir: 1,
+    flipFrom: 0,
+    flipTo: 0,
+    flipAt: 0,
+    flipMs: PACK_FLIP_MS,
+    flipAnimating: false,
+  };
+}
+
+function resetFlipState(f) {
+  if (!f) return;
+  f.flipP = null;
+  f.flipDragFrom = null;
+  f.flipBase = 0;
+  f.flipDir = 1;
+  f.flipFrom = 0;
+  f.flipTo = 0;
+  f.flipAt = 0;
+  f.flipMs = PACK_FLIP_MS;
+  f.flipAnimating = false;
+}
+
+function flipHasAnim(f) {
+  if (!f) return false;
+  if (typeof f.flipAnimating === "boolean") return f.flipAnimating;
+  return Boolean(f.flipAt);
+}
+
+function sampleFlip(f, now, durationMs, reduced) {
+  if (!f) return 0;
+  if (f.flipP != null) return f.flipP;
+  if (!flipHasAnim(f)) return f.flipTo || 0;
+  if (reduced) return f.flipTo || 0;
+  var ms = (durationMs != null ? durationMs : f.flipMs) || PACK_FLIP_MS;
+  if (!(ms > 0)) return f.flipTo || 0;
+  return animation.tween(f.flipFrom || 0, f.flipTo || 0, f.flipAt, ms, "outCubic", now);
+}
+
+function isFlipAnimating(f, now, durationMs, reduced) {
+  if (!f || !flipHasAnim(f) || reduced) return false;
+  var ms = (durationMs != null ? durationMs : f.flipMs) || PACK_FLIP_MS;
+  if (!(ms > 0)) return false;
+  var t = now == null ? animation.now() : now;
+  return t - f.flipAt < ms;
+}
+
+function beginDragFlip(f, now, durationMs, reduced) {
+  if (!f) return false;
+  var t = now == null ? animation.now() : now;
+  var cur = sampleFlip(f, t, durationMs, reduced);
+  var from = cur >= 0.5 ? 1 : 0;
+  f.flipDragFrom = from;
+  f.flipBase = from;
+  f.flipDir = 1;
+  f.flipP = from;
+  f.flipAt = 0;
+  if (typeof f.flipAnimating === "boolean") f.flipAnimating = false;
+  return true;
+}
+
+function updateDragFlip(f, dx, spanW) {
+  if (!f || f.flipDragFrom == null || !(spanW > 0) || !isFinite(dx)) return false;
+  var t = Math.abs(dx) / spanW;
+  if (dx < 0) f.flipDir = -1;
+  else if (dx > 0) f.flipDir = 1;
+  f.flipP = f.flipDragFrom === 0 ? clamp01(t) : clamp01(1 - t);
+  return true;
+}
+
+function endDragFlip(f, now, opts) {
+  if (!f || f.flipP == null || f.flipDragFrom == null) {
+    return { active: false, flipped: false, from: 0, to: 0 };
+  }
+  var o = opts || {};
+  var from = f.flipDragFrom;
+  var p = f.flipP;
+  var to = o.cancel ? from : (from === 0 ? (p > 0.5 ? 1 : 0) : (p < 0.5 ? 0 : 1));
+  var t = now == null ? animation.now() : now;
+  var ms = o.durationMs != null ? o.durationMs : PACK_FLIP_MS;
+  var needsAnim = ms > 0 && Math.abs(p - to) > 0.0005;
+  f.flipBase = from;
+  f.flipFrom = p;
+  f.flipTo = to;
+  f.flipMs = ms;
+  f.flipAt = needsAnim ? t : 0;
+  if (typeof f.flipAnimating === "boolean") f.flipAnimating = needsAnim;
+  f.flipP = null;
+  f.flipDragFrom = null;
+  return { active: true, flipped: to !== from, from: from, to: to };
+}
+
+/** 将翻面进度 p ∈ [0, 1] 映射为带拖动方向的 3D yaw（弧度），cos(yaw) 与 cos(p * π) 严格一致且在 0/π 连续无跳变 */
+function flipYawOf(f, p) {
+  var clamped = clamp01(p);
+  var base = f && f.flipBase === 1 ? 1 : 0;
+  var dir = f && f.flipDir === -1 ? -1 : 1;
+  var travel = base === 0 ? clamped : (1 - clamped);
+  return (base === 0 ? 0 : Math.PI) + dir * travel * Math.PI;
+}
+
 function tearRect(top, vp) {
   var h=vp?Math.min(packetSurface.DISPLAY_H||packetSurface.HEIGHT,Math.max(64,layout.contentH(vp)-80)):packetSurface.HEIGHT;
   var w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
@@ -164,6 +286,7 @@ module.exports = {
   TOP_MS: TOP_MS,
   FLIP_MS: FLIP_MS,
   PACK_FLIP_MS: PACK_FLIP_MS,
+  DRAG_FLIP_THRESHOLD: DRAG_FLIP_THRESHOLD,
   REVEAL_MS: REVEAL_MS,
   REVEAL_FOCUS_MS: REVEAL_FOCUS_MS,
   RING: RING,
@@ -172,4 +295,13 @@ module.exports = {
   clamp01: clamp01,
   easeOut: easeOut,
   easeBack: easeBack,
+  classifyDragAxis: classifyDragAxis,
+  createFlipState: createFlipState,
+  resetFlipState: resetFlipState,
+  sampleFlip: sampleFlip,
+  isFlipAnimating: isFlipAnimating,
+  beginDragFlip: beginDragFlip,
+  updateDragFlip: updateDragFlip,
+  endDragFlip: endDragFlip,
+  flipYawOf: flipYawOf,
 };

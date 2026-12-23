@@ -61,6 +61,12 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (!(name in dependencies) && name === "./effects.js" && "./draw.js" in dependencies) {
         dependencies[name] = { sweep: () => {}, burst: () => {}, halo: () => {} };
       }
+      if (!(name in dependencies) && name === "./pack.js") {
+        dependencies[name] = require("../game/js/pack.js");
+      }
+      if (!(name in dependencies) && name === "./sfx.js") {
+        dependencies[name] = { play: () => {}, unlock: () => {}, pause: () => {}, resume: () => {} };
+      }
       assert.ok(name in dependencies, "unexpected dependency: " + name);
       return dependencies[name];
     },
