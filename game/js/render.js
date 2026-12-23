@@ -430,6 +430,16 @@ var SHEET_TURN_MS = 420;
 var sheetYaw = 0, sheetMotion = null;
 var sheetBack = null, sheetBackKey = "", sheetBackDpr = 0, sheetBackImage = null;
 var storyLayoutCache = { key: "", data: null };
+var VIEWER_MIN_SCALE = 1;
+var VIEWER_MAX_SCALE = 2.5;
+var VIEWER_ZOOM_STEP = 1.25;
+var viewerOpen = false;
+var viewerScale = VIEWER_MIN_SCALE;
+var viewerPanX = 0;
+var viewerPanY = 0;
+var viewerCardRectLast = null;
+var viewerDisplayRectLast = null;
+var viewerGesture = null;
 
 function sheetReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -475,13 +485,13 @@ function sheetCurrentBackImage(role) {
 }
 
 /** Collection detail card back: role-exclusive card-back full artwork (fallback to unified back / gradient, never overlays text). */
-function sheetPaintBack(x, y, role, w, h) {
-  var bw = w || SHEET_CARD_W, bh = h || SHEET_CARD_H;
+function sheetPaintBack(x, y, role, w, h, r) {
+  var bw = w || SHEET_CARD_W, bh = h || SHEET_CARD_H, br = r || 18;
   var roleId = role && role.id ? role.id : "";
   if (typeof cardback.paintFor === "function") {
-    cardback.paintFor(roleId, x, y, bw, bh, 18);
+    cardback.paintFor(roleId, x, y, bw, bh, br);
   } else {
-    cardback.paint(x, y, bw, bh, 18, roleId ? {roleId: roleId} : undefined);
+    cardback.paint(x, y, bw, bh, br, roleId ? {roleId: roleId} : undefined);
   }
 }
 
@@ -559,9 +569,303 @@ function sheetHoloPoint(x, y) {
   return {nx: (x - (r.x + r.w / 2)) / (r.w / 2), ny: (y - (r.y + r.h / 2)) / (r.h / 2)};
 }
 
+function viewerLayout(vp) {
+  var v = vp || env.viewport();
+  var safeTop = Math.max(0, v.safeTop || 0);
+  var safeBottom = Math.max(0, v.safeBottom || 0);
+  var closeSize = 38;
+  var close = {
+    x: W - PAD - closeSize,
+    y: safeTop + 12,
+    w: closeSize,
+    h: closeSize,
+    r: closeSize / 2,
+  };
+  var btnH = 38;
+  var barPadX = 10;
+  var barPadY = 6;
+  var barH = btnH + barPadY * 2;
+  var barY = Math.max(close.y + close.h + 136, v.height - Math.max(18, safeBottom + 14) - barH);
+  var zoomBtnW = 42;
+  var scaleW = 48;
+  var groupGap = 14;
+  var flipW = 92;
+  var innerBarW = zoomBtnW + scaleW + zoomBtnW + groupGap + flipW;
+  var barW = innerBarW + barPadX * 2;
+  var barX = (W - barW) / 2;
+  var btnY = barY + barPadY;
+  var startX = barX + barPadX;
+  var zoomOut = { x: startX, y: btnY, w: zoomBtnW, h: btnH, r: btnH / 2 };
+  var scaleCx = startX + zoomBtnW + scaleW / 2;
+  var zoomIn = { x: startX + zoomBtnW + scaleW, y: btnY, w: zoomBtnW, h: btnH, r: btnH / 2 };
+  var flip = { x: zoomIn.x + zoomBtnW + groupGap, y: btnY, w: flipW, h: btnH, r: btnH / 2 };
+  var barRect = { x: barX, y: barY, w: barW, h: barH, r: barH / 2 };
+
+  var availTop = close.y + close.h + 14;
+  var availBottom = barY - 16;
+  var availH = Math.max(120, availBottom - availTop);
+  var cardW = Math.min(320, W - 48);
+  var cardH = cardW * 1.5;
+  if (cardH > availH) {
+    cardH = availH;
+    cardW = cardH * (2 / 3);
+  }
+  var cardR = Math.max(14, Math.min(26, Math.round(18 * (cardW / SHEET_CARD_W))));
+  var card = {
+    x: (W - cardW) / 2,
+    y: availTop + (availH - cardH) / 2,
+    w: cardW,
+    h: cardH,
+    r: cardR,
+  };
+  return {
+    card: card,
+    close: close,
+    barRect: barRect,
+    zoomOut: zoomOut,
+    zoomIn: zoomIn,
+    flip: flip,
+    scaleCx: scaleCx,
+    scaleCy: btnY + btnH / 2,
+  };
+}
+
+function viewerBaseCardRect(vp) {
+  if (vp) return viewerLayout(vp).card;
+  if (viewerCardRectLast) return viewerCardRectLast;
+  try { return viewerLayout(env.viewport()).card; } catch (e) { return { x: 27.5, y: 120, w: 320, h: 480, r: 24 }; }
+}
+
+function clampViewerPan(vp) {
+  if (viewerScale <= VIEWER_MIN_SCALE + 0.0001) {
+    viewerPanX = 0;
+    viewerPanY = 0;
+    return;
+  }
+  var base = viewerBaseCardRect(vp);
+  var maxX = Math.max(0, (base.w * viewerScale - base.w) / 2);
+  var maxY = Math.max(0, (base.h * viewerScale - base.h) / 2);
+  if (viewerPanX < -maxX) viewerPanX = -maxX;
+  else if (viewerPanX > maxX) viewerPanX = maxX;
+  if (viewerPanY < -maxY) viewerPanY = -maxY;
+  else if (viewerPanY > maxY) viewerPanY = maxY;
+}
+
+function setViewerScale(nextScale, vp) {
+  var s = Number(nextScale);
+  if (!isFinite(s)) s = VIEWER_MIN_SCALE;
+  if (s < VIEWER_MIN_SCALE) s = VIEWER_MIN_SCALE;
+  else if (s > VIEWER_MAX_SCALE) s = VIEWER_MAX_SCALE;
+  viewerScale = Math.round(s * 1000) / 1000;
+  clampViewerPan(vp);
+  return viewerScale;
+}
+
+function viewerHoloPoint(x, y, clampOutside) {
+  var r = viewerDisplayRectLast || viewerCardRectLast;
+  if (!r) {
+    try { r = viewerLayout(env.viewport()).card; } catch (e) { return null; }
+  }
+  if (!r || !r.w || !r.h) return null;
+  if (!clampOutside && (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h)) return null;
+  var nx = (x - (r.x + r.w / 2)) / (r.w / 2);
+  var ny = (y - (r.y + r.h / 2)) / (r.h / 2);
+  if (nx < -1) nx = -1; else if (nx > 1) nx = 1;
+  if (ny < -1) ny = -1; else if (ny > 1) ny = 1;
+  return { nx: nx, ny: ny };
+}
+
+function resetCardViewerState() {
+  viewerOpen = false;
+  viewerScale = VIEWER_MIN_SCALE;
+  viewerPanX = 0;
+  viewerPanY = 0;
+  viewerCardRectLast = null;
+  viewerDisplayRectLast = null;
+  viewerGesture = null;
+}
+
+var cardViewerController = {
+  MIN_SCALE: VIEWER_MIN_SCALE,
+  MAX_SCALE: VIEWER_MAX_SCALE,
+  ZOOM_STEP: VIEWER_ZOOM_STEP,
+  isOpen: function () {
+    return viewerOpen;
+  },
+  open: function () {
+    if (sheetLocked || !sheetRoleKey) return false;
+    if (viewerOpen) return true;
+    viewerOpen = true;
+    viewerScale = VIEWER_MIN_SCALE;
+    viewerPanX = 0;
+    viewerPanY = 0;
+    viewerGesture = null;
+    sheetGesture = null;
+    sheetDeviceTilt = false;
+    holoCard.release(sheetHolo);
+    return true;
+  },
+  close: function () {
+    if (!viewerOpen) return false;
+    resetCardViewerState();
+    sheetYaw = 0;
+    sheetMotion = null;
+    sheetDeviceTilt = false;
+    holoCard.reset(sheetHolo);
+    return true;
+  },
+  flip: function () {
+    if (!viewerOpen || sheetLocked || sheetMotion) return false;
+    sheetFlip();
+    return true;
+  },
+  setScale: function (nextScale, vp) {
+    if (!viewerOpen) return VIEWER_MIN_SCALE;
+    return setViewerScale(nextScale, vp);
+  },
+  zoomIn: function (vp) {
+    if (!viewerOpen) return VIEWER_MIN_SCALE;
+    return setViewerScale(viewerScale * VIEWER_ZOOM_STEP, vp);
+  },
+  zoomOut: function (vp) {
+    if (!viewerOpen) return VIEWER_MIN_SCALE;
+    var next = viewerScale / VIEWER_ZOOM_STEP;
+    if (next < VIEWER_MIN_SCALE + 0.03) next = VIEWER_MIN_SCALE;
+    return setViewerScale(next, vp);
+  },
+  zoomBy: function (factor, vp) {
+    if (!viewerOpen) return VIEWER_MIN_SCALE;
+    var f = Number(factor);
+    if (!isFinite(f) || f <= 0) return viewerScale;
+    var next = viewerScale * f;
+    if (f < 1 && next < VIEWER_MIN_SCALE + 0.02) next = VIEWER_MIN_SCALE;
+    return setViewerScale(next, vp);
+  },
+  panBy: function (dx, dy, vp) {
+    if (!viewerOpen || viewerScale <= VIEWER_MIN_SCALE + 0.0001) return false;
+    if (!isFinite(dx) || !isFinite(dy)) return false;
+    viewerPanX += dx;
+    viewerPanY += dy;
+    clampViewerPan(vp);
+    return true;
+  },
+  begin: function (x, y, allowOutside) {
+    if (!viewerOpen || sheetLocked || sheetMotion) return false;
+    var p = viewerHoloPoint(x, y, Boolean(allowOutside));
+    if (!p) return false;
+    sheetDeviceTilt = false;
+    viewerGesture = { mode: "single", lastX: x, lastY: y };
+    holoCard.setTarget(sheetHolo, p.nx, p.ny);
+    return true;
+  },
+  move: function (x, y, vp) {
+    if (!viewerOpen || !viewerGesture || viewerGesture.mode !== "single") return false;
+    var stepX = x - viewerGesture.lastX;
+    var stepY = y - viewerGesture.lastY;
+    viewerGesture.lastX = x;
+    viewerGesture.lastY = y;
+    var p = viewerHoloPoint(x, y, true);
+    if (p) holoCard.setTarget(sheetHolo, p.nx, p.ny);
+    if (viewerScale > VIEWER_MIN_SCALE + 0.0001 && (stepX || stepY)) {
+      viewerPanX += stepX;
+      viewerPanY += stepY;
+      clampViewerPan(vp);
+    }
+    return true;
+  },
+  end: function (cancelled) {
+    if (!viewerGesture) return;
+    viewerGesture = null;
+    holoCard.release(sheetHolo);
+  },
+  beginPinch: function (p1, p2) {
+    if (!viewerOpen || sheetLocked || !p1 || !p2) return false;
+    var dx = p2.x - p1.x;
+    var dy = p2.y - p1.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    sheetDeviceTilt = false;
+    holoCard.release(sheetHolo);
+    viewerGesture = {
+      mode: "pinch",
+      startDist: Math.max(1, dist),
+      startScale: viewerScale,
+      lastMidX: (p1.x + p2.x) / 2,
+      lastMidY: (p1.y + p2.y) / 2,
+    };
+    return true;
+  },
+  movePinch: function (p1, p2, vp) {
+    if (!viewerOpen || !viewerGesture || viewerGesture.mode !== "pinch" || !p1 || !p2) return false;
+    var dx = p2.x - p1.x;
+    var dy = p2.y - p1.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var midX = (p1.x + p2.x) / 2;
+    var midY = (p1.y + p2.y) / 2;
+    var panDx = midX - viewerGesture.lastMidX;
+    var panDy = midY - viewerGesture.lastMidY;
+    viewerGesture.lastMidX = midX;
+    viewerGesture.lastMidY = midY;
+    if (dist > 0) {
+      setViewerScale(viewerGesture.startScale * (dist / viewerGesture.startDist), vp);
+    }
+    if (viewerScale > VIEWER_MIN_SCALE + 0.0001 && (panDx || panDy)) {
+      viewerPanX += panDx;
+      viewerPanY += panDy;
+      clampViewerPan(vp);
+    }
+    return true;
+  },
+  endPinch: function () {
+    if (viewerGesture && viewerGesture.mode === "pinch") viewerGesture = null;
+  },
+  hover: function (x, y) {
+    if (!viewerOpen || viewerGesture) return false;
+    var p = viewerHoloPoint(x, y, false);
+    if (!p) return holoCard.release(sheetHolo);
+    return holoCard.setTarget(sheetHolo, p.nx, p.ny);
+  },
+  leave: function () {
+    if (viewerGesture) return false;
+    return holoCard.release(sheetHolo);
+  },
+  cancel: function () {
+    viewerGesture = null;
+    sheetDeviceTilt = false;
+    holoCard.reset(sheetHolo);
+    sheetYaw = Math.round(sheetYaw / Math.PI) * Math.PI % (2 * Math.PI);
+    sheetMotion = null;
+  },
+  layout: viewerLayout,
+  rect: function (vp) {
+    if (!viewerOpen) return null;
+    return viewerDisplayRectLast || viewerCardRectLast || viewerLayout(vp || env.viewport()).card;
+  },
+  snapshot: function () {
+    var base = sheetHoloController.snapshot();
+    return {
+      open: viewerOpen,
+      scale: viewerScale,
+      panX: viewerPanX,
+      panY: viewerPanY,
+      back: base.back,
+      yaw: base.yaw,
+      flipping: base.flipping,
+      nx: base.nx,
+      ny: base.ny,
+      holoOpacity: base.holoOpacity,
+      holoMaterial: base.holoMaterial,
+      athenaFx: base.athenaFx,
+      parallax: base.parallax,
+      dragging: Boolean(viewerGesture),
+      pinching: Boolean(viewerGesture && viewerGesture.mode === "pinch"),
+      busy: base.busy,
+    };
+  },
+};
+
 var sheetHoloController = {
   begin: function (x, y) {
-    if (sheetMotion || sheetLocked) return false;
+    if (viewerOpen || sheetMotion || sheetLocked) return false;
     var p = sheetHoloPoint(x, y);
     if (!p) return false;
     sheetDeviceTilt = false;
@@ -579,7 +883,7 @@ var sheetHoloController = {
     if (!sheetGesture) return;
     sheetGesture = null;
     holoCard.release(sheetHolo);
-    if (tapped && !cancelled && !sheetLocked) sheetFlip();
+    if (tapped && !cancelled && !sheetLocked) cardViewerController.open();
   },
   flip: function () {
     if (sheetLocked) return;
@@ -588,22 +892,25 @@ var sheetHoloController = {
   cancel: function () {
     sheetDeviceTilt = false;
     sheetGesture = null;
+    viewerGesture = null;
     holoCard.reset(sheetHolo);
     sheetYaw = Math.round(sheetYaw / Math.PI) * Math.PI % (2 * Math.PI);
     sheetMotion = null;
   },
   hover: function (x, y) {
+    if (viewerOpen) return cardViewerController.hover(x, y);
     if (sheetGesture) return false;
     var p = sheetHoloPoint(x, y);
     if (!p) return holoCard.release(sheetHolo);
     return holoCard.setTarget(sheetHolo, p.nx, p.ny);
   },
   leave: function () {
+    if (viewerOpen) return cardViewerController.leave();
     if (sheetGesture) return false;
     return holoCard.release(sheetHolo);
   },
   setTilt: function (nx, ny) {
-    if (sheetGesture || sheetMotion || Math.cos(sheetYaw) < 0 || roleVideo.isActive()) return false;
+    if (sheetGesture || viewerGesture || sheetMotion || Math.cos(sheetYaw) < 0 || roleVideo.isActive()) return false;
     if (!sheetAllowParallax || !sheetRoleKey || !parallaxCard.hasRole({id: sheetRoleKey})) return false;
     sheetDeviceTilt = true;
     return holoCard.setTarget(sheetHolo, nx, ny);
@@ -611,7 +918,7 @@ var sheetHoloController = {
   clearTilt: function () {
     if (!sheetDeviceTilt) return false;
     sheetDeviceTilt = false;
-    if (!sheetGesture) return holoCard.release(sheetHolo);
+    if (!sheetGesture && !viewerGesture) return holoCard.release(sheetHolo);
     return false;
   },
   active: function (state) {
@@ -623,15 +930,16 @@ var sheetHoloController = {
     var hasPar = Boolean(sheetAllowParallax && sheetRoleKey && parallaxCard.hasRole({id: sheetRoleKey}));
     var pReady = Boolean(hasPar && typeof assets.peekParallax === "function" && assets.peekParallax(sheetRoleKey));
     var pActive = Boolean(pReady && !isBack && !sheetMotion && !roleVideo.isActive());
-    var r = sheetCardRectNow();
+    var r = viewerOpen ? (viewerCardRectLast || sheetCardRectNow()) : sheetCardRectNow();
     var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
     var fxBusy = Boolean(sheetAthenaFxActive && !isBack && !roleVideo.isActive() && !sheetReducedMotion());
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
       holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active, level: sheetRoleLevel, tier: sheetRoleLevel,
       holoMaterial: Boolean(!isBack && !sheetLocked && sheetRoleLevel >= 2),
       athenaFx: Boolean(sheetAthenaFxActive && !isBack),
-      dragging: Boolean(sheetGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion) || fxBusy,
+      dragging: Boolean(sheetGesture || viewerGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion) || fxBusy,
       back: isBack, yaw: sheetYaw, flipping: Boolean(sheetMotion),
+      viewerOpen: viewerOpen,
       parallax: hasPar ? {ready: pReady, active: pActive, nx: pOff.nx, ny: pOff.ny,
         bgX: pOff.bgX, bgY: pOff.bgY, fgX: pOff.fgX, fgY: pOff.fgY, frameX: pOff.frameX, frameY: pOff.frameY} : null};
   },
@@ -641,6 +949,7 @@ var sheetHoloController = {
     sheetAllowParallax = false;
     sheetAthenaFxActive = false;
     sheetGesture = null;
+    resetCardViewerState();
     holoCard.reset(sheetHolo);
     sheetMaterial.release();
     sheetParallax.release();
@@ -1167,7 +1476,7 @@ function sheetMetricsFor(vp, state) {
 /** Cache the static scrim/glass/text backdrop separately from the interactive card layer. */
 function renderSheet(vp, state) {
   if (!state.selected) {
-    if (sheetCache || sheetRoleKey || sheetSelKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw || sheetLocked) {
+    if (sheetCache || sheetRoleKey || sheetSelKey || sheetFace || sheetBack || sheetGesture || sheetMotion || sheetYaw || sheetLocked || viewerOpen) {
       clearSheetCache();
       sheetRoleKey = "";
       sheetSelKey = "";
@@ -1194,6 +1503,9 @@ function renderSheet(vp, state) {
     sheetRoleKey = effRoleId;
   }
   sheetLocked = isLockedSel;
+  if (sheetLocked || !sel.id || roleVideo.isActive()) {
+    if (viewerOpen) resetCardViewerState();
+  }
   var metrics = sheetMetricsFor(vp, state);
   var now = animation.now();
   if (roleVideo.isActive() || sheetLocked) {
@@ -1236,6 +1548,9 @@ function renderSheet(vp, state) {
   }
   try { c.drawImage(sheetCache.img,0,0,W,vp.height); }
   catch (e) { clearSheetCache(); return paintSheet(vp, state, metrics); }
+  if (sel.id && viewerOpen && !sheetLocked) {
+    return paintCardViewer(vp, sel, metrics, state);
+  }
   if (sel.id) {
     var cardZone = paintSheetCard(vp, sel, metrics, state);
     return cardZone ? [cardZone].concat(sheetCache.zones) : sheetCache.zones;
@@ -1330,7 +1645,7 @@ function paintSheetBackdrop(vp, state, metrics) {
         var canVideo = roleVideo.canPlay(sel);
         var flipHintY = cardBottom + 16;
         if (flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text("划着看反光 · 点一下翻面", W / 2, flipHintY, {
+          draw.text("划着看反光 · 点一下放大欣赏", W / 2, flipHintY, {
             size: 10.5, color: theme.faint, align: "center",
           });
         }
@@ -1440,42 +1755,15 @@ function paintSheetBackdrop(vp, state, metrics) {
   return zones;
 }
 
-function paintSheetCard(vp, sel, metrics, state) {
-  var m = metrics || sheetMetricsFor(vp, state || { selected: sel });
-  var baseCard = layout.sheetCardRect(vp);
-  var card = { x: baseCard.x, y: baseCard.y - m.sheetScroll, w: baseCard.w, h: baseCard.h, r: baseCard.r };
-  if (card.y + card.h <= m.bodyTop || card.y >= m.bodyBottom) {
-    sheetCardRectLast = null;
-    sheetAthenaFxActive = false;
-    return null;
-  }
-  sheetCardRectLast = card;
+function paintSheetCardBody(card, sel, metrics, state, opts) {
   var c = draw.getCtx();
+  var o = opts || {};
+  var m = metrics || {};
   var isHidden = Boolean(sel.isHidden);
-  var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
-
-  draw.clipRect(0, m.bodyTop, W, Math.max(0, m.bodyBottom - m.bodyTop));
-  if (isLocked) {
-    sheetAllowParallax = false;
-    sheetAthenaFxActive = false;
-    // 未拥有角色或未激活隐藏卡：只画统一卡背，绝不请求或露出角色立绘
-    cardback.paint(card.x, card.y, card.w, card.h, card.r);
-    var lockTag = isHidden ? ("隐藏卡 · " + (sel.progressText || "0/12")) : "未拥有";
-    var lw = isHidden ? 92 : 52;
-    fill({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20, r: 10 }, "rgba(18,22,32,0.78)", 10);
-    stroke({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20 }, "rgba(255,255,255,0.28)", 10, 0.8);
-    draw.text(lockTag, card.x + card.w - lw / 2 - 10, card.y + 23.5, {
-      size: 10, weight: "600", color: "#ffe9a8", align: "center",
-    });
-    draw.restore();
-    var lTop = Math.max(m.bodyTop, card.y);
-    var lBot = Math.min(m.bodyBottom, card.y + card.h);
-    return lBot > lTop ? { id: "sheet-card", rect: { x: card.x, y: lTop, w: card.w, h: lBot - lTop }, radius: card.r } : null;
-  }
-
   var displayRole = isHidden
     ? { id: sel.placeholderRoleId || "psycheeros", name: sel.displayName || "天使之吻 · 占位", gradient: sel.gradient, times: 3, level: 3 }
     : sel;
+  var radius = card.r || 18;
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
   var selTimes = typeof displayRole.times === "number" ? displayRole.times : 0;
@@ -1507,6 +1795,14 @@ function paintSheetCard(vp, sel, metrics, state) {
       ? sheetParallax.surface(displayRole, parallaxLayers, parX, parY, {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost})
       : sheetFaceCanvas(displayRole));
   var now = animation.now();
+  var tr = o.transform;
+  var hasTransform = Boolean(tr && (tr.scale !== 1 || tr.panX || tr.panY));
+  if (hasTransform) {
+    c.save();
+    c.translate(tr.cx + (tr.panX || 0), tr.cy + (tr.panY || 0));
+    c.scale(tr.scale, tr.scale);
+    c.translate(-tr.cx, -tr.cy);
+  }
   var drawn = false;
   if (side) {
     var img = side;
@@ -1518,8 +1814,8 @@ function paintSheetCard(vp, sel, metrics, state) {
       sheetDrawSquashed(c, card, squash, function (x, y) {
         c.drawImage(img, x, y, card.w, card.h);
         if (useAthenaFx && squash > 0.25) {
-          athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: 18 }, now, {
-            radius: 18,
+          athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
+            radius: radius,
             reduced: sheetReducedMotion(),
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
@@ -1531,29 +1827,29 @@ function paintSheetCard(vp, sel, metrics, state) {
   }
   if (!drawn) {
     sheetDrawSquashed(c, card, squash, function (x, y) {
-      if (back) sheetPaintBack(x, y, displayRole, card.w, card.h);
+      if (back) sheetPaintBack(x, y, displayRole, card.w, card.h, radius);
       else {
         if (!parallaxLayers || !parallaxCard.paint(
-          x, y, card.w, card.h, 18, displayRole, parallaxLayers, parX, parY,
+          x, y, card.w, card.h, radius, displayRole, parallaxLayers, parX, parY,
           {border: "rgba(237,220,171,.65)", borderWidth: 1.2, level: effLevel, parallaxBoost: pBoost},
           sheetParallax.glowCanvasFor(displayRole, parallaxLayers)
         )) {
-          cardface.paint(x, y, card.w, card.h, 18, displayRole, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
+          cardface.paint(x, y, card.w, card.h, radius, displayRole, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
         }
         if (useAthenaFx && squash > 0.25) {
-          athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: 18 }, now, {
-            radius: 18,
+          athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
+            radius: radius,
             reduced: sheetReducedMotion(),
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
           });
         }
-        if (effLevel >= 2) cardLevel.paintBorder(x, y, card.w, card.h, 18, effLevel);
+        if (effLevel >= 2) cardLevel.paintBorder(x, y, card.w, card.h, radius, effLevel);
       }
     });
   }
   // 合成成功轻扫光反馈（零 shadowBlur）
-  if (state && state.fusionFx && state.fusionFx.roleId === sel.id && !back) {
+  if (o.showFusionFx !== false && state && state.fusionFx && state.fusionFx.roleId === sel.id && !back) {
     var fxElapsed = now - (state.fusionFx.at || 0);
     if (fxElapsed >= 0 && fxElapsed < 580 && typeof effects.sweep === "function") {
       effects.sweep(card, fxElapsed / 580);
@@ -1573,10 +1869,137 @@ function paintSheetCard(vp, sel, metrics, state) {
       });
     }
   }
+  if (hasTransform) c.restore();
+}
+
+function paintSheetCard(vp, sel, metrics, state) {
+  var m = metrics || sheetMetricsFor(vp, state || { selected: sel });
+  var baseCard = layout.sheetCardRect(vp);
+  var card = { x: baseCard.x, y: baseCard.y - m.sheetScroll, w: baseCard.w, h: baseCard.h, r: baseCard.r };
+  if (card.y + card.h <= m.bodyTop || card.y >= m.bodyBottom) {
+    sheetCardRectLast = null;
+    sheetAthenaFxActive = false;
+    return null;
+  }
+  sheetCardRectLast = card;
+  var isHidden = Boolean(sel.isHidden);
+  var isLocked = Boolean(sel.owned === false || (isHidden && !sel.activated));
+
+  draw.clipRect(0, m.bodyTop, W, Math.max(0, m.bodyBottom - m.bodyTop));
+  if (isLocked) {
+    sheetAllowParallax = false;
+    sheetAthenaFxActive = false;
+    // 未拥有角色或未激活隐藏卡：只画统一卡背，绝不请求或露出角色立绘
+    cardback.paint(card.x, card.y, card.w, card.h, card.r);
+    var lockTag = isHidden ? ("隐藏卡 · " + (sel.progressText || "0/12")) : "未拥有";
+    var lw = isHidden ? 92 : 52;
+    fill({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20, r: 10 }, "rgba(18,22,32,0.78)", 10);
+    stroke({ x: card.x + card.w - lw - 10, y: card.y + 10, w: lw, h: 20 }, "rgba(255,255,255,0.28)", 10, 0.8);
+    draw.text(lockTag, card.x + card.w - lw / 2 - 10, card.y + 23.5, {
+      size: 10, weight: "600", color: "#ffe9a8", align: "center",
+    });
+    draw.restore();
+    var lTop = Math.max(m.bodyTop, card.y);
+    var lBot = Math.min(m.bodyBottom, card.y + card.h);
+    return lBot > lTop ? { id: "sheet-card", rect: { x: card.x, y: lTop, w: card.w, h: lBot - lTop }, radius: card.r } : null;
+  }
+
+  paintSheetCardBody(card, sel, m, state, { showFusionFx: true });
   draw.restore();
   var cTop = Math.max(m.bodyTop, card.y);
   var cBot = Math.min(m.bodyBottom, card.y + card.h);
   return cBot > cTop ? { id: "sheet-card", rect: { x: card.x, y: cTop, w: card.w, h: cBot - cTop }, radius: card.r } : null;
+}
+
+function paintCardViewer(vp, sel, metrics, state) {
+  var vl = viewerLayout(vp);
+  clampViewerPan(vp);
+  var card = vl.card;
+  viewerCardRectLast = card;
+  var cx = card.x + card.w / 2;
+  var cy = card.y + card.h / 2;
+  var dispW = card.w * viewerScale;
+  var dispH = card.h * viewerScale;
+  var dispRect = {
+    x: cx + viewerPanX - dispW / 2,
+    y: cy + viewerPanY - dispH / 2,
+    w: dispW,
+    h: dispH,
+    r: card.r * viewerScale,
+  };
+  viewerDisplayRectLast = dispRect;
+
+  var c = draw.getCtx();
+  // 全屏深色 scrim，与明亮主题协调并突出卡片本身（零 shadowBlur）
+  c.save();
+  c.fillStyle = "rgba(12, 14, 22, 0.84)";
+  c.fillRect(0, 0, W, vp.height);
+  c.restore();
+
+  // 复用 sheet 卡面/卡背/holo/视差/雅典娜FX 与档位规则
+  paintSheetCardBody(card, sel, metrics, state, {
+    transform: { cx: cx, cy: cy, scale: viewerScale, panX: viewerPanX, panY: viewerPanY },
+    showFusionFx: false,
+  });
+
+  var isBack = Math.cos(sheetYaw) < 0;
+  var canZoomOut = viewerScale > VIEWER_MIN_SCALE + 0.001;
+  var canZoomIn = viewerScale < VIEWER_MAX_SCALE - 0.001;
+
+  // 右上角关闭按钮 ✕
+  fill(vl.close, "rgba(24, 28, 38, 0.84)", vl.close.r);
+  stroke(vl.close, "rgba(255, 255, 255, 0.24)", vl.close.r, 1);
+  draw.text("✕", vl.close.x + vl.close.w / 2, vl.close.y + vl.close.h / 2 + 5.5, {
+    size: 15,
+    weight: "600",
+    color: "#f6f4ef",
+    align: "center",
+  });
+
+  // 底部浮条：缩小 / 比例 / 放大 / 翻面（背面时翻回）
+  fill(vl.barRect, "rgba(20, 24, 34, 0.86)", vl.barRect.r);
+  stroke(vl.barRect, "rgba(255, 255, 255, 0.18)", vl.barRect.r, 1);
+
+  fill(vl.zoomOut, canZoomOut ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.04)", vl.zoomOut.r);
+  draw.text("−", vl.zoomOut.x + vl.zoomOut.w / 2, vl.zoomOut.y + vl.zoomOut.h / 2 + 6, {
+    size: 17,
+    weight: "600",
+    color: canZoomOut ? "#f6f4ef" : "rgba(255, 255, 255, 0.32)",
+    align: "center",
+  });
+
+  draw.text(Math.round(viewerScale * 100) + "%", vl.scaleCx, vl.scaleCy + 4.5, {
+    size: 12,
+    weight: "600",
+    color: "rgba(255, 255, 255, 0.84)",
+    align: "center",
+  });
+
+  fill(vl.zoomIn, canZoomIn ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.04)", vl.zoomIn.r);
+  draw.text("＋", vl.zoomIn.x + vl.zoomIn.w / 2, vl.zoomIn.y + vl.zoomIn.h / 2 + 6, {
+    size: 17,
+    weight: "600",
+    color: canZoomIn ? "#f6f4ef" : "rgba(255, 255, 255, 0.32)",
+    align: "center",
+  });
+
+  fill(vl.flip, "rgba(232, 198, 122, 0.20)", vl.flip.r);
+  stroke(vl.flip, "rgba(237, 220, 171, 0.65)", vl.flip.r, 1);
+  draw.text(isBack ? "翻回" : "翻面", vl.flip.x + vl.flip.w / 2, vl.flip.y + vl.flip.h / 2 + 4.5, {
+    size: 13,
+    weight: "600",
+    color: "#fff2c9",
+    align: "center",
+  });
+
+  return [
+    { id: "viewer-backdrop", rect: { x: 0, y: 0, w: W, h: vp.height }, radius: 0 },
+    { id: "viewer-card", rect: dispRect, radius: dispRect.r },
+    { id: "viewer-zoom-out", rect: vl.zoomOut, radius: vl.zoomOut.r, enabled: canZoomOut },
+    { id: "viewer-zoom-in", rect: vl.zoomIn, radius: vl.zoomIn.r, enabled: canZoomIn },
+    { id: "viewer-flip", rect: vl.flip, radius: vl.flip.r },
+    { id: "viewer-close", rect: vl.close, radius: vl.close.r },
+  ];
 }
 
 function paintSheet(vp, state, metrics) {
@@ -1584,6 +2007,9 @@ function paintSheet(vp, state, metrics) {
   if (!sel) return [];
   var m = metrics || sheetMetricsFor(vp, state);
   var zones = paintSheetBackdrop(vp, state, m);
+  if (sel.id && viewerOpen && !sheetLocked) {
+    return paintCardViewer(vp, sel, m, state);
+  }
   if (sel.id) {
     var cardZone = paintSheetCard(vp, sel, m, state);
     return cardZone ? [cardZone].concat(zones) : zones;
@@ -1634,6 +2060,7 @@ module.exports = {
   renderCollection: renderCollection,
   renderSheet: renderSheet,
   sheetHolo: sheetHoloController,
+  cardViewer: cardViewerController,
   renderToast: renderToast,
   fill: fill,
   stroke: stroke,

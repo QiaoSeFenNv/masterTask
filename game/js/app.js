@@ -333,7 +333,10 @@ function paint() {
   return Boolean(
     roleVideo.chargeBusy() ||
     (!roleVideo.isActive() && todayCardActive(st) && todayCard.snapshot().busy) ||
-    (!roleVideo.isActive() && st.selected && st.selected.id && view.sheetHolo.snapshot().busy) ||
+    (!roleVideo.isActive() && st.selected && st.selected.id && (
+      view.sheetHolo.snapshot().busy ||
+      (view.cardViewer && view.cardViewer.isOpen() && view.cardViewer.snapshot().busy)
+    )) ||
     (st.fusionFx && time - st.fusionFx.at < 600) ||
     entryFrame.busy || starfield.isFading() || backdrop.isFading() ||
     (packStage && (recoiling || ringMoving || packview.busy(st))) ||
@@ -419,8 +422,13 @@ function todaySwipeVisualOffset(st, dx) {
   return atEdge ? Math.max(-22, Math.min(22, dx * 0.25)) : Math.max(-105, Math.min(105, dx * 0.65));
 }
 
+function isViewerOpen() {
+  return Boolean(view.cardViewer && typeof view.cardViewer.isOpen === "function" && view.cardViewer.isOpen());
+}
+
 function cardController(st) {
   if (roleVideo.isActive()) return null;
+  if (isViewerOpen()) return null;
   if (st.selected && st.selected.id) return view.sheetHolo;
   return todayCardActive(st) ? todayCard : null;
 }
@@ -545,6 +553,14 @@ function firstTouch(e) {
   return null;
 }
 
+function findTouchById(list, id) {
+  if (!list || id == null) return null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].identifier === id) return list[i];
+  }
+  return null;
+}
+
 function onTouchStart(e) {
   if (roleVideo.isActive()) {
     // 视频播放中：长按手指尚未抬起时忽略副手指；新的点击准备关闭并销毁视频。
@@ -555,6 +571,58 @@ function onTouchStart(e) {
   // 满 3 秒正在爆发进入视频的极短窗口内忽略新按下，避免打断爆发过渡。
   if (roleVideo.chargeSnapshot().phase === "bursting") return;
   if (drag && drag.longPressed) drag = null;
+  if (isViewerOpen()) {
+    var vt = firstTouch(e);
+    if (!vt) return;
+    sfx.unlock();
+    var vp0 = toDesign(vt);
+    if (e && e.scrollOnly) {
+      drag = { viewerWheel: true, startX: vp0.x, startY: vp0.y, lastY: vp0.y };
+      return;
+    }
+    // 面板内双指捏合：自己处理第二指，不被单指逻辑吞掉
+    if (e && e.touches && e.touches.length >= 2) {
+      var pt0 = toDesign(e.touches[0]);
+      var pt1 = toDesign(e.touches[1]);
+      drag = {
+        viewer: true,
+        mode: "pinch",
+        ids: [e.touches[0].identifier, e.touches[1].identifier],
+        moved: true,
+      };
+      view.cardViewer.beginPinch(pt0, pt1);
+      requestFrame();
+      return;
+    }
+    if (drag && drag.viewer) return;
+    var vZone = topZoneAt(vp0.x, vp0.y);
+    if (vZone && vZone.id === "viewer-card") {
+      drag = {
+        viewer: true,
+        mode: "single",
+        primaryId: vt.identifier,
+        startX: vp0.x,
+        startY: vp0.y,
+        lastX: vp0.x,
+        lastY: vp0.y,
+        moved: false,
+      };
+      view.cardViewer.begin(vp0.x, vp0.y);
+      requestFrame();
+      return;
+    }
+    drag = {
+      viewer: true,
+      mode: "tap",
+      primaryId: vt.identifier,
+      startX: vp0.x,
+      startY: vp0.y,
+      lastX: vp0.x,
+      lastY: vp0.y,
+      moved: false,
+    };
+    return;
+  }
   // 再次按下立即停环；点按按当前显示位置命中。
   if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.
@@ -640,6 +708,10 @@ function onMouseMove(e) {
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
   if(store.state.selected && store.state.selected.id) {
+    if(isViewerOpen()) {
+      if(view.cardViewer.hover(p.x,p.y)) requestFrame();
+      return;
+    }
     if(view.sheetHolo.hover(p.x,p.y)) requestFrame();
     return;
   }
@@ -650,11 +722,61 @@ function onMouseMove(e) {
 function onMouseLeave() {
   packview.leave();requestFrame();
   if(!drag && todayCard.leave()) requestFrame();
+  if(!drag && isViewerOpen()) {
+    if(view.cardViewer.leave()) requestFrame();
+    return;
+  }
   if(!drag && view.sheetHolo.leave()) requestFrame();
 }
 function onTouchMove(e) {
   if (!drag || drag.dismissVideo) return;
   if (drag.longPressed) return;
+  if (drag.viewerWheel) {
+    if (!isViewerOpen()) { drag = null; return; }
+    var wt = firstTouch(e);
+    if (!wt) return;
+    var wp = toDesign(wt);
+    var wStepY = wp.y - drag.lastY;
+    drag.lastY = wp.y;
+    if (wStepY !== 0) {
+      view.cardViewer.zoomBy(Math.pow(1.004, wStepY), env.viewport());
+      requestFrame();
+    }
+    return;
+  }
+  if (drag.viewer) {
+    if (!isViewerOpen()) {
+      view.cardViewer.cancel();
+      drag = null;
+      return;
+    }
+    if (drag.mode === "pinch") {
+      var list = e && e.touches;
+      if (!list || list.length < 2) return;
+      var t0 = findTouchById(list, drag.ids[0]) || list[0];
+      var t1 = findTouchById(list, drag.ids[1]) || (list[0] === t0 ? list[1] : list[0]);
+      if (t0 && t1 && t0 !== t1) {
+        view.cardViewer.movePinch(toDesign(t0), toDesign(t1), env.viewport());
+        requestFrame();
+      }
+      return;
+    }
+    var vt = (drag.primaryId != null && e && e.touches) ? findTouchById(e.touches, drag.primaryId) : firstTouch(e);
+    if (!vt) return;
+    var vp = toDesign(vt);
+    var vdx = vp.x - drag.startX;
+    var vdy = vp.y - drag.startY;
+    drag.lastX = vp.x;
+    drag.lastY = vp.y;
+    if (drag.mode === "single") {
+      if (Math.abs(vdx) > 5 || Math.abs(vdy) > 5) drag.moved = true;
+      view.cardViewer.move(vp.x, vp.y, env.viewport());
+      requestFrame();
+      return;
+    }
+    if (Math.abs(vdx) > 8 || Math.abs(vdy) > 8) drag.moved = true;
+    return;
+  }
   var t = cardTouch(e,false);
   if (!t) return;
   var p = toDesign(t);
@@ -811,6 +933,66 @@ function onTouchEnd(e) {
     drag = null;
     if (!e || !e.canceled) roleVideo.close();
     requestFrame();
+    return;
+  }
+  if (drag.viewerWheel) {
+    drag = null;
+    return;
+  }
+  if (drag.viewer) {
+    if (e && e.canceled) {
+      view.cardViewer.end(true);
+      drag = null;
+      requestFrame();
+      return;
+    }
+    if (!isViewerOpen()) {
+      view.cardViewer.cancel();
+      drag = null;
+      return;
+    }
+    if (drag.mode === "pinch") {
+      var rem = e && e.touches ? e.touches : [];
+      if (rem.length >= 2) {
+        if (findTouchById(rem, drag.ids[0]) && findTouchById(rem, drag.ids[1])) return;
+        drag.ids = [rem[0].identifier, rem[1].identifier];
+        view.cardViewer.beginPinch(toDesign(rem[0]), toDesign(rem[1]));
+        requestFrame();
+        return;
+      }
+      view.cardViewer.endPinch();
+      if (rem.length === 1) {
+        var rp = toDesign(rem[0]);
+        drag = {
+          viewer: true,
+          mode: "single",
+          primaryId: rem[0].identifier,
+          startX: rp.x,
+          startY: rp.y,
+          lastX: rp.x,
+          lastY: rp.y,
+          moved: true,
+        };
+        view.cardViewer.begin(rp.x, rp.y, true);
+        requestFrame();
+        return;
+      }
+      drag = null;
+      requestFrame();
+      return;
+    }
+    if (drag.primaryId != null && e && e.changedTouches && !findTouchById(e.changedTouches, drag.primaryId)) return;
+    if (drag.mode === "single") {
+      view.cardViewer.end(false);
+      drag = null;
+      requestFrame();
+      return;
+    }
+    var vtEnd = findTouchById(e && e.changedTouches, drag.primaryId) || firstTouch(e);
+    var vPoint = vtEnd ? toDesign(vtEnd) : { x: drag.lastX, y: drag.lastY };
+    var vWasDrag = drag.moved;
+    drag = null;
+    if (!vWasDrag) dispatch(vPoint.x, vPoint.y);
     return;
   }
   if(drag.card && e && !e.canceled && !cardTouch(e,true)) return;
@@ -1021,6 +1203,34 @@ function dispatch(x, y) {
     }
     return;
   }
+  if (z.id === "viewer-close" || z.id === "viewer-backdrop") {
+    if (view.cardViewer) view.cardViewer.close();
+    requestFrame();
+    return;
+  }
+  if (z.id === "viewer-flip") {
+    if (view.cardViewer) view.cardViewer.flip();
+    requestFrame();
+    return;
+  }
+  if (z.id === "viewer-zoom-in") {
+    if (view.cardViewer) view.cardViewer.zoomIn(env.viewport());
+    requestFrame();
+    return;
+  }
+  if (z.id === "viewer-zoom-out") {
+    if (view.cardViewer) view.cardViewer.zoomOut(env.viewport());
+    requestFrame();
+    return;
+  }
+  if (z.id === "viewer-card") {
+    return;
+  }
+  if (z.id === "sheet-card" && st.selected && st.selected.id && view.cardViewer && !isViewerOpen()) {
+    view.cardViewer.open();
+    requestFrame();
+    return;
+  }
   if (z.id === "sheet-top") {
     store.state.sheetScroll = 0;
     requestFrame();
@@ -1049,7 +1259,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {
@@ -1107,6 +1317,10 @@ function start() {
     var prevId = prevSelectedId;
     prevStage = curStage;
     prevSelectedId = curSelectedId;
+    if (curSelectedId !== prevId && isViewerOpen()) {
+      view.cardViewer.close();
+      if (drag && (drag.viewer || drag.viewerWheel)) drag = null;
+    }
     if (prevS === "reveal" && !curStage && st.tab === "today" && st.draw && st.draw.role) {
       var unlockHint = roleVideo.consumeFirstUnlockHint(st.draw.role);
       if (unlockHint) store.toast(unlockHint);

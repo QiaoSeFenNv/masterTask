@@ -433,11 +433,16 @@ test("Collection detail sheet renders 3-layer parallax for effect-tier psycheero
   animation.withTime(relAt + 420, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().parallax.fgX, 0);
 
-  // Tap still flips to back and disables parallax
+  // Tap opens card viewer without flipping (parallax stays active), then viewer flip turns to back and disables parallax
   animation.withTime(2200, () => {
     render.sheetHolo.begin(cardRect.x + cardRect.w / 2, cardRect.y + cardRect.h / 2);
     render.sheetHolo.end(false, true);
   });
+  animation.withTime(2200, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
+  assert.equal(render.cardViewer.isOpen(), true);
+  assert.equal(render.sheetHolo.snapshot().back, false);
+  assert.equal(render.sheetHolo.snapshot().parallax.active, true);
+  animation.withTime(2200, () => render.cardViewer.flip());
   animation.withTime(2200 + 420, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().back, true);
   assert.equal(render.sheetHolo.snapshot().parallax.active, false);

@@ -584,17 +584,20 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
   assert.equal(backdropTexts, initialBackdropTexts, "dragging holo card must not repaint static text");
   assert.ok(renderMod.sheetHolo.snapshot().nx > 0);
 
-  // Flipping to back across animation frames must NOT recapture glass either.
+  // Tapping sheet card opens viewer (stays front), then flipping in viewer across animation frames must NOT recapture glass either.
   animation.withTime(1200, () => {
     renderMod.sheetHolo.end(false, false);
     renderMod.sheetHolo.begin(cx, cy);
     renderMod.sheetHolo.end(false, true);
   });
+  assert.equal(renderMod.cardViewer.isOpen(), true, "tap opens card viewer");
+  assert.equal(renderMod.sheetHolo.snapshot().back, false, "tap does not flip card");
+  animation.withTime(1200, () => renderMod.cardViewer.flip());
   for (const t of [1300, 1410, 1620]) {
     animation.withTime(t, () => renderMod.renderSheet(vp, { selected: sel }));
   }
-  assert.equal(captures, 1, "flipping card must not call glass.capture()");
-  assert.equal(glassPaints, 1, "flipping card must not repaint static glass");
+  assert.equal(captures, 1, "flipping card in viewer must not call glass.capture()");
+  assert.equal(glassPaints, 1, "flipping card in viewer must not repaint static glass");
   assert.equal(renderMod.sheetHolo.snapshot().back, true);
 
   // Asset load invalidates static cache cleanly and recaptures once.
@@ -603,10 +606,11 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
   assert.equal(captures, 2);
   assert.equal(glassPaints, 2);
 
-  // Switching selected role recaptures once.
+  // Switching selected role recaptures once and closes viewer back to front.
   animation.withTime(1800, () => renderMod.renderSheet(vp, { selected: { ...sel, id: "bailu", name: "白露" } }));
   assert.equal(captures, 3);
   assert.equal(glassPaints, 3);
+  assert.equal(renderMod.cardViewer.isOpen(), false);
   assert.equal(renderMod.sheetHolo.snapshot().back, false);
   assert.ok(cardDraws >= 1);
 });

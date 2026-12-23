@@ -288,7 +288,7 @@ test('Sheet holo begin outside the card does not capture the gesture', () => {
   assert.equal(view.sheetHolo.snapshot().dragging, false);
 });
 
-test('Sheet holo card flips to the back on tap (exclusive back for psycheeros, unified back for athena, no legacy cream copy) and back to the front', () => {
+test('Sheet tap opens card viewer without flipping; viewer flip button shows exclusive/unified back and returns to front', () => {
   const {view, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
@@ -296,40 +296,63 @@ test('Sheet holo card flips to the back on tap (exclusive back for psycheeros, u
   const sel = card('athena');
   animation.withTime(1000, () => view.renderSheet(vp, {selected: sel}));
   assert.equal(view.sheetHolo.snapshot().back, false);
+  assert.equal(view.cardViewer.isOpen(), false);
+
+  // Tap on sheet card opens viewer and stays on front (no flip).
   animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
-  animation.withTime(1210, () => view.renderSheet(vp, {selected: sel}));
-  assert.equal(view.sheetHolo.snapshot().flipping, true, 'flip animates');
+  const viewerZones = animation.withTime(1016, () => view.renderSheet(vp, {selected: sel}));
+  assert.equal(view.cardViewer.isOpen(), true, 'tap opens card viewer');
+  assert.equal(view.cardViewer.snapshot().open, true);
+  assert.equal(view.sheetHolo.snapshot().back, false, 'tap on sheet card does not flip');
+  assert.equal(view.sheetHolo.snapshot().flipping, false);
+  assert.deepEqual(viewerZones.map(z => z.id), [
+    'viewer-backdrop', 'viewer-card', 'viewer-zoom-out', 'viewer-zoom-in', 'viewer-flip', 'viewer-close',
+  ]);
+  assert.ok(!viewerZones.some(z => z.id === 'sheet-close' || z.id === 'sheet-card'), 'viewer owns hit zones exclusively');
+
+  // Flip inside viewer animates to athena unified back.
+  animation.withTime(1050, () => view.cardViewer.flip());
+  animation.withTime(1260, () => view.renderSheet(vp, {selected: sel}));
+  assert.equal(view.sheetHolo.snapshot().flipping, true, 'viewer flip animates');
+  assert.equal(view.cardViewer.snapshot().busy, true, 'viewer reports busy while flipping');
   ops.length = 0;
-  animation.withTime(1420, () => view.renderSheet(vp, {selected: sel}));
-  const back = view.sheetHolo.snapshot();
-  assert.equal(back.back, true, 'tap flips to the back');
+  animation.withTime(1470, () => view.renderSheet(vp, {selected: sel}));
+  const back = view.cardViewer.snapshot();
+  assert.equal(back.back, true, 'viewer flip turns to the back');
   assert.equal(back.flipping, false);
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '翻回'), 'back state shows 翻回 button label');
   const sharedReq = requests.find(r => r.source === 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
-  assert.ok(sharedReq, 'athena sheet back requests unified card-back-greek.jpg');
-  assert.ok(!requests.some(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg'), 'athena sheet back never requests psycheeros exclusive back');
-  assert.ok(!ops.some(op => op[0] === 'text' && (op[1] === '人物小记' || op[1] === '每日角色')), 'sheet back removes legacy cream copy');
+  assert.ok(sharedReq, 'athena viewer back requests unified card-back-greek.jpg');
+  assert.ok(!requests.some(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg'), 'athena viewer back never requests psycheeros exclusive back');
+  assert.ok(!ops.some(op => op[0] === 'text' && (op[1] === '人物小记' || op[1] === '每日角色')), 'viewer back removes legacy cream copy');
   sharedReq.onload();
   ops.length = 0;
-  animation.withTime(1440, () => view.renderSheet(vp, {selected: sel}));
-  assert.ok(ops.some(op => op[0] === 'image' && op[1] === sharedReq), 'athena sheet back paints unified card-back-greek.jpg');
+  animation.withTime(1490, () => view.renderSheet(vp, {selected: sel}));
+  assert.ok(ops.some(op => op[0] === 'image' && op[1] === sharedReq), 'athena viewer back paints unified card-back-greek.jpg');
   assert.equal(assets.cardBackFor('athena'), sharedReq);
   assert.equal(assets.cardBackFor('unknown-role'), sharedReq);
 
-  animation.withTime(1500, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
-  animation.withTime(1920, () => view.renderSheet(vp, {selected: sel}));
-  const front = view.sheetHolo.snapshot();
-  assert.equal(front.back, false, 'tap flips back to the front');
+  // Flip again inside viewer returns to front.
+  animation.withTime(1550, () => view.cardViewer.flip());
+  ops.length = 0;
+  animation.withTime(1970, () => view.renderSheet(vp, {selected: sel}));
+  const front = view.cardViewer.snapshot();
+  assert.equal(front.back, false, 'second viewer flip returns to the front');
   assert.equal(front.flipping, false);
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '翻面'), 'front state shows 翻面 button label');
 
-  // Owned psycheeros detail sheet flip requests exclusive back-psyche-eros.jpg and paints full artwork with zero code-drawn motto/legacy copy.
+  // Owned psycheeros viewer flip requests exclusive back-psyche-eros.jpg and paints full artwork with zero code-drawn motto/legacy copy.
   const peSel = card('psycheeros');
   animation.withTime(2000, () => view.renderSheet(vp, {selected: peSel}));
+  assert.equal(view.cardViewer.isOpen(), false, 'switching role closes viewer');
   animation.withTime(2000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  assert.equal(view.cardViewer.isOpen(), true);
+  animation.withTime(2000, () => view.cardViewer.flip());
   ops.length = 0;
   animation.withTime(2420, () => view.renderSheet(vp, {selected: peSel}));
-  assert.equal(view.sheetHolo.snapshot().back, true);
+  assert.equal(view.cardViewer.snapshot().back, true);
   const psycheBackReq = requests.find(r => r.source === 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
-  assert.ok(psycheBackReq, 'psycheeros sheet back requests exclusive back-psyche-eros.jpg');
+  assert.ok(psycheBackReq, 'psycheeros viewer back requests exclusive back-psyche-eros.jpg');
   assert.equal(assets.cardBackFor('psycheeros'), null, 'exclusive back returns null while still loading');
   // While exclusive back is still loading, cardback falls back cleanly to already-loaded shared back.
   assert.ok(ops.some(op => op[0] === 'image' && op[1] === sharedReq), 'falls back to shared back while exclusive back is pending');
@@ -337,9 +360,16 @@ test('Sheet holo card flips to the back on tap (exclusive back for psycheeros, u
   assert.equal(assets.cardBackFor('psycheeros'), psycheBackReq, 'exclusive back resolves once loaded');
   ops.length = 0;
   animation.withTime(2440, () => view.renderSheet(vp, {selected: peSel}));
-  assert.ok(ops.some(op => op[0] === 'image' && op[1] === psycheBackReq), 'psycheeros sheet back paints exclusive back-psyche-eros.jpg');
+  assert.ok(ops.some(op => op[0] === 'image' && op[1] === psycheBackReq), 'psycheeros viewer back paints exclusive back-psyche-eros.jpg');
   assert.ok(!ops.some(op => op[0] === 'text' && (op[1] === '人物小记' || op[1] === '每日角色' || String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
-    'psycheeros sheet back draws zero overlay motto or legacy cream text');
+    'psycheeros viewer back draws zero overlay motto or legacy cream text');
+
+  // Closing viewer while on back resets to front and restores sheet zones.
+  view.cardViewer.close();
+  const sheetZonesAfterClose = animation.withTime(2500, () => view.renderSheet(vp, {selected: peSel}));
+  assert.equal(view.cardViewer.isOpen(), false);
+  assert.equal(view.sheetHolo.snapshot().back, false, 'closing viewer restores front on detail sheet');
+  assert.ok(sheetZonesAfterClose.some(z => z.id === 'sheet-card') && sheetZonesAfterClose.some(z => z.id === 'sheet-close'));
 
   // Exclusive back failure returns null cleanly without retry storm and falls back to shared back.
   const failed = setup();
@@ -353,17 +383,239 @@ test('Sheet holo card flips to the back on tap (exclusive back for psycheeros, u
   assert.equal(failed.requests.length, reqCountAfterFail, 'no retry storm on exclusive back error');
 });
 
-test('Changing the selected role resets the sheet card to the front', () => {
+test('Changing the selected role or closing detail resets viewer and card back to the front', () => {
   const {view, assets, requests} = setup(); assets.role('athena'); requests[0].onload();
   const vp = env.viewport();
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
   animation.withTime(1000, () => view.renderSheet(vp, {selected: card('athena')}));
-  animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); });
+  animation.withTime(1000, () => { view.sheetHolo.begin(cx, cy); view.sheetHolo.end(false, true); view.cardViewer.flip(); view.cardViewer.zoomIn(vp); });
   animation.withTime(1420, () => view.renderSheet(vp, {selected: card('athena')}));
+  assert.equal(view.cardViewer.isOpen(), true);
   assert.equal(view.sheetHolo.snapshot().back, true);
+  assert.ok(view.cardViewer.snapshot().scale > 1);
   animation.withTime(1500, () => view.renderSheet(vp, {selected: card('psycheeros')}));
+  assert.equal(view.cardViewer.isOpen(), false, 'new role closes viewer');
+  assert.equal(view.cardViewer.snapshot().scale, 1, 'new role resets viewer scale');
   assert.equal(view.sheetHolo.snapshot().back, false, 'new role starts on the front');
+});
+
+test('Locked role and unactivated hidden card taps never open card viewer', () => {
+  const {view} = setup();
+  const vp = env.viewport();
+  const cardRect = layout.sheetCardRect(vp);
+  const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
+
+  const lockedRole = {...roles.find(r => r.id === 'athena'), owned: false, times: 0};
+  const zones = animation.withTime(1000, () => view.renderSheet(vp, {selected: lockedRole}));
+  assert.ok(zones.some(z => z.id === 'sheet-card'));
+  assert.equal(view.sheetHolo.begin(cx, cy), false, 'locked role rejects holo capture');
+  assert.equal(view.cardViewer.open(), false, 'locked role cannot open card viewer');
+  assert.equal(view.cardViewer.isOpen(), false);
+
+  const lockedHidden = {id: 'hidden-angel-kiss', name: '天使之吻', isHidden: true, activated: false, owned: false, progressText: '0/12'};
+  animation.withTime(1100, () => view.renderSheet(vp, {selected: lockedHidden}));
+  assert.equal(view.sheetHolo.begin(cx, cy), false);
+  assert.equal(view.cardViewer.open(), false, 'unactivated hidden card cannot open card viewer');
+  assert.equal(view.cardViewer.isOpen(), false);
+});
+
+test('Card viewer layout fits short viewports at 2:3, supports zoom buttons/pinch/pan/wheel, backdrop & close button dismiss, and isolates sheet gestures', async () => {
+  const win = () => ({windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: {top: 44, bottom: 778}});
+  const ctx = new Proxy({
+    measureText: text => ({width: String(text).length * 6}),
+    createLinearGradient: () => ({addColorStop() {}}),
+    createRadialGradient: () => ({addColorStop() {}}),
+  }, {get(target, key) { return key in target ? target[key] : () => {}; }});
+  const canvas = {width: 750, height: 1624, getContext: () => ctx};
+  let onHideCb = null;
+  const offer9 = Array.from({length: 9}, (_, i) => roles[i % roles.length]);
+  const wx = {
+    getWindowInfo: win,
+    getSystemInfoSync: win,
+    getStorageSync: () => 'tok',
+    setStorageSync() {},
+    removeStorageSync() {},
+    createCanvas: () => canvas,
+    createImage: () => {
+      const img = {width: 512, height: 768};
+      Object.defineProperty(img, 'src', {set(src) { img.source = src; }});
+      return img;
+    },
+    request(opts) {
+      queueMicrotask(() => {
+        if (opts.url.includes('/api/draw/today')) {
+          opts.success({statusCode: 200, data: {ok: true, data: {date: '2026-12-23', drawn: false, offer: offer9}}});
+        } else {
+          opts.success({statusCode: 200, data: {ok: true, data: {collected: [{roleId: 'psycheeros', times: 2}, {roleId: 'athena', times: 1}]}}});
+        }
+      });
+    },
+    onTouchStart() {}, onTouchMove() {}, onTouchEnd() {}, onTouchCancel() {},
+    onHide(cb) { onHideCb = cb; }, onShow() {},
+  };
+  env.setWx(wx);
+  const mods = ['config', 'assets', 'api', 'store', 'role-art', 'cardface', 'cardback', 'today-card', 'render', 'packview', 'app'];
+  for (const name of mods) delete require.cache[require.resolve('../game/js/' + name + '.js')];
+  const app = require('../game/js/app.js');
+  const view = require('../game/js/render.js');
+  const session = app.start();
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  // Verify short viewport viewer card shrinks by height and preserves 2:3 ratio without overlapping controls.
+  for (const h of [540, 667, 812]) {
+    const vl = view.cardViewer.layout({width: 375, height: h, safeTop: h === 812 ? 44 : 0, safeBottom: h === 812 ? 34 : 0});
+    assert.ok(Math.abs(vl.card.w / vl.card.h - 2 / 3) < 1e-6, `2:3 ratio at height ${h}`);
+    assert.ok(vl.card.w <= Math.min(320, 375 - 48) + 1e-6);
+    assert.ok(vl.card.y > vl.close.y + vl.close.h, `card below close button at height ${h}`);
+    assert.ok(vl.card.y + vl.card.h < vl.barRect.y, `card above bottom bar at height ${h}`);
+  }
+
+  // Open detail sheet for owned psycheeros and scroll down slightly to verify scroll preservation across viewer open/close.
+  session.store.setTab('collection');
+  session.store.selectCard(card('psycheeros'));
+  session.store.state.sheetScroll = 36;
+  animation.withTime(1000, () => app.render(1000));
+  const vp = env.viewport();
+  const sheetCardRect = view.sheetHolo.rect();
+  const sx = sheetCardRect.x + sheetCardRect.w / 2;
+  const sy = sheetCardRect.y + sheetCardRect.h / 2;
+
+  // 1. Tap detail card -> opens viewer, stays front.
+  const tStart = (id, x, y, extra) => ({touches: [{identifier: id, clientX: x, clientY: y}], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
+  const tEnd = (id, x, y, extra) => ({touches: [], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
+  animation.withTime(1010, () => {
+    app.onTouchStart(tStart(1, sx, sy));
+    app.onTouchEnd(tEnd(1, sx, sy));
+  });
+  animation.withTime(1020, () => app.render(1020));
+  assert.equal(view.cardViewer.isOpen(), true);
+  assert.equal(view.cardViewer.snapshot().back, false);
+  assert.equal(view.cardViewer.snapshot().scale, 1);
+
+  const vl = view.cardViewer.layout(vp);
+  const vcx = vl.card.x + vl.card.w / 2;
+  const vcy = vl.card.y + vl.card.h / 2;
+
+  // 2. Tap card inside viewer -> neither flips nor closes.
+  animation.withTime(1040, () => {
+    app.onTouchStart(tStart(2, vcx, vcy));
+    app.onTouchEnd(tEnd(2, vcx, vcy));
+  });
+  animation.withTime(1060, () => app.render(1060));
+  assert.equal(view.cardViewer.isOpen(), true, 'tapping card face inside viewer does not close');
+  assert.equal(view.cardViewer.snapshot().back, false, 'tapping card face inside viewer does not flip');
+  assert.equal(view.cardViewer.snapshot().flipping, false);
+
+  // 3. Zoom in/out buttons change scale and clamp strictly within [1, 2.5].
+  const zinX = vl.zoomIn.x + vl.zoomIn.w / 2, zinY = vl.zoomIn.y + vl.zoomIn.h / 2;
+  const zoutX = vl.zoomOut.x + vl.zoomOut.w / 2, zoutY = vl.zoomOut.y + vl.zoomOut.h / 2;
+  for (let i = 0; i < 8; i++) {
+    app.onTouchStart(tStart(10 + i, zinX, zinY));
+    app.onTouchEnd(tEnd(10 + i, zinX, zinY));
+  }
+  assert.equal(view.cardViewer.snapshot().scale, 2.5, 'zoom-in clamps at 2.5');
+  for (let i = 0; i < 8; i++) {
+    app.onTouchStart(tStart(20 + i, zoutX, zoutY));
+    app.onTouchEnd(tEnd(20 + i, zoutX, zoutY));
+  }
+  assert.equal(view.cardViewer.snapshot().scale, 1, 'zoom-out clamps at 1');
+  app.onTouchStart(tStart(30, zinX, zinY));
+  app.onTouchEnd(tEnd(30, zinX, zinY));
+  assert.equal(view.cardViewer.snapshot().scale, 1.25, 'single zoom-in steps by 1.25');
+
+  // 4. Two-finger pinch zoom changes scale and clamps to [1, 2.5].
+  animation.withTime(1100, () => {
+    app.onTouchStart({touches: [{identifier: 101, clientX: vcx - 30, clientY: vcy}], changedTouches: [{identifier: 101, clientX: vcx - 30, clientY: vcy}]});
+    app.onTouchStart({
+      touches: [{identifier: 101, clientX: vcx - 30, clientY: vcy}, {identifier: 102, clientX: vcx + 30, clientY: vcy}],
+      changedTouches: [{identifier: 102, clientX: vcx + 30, clientY: vcy}],
+    });
+    assert.equal(view.cardViewer.snapshot().pinching, true);
+    // Double finger distance: 1.25 * 2 = 2.5
+    app.onTouchMove({
+      touches: [{identifier: 101, clientX: vcx - 60, clientY: vcy}, {identifier: 102, clientX: vcx + 60, clientY: vcy}],
+      changedTouches: [{identifier: 101, clientX: vcx - 60, clientY: vcy}, {identifier: 102, clientX: vcx + 60, clientY: vcy}],
+    });
+    assert.equal(view.cardViewer.snapshot().scale, 2.5, 'pinch-out zooms and clamps to 2.5');
+    // Pinch in to 1.6x (60 * 0.64 -> dist 76.8 vs start 60 => 1.25 * 1.28 = 1.6)
+    app.onTouchMove({
+      touches: [{identifier: 101, clientX: vcx - 38.4, clientY: vcy}, {identifier: 102, clientX: vcx + 38.4, clientY: vcy}],
+      changedTouches: [{identifier: 101, clientX: vcx - 38.4, clientY: vcy}],
+    });
+    assert.equal(view.cardViewer.snapshot().scale, 1.6, 'pinch-in scales proportionally');
+    // Lift both fingers cleanly
+    app.onTouchEnd({touches: [{identifier: 101, clientX: vcx - 38.4, clientY: vcy}], changedTouches: [{identifier: 102, clientX: vcx + 38.4, clientY: vcy}]});
+    app.onTouchEnd({touches: [], changedTouches: [{identifier: 101, clientX: vcx - 38.4, clientY: vcy}]});
+  });
+  assert.equal(view.cardViewer.snapshot().pinching, false);
+  assert.equal(view.cardViewer.snapshot().dragging, false);
+
+  // 5. Single-finger drag when scale > 1 tilts AND pans (clamped), without scrolling underlying sheet.
+  animation.withTime(1200, () => app.render(1200));
+  animation.withTime(1210, () => {
+    app.onTouchStart(tStart(40, vcx, vcy));
+    app.onTouchMove(tStart(40, vcx + 500, vcy + 500));
+  });
+  animation.withTime(1240, () => app.render(1240));
+  const panned = view.cardViewer.snapshot();
+  const maxPanX = (vl.card.w * panned.scale - vl.card.w) / 2;
+  const maxPanY = (vl.card.h * panned.scale - vl.card.h) / 2;
+  assert.ok(panned.nx > 0 && panned.ny > 0, 'single-finger drag in viewer tilts card');
+  assert.ok(Math.abs(panned.panX - maxPanX) < 0.01 && Math.abs(panned.panY - maxPanY) < 0.01, 'pan clamps cleanly within bounds');
+  assert.equal(session.store.state.sheetScroll, 36, 'dragging inside viewer never scrolls underlying sheet');
+  animation.withTime(1260, () => app.onTouchEnd(tEnd(40, vcx + 500, vcy + 500)));
+
+  // 6. Web wheel (scrollOnly) zooms while viewer is open without scrolling sheet.
+  const scaleBeforeWheel = view.cardViewer.snapshot().scale;
+  app.onTouchStart(tStart(50, vcx, vcy, {scrollOnly: true}));
+  app.onTouchMove(tStart(50, vcx, vcy + 80, {scrollOnly: true}));
+  app.onTouchEnd(tEnd(50, vcx, vcy + 80, {scrollOnly: true}));
+  assert.ok(view.cardViewer.snapshot().scale > scaleBeforeWheel, 'wheel up zooms in');
+  assert.equal(session.store.state.sheetScroll, 36, 'wheel in viewer does not scroll sheet');
+
+  // 7. Flip button in viewer flips to back; close button dismisses and restores front + zoom=1 + original sheetScroll.
+  const flipX = vl.flip.x + vl.flip.w / 2, flipY = vl.flip.y + vl.flip.h / 2;
+  animation.withTime(1300, () => {
+    app.onTouchStart(tStart(60, flipX, flipY));
+    app.onTouchEnd(tEnd(60, flipX, flipY));
+  });
+  animation.withTime(1740, () => app.render(1740));
+  assert.equal(view.cardViewer.snapshot().back, true, 'viewer-flip button flips card to back');
+
+  // onHide while dragging cancels gesture cleanly without getting stuck.
+  app.onTouchStart(tStart(61, vcx, vcy));
+  assert.equal(view.cardViewer.snapshot().dragging, true);
+  if (onHideCb) onHideCb();
+  assert.equal(view.cardViewer.snapshot().dragging, false, 'onHide cancels active viewer gesture');
+
+  const closeX = vl.close.x + vl.close.w / 2, closeY = vl.close.y + vl.close.h / 2;
+  animation.withTime(1800, () => {
+    app.onTouchStart(tStart(70, closeX, closeY));
+    app.onTouchEnd(tEnd(70, closeX, closeY));
+  });
+  animation.withTime(1820, () => app.render(1820));
+  assert.equal(view.cardViewer.isOpen(), false, 'viewer-close button closes viewer');
+  assert.equal(view.cardViewer.snapshot().scale, 1, 'close resets scale');
+  assert.equal(view.cardViewer.snapshot().panX, 0, 'close resets panX');
+  assert.equal(view.sheetHolo.snapshot().back, false, 'close restores card front');
+  assert.equal(session.store.state.sheetScroll, 36, 'close preserves detail sheet scroll position');
+
+  // 8. Re-open viewer and verify tapping empty backdrop closes it.
+  animation.withTime(1900, () => {
+    app.onTouchStart(tStart(80, sx, sy));
+    app.onTouchEnd(tEnd(80, sx, sy));
+  });
+  animation.withTime(1920, () => app.render(1920));
+  assert.equal(view.cardViewer.isOpen(), true);
+  // Tap top-left empty backdrop area (outside card and outside top-right close button).
+  animation.withTime(1940, () => {
+    app.onTouchStart(tStart(81, 10, 10));
+    app.onTouchEnd(tEnd(81, 10, 10));
+  });
+  animation.withTime(1960, () => app.render(1960));
+  assert.equal(view.cardViewer.isOpen(), false, 'tapping backdrop closes viewer');
+  assert.equal(session.store.state.sheetScroll, 36, 'backdrop close preserves detail sheet scroll position');
 });
 
 test('app.js preloads only owned collection cards on collection tab and handles legacy stats safely', async () => {
