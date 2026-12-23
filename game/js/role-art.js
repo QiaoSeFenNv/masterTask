@@ -43,16 +43,33 @@ function paint(rect, role, opts) {
     draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 38, nameOpts);
     draw.text("当过 " + (role.times || 0) + " 天", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
   }
-  var lv = typeof role.level === "number" && role.level > 0 ? role.level : cardLevel.levelOf(role.times || 0);
-  if (lv >= 2) {
-    cardLevel.paintBorder(rect.x, rect.y, rect.w, rect.h, rect.r, lv);
+  // 档位严格由合成最高档决定（tier/level），不再由重复次数自动升级
+  var tier = 0;
+  if (typeof o.tier === "number" && o.tier >= 0) {
+    tier = Math.floor(o.tier);
+  } else if (typeof role.tier === "number" && role.tier >= 0) {
+    tier = Math.floor(role.tier);
+  } else if (typeof role.level === "number" && role.level > 0) {
+    tier = Math.floor(role.level);
+  } else if (role.owned || (role.times || 0) > 0) {
+    tier = 1;
+  }
+  if (tier >= 2) {
+    cardLevel.paintBorder(rect.x, rect.y, rect.w, rect.h, rect.r, tier);
   } else {
     draw.strokeRoundRect(rect.x, rect.y, rect.w, rect.h, rect.r, theme.frame, 1);
   }
-  if (o.showLevel && lv >= 1) {
-    cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, lv, role.times || 0, {
+  if (o.showLevel && tier >= 1) {
+    var counts = o.counts || role.fusionCounts || null;
+    var badgeCount = 0;
+    if (counts) {
+      badgeCount = tier >= 3 ? (counts.effect || 1) : (tier === 2 ? counts.holo : counts.plain);
+    } else if (role.times > 0) {
+      badgeCount = role.times;
+    }
+    cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, badgeCount, {
       align: "right",
-      showTimes: true,
+      showTimes: tier < 3 && badgeCount > 0,
     });
   }
   return painted;

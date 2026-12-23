@@ -11,6 +11,8 @@ var parallaxCard = require('./parallax-card.js');
 var assets = require('./assets.js');
 var roleLines = require('./role-lines.js');
 var cardLevel = require('./card-level.js');
+var fusion = require('./fusion.js');
+var athenaFx = require('./athena-fx.js');
 var PI = Math.PI;
 var TURN_MS = 420;
 var TW = 280, TH = 420;
@@ -193,7 +195,7 @@ var holo=config && config.holo ? holoCard.createHoloState() : null;
 var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var parallaxRenderer=parallaxCard.createRenderer({width:TW,height:TH,radius:18});
-var deviceTiltActive=false, lastParallaxActive=false, currentLevel=1, swipeOffsetX=0;
+var deviceTiltActive=false, lastParallaxActive=false, currentLevel=1, currentAthenaFx=false, swipeOffsetX=0;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], frontImage = null, backImage = null, frontLevel = 1, ratio = 0, bounds = null;
 var cornerBuf = makePoints(4), outlineBuf = makePoints(20), rearBuf = makePoints(20), gridBuf = makePoints(35);
@@ -242,7 +244,7 @@ function sync(state) {
   if (next !== key) {
     key = next; role = activeRole;
     yaw = 0; pitch = 0; gesture = null; motion = null; swipeOffsetX = 0; releaseTextures(); ratio = 0;
-    deviceTiltActive = false; lastParallaxActive = false;
+    deviceTiltActive = false; lastParallaxActive = false; currentAthenaFx = false;
     parallaxRenderer.release();
     if(holo) {holoCard.reset(holo);material.release();}
   }
@@ -304,7 +306,7 @@ function cancel() {
 }
 function reset() {
   key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;swipeOffsetX=0;
-  deviceTiltActive=false;lastParallaxActive=false;
+  deviceTiltActive=false;lastParallaxActive=false;currentLevel=1;currentAthenaFx=false;
   releaseTextures();parallaxRenderer.release();ratio=0;bounds=null;holoEnabled=false;
   if(holo) {holoCard.reset(holo);material.release();}
 }
@@ -315,9 +317,12 @@ function setSwipeOffset(dx) {
 function clearSwipeOffset() {
   swipeOffsetX = 0;
 }
+function parallaxAllowed() {
+  return Boolean(role && parallaxCard.hasRole(role) && fusion.shouldUseParallax(role, currentLevel, 'today'));
+}
 function setTilt(nx, ny) {
   if (!holo || !holoEnabled || gesture || motion || Math.cos(yaw) < 0) return false;
-  if (!role || !parallaxCard.hasRole(role)) return false;
+  if (!parallaxAllowed()) return false;
   deviceTiltActive = true;
   return holoCard.setTarget(holo, nx, ny);
 }
@@ -328,7 +333,7 @@ function clearTilt() {
   return false;
 }
 function parallaxInput(back) {
-  if (back || !role || !parallaxCard.hasRole(role)) return {active:false, nx:0, ny:0};
+  if (back || !parallaxAllowed()) return {active:false, nx:0, ny:0};
   if (holo) {
     if (!holoEnabled || motion) return {active:false, nx:0, ny:0};
     return {active:true, nx:holo.nx, ny:holo.ny};
@@ -345,15 +350,19 @@ function parallaxInput(back) {
 function snapshot() {
   sample(animation.now());
   var isBack = Math.cos(yaw) < 0;
-  var pReady = Boolean(role && role.id && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id));
+  var allowPar = parallaxAllowed();
+  var pReady = Boolean(allowPar && role && role.id && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id));
   var pIn = parallaxInput(isBack);
   var pBoost = cardLevel.parallaxBoostOf(currentLevel);
   var pOff = parallaxCard.computeOffsets(pIn.active ? pIn.nx : 0, pIn.active ? pIn.ny : 0, bounds ? bounds.w : TW, bounds ? bounds.h : TH, pBoost);
-  return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, busy:Boolean(motion || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
+  var fxBusy = Boolean(currentAthenaFx && !isBack && !reducedMotion());
+  return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, tier:currentLevel,
+    athenaFx:Boolean(currentAthenaFx && !isBack),
+    busy:Boolean(motion || fxBusy || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
     holo:holo ? {enabled:holoEnabled,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
       glareX:holo.glareX,glareY:holo.glareY,holoOpacity:holo.holoOpacity,holoAngle:holo.holoAngle,
       quality:holo.quality,active:holo.target.active} : null,
-    parallax:parallaxCard.hasRole(role) ? {ready:pReady,active:Boolean(pReady && pIn.active),
+    parallax:allowPar ? {ready:pReady,active:Boolean(pReady && pIn.active),
       nx:pOff.nx,ny:pOff.ny,bgX:pOff.bgX,bgY:pOff.bgY,fgX:pOff.fgX,fgY:pOff.fgY,frameX:pOff.frameX,frameY:pOff.frameY} : null};
 }
 function rect(vp) {
@@ -711,20 +720,25 @@ function render(vp,state,opts) {
     }
     if (todayCount > roleTimes) roleTimes = todayCount;
   }
-  var roleLevel = typeof options.level === 'number' && options.level > 0 ? options.level : cardLevel.levelOf(roleTimes);
-  currentLevel = roleLevel || 1;
+  // 展示档位严格由合成库存决定（不再由重复抽卡次数自动升级）
+  var explicitTier = typeof options.tier === 'number' && options.tier > 0
+    ? options.tier
+    : (typeof options.level === 'number' && options.level > 0 ? options.level : undefined);
+  var roleLevel = cardLevel.tierOfState(state, role.id, explicitTier) || 1;
+  currentLevel = roleLevel;
   var videoHint=showTodayLine && options.videoHint!==false && role && role.owned!==false
     ? roleLines.videoHintOf(role) : '';
+  var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
   var quota = showTaskArea && state && state.quota ? state.quota : null;
   var showResume = Boolean(quota && quota.remaining > 0);
   var showAd = Boolean(quota && quota.adGrants < quota.adMax && (quota.base || 1) + quota.adGrants < (quota.cap || 3));
   var hasQuotaBar = showResume || showAd;
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
-  var hintOffset=20, videoGap=videoHint ? 15 : 0;
+  var hintOffset=20, videoGap=videoHint ? 15 : 0, fusionHintGap=fusionHint ? 15 : 0;
   var stripH = hasMultiDraws ? 52 : 0, stripGap = hasMultiDraws ? 10 : 0;
   var barH = hasQuotaBar ? 34 : 0, barGap = hasQuotaBar ? 8 : 0;
-  if (showTaskArea && (hasMultiDraws || hasQuotaBar)) {
-    var belowCardH = hintOffset + videoGap + stripGap + stripH + barGap + barH + 10;
+  if (showTaskArea && (hasMultiDraws || hasQuotaBar || fusionHint)) {
+    var belowCardH = hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + 10;
     var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 8));
     var adjW = maxCardH * TW / TH;
     var blockH = maxCardH + belowCardH - 6;
@@ -734,11 +748,13 @@ function render(vp,state,opts) {
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW) : null;
   var panelGap=16, panelBottomPad=18;
-  var firstScreenBottom = baseRect.y + baseRect.h + hintOffset + videoGap + stripGap + stripH + barGap + barH;
+  var fusionCtaH = (showTaskArea && fusionHint && fusionHint.actionable) ? 30 : 0;
+  var fusionCtaGap = fusionCtaH ? 10 : 0;
+  var firstScreenBottom = baseRect.y + baseRect.h + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH;
   var basePanelY=Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
   var totalContentH=viewH;
   if (taskMetrics) {
-    var neededH=basePanelY+taskMetrics.h+panelBottomPad-contentTop;
+    var neededH=basePanelY+fusionCtaH+fusionCtaGap+taskMetrics.h+panelBottomPad-contentTop;
     if (neededH>totalContentH) totalContentH=neededH;
   }
   var maxScroll=Math.max(0, totalContentH-viewH);
@@ -777,7 +793,11 @@ function render(vp,state,opts) {
       c.fillStyle=side<10?sideLight:sideDark;c.fill();
     }
   }
-  var parallaxLayers = !back ? parallaxCard.layersFor(role) : null;
+  var effLevel = roleLevel || 1;
+  var isRevealStage = Boolean(state && state.anim && state.anim.kind === 'reveal');
+  var stageName = isRevealStage ? 'reveal' : 'today';
+  var allowParallax = fusion.shouldUseParallax(role, effLevel, stageName);
+  var parallaxLayers = (!back && allowParallax) ? parallaxCard.layersFor(role) : null;
   var pIn = parallaxInput(back);
   var useParallax = Boolean(parallaxLayers);
   if (useParallax !== lastParallaxActive) {
@@ -786,7 +806,8 @@ function render(vp,state,opts) {
   }
   var parX = pIn.active ? pIn.nx : 0;
   var parY = pIn.active ? pIn.ny : 0;
-  var effLevel = roleLevel || 1;
+  var useAthenaFx = Boolean(!back && fusion.shouldUseAthenaFx(role, effLevel, stageName));
+  currentAthenaFx = useAthenaFx;
   var image = useParallax
     ? parallaxRenderer.surface(role, parallaxLayers, parX, parY,
         {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true,level:effLevel,parallaxBoost:cardLevel.parallaxBoostOf(effLevel)})
@@ -816,6 +837,15 @@ function render(vp,state,opts) {
         }
       }
     }
+    if (useAthenaFx && Math.cos(yaw) > 0.25) {
+      athenaFx.paint(c, r, now, {
+        radius: 18 * r.w / TW,
+        reduced: reducedMotion(),
+        nx: holo ? holo.nx : 0,
+        ny: holo ? holo.ny : 0,
+        skipClip: true,
+      });
+    }
     if(!showingHolo) {
       paintLight(c,r);
     }
@@ -823,17 +853,25 @@ function render(vp,state,opts) {
     // Old Canvas implementations still show both sides and a compressed flip.
     c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(cy))*r.w/TW,cx*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back, parallaxLayers, parX, parY, effLevel);
+    if (useAthenaFx && Math.cos(yaw) > 0.25) {
+      athenaFx.paint(c, { x: 0, y: 0, w: TW, h: TH, r: 18 }, now, {
+        radius: 18,
+        reduced: reducedMotion(),
+        nx: holo ? holo.nx : 0,
+        ny: holo ? holo.ny : 0,
+      });
+    }
     if(holoEnabled && !back) {
       if (effLevel >= 2) cardLevel.paintBorder(0,0,TW,TH,18,effLevel);
       else draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
     }
   }
   c.restore();
-  // 正面显示累计等级标识（仅当 times >= 1 且正面可见、未关闭提示时，背面不叠任何文字）
+  // 正面显示合成最高档位标识（背面不叠任何文字）
   if (!back && Math.cos(yaw) > 0.5 && options.hint !== false && roleLevel >= 1) {
     cardLevel.paintBadge(r.x + r.w - 10, r.y + 10, roleLevel, roleTimes, {
       align: 'right',
-      showTimes: roleTimes >= 2,
+      showTimes: false,
     });
   }
   if (showTaskArea && (hasMultiDraws || todayCount > 1) && !back && Math.cos(yaw) > 0.5 && options.hint !== false) {
@@ -883,6 +921,27 @@ function render(vp,state,opts) {
           draw.text(videoHint, layout.W/2, hintY+videoGap, {size:11, color:theme.gold, align:'center'});
         }
         var cursorY = hintY + videoGap;
+        if (fusionHint) {
+          cursorY += fusionHintGap;
+          draw.text(fusionHint.text, layout.W / 2, cursorY, {
+            size: 10.5,
+            weight: fusionHint.actionable ? '600' : '400',
+            color: fusionHint.actionable ? theme.gold : theme.muted,
+            align: 'center',
+          });
+          if (fusionHint.actionable) {
+            var fhTop = Math.max(contentTop, cursorY - 12);
+            var fhBot = Math.min(contentBottom, cursorY + 4);
+            if (fhBot > fhTop) {
+              extraZones.push({
+                id: 'go-collection-fusion',
+                roleId: role.id,
+                rect: { x: panelX, y: fhTop, w: panelW, h: fhBot - fhTop },
+                radius: 8,
+              });
+            }
+          }
+        }
         if (hasMultiDraws) {
           var tw = 34, th = 50, tgap = 10;
           var totalW = uniqueDraws.length * tw + (uniqueDraws.length - 1) * tgap;
@@ -894,10 +953,7 @@ function render(vp,state,opts) {
             if (!itemDraw || !itemDraw.role) continue;
             var tx = startX + di * (tw + tgap);
             var isSelected = di === activeIdx;
-            var itemTimes = cardLevel.timesOf(state, itemDraw.role.id);
-            if (typeof itemDraw.times === 'number' && itemDraw.times > itemTimes) itemTimes = itemDraw.times;
-            if (item.count > itemTimes) itemTimes = item.count;
-            var itemLv = Math.max(itemDraw.level || 0, cardLevel.levelOf(itemTimes));
+            var itemLv = cardLevel.tierOfState(state, itemDraw.role.id) || 1;
             cardface.paint(tx, ty, tw, th, 6, itemDraw.role, {
               border: isSelected ? theme.gold : 'rgba(230,218,187,.35)',
               borderWidth: isSelected ? 1.8 : 0.8,
@@ -970,7 +1026,21 @@ function render(vp,state,opts) {
             }
           }
         }
-        var panelY=basePanelY-scroll;
+        var ctaY = basePanelY - scroll;
+        if (fusionCtaH > 0 && ctaY < contentBottom && ctaY + fusionCtaH > contentTop) {
+          paintTodayPill(c, panelX, ctaY, panelW, fusionCtaH, fusionHint.text + ' →', false);
+          var fHitTop = Math.max(contentTop, ctaY);
+          var fHitBot = Math.min(contentBottom, ctaY + fusionCtaH);
+          if (fHitBot > fHitTop) {
+            extraZones.push({
+              id: 'go-collection-fusion',
+              roleId: role.id,
+              rect: { x: panelX, y: fHitTop, w: panelW, h: fHitBot - fHitTop },
+              radius: fusionCtaH / 2,
+            });
+          }
+        }
+        var panelY = basePanelY + fusionCtaH + fusionCtaGap - scroll;
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
           var taskDate=(activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
           var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);

@@ -1,13 +1,15 @@
 /**
- * 重复累计等级计算与零 shadowBlur 彩光边 / 强化特效绘制工具。
- * - times >= 3 -> Lv3（强化彩光边 + 光泽折射 + 星芒点缀，普绪克视差略增）
- * - times >= 2 -> Lv2（彩光边）
- * - times >= 1 -> Lv1
- * - times <= 0 -> 0（未拥有）
+ * 卡牌档位视觉与零 shadowBlur 彩光边 / 特效强化边绘制工具。
+ * 展示档位统一由合成库存 fusion.tierOf 决定（不再由重复次数自动升级）：
+ * - tier 3 -> 特效（强化彩光边 + 光泽折射 + 星芒点缀）
+ * - tier 2 -> 彩光（彩光边）
+ * - tier 1 -> 普卡
+ * - tier 0 -> 未拥有
  * 性能红线：绝不使用大面积 shadowBlur 逐帧绘制，全部复用 draw.gradient 缓存与轻量路径。
  */
 
 var draw = require("./draw.js");
+var fusion = require("./fusion.js");
 
 var LV2_STOPS = [
   [0, "#ff87b7"],
@@ -35,6 +37,7 @@ var LV3_SHEEN_STOPS = [
   [1, "rgba(255,255,255,0)"],
 ];
 
+/** @deprecated 兼容保留，展示档位禁止再由 times 自动推导，统一走 fusion.tierOf */
 function levelOf(times) {
   var n = Math.max(0, Math.floor(Number(times) || 0));
   if (n >= 3) return 3;
@@ -43,14 +46,14 @@ function levelOf(times) {
   return 0;
 }
 
-function labelOf(level) {
-  if (level >= 3) return "Lv.3";
-  if (level === 2) return "Lv.2";
-  if (level === 1) return "Lv.1";
+function labelOf(tier) {
+  if (tier >= 3) return "特效";
+  if (tier === 2) return "彩光";
+  if (tier === 1) return "普卡";
   return "";
 }
 
-/** 普绪克 Lv3 视差幅度微增（1.22x，保持在 BG_SCALE=1.1 安全边内不露边） */
+/** 普绪克特效档（tier 3）视差幅度微增（1.22x，保持在 BG_SCALE=1.1 安全边内不露边） */
 function parallaxBoostOf(level) {
   return level >= 3 ? 1.22 : 1;
 }
@@ -76,6 +79,31 @@ function timesOf(state, roleId, fallbackTimes) {
     best = Math.max(best, state.draw.times);
   }
   return best;
+}
+
+/**
+ * 解析展示档位：严格以合成库存 fusion.tierOf 为准（绝不再按 times 自动升级）。
+ * 若显式传入 fallbackTier（如测试/隐藏占位卡），直接采用；否则查 state.fusion；
+ * 若简化测试 state 未挂 fusion 但已拥有该角色，一律回落为 1（普卡）。
+ */
+function tierOfState(state, roleId, fallbackTier) {
+  if (typeof fallbackTier === "number" && isFinite(fallbackTier) && fallbackTier >= 0) {
+    return Math.floor(fallbackTier);
+  }
+  if (state && state.fusion && roleId) {
+    var t = fusion.tierOf(state.fusion, roleId);
+    if (t > 0) return t;
+  }
+  if (roleId && state) {
+    if (timesOf(state, roleId) > 0) return 1;
+    if (state.draw && state.draw.role && state.draw.role.id === roleId) return 1;
+    if (Array.isArray(state.drawsToday)) {
+      for (var i = 0; i < state.drawsToday.length; i++) {
+        if (state.drawsToday[i] && state.drawsToday[i].role && state.drawsToday[i].role.id === roleId) return 1;
+      }
+    }
+  }
+  return 0;
 }
 
 function paintSparkle(c, cx, cy, arm, color) {
@@ -142,15 +170,15 @@ function paintBorder(x, y, w, h, r, level, opts) {
 }
 
 /**
- * 绘制紧凑等级角标（如 Lv.2 / Lv.3 或 Lv.2 · ×2）。
+ * 绘制紧凑档位角标（如 普卡 / 彩光 / 特效 或 普卡 · ×2）。
  * align='right' 时以 (x, y) 为右上角；align='left' 时以 (x, y) 为左上角；align='center' 时以 (x, y) 为顶中点。
  */
-function paintBadge(x, y, level, times, opts) {
-  var lv = level || levelOf(times);
+function paintBadge(x, y, tier, count, opts) {
+  var lv = typeof tier === "number" && isFinite(tier) ? Math.floor(tier) : (count > 0 ? 1 : 0);
   if (lv < 1) return null;
   var o = opts || {};
-  var label = labelOf(lv);
-  if (o.showTimes && times > 0) label += " · ×" + times;
+  var label = typeof o.label === "string" && o.label ? o.label : labelOf(lv);
+  if (o.showTimes && count > 0) label += " · ×" + count;
   var fontSize = o.fontSize || 9.5;
   var h = o.height || 18;
   var padX = o.padX || 7;
@@ -234,6 +262,7 @@ module.exports = {
   labelOf: labelOf,
   parallaxBoostOf: parallaxBoostOf,
   timesOf: timesOf,
+  tierOfState: tierOfState,
   paintBorder: paintBorder,
   paintBadge: paintBadge,
   calendarStackLayout: calendarStackLayout,

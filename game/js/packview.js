@@ -134,6 +134,7 @@ function cardBack(x, y, w, h, r, series, alpha) {
 /** 卡面：角色立绘 + 渐变兜底 + 边框 */
 var cardFace = require("./cardface.js").paint;
 var parallaxCard = require("./parallax-card.js");
+var fusion = require("./fusion.js");
 
 var revealParallaxRenderer = parallaxCard.createRenderer({ width: 180, height: 270, radius: 16 });
 var revealPose = parallaxCard.createPose();
@@ -142,16 +143,19 @@ var revealRoleId = "";
 var revealAnimAt = 0;
 var revealLastRect = null;
 
-function paintParallaxOrFace(x, y, w, h, r, role, nx, ny, opts) {
-  var layers = parallaxCard.layersFor(role);
-  if (
-    layers &&
-    parallaxCard.paint(
-      x, y, w, h, r, role, layers, nx || 0, ny || 0, opts,
-      revealParallaxRenderer.glowCanvasFor(role, layers)
-    )
-  ) {
-    return true;
+function paintParallaxOrFace(x, y, w, h, r, role, nx, ny, opts, stage) {
+  var tier = (opts && (opts.tier || opts.level)) || 1;
+  if (fusion.shouldUseParallax(role, tier, stage || "reveal")) {
+    var layers = parallaxCard.layersFor(role);
+    if (
+      layers &&
+      parallaxCard.paint(
+        x, y, w, h, r, role, layers, nx || 0, ny || 0, opts,
+        revealParallaxRenderer.glowCanvasFor(role, layers)
+      )
+    ) {
+      return true;
+    }
   }
   cardFace(x, y, w, h, r, role, opts);
   return false;
@@ -165,6 +169,8 @@ function revealCardBox(vp) {
 
 function revealPoint(vp, state, x, y, clampToBox) {
   if (!state || !state.draw || !state.draw.role || !state.anim || state.anim.kind !== "reveal") return null;
+  // 抽卡揭晓展示的是刚抽到的普卡（静态），永不触发 2.5D 视差
+  if (!fusion.shouldUseParallax(state.draw.role, fusion.TIER_PLAIN, "reveal")) return null;
   if (!parallaxCard.hasRole(state.draw.role)) return null;
   var box = revealCardBox(vp);
   if (!box || !box.w || !box.h) return null;
@@ -206,6 +212,7 @@ var revealParallax = {
   },
   setTilt: function (nx, ny) {
     if (revealDragging) return false;
+    if (!fusion.shouldUseParallax(revealRoleId, fusion.TIER_PLAIN, "reveal")) return false;
     return parallaxCard.setTilt(revealPose, nx, ny);
   },
   clearTilt: function () {
@@ -229,13 +236,14 @@ var revealParallax = {
   snapshot: function () {
     var w = revealLastRect ? revealLastRect.w : 180;
     var h = revealLastRect ? revealLastRect.h : 270;
-    var ready = Boolean(revealRoleId && typeof assets.peekParallax === "function" && assets.peekParallax(revealRoleId));
-    var off = parallaxCard.computeOffsets(revealPose.nx, revealPose.ny, w, h);
+    var allowed = fusion.shouldUseParallax(revealRoleId, fusion.TIER_PLAIN, "reveal");
+    var ready = Boolean(allowed && revealRoleId && typeof assets.peekParallax === "function" && assets.peekParallax(revealRoleId));
+    var off = parallaxCard.computeOffsets(allowed ? revealPose.nx : 0, allowed ? revealPose.ny : 0, w, h);
     return {
       roleId: revealRoleId,
       ready: ready,
       dragging: revealDragging,
-      active: Boolean(revealPose.active || revealPose.tiltActive),
+      active: Boolean(allowed && (revealPose.active || revealPose.tiltActive)),
       nx: off.nx,
       ny: off.ny,
       bgX: off.bgX,
@@ -2694,9 +2702,7 @@ function renderRing(vp, state, anim) {
     c.globalAlpha *= slot.alpha == null ? 1 : slot.alpha;
 
     if (alreadyFlipped && !on) {
-      // 本轮已翻过的槽位保持翻开并轻压暗标记，不可重复再选
-      var fInfo = flippedSlots[slot.i];
-      var fLv = (fInfo && fInfo.level) || 1;
+      // 本轮已翻过的槽位保持翻开并轻压暗标记，抽到的均为普卡静态图，不可重复再选
       paintParallaxOrFace(-cw / 2, -ch / 2, cw, ch, 14, role, 0, 0, {
         scale: slot.scale,
         border: theme.gold,
@@ -2704,10 +2710,8 @@ function renderRing(vp, state, anim) {
         emojiSize: 62,
         nameSize: 22,
         taglineSize: 11,
-        level: fLv,
-      });
-      var clRing = fLv >= 2 ? getCardLevel() : null;
-      if (clRing) clRing.paintBorder(-cw / 2, -ch / 2, cw, ch, 14, fLv, { sparkles: false, lineWidth: 1.8 });
+        tier: fusion.TIER_PLAIN,
+      }, "ring");
       fillRound(-cw / 2, -ch / 2, cw, ch, 14, "rgba(14,18,28,0.22)");
       if (cw >= 56) {
         var tagW = 32, tagH = 16;
@@ -2720,7 +2724,7 @@ function renderRing(vp, state, anim) {
         });
       }
     } else if (on) {
-      // 过中点才换面，翻开前仍只画卡背。
+      // 过中点才换面，翻开前仍只画卡背；翻开后一律静态普卡图。
       var p = flipOf(state, role.id);
       var side = Math.sin(p * Math.PI);
       var k = Math.max(0.015, Math.abs(Math.cos(p * Math.PI)));
@@ -2730,15 +2734,15 @@ function renderRing(vp, state, anim) {
       if (p < 0.5) {
         cardBack(-cw / 2, -ch / 2, cw, ch, 14, s, 1);
       } else {
-        var flipNx = reduced ? 0 : Math.sin(p * Math.PI) * 0.65;
-        paintParallaxOrFace(-cw / 2, -ch / 2, cw, ch, 14, role, flipNx, 0, {
+        paintParallaxOrFace(-cw / 2, -ch / 2, cw, ch, 14, role, 0, 0, {
           scale: slot.scale,
           border: theme.gold,
           borderWidth: 2,
           emojiSize: 62,
           nameSize: 22,
           taglineSize: 11,
-        });
+          tier: fusion.TIER_PLAIN,
+        }, "ring");
       }
       if (!reduced && side > 1e-4) {
         // 侧对镜头时压暗，像有厚度的牌转过去；遮罩只盖当前卡片。
@@ -2972,10 +2976,10 @@ function renderTop(vp, state, anim) {
     var topP = animation.progress(anim.at, pack.TOP_MS, flightTime);
     var topNx = reduced ? 0 : Math.max(-0.7, Math.min(0.7, (pose.tilt || 0) * 20));
     var topNy = reduced ? 0 : -Math.sin(Math.PI * topP) * 0.28;
-    // 与揭晓页共用卡面排版规格，交接零字号/描边跳变。
-    paintParallaxOrFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, topNx, topNy, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
-    });
+    // 与揭晓页共用普卡静态卡面排版规格，交接零字号/描边跳变。
+    paintParallaxOrFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, 0, 0, {
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2, tier: fusion.TIER_PLAIN,
+    }, "top");
     c.restore();
   }
   return { zones: [], contentH: layout.pickContentH(), done: animation.progress(anim.at, pack.TOP_MS) >= 1 };
@@ -3047,7 +3051,9 @@ function renderReveal(vp, state, anim) {
   }
   revealLastRect = rect;
   var reduced = packMotion.reduced();
-  parallaxCard.update(revealPose, now(), parallaxCard.hasRole(role), reduced);
+  // 抽卡揭晓展示的是刚抽到的普卡（静态），即使已拥有特效也不在揭晓时冒充特效或启用视差
+  var allowRevealParallax = fusion.shouldUseParallax(role, fusion.TIER_PLAIN, "reveal");
+  parallaxCard.update(revealPose, now(), allowRevealParallax, reduced);
 
   c.save();
   c.beginPath();
@@ -3056,36 +3062,17 @@ function renderReveal(vp, state, anim) {
   c.globalAlpha *= fade;
   c.fillStyle = theme.bg;
   c.fillRect(0, 0, W, layout.contentBottom(vp));
-  var revealLayers = parallaxCard.layersFor(role);
+  var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
   var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: x, y: y, w: w, h: h }, animation.progress(anim.at, pack.REVEAL_MS));
   if (!pagPainted) {
     effects.halo(rect, accent, animation.tween(0, 1, anim.at, 300));
-    var parX = 0, parY = 0;
-    if (revealLayers) {
-      if (revealPose.active || revealPose.returning || revealPose.tiltActive || Math.abs(revealPose.nx) > 0.001 || Math.abs(revealPose.ny) > 0.001) {
-        parX = revealPose.nx;
-        parY = revealPose.ny;
-      } else if (!reduced) {
-        var rp = animation.progress(anim.at, pack.REVEAL_MS);
-        parX = Math.sin(rp * Math.PI * 1.6) * (1 - rp) * 0.55;
-        parY = -Math.sin(rp * Math.PI) * (1 - rp) * 0.22;
-      }
-    }
     c.save();
     c.translate(x, y);
     c.scale(w / width, h / height);
-    var revTimes = (state.draw && state.draw.times) || (state.roleTimes && state.roleTimes[roleId]) || 0;
-    var cl = revTimes >= 2 ? getCardLevel() : null;
-    var revLevel = cl ? cl.levelOf(revTimes) : (revTimes >= 3 ? 3 : (revTimes >= 2 ? 2 : 1));
-    paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, parX, parY, {
+    paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
       emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
-      level: revLevel,
-      parallaxBoost: cl ? cl.parallaxBoostOf(revLevel) : 1,
-    });
-    if (cl && revLevel >= 2) {
-      cl.paintBorder(-width / 2, -height / 2, width, height, 16, revLevel);
-      cl.paintBadge(width / 2 - 8, -height / 2 + 8, revLevel, revTimes, { align: "right", showTimes: true });
-    }
+      tier: fusion.TIER_PLAIN,
+    }, "reveal");
     c.restore();
     effects.sweep(rect, animation.progress(anim.at + 220, 500));
     effects.burst(rect, animation.progress(anim.at + 100, 820), accent, (role.id || "").length + 1);

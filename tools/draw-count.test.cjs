@@ -342,12 +342,14 @@ test('Card level effects render Lv2/Lv3 rainbow borders & badges with zero shado
   assert.equal(cardLevel.paintBorder(20, 40, 160, 240, 14, 1), false);
   assert.equal(cardLevel.paintBorder(20, 40, 160, 240, 14, 2), true);
   assert.equal(cardLevel.paintBorder(20, 40, 160, 240, 14, 3), true);
+  cardLevel.paintBadge(170, 50, 1, 1, { align: 'right', showTimes: false });
   cardLevel.paintBadge(170, 50, 2, 2, { align: 'right', showTimes: true });
   cardLevel.paintBadge(170, 50, 3, 4, { align: 'right', showTimes: true });
   assert.equal(getShadowBlurWrites(), 0, 'level effects must never set shadowBlur');
   const texts = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.ok(texts.includes('Lv.2 · ×2'));
-  assert.ok(texts.includes('Lv.3 · ×4'));
+  assert.ok(texts.includes('普卡'));
+  assert.ok(texts.includes('彩光 · ×2'));
+  assert.ok(texts.includes('特效 · ×4'));
 
   // Parallax Lv3 boost exceeds base 14px slightly while Lv1/Lv2 stay at 14px
   const baseOff = parallaxCard.computeOffsets(1, 0, 280, 420);
@@ -383,11 +385,11 @@ test('Card level effects render Lv2/Lv3 rainbow borders & badges with zero shado
   todayCard.reset();
 });
 
-test('Calendar groups multi-draws per day, caps stacked thumbnails at 3 with +N badge, and calendar-card browses & flips all cards of that day', () => {
-  const { vp, ops } = makeCanvasSetup();
+test('Calendar data layer preserves multi-draw grouping while calendar tab UI is removed and falls back safely to today', () => {
+  const { vp } = makeCanvasSetup();
   const store = require('../game/js/store.js');
-  const calendarCard = require('../game/js/calendar-card.js');
-  calendarCard.release();
+  const render = require('../game/js/render.js');
+  const app = require('../game/js/app.js');
 
   const entries = [
     { date: '2026-12-22', seq: 1, roleId: 'athena', roleName: roles[0].name, emoji: roles[0].emoji, gradient: roles[0].gradient, times: 1, level: 1 },
@@ -399,6 +401,7 @@ test('Calendar groups multi-draws per day, caps stacked thumbnails at 3 with +N 
     { date: '2026-12-25', seq: 4, roleId: 'athena', roleName: roles[0].name, emoji: roles[0].emoji, gradient: roles[0].gradient, times: 4, level: 3 },
   ];
 
+  // Historical data layer (buildCells / calendarStackLayout) remains intact
   const cells = store.buildCells(2026, 12, entries, '2026-12-25');
   const day22 = cells.find(c => c.date === '2026-12-22');
   const day23 = cells.find(c => c.date === '2026-12-23');
@@ -408,115 +411,26 @@ test('Calendar groups multi-draws per day, caps stacked thumbnails at 3 with +N 
   assert.equal(day25.entries.length, 4);
 
   const cellRect = { x: 20, y: 100, w: 40, h: 60, r: 4 };
-  const s1 = cardLevel.calendarStackLayout(day22.entries, cellRect);
-  assert.equal(s1.layers.length, 1);
-  assert.equal(s1.badge, '');
-
-  const s2 = cardLevel.calendarStackLayout(day23.entries, cellRect);
-  assert.equal(s2.layers.length, 2);
-  assert.equal(s2.badge, '×2');
-
-  const s3 = cardLevel.calendarStackLayout(day25.entries.slice(0, 3), cellRect);
-  assert.equal(s3.layers.length, 3);
-  assert.equal(s3.badge, '×3');
-
+  assert.equal(cardLevel.calendarStackLayout(day22.entries, cellRect).badge, '');
+  assert.equal(cardLevel.calendarStackLayout(day23.entries, cellRect).badge, '×2');
+  assert.equal(cardLevel.calendarStackLayout(day25.entries.slice(0, 3), cellRect).badge, '×3');
   const s4 = cardLevel.calendarStackLayout(day25.entries, cellRect);
   assert.equal(s4.layers.length, 3, 'stack caps visible offset cards at 3');
   assert.equal(s4.badge, '+1', 'overflow count > 3 displays +N');
 
-  // Render calendar & verify day zone carries entries[]
-  const render = require('../game/js/render.js');
-  const calRes = render.renderCalendar(vp, {
-    calendar: { year: 2026, month: 12, cells, streak: 1, loading: false, error: '' },
-    scroll: 0,
-  });
-  const zone25 = calRes.zones.find(z => z.id === 'day' && z.date === '2026-12-25');
-  assert.ok(zone25 && zone25.entries.length === 4);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '+1'));
+  // Calendar Tab UI is removed: only today & collection remain, and stale tab='calendar' safely falls back to today
+  assert.deepEqual(render.TABS.map(t => t.id), ['today', 'collection']);
+  assert.equal(typeof render.renderCalendar, 'undefined');
+  const tabRects = render.renderTabbar(vp, 'today');
+  assert.deepEqual(tabRects.map(t => t.id), ['today', 'collection']);
 
-  // Open multi-card day in calendar-card, switch between cards, and flip to exclusive card back
-  animation.withTime(1000, () => calendarCard.open(zone25, vp));
-  assert.equal(calendarCard.snapshot().count, 4);
-  assert.equal(calendarCard.snapshot().activeIndex, 0);
-  assert.equal(calendarCard.snapshot().roleId, 'athena');
-
-  const opsBeforeCard = ops.length;
-  const cardZones = animation.withTime(1300, () => calendarCard.render(vp));
-  assert.equal(cardZones.filter(z => z.id === 'calendar-card-item').length, 0);
-  assert.ok(cardZones.some(z => z.id === 'calendar-card-next'));
-  assert.ok(cardZones.some(z => z.id === 'calendar-card-prev'));
-  const cardTexts = ops.slice(opsBeforeCard).filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(!cardTexts.some(t => t.includes('划着转转')), 'calendar lightbox omits rotate/flip hint text');
-
-  calendarCard.next();
-  assert.equal(calendarCard.snapshot().activeIndex, 1);
-  assert.equal(calendarCard.snapshot().roleId, 'psycheeros');
-  animation.withTime(1400, () => calendarCard.flip());
-  animation.withTime(1900, () => calendarCard.render(vp));
-  assert.equal(calendarCard.snapshot().back, true, 'can flip to exclusive card back');
-
-  calendarCard.select(3);
-  assert.equal(calendarCard.snapshot().activeIndex, 3);
-  assert.equal(calendarCard.snapshot().back, false, 'switching card resets to front');
-
-  // Swipe gestures on multi-card calendar lightbox (left->next, right->prev, small drag/cancel no-op)
-  const app = require('../game/js/app.js');
   const prevTab = store.state.tab;
-  const prevCal = store.state.calendar;
+  store.setTab('calendar');
+  assert.equal(store.state.tab, 'today', 'setTab("calendar") falls back to today');
   store.state.tab = 'calendar';
-  store.state.calendar = { year: 2026, month: 12, cells, streak: 1, loading: false, error: '' };
-  calendarCard.select(0);
   app.render(2000);
-  const cardRect = calendarCard.rect(vp);
-  const cx = cardRect.x + cardRect.w / 2;
-  const cy = cardRect.y + cardRect.h / 2;
-  const touchEv = (x, y) => ({ touches: [{ identifier: 1, clientX: x, clientY: y }], changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
-
-  // Small drag stays on current card (left for holo/parallax)
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx - 28, cy));
-  app.onTouchEnd(touchEv(cx - 28, cy));
-  assert.equal(calendarCard.snapshot().activeIndex, 0, 'small drag does not switch card');
-
-  // Left swipe >= 56px advances to next card
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx - 80, cy + 4));
-  app.onTouchEnd(touchEv(cx - 80, cy + 4));
-  assert.equal(calendarCard.snapshot().activeIndex, 1, 'left swipe switches to next card');
-
-  // Right swipe >= 56px goes to previous card (and wraps around)
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx + 80, cy - 4));
-  app.onTouchEnd(touchEv(cx + 80, cy - 4));
-  assert.equal(calendarCard.snapshot().activeIndex, 0, 'right swipe switches to prev card');
-
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx + 80, cy));
-  app.onTouchEnd(touchEv(cx + 80, cy));
-  assert.equal(calendarCard.snapshot().activeIndex, 3, 'right swipe wraps to last card');
-
-  // Touch cancel clears calendarSwipe without switching
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx - 90, cy));
-  app.onTouchEnd(Object.assign({}, touchEv(cx - 90, cy), { canceled: true }));
-  assert.equal(calendarCard.snapshot().activeIndex, 3, 'canceled swipe does not switch card');
-
-  // Single-card day also omits hint text and does not trigger swipe
-  calendarCard.release();
-  const zone22 = calRes.zones.find(z => z.id === 'day' && z.date === '2026-12-22');
-  animation.withTime(2100, () => calendarCard.open(zone22, vp));
-  const opsBeforeSingle = ops.length;
-  app.render(2400);
-  const singleTexts = ops.slice(opsBeforeSingle).filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(!singleTexts.some(t => t.includes('划着转转')), 'single-card calendar lightbox omits rotate/flip hint text');
-  app.onTouchStart(touchEv(cx, cy));
-  app.onTouchMove(touchEv(cx - 90, cy));
-  app.onTouchEnd(touchEv(cx - 90, cy));
-  assert.equal(calendarCard.snapshot().activeIndex, 0);
-
+  assert.equal(store.state.tab, 'today', 'rendering with stale state.tab="calendar" falls back safely without throwing');
   store.state.tab = prevTab;
-  store.state.calendar = prevCal;
-  calendarCard.release();
 });
 
 test('ad.showRewardedAd mocks when adUnitId is empty and enforces wx onClose.isEnded when configured', async () => {
@@ -632,13 +546,15 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   store.flipCard(targetRoleId, 0);
   assert.equal(store.stage(), 'ring', 'already flipped slot is ignored');
 
-  // Different slot with SAME roleId succeeds as duplicate -> Lv2
+  // Different slot with SAME roleId succeeds as duplicate -> stays plain card material (no auto Lv2 upgrade)
   store.flipCard(targetRoleId, secondSlot);
   assert.equal(store.stage(), 'top');
   await store.confirmPick();
   assert.equal(store.state.drawsToday.length, 2);
   assert.equal(store.state.draw.times, 2);
-  assert.equal(store.state.draw.level, 2);
+  assert.equal(store.state.draw.level, 1, 'duplicate draw enters plain material inventory instead of auto Lv2');
+  const fusion = require('../game/js/fusion.js');
+  assert.equal(fusion.getRoleCounts(store.state.fusion, targetRoleId).plain, 2);
   assert.equal(store.state.quota.remaining, 1);
   store.finishReveal();
   assert.equal(store.stage(), 'ring');

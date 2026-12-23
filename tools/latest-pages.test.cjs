@@ -87,10 +87,12 @@ test('Foil textures are registered locally and lazy, with remote cover preloaded
  assert.deepEqual(Object.keys(assets.FILES).sort(),['bg:joy','bg:light','foil:shared']);
  if(fs.existsSync('game/assets'))for(const file of Object.values(assets.FILES))assert.ok(fs.existsSync('game/assets/'+file));
 });
-test('The integrated entrypoint uses the new viewers and preserves oil collection rendering',()=>{
- const app=fs.readFileSync('game/js/app.js','utf8'),render=fs.readFileSync('game/js/render.js','utf8');
- assert.match(app,/require\("\.\/today-card\.js"\)/);assert.match(app,/require\("\.\/calendar-card\.js"\)/);
- assert.match(render,/return todayCard\.render\(vp, state, \{holoEnabled:/);assert.match(render,/roleArt\.paint/);
+test('The integrated entrypoint uses the new viewers, removes calendar tab UI, and preserves oil collection rendering',()=>{
+ const app=fs.readFileSync('game/js/app.js','utf8'),renderSrc=fs.readFileSync('game/js/render.js','utf8');
+ const renderMod=require('../game/js/render.js');
+ assert.match(app,/require\("\.\/today-card\.js"\)/);assert.doesNotMatch(app,/require\("\.\/calendar-card\.js"\)/);
+ assert.deepEqual(renderMod.TABS.map(t=>t.id),['today','collection']);
+ assert.match(renderSrc,/return todayCard\.render\(vp, state, \{holoEnabled:/);assert.match(renderSrc,/roleArt\.paint/);
  const pick=fs.readFileSync('game/js/packview.js','utf8');assert.doesNotMatch(pick,/亲手刮开/);assert.match(pick,/点一下，开始今天/);
- assert.doesNotMatch(app,/drag\.scratch|scratchPoint/);assert.doesNotMatch(render,/scratchView\.paint|刮开卡背/);
+ assert.doesNotMatch(app,/drag\.scratch|scratchPoint/);assert.doesNotMatch(renderSrc,/scratchView\.paint|刮开卡背/);
 });

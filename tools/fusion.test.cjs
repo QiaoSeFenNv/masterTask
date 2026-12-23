@@ -1,0 +1,727 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const env = require("../game/js/env.js");
+const draw = require("../game/js/draw.js");
+const layout = require("../game/js/layout.js");
+const animation = require("../game/js/animation.js");
+const fusion = require("../game/js/fusion.js");
+const athenaFx = require("../game/js/athena-fx.js");
+const cardLevel = require("../game/js/card-level.js");
+const roles = require("../game/data/roles.js").roles;
+
+const ROOT = path.resolve(__dirname, "..");
+
+function makeMemoryStorage() {
+  const map = new Map();
+  return {
+    map,
+    getStorageSync(k) {
+      return map.has(k) ? map.get(k) : "";
+    },
+    setStorageSync(k, v) {
+      map.set(k, String(v));
+    },
+    removeStorageSync(k) {
+      map.delete(k);
+    },
+  };
+}
+
+function freshModules(names) {
+  for (const name of names) {
+    const resolved = require.resolve(`../game/js/${name}.js`);
+    delete require.cache[resolved];
+  }
+}
+
+function makeCanvasSetup(extraWx = {}) {
+  const ops = [];
+  const stack = [];
+  let shadowBlurWrites = 0;
+  let gradientAllocations = 0;
+  const storage = makeMemoryStorage();
+  const win = () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } });
+  env.setWx({
+    getWindowInfo: win,
+    getSystemInfoSync: win,
+    getStorageSync: storage.getStorageSync,
+    setStorageSync: storage.setStorageSync,
+    removeStorageSync: storage.removeStorageSync,
+    ...extraWx,
+  });
+  const target = {
+    globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
+    strokeStyle: "#000",
+    fillStyle: "#000",
+    save() {
+      stack.push(this.globalAlpha);
+    },
+    restore() {
+      this.globalAlpha = stack.pop() ?? 1;
+    },
+    measureText: (s) => ({ width: String(s).length * 6 }),
+    createLinearGradient: () => {
+      gradientAllocations++;
+      return { addColorStop() {} };
+    },
+    createRadialGradient: () => {
+      gradientAllocations++;
+      return { addColorStop() {} };
+    },
+    fillText: (...args) => ops.push(["text", ...args]),
+    drawImage: (...args) => ops.push(["image", ...args]),
+    stroke: () => ops.push(["stroke"]),
+    fill: () => ops.push(["fill"]),
+  };
+  const ctx = new Proxy(target, {
+    get(o, k) {
+      return k in o ? o[k] : () => {};
+    },
+    set(o, k, v) {
+      if (k === "shadowBlur" && Number(v) > 0) shadowBlurWrites++;
+      o[k] = v;
+      return true;
+    },
+  });
+  const canvas = { width: 750, height: 1624, getContext: () => ctx };
+  draw.init(canvas);
+  return {
+    vp: env.viewport(),
+    ops,
+    ctx,
+    canvas,
+    storage,
+    getShadowBlurWrites: () => shadowBlurWrites,
+    getGradientAllocations: () => gradientAllocations,
+    resetGradientAllocations: () => {
+      gradientAllocations = 0;
+    },
+  };
+}
+
+test("Fusion rules: 3 plain -> 1 holo, 3 holo -> 1 effect, insufficient materials rejected without deduction, and owned effect blocks duplicate effect fusion", () => {
+  const baseInv = {
+    version: 1,
+    roles: {
+      athena: { plain: 4, holo: 2, effect: 0, seenTimes: 10 },
+    },
+  };
+
+  // Insufficient for effect (only 2 holo)
+  const checkEffectFail = fusion.canFuse(baseInv, "athena", "effect");
+  assert.equal(checkEffectFail.ok, false);
+  assert.equal(checkEffectFail.code, "INSUFFICIENT");
+  assert.equal(checkEffectFail.missing, 1);
+  const resEffectFail = fusion.fuse(baseInv, "athena", "effect");
+  assert.equal(resEffectFail.ok, false);
+  assert.deepEqual(fusion.getRoleCounts(resEffectFail.inventory, "athena"), {
+    plain: 4,
+    holo: 2,
+    effect: 0,
+    seenTimes: 10,
+    total: 6,
+  });
+
+  // 3 plain -> 1 holo consumes 3 plain, adds 1 holo, does not mutate baseInv
+  const checkHoloOk = fusion.canFuse(baseInv, "athena", "holo");
+  assert.equal(checkHoloOk.ok, true);
+  assert.equal(checkHoloOk.missing, 0);
+  const resHolo = fusion.fuse(baseInv, "athena", "holo");
+  assert.equal(resHolo.ok, true);
+  assert.equal(resHolo.tier, fusion.TIER_HOLO);
+  assert.equal(baseInv.roles.athena.plain, 4, "pure fuse does not mutate input inventory");
+  assert.deepEqual(resHolo.counts, { plain: 1, holo: 3, effect: 0, seenTimes: 10, total: 4 });
+
+  // Now plain=1 cannot fuse holo again (missing 2) and does not deduct
+  const resHoloFail = fusion.fuse(resHolo.inventory, "athena", "holo");
+  assert.equal(resHoloFail.ok, false);
+  assert.equal(resHoloFail.code, "INSUFFICIENT");
+  assert.equal(fusion.missingFor(resHolo.inventory, "athena", "holo"), 2);
+  assert.equal(fusion.getRoleCounts(resHoloFail.inventory, "athena").plain, 1);
+
+  // 3 holo -> 1 effect consumes 3 holo, sets effect = 1, raises tier to 3
+  const resEffect = fusion.fuse(resHolo.inventory, "athena", "effect");
+  assert.equal(resEffect.ok, true);
+  assert.equal(resEffect.tier, fusion.TIER_EFFECT);
+  assert.deepEqual(resEffect.counts, { plain: 1, holo: 0, effect: 1, seenTimes: 10, total: 2 });
+
+  // Already owns effect: even with >=3 extra holo, refuses duplicate effect fusion without wasting materials
+  const richEffectInv = {
+    version: 1,
+    roles: {
+      athena: { plain: 3, holo: 4, effect: 1, seenTimes: 20 },
+    },
+  };
+  const checkDupEffect = fusion.canFuse(richEffectInv, "athena", "effect");
+  assert.equal(checkDupEffect.ok, false);
+  assert.equal(checkDupEffect.code, "ALREADY_OWNED");
+  assert.equal(fusion.missingFor(richEffectInv, "athena", "effect"), 0);
+  const resDupEffect = fusion.fuse(richEffectInv, "athena", "effect");
+  assert.equal(resDupEffect.ok, false);
+  assert.equal(resDupEffect.code, "ALREADY_OWNED");
+  assert.equal(fusion.getRoleCounts(resDupEffect.inventory, "athena").holo, 4, "no holo wasted on ALREADY_OWNED");
+  assert.equal(fusion.getRoleCounts(resDupEffect.inventory, "athena").effect, 1);
+
+  // Storage persistence round-trip & malformed payload resilience
+  const st = makeMemoryStorage();
+  assert.equal(fusion.saveInventory(resEffect.inventory, st), true);
+  assert.ok(st.map.has(fusion.STORAGE_KEY), "persists under roles.fusion.v1 key");
+  const loaded = fusion.loadInventory(st);
+  assert.deepEqual(loaded, resEffect.inventory);
+  st.setStorageSync(fusion.STORAGE_KEY, "{broken-json");
+  assert.deepEqual(fusion.loadInventory(st), fusion.createEmptyInventory());
+  fusion.clearInventory(st);
+  assert.deepEqual(fusion.loadInventory(st), fusion.createEmptyInventory());
+});
+
+test("Watermark sync: first migration plain=times, delta increment, idempotent re-sync, and smaller times never deducts or crashes", () => {
+  const empty = fusion.createEmptyInventory();
+
+  // times = 0 on fresh role does nothing
+  const zeroSync = fusion.syncRoleTimes(empty, "athena", 0);
+  assert.equal(zeroSync.changed, false);
+  assert.equal(fusion.tierOf(zeroSync.inventory, "athena"), fusion.TIER_NONE);
+
+  // First migration: plain = times, seenTimes = times
+  const mig = fusion.syncRoleTimes(empty, "athena", 4);
+  assert.equal(mig.changed, true);
+  assert.deepEqual(fusion.getRoleCounts(mig.inventory, "athena"), {
+    plain: 4,
+    holo: 0,
+    effect: 0,
+    seenTimes: 4,
+    total: 4,
+  });
+
+  // Fuse 3 plain -> 1 holo (leaving plain=1, holo=1, seenTimes=4)
+  const fused = fusion.fuse(mig.inventory, "athena", "holo").inventory;
+  assert.deepEqual(fusion.getRoleCounts(fused, "athena"), {
+    plain: 1,
+    holo: 1,
+    effect: 0,
+    seenTimes: 4,
+    total: 2,
+  });
+
+  // Repeated sync with same times=4 must NOT re-add plain
+  const repeat = fusion.syncRoleTimes(fused, "athena", 4);
+  assert.equal(repeat.changed, false);
+  assert.deepEqual(fusion.getRoleCounts(repeat.inventory, "athena"), {
+    plain: 1,
+    holo: 1,
+    effect: 0,
+    seenTimes: 4,
+    total: 2,
+  });
+
+  // Subsequent draws raise times 4 -> 7 => plain += 3 (1 -> 4), seenTimes -> 7
+  const delta = fusion.syncRoleTimes(repeat.inventory, "athena", 7);
+  assert.equal(delta.changed, true);
+  assert.deepEqual(fusion.getRoleCounts(delta.inventory, "athena"), {
+    plain: 4,
+    holo: 1,
+    effect: 0,
+    seenTimes: 7,
+    total: 5,
+  });
+
+  // Smaller times (account reset / switch: times=2 or times=0) must NOT deduct or crash
+  const smaller = fusion.syncRoleTimes(delta.inventory, "athena", 2);
+  assert.equal(smaller.changed, false);
+  assert.deepEqual(fusion.getRoleCounts(smaller.inventory, "athena"), {
+    plain: 4,
+    holo: 1,
+    effect: 0,
+    seenTimes: 7,
+    total: 5,
+  });
+  const resetZero = fusion.syncRoleTimes(smaller.inventory, "athena", 0);
+  assert.equal(resetZero.changed, false);
+  assert.equal(fusion.getRoleCounts(resetZero.inventory, "athena").seenTimes, 7);
+
+  // Batch stats sync
+  const statsSync = fusion.syncFromStats(resetZero.inventory, {
+    collected: [
+      { roleId: "athena", times: 8 },
+      { roleId: "psycheeros", times: 3 },
+    ],
+  });
+  assert.equal(statsSync.changed, true);
+  assert.equal(fusion.getRoleCounts(statsSync.inventory, "athena").plain, 5);
+  assert.equal(fusion.getRoleCounts(statsSync.inventory, "psycheeros").plain, 3);
+  assert.equal(fusion.getRoleCounts(statsSync.inventory, "psycheeros").seenTimes, 3);
+});
+
+test("tierOf returns highest owned tier strictly from inventory (never auto-upgrading from duplicate plain count)", () => {
+  const inv = {
+    version: 1,
+    roles: {
+      noneRole: { plain: 0, holo: 0, effect: 0, seenTimes: 0 },
+      plainMany: { plain: 9, holo: 0, effect: 0, seenTimes: 9 },
+      holoOnly: { plain: 0, holo: 1, effect: 0, seenTimes: 3 },
+      holoAndPlain: { plain: 5, holo: 2, effect: 0, seenTimes: 11 },
+      effectOnly: { plain: 0, holo: 0, effect: 1, seenTimes: 9 },
+      allThree: { plain: 4, holo: 2, effect: 1, seenTimes: 19 },
+    },
+  };
+  assert.equal(fusion.tierOf(inv, "missing"), fusion.TIER_NONE);
+  assert.equal(fusion.tierOf(inv, "noneRole"), fusion.TIER_NONE);
+  assert.equal(fusion.tierOf(inv, "plainMany"), fusion.TIER_PLAIN, "9 plain cards stay tier 1 without fusion");
+  assert.equal(fusion.tierOf(inv, "holoOnly"), fusion.TIER_HOLO);
+  assert.equal(fusion.tierOf(inv, "holoAndPlain"), fusion.TIER_HOLO);
+  assert.equal(fusion.tierOf(inv, "effectOnly"), fusion.TIER_EFFECT);
+  assert.equal(fusion.tierOf(inv, "allThree"), fusion.TIER_EFFECT);
+});
+
+test("Effect cards are never in draw pool/offer (preview-api & store): draws always yield plain materials only", async () => {
+  const { createPreviewAPI } = await import("../web/preview-api.js");
+  const mem = new Map();
+  const mockLocalStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  const api = createPreviewAPI(roles, { storage: mockLocalStorage, getToday: () => "2026-12-25" });
+
+  const todayRes = api.request("GET", "/api/draw/today");
+  assert.equal(todayRes.statusCode, 200);
+  const offer = todayRes.data.data.offer;
+  assert.equal(offer.length, 9);
+  for (const item of offer) {
+    assert.ok(item.id === "athena" || item.id === "psycheeros", "pool contains only athena/psycheeros");
+    assert.equal(item.effect, undefined, "offer entry has no effect flag");
+    assert.equal(item.tier, undefined, "offer entry has no effect tier");
+    assert.ok(!String(item.id).includes("effect") && !String(item.id).includes("holo"));
+  }
+
+  // Verify through store.confirmPick that duplicate draws stay plain material (no auto Lv2/Lv3)
+  makeCanvasSetup();
+  freshModules(["api", "store"]);
+  const gameApi = require("../game/js/api.js");
+  const store = require("../game/js/store.js");
+
+  const origGet = gameApi.get;
+  const origPost = gameApi.post;
+  try {
+    let drawSeq = 0;
+    gameApi.get = (url) => {
+      if (url === "/api/stats") {
+        return Promise.resolve({
+          streak: 1,
+          totalDays: 1,
+          totalTasks: 0,
+          doneTasks: 0,
+          completionRate: 0,
+          collected: [{ roleId: "athena", times: drawSeq }],
+        });
+      }
+      return Promise.resolve({});
+    };
+    gameApi.post = (url, body) => {
+      if (url === "/api/draw") {
+        drawSeq++;
+        const role = roles.find((r) => r.id === body.roleId) || roles[0];
+        return Promise.resolve({
+          date: "2026-12-25",
+          seq: drawSeq,
+          source: drawSeq === 1 ? "base" : "holiday",
+          role,
+          tasks: [],
+          seed: `seed-${drawSeq}`,
+          times: drawSeq,
+          level: drawSeq >= 3 ? 3 : drawSeq, // even if server sends legacy level=2, client treats draw as plain material
+          quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: drawSeq, remaining: Math.max(0, 2 - drawSeq) },
+        });
+      }
+      return Promise.resolve({});
+    };
+
+    store.state.fusion = fusion.createEmptyInventory();
+    store.state.roleTimes = {};
+    store.state.drawsToday = [];
+    store.state.offer = offer;
+    store.state.quota = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2 };
+    store.state.inPackFlow = true;
+    store.state.anim = { kind: "ring", at: 100, series: "joy" };
+
+    // Draw 1: athena
+    store.flipCard("athena");
+    await store.confirmPick();
+    assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
+    assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
+    assert.deepEqual(fusion.getRoleCounts(store.state.fusion, "athena"), {
+      plain: 1,
+      holo: 0,
+      effect: 0,
+      seenTimes: 1,
+      total: 1,
+    });
+
+    // Draw 2: duplicate athena -> plain becomes 2, still tier 1 (NO auto Lv2/holo/effect)
+    store.finishReveal();
+    store.flipCard("athena");
+    await store.confirmPick();
+    assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
+    assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
+    assert.equal(fusion.tierOf(store.state.fusion, "athena"), fusion.TIER_PLAIN);
+    assert.deepEqual(fusion.getRoleCounts(store.state.fusion, "athena"), {
+      plain: 2,
+      holo: 0,
+      effect: 0,
+      seenTimes: 2,
+      total: 2,
+    });
+  } finally {
+    gameApi.get = origGet;
+    gameApi.post = origPost;
+  }
+});
+
+test("Psyche 2.5D parallax gate: tier < 3 stays static, only tier 3 enables parallax on today/sheet, never on reveal/ring/top", () => {
+  // Pure predicate checks
+  for (const tier of [0, 1, 2]) {
+    assert.equal(fusion.shouldUseParallax("psycheeros", tier, "today"), false, `psycheeros tier ${tier} today`);
+    assert.equal(fusion.shouldUseParallax("psycheeros", tier, "sheet"), false, `psycheeros tier ${tier} sheet`);
+    assert.equal(fusion.shouldUseParallax("psycheeros", tier, "reveal"), false, `psycheeros tier ${tier} reveal`);
+    assert.equal(fusion.shouldUseParallax("psycheeros", tier, "ring"), false, `psycheeros tier ${tier} ring`);
+    assert.equal(fusion.shouldUseParallax("psycheeros", tier, "top"), false, `psycheeros tier ${tier} top`);
+  }
+  assert.equal(fusion.shouldUseParallax("psycheeros", 3, "today"), true, "psycheeros tier 3 today uses parallax");
+  assert.equal(fusion.shouldUseParallax("psycheeros", 3, "sheet"), true, "psycheeros tier 3 sheet uses parallax");
+  assert.equal(fusion.shouldUseParallax("psycheeros", 3, "reveal"), false, "psycheeros reveal stays static even when owning effect");
+  assert.equal(fusion.shouldUseParallax("psycheeros", 3, "ring"), false, "psycheeros ring stays static even when owning effect");
+  assert.equal(fusion.shouldUseParallax("psycheeros", 3, "top"), false, "psycheeros top flight stays static even when owning effect");
+
+  // Athena never uses 2.5D parallax at any tier
+  for (const tier of [0, 1, 2, 3]) {
+    assert.equal(fusion.shouldUseParallax("athena", tier, "today"), false);
+    assert.equal(fusion.shouldUseParallax("athena", tier, "sheet"), false);
+  }
+});
+
+test("Athena dynamic FX gate & renderer: only tier 3 on today/sheet, zero shadowBlur, zero per-frame gradients, no base64", () => {
+  for (const tier of [0, 1, 2]) {
+    assert.equal(fusion.shouldUseAthenaFx("athena", tier, "today"), false, `athena tier ${tier} today`);
+    assert.equal(fusion.shouldUseAthenaFx("athena", tier, "sheet"), false, `athena tier ${tier} sheet`);
+  }
+  assert.equal(fusion.shouldUseAthenaFx("athena", 3, "today"), true);
+  assert.equal(fusion.shouldUseAthenaFx("athena", 3, "sheet"), true);
+  assert.equal(fusion.shouldUseAthenaFx("athena", 3, "reveal"), false);
+  assert.equal(fusion.shouldUseAthenaFx("athena", 3, "ring"), false);
+  assert.equal(fusion.shouldUseAthenaFx("athena", 3, "top"), false);
+  assert.equal(fusion.shouldUseAthenaFx("psycheeros", 3, "today"), false);
+  assert.equal(fusion.shouldUseAthenaFx("psycheeros", 3, "sheet"), false);
+
+  // Source hygiene: zero shadowBlur & zero base64 embedded images
+  const fxSrc = fs.readFileSync(path.join(ROOT, "game/js/athena-fx.js"), "utf8");
+  assert.ok(!/shadowBlur\s*=/.test(fxSrc), "athena-fx.js never assigns shadowBlur");
+  assert.ok(!/data:image\//i.test(fxSrc), "athena-fx.js contains no copied base64 images");
+
+  // Paint check: first frame caches unit radial gradients, subsequent frames allocate zero gradients and zero shadowBlur
+  const { ctx, ops, getShadowBlurWrites, getGradientAllocations, resetGradientAllocations } = makeCanvasSetup();
+  const rect = { x: 40, y: 80, w: 240, h: 360, r: 18 };
+  assert.equal(athenaFx.paint(ctx, rect, 1000), true);
+  assert.ok(ops.length > 20, "athena-fx paints multi-layer dynamic geometry");
+  assert.equal(getShadowBlurWrites(), 0, "zero shadowBlur writes on frame 1");
+
+  resetGradientAllocations();
+  for (let i = 1; i <= 5; i++) {
+    assert.equal(athenaFx.paint(ctx, rect, 1000 + i * 16), true);
+  }
+  assert.equal(getGradientAllocations(), 0, "zero per-frame gradient allocations after warm cache");
+  assert.equal(getShadowBlurWrites(), 0, "zero shadowBlur writes across animated frames");
+
+  // Today card & Collection sheet activate Athena FX ONLY at tier 3
+  const { vp } = makeCanvasSetup();
+  freshModules(["today-card", "render"]);
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+
+  const holoInv = { version: 1, roles: { athena: { plain: 0, holo: 1, effect: 0, seenTimes: 3 } } };
+  const effectInv = { version: 1, roles: { athena: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } };
+  const todayBase = {
+    tab: "today",
+    status: "ready",
+    date: "2026-12-25",
+    anim: { kind: "" },
+    draw: { date: "2026-12-25", seed: "at-fx", role: athena, tasks: [], times: 9 },
+    drawsToday: [{ date: "2026-12-25", seed: "at-fx", role: athena, tasks: [], times: 9 }],
+    activeDrawIndex: 0,
+    scroll: 0,
+  };
+
+  todayCard.reset();
+  animation.withTime(2000, () => todayCard.render(vp, { ...todayBase, fusion: holoInv }));
+  assert.equal(todayCard.snapshot().tier, 2);
+  assert.equal(todayCard.snapshot().athenaFx, false, "today athena tier 2 does NOT enable Athena FX");
+
+  animation.withTime(2100, () => todayCard.render(vp, { ...todayBase, fusion: effectInv }));
+  assert.equal(todayCard.snapshot().tier, 3);
+  assert.equal(todayCard.snapshot().athenaFx, true, "today athena tier 3 enables Athena FX");
+  assert.equal(todayCard.snapshot().busy, true, "today athena tier 3 requests continuous animation frames");
+
+  // Flipping to card back disables Athena FX
+  animation.withTime(2200, () => todayCard.flip());
+  animation.withTime(2200 + todayCard.TURN_MS, () => todayCard.render(vp, { ...todayBase, fusion: effectInv }));
+  assert.equal(todayCard.snapshot().back, true);
+  assert.equal(todayCard.snapshot().athenaFx, false, "card back never renders front Athena FX");
+  todayCard.reset();
+
+  // Collection detail sheet: Athena tier 2 -> false, Athena tier 3 -> true, Psyche tier 3 -> false
+  const atSel = { ...athena, owned: true, times: 9, taskCount: 4 };
+  animation.withTime(3000, () => render.renderSheet(vp, { selected: atSel, fusion: holoInv }));
+  assert.equal(render.sheetHolo.snapshot().athenaFx, false, "sheet athena tier 2 does NOT enable Athena FX");
+
+  animation.withTime(3100, () => render.renderSheet(vp, { selected: atSel, fusion: effectInv }));
+  assert.equal(render.sheetHolo.snapshot().athenaFx, true, "sheet athena tier 3 enables Athena FX");
+
+  const peSel = { ...psyche, owned: true, times: 9, taskCount: 4 };
+  const peEffectInv = { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } };
+  animation.withTime(3200, () => render.renderSheet(vp, { selected: peSel, fusion: peEffectInv }));
+  assert.equal(render.sheetHolo.snapshot().athenaFx, false, "psycheeros tier 3 never enables Athena FX");
+  render.renderSheet(vp, { selected: null });
+});
+
+test("Calendar tab removed: TABS is strictly today/collection, no calendar entry zone, legacy tab=calendar falls back safely while keeping store calendar data layer", () => {
+  const { vp, canvas } = makeCanvasSetup();
+  freshModules(["store", "today-card", "render", "app"]);
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+
+  assert.deepEqual(
+    render.TABS.map((t) => t.id),
+    ["today", "collection"],
+    "bottom tabs only contain today and collection"
+  );
+  const rects = render.tabbarRects(vp);
+  assert.equal(rects.length, 2);
+  assert.ok(!rects.some((r) => r.id === "calendar"), "tabbar has no calendar entry zone");
+
+  // Store fallback & preserved calendar data layer
+  assert.equal(store.normalizeTab("calendar"), "today");
+  assert.equal(store.normalizeTab("unknown"), "today");
+  assert.equal(store.normalizeTab("collection"), "collection");
+  store.setTab("collection");
+  assert.equal(store.state.tab, "collection");
+  store.setTab("calendar");
+  assert.equal(store.state.tab, "today", "setTab('calendar') falls back to today");
+
+  // Direct legacy state mutation tab='calendar' renders safely and normalizes back to today
+  app.setCanvas(canvas);
+  store.state.tab = "calendar";
+  store.state.status = "ready";
+  store.state.draw = { date: "2026-12-25", seed: "cal-fb", role: roles[0], tasks: [] };
+  store.state.drawsToday = [store.state.draw];
+  store.state.anim = { kind: "" };
+  assert.doesNotThrow(() => animation.withTime(1000, () => app.render(1000)));
+  assert.equal(store.state.tab, "today", "render normalizes stale calendar tab back to today");
+
+  // Calendar data layer remains intact
+  assert.equal(typeof store.loadCalendar, "function");
+  assert.equal(typeof store.buildCells, "function");
+  const cells = store.buildCells(2026, 12, [{ date: "2026-12-25", roleId: "athena" }], "2026-12-25");
+  assert.ok(cells.some((c) => c.type === "day" && c.date === "2026-12-25" && c.count === 1));
+});
+
+test("Collection sheet fusion interaction: gesture isolation, instant refresh on sheet/collection/today, toast painted above sheet, and locked sheet blocks click-through", () => {
+  const { vp, ops, canvas, storage } = makeCanvasSetup();
+  freshModules(["store", "today-card", "render", "app"]);
+  const store = require("../game/js/store.js");
+  const render = require("../game/js/render.js");
+  const todayCard = require("../game/js/today-card.js");
+  const app = require("../game/js/app.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+
+  // Construct inventory directly (no quota cheating): 3 plain + 2 holo for athena
+  const initialInv = {
+    version: 1,
+    roles: {
+      athena: { plain: 3, holo: 2, effect: 0, seenTimes: 9 },
+    },
+  };
+  const atCard = { ...athena, owned: true, times: 9, tier: 2, level: 2, taskCount: 4 };
+  const peCard = { ...psyche, owned: false, times: 0, tier: 0, level: 0, taskCount: 4 };
+
+  Object.assign(store.state, {
+    tab: "collection",
+    status: "ready",
+    date: "2026-12-25",
+    draw: { date: "2026-12-25", seed: "today-at", role: athena, tasks: [], times: 9 },
+    drawsToday: [{ date: "2026-12-25", seed: "today-at", role: athena, tasks: [], times: 9 }],
+    activeDrawIndex: 0,
+    fusion: initialInv,
+    collection: { cards: [atCard, peCard], loading: false, error: "" },
+    selected: atCard,
+    scroll: 0,
+    sheetScroll: 0,
+    sheetScrollMax: 0,
+    anim: { kind: "" },
+  });
+
+  // Render initial sheet and scroll down to reveal fusion buttons
+  animation.withTime(1000, () => app.render(1000));
+  assert.ok(store.state.sheetScrollMax > 0, "owned card sheet scrolls to show fusion panel");
+  store.state.sheetScroll = store.state.sheetScrollMax;
+  animation.withTime(1050, () => app.render(1050));
+
+  const zones = render.renderSheet(vp, store.state);
+  const fuseHoloBtn = zones.find((z) => z.id === "fuse-holo");
+  const fuseEffectBtn = zones.find((z) => z.id === "fuse-effect");
+  assert.ok(fuseHoloBtn && fuseHoloBtn.enabled === true, "fuse-holo button is enabled with 3 plain");
+  assert.ok(fuseEffectBtn && fuseEffectBtn.enabled === false, "fuse-effect button is disabled with 2 holo");
+
+  // Vertical drag starting on fuse-holo scrolls sheet without triggering fusion or card flip
+  const hx = fuseHoloBtn.rect.x + fuseHoloBtn.rect.w / 2;
+  const hy = fuseHoloBtn.rect.y + fuseHoloBtn.rect.h / 2;
+  animation.withTime(1100, () => {
+    app.onTouchStart({ touches: [{ identifier: 1, clientX: hx, clientY: hy }] });
+    app.onTouchMove({ touches: [{ identifier: 1, clientX: hx, clientY: hy + 40 }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: hx, clientY: hy + 40 }] });
+  });
+  assert.equal(fusion.getRoleCounts(store.state.fusion, "athena").plain, 3, "drag on fusion button scrolls sheet instead of fusing");
+  assert.equal(render.sheetHolo.snapshot().back, false, "drag on fusion button does not flip card");
+
+  // Scroll back to fusion panel and tap fuse-holo via touch events
+  store.state.sheetScroll = store.state.sheetScrollMax;
+  animation.withTime(1200, () => app.render(1200));
+  const zones2 = render.renderSheet(vp, store.state);
+  const holoTap = zones2.find((z) => z.id === "fuse-holo");
+  const htx = holoTap.rect.x + holoTap.rect.w / 2;
+  const hty = holoTap.rect.y + holoTap.rect.h / 2;
+  animation.withTime(1250, () => {
+    app.onTouchStart({ touches: [{ identifier: 2, clientX: htx, clientY: hty }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 2, clientX: htx, clientY: hty }] });
+  });
+  assert.deepEqual(fusion.getRoleCounts(store.state.fusion, "athena"), {
+    plain: 0,
+    holo: 3,
+    effect: 0,
+    seenTimes: 9,
+    total: 3,
+  });
+  assert.ok(store.state.fusionFx && store.state.fusionFx.target === "holo");
+  assert.match(store.state.toast, /合成成功.*彩光/);
+  assert.equal(render.sheetHolo.snapshot().back, false, "tapping fusion button does not flip card");
+
+  // Render frame after fusion -> toast is drawn AFTER sheet (visible above sheet)
+  ops.length = 0;
+  animation.withTime(1300, () => app.render(1300));
+  const textOps = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  const closeIdx = textOps.lastIndexOf("收起来");
+  const toastIdx = textOps.findIndex((t) => t.includes("合成成功"));
+  assert.ok(toastIdx > closeIdx && closeIdx >= 0, "fusion success toast is drawn above the detail sheet");
+
+  // Now tap fuse-effect -> upgrades athena immediately to tier 3 across sheet, collection, storage, and today
+  const zones3 = render.renderSheet(vp, store.state);
+  const effTap = zones3.find((z) => z.id === "fuse-effect");
+  assert.ok(effTap && effTap.enabled === true, "fuse-effect becomes enabled once holo reaches 3");
+  app.dispatch(effTap.rect.x + effTap.rect.w / 2, effTap.rect.y + effTap.rect.h / 2);
+  assert.equal(fusion.tierOf(store.state.fusion, "athena"), fusion.TIER_EFFECT);
+  assert.equal(store.state.selected.tier, 3, "selected card refreshes immediately to tier 3");
+  assert.equal(store.state.collection.cards[0].tier, 3, "collection list card refreshes immediately to tier 3");
+  assert.equal(fusion.tierOf(fusion.loadInventory(storage), "athena"), 3, "updated inventory persisted to wx storage");
+
+  animation.withTime(1400, () => app.render(1400));
+  assert.equal(render.sheetHolo.snapshot().athenaFx, true, "sheet immediately activates Athena FX after effect fusion");
+
+  // Tapping fuse-effect again refuses duplicate fusion
+  app.dispatch(effTap.rect.x + effTap.rect.w / 2, effTap.rect.y + effTap.rect.h / 2);
+  assert.match(store.state.toast, /已拥有特效/);
+
+  // Switching to Today tab reflects tier 3 + Athena FX immediately
+  store.closeSelected();
+  store.setTab("today");
+  animation.withTime(1500, () => app.render(1500));
+  assert.equal(todayCard.snapshot().tier, 3, "today card immediately shows fused tier 3");
+  assert.equal(todayCard.snapshot().athenaFx, true, "today card immediately activates Athena FX");
+
+  // Locked role sheet: displays fusion path, exposes no clickable fusion zones, and blocks click-through to collection cards
+  store.setTab("collection");
+  store.selectCard(peCard);
+  animation.withTime(1600, () => app.render(1600));
+  store.state.sheetScroll = 140;
+  ops.length = 0;
+  animation.withTime(1650, () => app.render(1650));
+  const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(lockedTexts.some((t) => t.includes("普卡 ×3 → 彩光 ×1")), "locked sheet displays fusion path");
+  const lockedZones = render.renderSheet(vp, store.state);
+  assert.ok(!lockedZones.some((z) => z.id === "fuse-holo" || z.id === "fuse-effect"), "locked sheet exposes no fusion button zones");
+  // Tap over where athena card sits behind the sheet -> must NOT switch selected card to athena
+  const atListRect = layout.collectionCardRect(0);
+  app.dispatch(atListRect.x + atListRect.w / 2, layout.contentTop(vp) + atListRect.y + atListRect.h / 2);
+  assert.equal(store.state.selected && store.state.selected.id, "psycheeros", "open modal sheet blocks click-through to background cards");
+});
+
+test("Today page duplicate hint: restrained hint for plain>=2 and actionable jump to collection fusion when plain>=3", () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["store", "today-card", "render", "app"]);
+  const store = require("../game/js/store.js");
+  const todayCard = require("../game/js/today-card.js");
+  const app = require("../game/js/app.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const drawAt = { date: "2026-12-25", seed: "hint-1", role: athena, tasks: [], times: 3 };
+
+  Object.assign(store.state, {
+    tab: "today",
+    status: "ready",
+    date: "2026-12-25",
+    draw: drawAt,
+    drawsToday: [drawAt],
+    activeDrawIndex: 0,
+    fusion: { version: 1, roles: { athena: { plain: 3, holo: 0, effect: 0, seenTimes: 3 } } },
+    collection: { cards: [{ ...athena, owned: true, times: 3, tier: 1, level: 1 }], loading: false, error: "" },
+    selected: null,
+    scroll: 0,
+    anim: { kind: "" },
+  });
+
+  animation.withTime(1000, () => app.render(1000));
+  ops.length = 0;
+  animation.withTime(1300, () => app.render(1300));
+  const res = todayCard.render(vp, store.state);
+  const hintTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(hintTexts.some((t) => t.includes("已可合成彩光卡")), "today page shows restrained actionable fusion hint when plain>=3");
+  const ctaZone = res.zones.find((z) => z.id === "go-collection-fusion");
+  assert.ok(ctaZone, "first-screen actionable fusion hint exposes go-collection-fusion zone");
+
+  app.dispatch(ctaZone.rect.x + ctaZone.rect.w / 2, ctaZone.rect.y + ctaZone.rect.h / 2);
+  assert.equal(store.state.tab, "collection", "tapping actionable hint jumps to collection tab");
+  assert.equal(store.state.selected && store.state.selected.id, "athena", "and opens the role detail sheet directly");
+});
+
+test("Preview restart clears fusion inventory (roles.fusion.v1): clearInventory empties loadInventory and web/main.js invokes it on #restart", () => {
+  const st = makeMemoryStorage();
+  const sampleInv = {
+    version: 1,
+    roles: {
+      athena: { plain: 2, holo: 1, effect: 1, seenTimes: 14 },
+    },
+  };
+  assert.equal(fusion.saveInventory(sampleInv, st), true);
+  assert.deepEqual(fusion.loadInventory(st), sampleInv);
+
+  assert.equal(fusion.clearInventory(st), true);
+  assert.deepEqual(fusion.loadInventory(st), fusion.createEmptyInventory(), "loadInventory returns empty inventory after clearInventory");
+
+  const mainSrc = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
+  assert.match(
+    mainSrc,
+    /#restart[\s\S]*requireGame\(['"]js\/fusion\.js['"]\)\.clearInventory\(\)[\s\S]*location\.reload\(\)/,
+    "web/main.js #restart handler clears fusion inventory before reload"
+  );
+});

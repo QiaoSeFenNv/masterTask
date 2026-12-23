@@ -59,7 +59,7 @@ function updateHint() {
   status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
     (state.tab === 'collection'
       ? sheetHint
-      : hints[state.anim.kind] || (state.tab === 'today' ? todayHint : '点开看看那天当了谁，或去翻翻图鉴'));
+      : hints[state.anim.kind] || todayHint);
   canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
     ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
     : '每日角色互动卡包，按屏幕提示选择和拖动');
@@ -75,11 +75,9 @@ window.addEventListener('keydown', event => {
 });
 canvas.addEventListener('keydown',event=>{
   const state=game.store.state;
-  const history=requireGame('js/calendar-card.js');
-  if(event.key==='Escape' && state.tab==='calendar' && history.active()) {
+  if(event.key==='Escape' && state.selected) {
     event.preventDefault();
-    const close=history.render(env.viewport()).find(zone=>zone.id==='calendar-card-close').rect;
-    game.dispatch(close.x+close.w/2,close.y+close.h/2);
+    game.store.closeSelected();
   } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && requireGame('js/today-card.js').dedupeDrawsToday(state.drawsToday).length > 1) {
     event.preventDefault();
     if (typeof game.stepTodayCard === 'function') game.stepTodayCard(-1);
@@ -91,9 +89,6 @@ canvas.addEventListener('keydown',event=>{
   } else if(event.key==='Enter' || event.key===' ') {
     if(state.tab==='today' && state.draw && !game.store.stage()) {
       event.preventDefault();const r=requireGame('js/today-card.js').rect(env.viewport());
-      game.dispatch(r.x+r.w/2,r.y+r.h/2);
-    } else if(state.tab==='calendar' && history.interactive()) {
-      event.preventDefault();const r=history.rect(env.viewport());
       game.dispatch(r.x+r.w/2,r.y+r.h/2);
     }
   }
@@ -110,7 +105,11 @@ new ResizeObserver(() => {
   });
 }).observe(surface);
 
-document.querySelector('#restart').addEventListener('click', () => { api.reset(); location.reload(); });
+document.querySelector('#restart').addEventListener('click', () => {
+  api.reset();
+  try { requireGame('js/fusion.js').clearInventory(); } catch (_) {}
+  location.reload();
+});
 document.querySelector('#copy-link').addEventListener('click', async event => {
   const button = event.currentTarget;
   try {

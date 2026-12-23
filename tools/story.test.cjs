@@ -325,11 +325,18 @@ test("Collection renders locked and activated hidden card slot, and detail sheet
   assert.ok(endZones.some((z) => z.id === "sheet-close"), "scrolled story keeps close control");
   assert.equal(getShadowBlurWrites(), 0, "story sheet renders with zero shadowBlur");
 
-  // 5. Athena detail sheet has no story and sheetScrollMax === 0
+  // 5. Athena detail sheet has no story chapters (only scrollable fusion panel)
   const ownedAthena = { ...roles.find((r) => r.id === "athena"), owned: true, times: 1, level: 1 };
   const athenaState = { selected: ownedAthena, sheetScroll: 0, sheetScrollMax: 0 };
+  ops.length = 0;
   view.renderSheet(vp, athenaState);
-  assert.equal(athenaState.sheetScrollMax, 0, "athena detail sheet has no story scroll");
+  assert.ok(athenaState.sheetScrollMax > 0 && athenaState.sheetScrollMax < 400, "athena detail sheet scrolls only for fusion panel, not long story");
+  athenaState.sheetScroll = athenaState.sheetScrollMax;
+  ops.length = 0;
+  view.renderSheet(vp, athenaState);
+  const athenaTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("\n");
+  assert.ok(athenaTexts.includes("卡牌合成"), "athena detail sheet displays fusion panel");
+  assert.ok(!athenaTexts.includes("第一章"), "athena detail sheet still has no story chapters");
 });
 
 test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only unique cards, omits 同角 copy, and preserves raw drawsToday", () => {
@@ -394,6 +401,7 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
     drawsToday: [d1, d2, d3],
     activeDrawIndex: 2,
     roleTimes: { athena: 3, psycheeros: 1 },
+    fusion: { version: 1, roles: { athena: { plain: 0, holo: 0, effect: 1, seenTimes: 3 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1 } } },
     scroll: 0,
   });
 
@@ -410,7 +418,7 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   assert.deepEqual(thumbs0.map((z) => z.roleId), ["athena", "psycheeros"]);
   const texts0 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(texts0.some((t) => t.includes("1/2") && t.includes("×2")), "duplicate card shows 1/2 page and today's ×2 count");
-  assert.ok(texts0.some((t) => t.includes("Lv.3")), "duplicate card keeps cumulative card-level Lv badge");
+  assert.ok(texts0.some((t) => t === "特效"), "synthesized effect card displays tier badge (特效)");
   assert.ok(texts0.some((t) => t === "×2"), "duplicate thumbnail shows ×2 count badge");
   assert.ok(!texts0.some((t) => t.includes("同角")), "omits legacy 同角#N copy");
   assert.ok(!texts0.some((t) => t.includes("1/3") || t.includes("3/3")), "page count uses deduplicated total (2), not raw 3");
@@ -511,14 +519,15 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   app.dispatch(prevBtn.rect.x + prevBtn.rect.w / 2, prevBtn.rect.y + prevBtn.rect.h / 2);
   assert.equal(store.state.draw.role.id, "athena", "clicking prev arrow returns to athena");
 
-  // 3. All-duplicate draws (2 draws of same role -> 1 unique card: shows ×2 & Lv.2, no thumbs/arrows, no swipe)
+  // 3. All-duplicate draws (2 draws of same role -> 1 unique card: shows ×2 & 普卡 badge without auto Lv2, no thumbs/arrows, no swipe)
   const dupA1 = { date: "2026-12-22", seed: "dup-1", role: athena, tasks: [], seq: 1, times: 1, level: 1 };
-  const dupA2 = { date: "2026-12-22", seed: "dup-2", role: athena, tasks: [], seq: 2, times: 2, level: 2 };
+  const dupA2 = { date: "2026-12-22", seed: "dup-2", role: athena, tasks: [], seq: 2, times: 2, level: 1 };
   Object.assign(store.state, {
     draw: dupA2,
     drawsToday: [dupA1, dupA2],
     activeDrawIndex: 1,
     roleTimes: { athena: 2 },
+    fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2 } } },
     scroll: 0,
   });
   ops.length = 0;
@@ -529,7 +538,8 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   assert.ok(!allDupIds.includes("today-prev") && !allDupIds.includes("today-next"), "all-duplicate draws render no prev/next arrows");
   const allDupTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(allDupTexts.some((t) => t === "×2"), "all-duplicate single card shows ×2 badge");
-  assert.ok(allDupTexts.some((t) => t.includes("Lv.2")), "all-duplicate single card shows Lv.2 badge");
+  assert.ok(allDupTexts.some((t) => t === "普卡"), "unsynthesized duplicate stays 普卡 tier");
+  assert.ok(allDupTexts.some((t) => t.includes("集齐 3 张可在图鉴合成彩光")), "duplicate draws show restrained fusion hint");
   assert.ok(!allDupTexts.some((t) => t.includes("同角") || t.includes("1/2") || t.includes("1/1")), "no 同角 or redundant page indicator");
 
   // Each card maintains independent task checkmark by date + roleId
@@ -594,12 +604,15 @@ test("Collection tap opens locked story sheet for unowned psycheeros, opens hidd
   });
   animation.withTime(1000, () => app.render(1000));
 
-  // Tap unowned athena (index 0) -> toast, does not open sheet
+  // Tap unowned athena (index 0) -> opens locked detail sheet showing fusion path without revealing artwork or fusion buttons
   const atRect = layout.collectionCardRect(0);
   const top = layout.contentTop(vp);
   app.dispatch(atRect.x + atRect.w / 2, top + atRect.y + atRect.h / 2);
-  assert.equal(store.state.selected, null, "unowned athena does not open sheet");
-  assert.ok(store.state.toast.includes("还没抽到"), "unowned athena shows hint toast");
+  assert.ok(store.state.selected && store.state.selected.id === "athena" && store.state.selected.owned === false, "unowned athena opens locked sheet");
+  const lockedAthenaZones = require("../game/js/render.js").renderSheet(vp, store.state);
+  assert.ok(!lockedAthenaZones.some((z) => z.id === "fuse-holo" || z.id === "fuse-effect"), "locked role exposes no clickable fusion buttons");
+  store.closeSelected();
+  animation.withTime(1050, () => app.render(1050));
 
   // Tap unowned psycheeros (index 1) -> opens locked detail sheet to preview chapter titles
   const peRect = layout.collectionCardRect(1);

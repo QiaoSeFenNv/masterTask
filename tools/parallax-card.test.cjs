@@ -301,17 +301,26 @@ test("parallax-card uses lightweight pre-generated offscreen glow cache with zer
   renderer.release();
 });
 
-test("Today view renders 3-layer parallax for psycheeros on drag/tilt, returns smoothly on release, falls back when unloaded, and leaves athena static", () => {
+test("Today view renders 3-layer parallax for effect-tier psycheeros on drag/tilt, stays static for plain/holo tiers, returns smoothly, and leaves athena static", () => {
   const { vp, requests, offOps, todayCard, assets } = setupEnv();
+  const effectFusion = { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } };
   const state = {
     status: "ready",
     tab: "today",
     draw: { date: "2026-12-21", seed: "p1", role: PSYCHE, tasks: [] },
+    fusion: effectFusion,
     anim: { kind: "" },
     scroll: 0,
   };
 
-  // Before parallax layers load: triggers load and falls back to static greek-psyche-eros.jpg
+  // Plain/holo tier psycheeros stays static and never requests parallax layers
+  const plainState = { ...state, fusion: { version: 1, roles: { psycheeros: { plain: 2, holo: 1, effect: 0, seenTimes: 5 } } } };
+  animation.withTime(900, () => todayCard.render(vp, plainState));
+  assert.equal(todayCard.snapshot().parallax, null, "non-effect psycheeros disables parallax");
+  assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "non-effect psycheeros never requests parallax layers");
+  todayCard.reset();
+
+  // Effect-tier psycheeros before parallax layers load: triggers load and falls back to static greek-psyche-eros.jpg
   animation.withTime(1000, () => todayCard.render(vp, state));
   const staticReq = requests.find((r) => r.source.endsWith("greek-psyche-eros.jpg"));
   assert.ok(staticReq, "static fallback portrait requested");
@@ -336,7 +345,7 @@ test("Today view renders 3-layer parallax for psycheeros on drag/tilt, returns s
   }
   const dragged = todayCard.snapshot().parallax;
   assert.ok(dragged.bgX < 0 && dragged.bgY < 0, "bg shifted opposite");
-  assert.ok(dragged.fgX > 0 && dragged.fgX <= 14, "fg shifted positive within +-14px");
+  assert.ok(dragged.fgX > 0 && dragged.fgX <= 18, "fg shifted positive within effect-tier safe bounds");
   assert.ok(dragged.frameX > 0 && dragged.frameX < dragged.fgX * 0.5, "frame shifted small positive");
 
   // Release -> smoothly returns to center over 420ms
@@ -371,7 +380,7 @@ test("Today view renders 3-layer parallax for psycheeros on drag/tilt, returns s
   for (let i = 1; i <= 25; i++) animation.withTime(3500 + i * 16, () => todayCard.render(vp, state));
   const tilted = todayCard.snapshot().parallax;
   assert.ok(tilted.fgX < 0 && tilted.bgX > 0, "device tilt drives parallax in matching directions");
-  assert.ok(Math.abs(tilted.fgX) <= 14);
+  assert.ok(Math.abs(tilted.fgX) <= 18);
 
   // Athena stays completely static and requests zero parallax layers
   const reqCountBeforeAthena = requests.length;
@@ -383,18 +392,26 @@ test("Today view renders 3-layer parallax for psycheeros on drag/tilt, returns s
   assert.equal(assets.peekParallax("athena"), null);
 });
 
-test("Collection detail sheet renders 3-layer parallax for psycheeros scaled to card width, returns smoothly, and preserves flip", () => {
+test("Collection detail sheet renders 3-layer parallax for effect-tier psycheeros scaled to card width, keeps lower tiers static, returns smoothly, and preserves flip", () => {
   const { vp, requests, render } = setupEnv();
-  const sel = { ...PSYCHE, owned: true, times: 3, taskCount: 4 };
+  const sel = { ...PSYCHE, owned: true, times: 9, tier: 3, level: 3, taskCount: 4 };
+  const effectFusion = { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } };
   const cardRect = layout.sheetCardRect(vp);
 
+  // Non-effect psycheeros stays static
+  const holoSel = { ...PSYCHE, owned: true, times: 3, tier: 2, level: 2, taskCount: 4 };
+  animation.withTime(900, () => render.renderSheet(vp, { selected: holoSel, fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 1, effect: 0, seenTimes: 3 } } } }));
+  assert.equal(render.sheetHolo.snapshot().parallax, null, "holo-tier psycheeros detail sheet stays static");
+  assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "holo-tier psycheeros never requests parallax layers");
+  render.renderSheet(vp, { selected: null });
+
   // First render before parallax layers load -> fallback
-  animation.withTime(1000, () => render.renderSheet(vp, { selected: sel }));
+  animation.withTime(1000, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().parallax.ready, false);
 
   // Load 3 layers -> parallax active
   loadParallaxImages(requests);
-  animation.withTime(1016, () => render.renderSheet(vp, { selected: sel }));
+  animation.withTime(1016, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().parallax.ready, true);
   assert.equal(render.sheetHolo.snapshot().parallax.active, true);
 
@@ -403,7 +420,7 @@ test("Collection detail sheet renders 3-layer parallax for psycheeros scaled to 
     assert.equal(render.sheetHolo.begin(cardRect.x + cardRect.w * 0.5, cardRect.y + cardRect.h * 0.5), true);
     render.sheetHolo.move(cardRect.x + cardRect.w * 0.95, cardRect.y + cardRect.h * 0.2);
   });
-  for (let i = 1; i <= 30; i++) animation.withTime(1020 + i * 16, () => render.renderSheet(vp, { selected: sel }));
+  for (let i = 1; i <= 30; i++) animation.withTime(1020 + i * 16, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   const dragged = render.sheetHolo.snapshot().parallax;
   const expectedMax = 14 * (cardRect.w / 280);
   assert.ok(dragged.fgX > 0 && dragged.fgX <= expectedMax + 0.01, "fg displacement scaled to sheet card width");
@@ -413,7 +430,7 @@ test("Collection detail sheet renders 3-layer parallax for psycheeros scaled to 
   // Smooth release return
   const relAt = 1020 + 30 * 16;
   animation.withTime(relAt, () => render.sheetHolo.end(false, false));
-  animation.withTime(relAt + 420, () => render.renderSheet(vp, { selected: sel }));
+  animation.withTime(relAt + 420, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().parallax.fgX, 0);
 
   // Tap still flips to back and disables parallax
@@ -421,17 +438,17 @@ test("Collection detail sheet renders 3-layer parallax for psycheeros scaled to 
     render.sheetHolo.begin(cardRect.x + cardRect.w / 2, cardRect.y + cardRect.h / 2);
     render.sheetHolo.end(false, true);
   });
-  animation.withTime(2200 + 420, () => render.renderSheet(vp, { selected: sel }));
+  animation.withTime(2200 + 420, () => render.renderSheet(vp, { selected: sel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().back, true);
   assert.equal(render.sheetHolo.snapshot().parallax.active, false);
 
   // Switching to athena stays static
-  const athenaSel = { ...ATHENA, owned: true, times: 1, taskCount: 4 };
-  animation.withTime(2800, () => render.renderSheet(vp, { selected: athenaSel }));
+  const athenaSel = { ...ATHENA, owned: true, times: 1, tier: 1, level: 1, taskCount: 4 };
+  animation.withTime(2800, () => render.renderSheet(vp, { selected: athenaSel, fusion: effectFusion }));
   assert.equal(render.sheetHolo.snapshot().parallax, null);
 });
 
-test("Draw/flip/reveal: ring card backs stay unchanged, psycheeros reveal shows 3-layer parallax with drag & tap-to-continue separation", () => {
+test("Draw/flip/reveal: ring card backs and reveal always stay static plain card even if player already owns effect tier", () => {
   const { vp, requests, mainOps, packview, store, app } = setupEnv({ offscreen: false });
 
   // 1. Ring stage: unflipped psycheeros card backs NEVER touch parallax layers
@@ -443,65 +460,37 @@ test("Draw/flip/reveal: ring card backs stay unchanged, psycheeros reveal shows 
     picked: [],
     pickedAt: {},
     ringSpin: 0,
+    fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } },
     anim: { kind: "ring", at: 1000, series: "joy" },
   };
   animation.withTime(1000, () => packview.render(vp, ringState));
   assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "ring card backs never request parallax");
 
-  // 2. Flipping open past midpoint (p >= 0.5) & reveal stage
+  // 2. Reveal stage: even when effect card is already owned, newly drawn reveal is always static plain card (no parallax)
   const revealAt = 2000;
   Object.assign(store.state, {
     tab: "today",
     status: "ready",
     offer: [],
     draw: { date: "2026-12-21", seed: "rev1", role: PSYCHE, tasks: [] },
+    fusion: { version: 1, roles: { psycheeros: { plain: 1, holo: 0, effect: 1, seenTimes: 10 } } },
     anim: { kind: "reveal", at: revealAt, series: "joy", slotIndex: 0 },
     selected: null,
   });
 
-  // Render reveal once before parallax layers finish -> triggers load & falls back to static portrait
   animation.withTime(revealAt, () => app.render(revealAt));
-  assert.ok(requests.some((r) => r.source.endsWith("parallax/bg-window.jpg")));
-
-  // Load all 3 parallax layers -> reveal renders all 3 layers directly with correct offsets
-  loadParallaxImages(requests);
+  assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "reveal never requests parallax layers");
+  const staticImg = requests.find((r) => r.source.endsWith("greek-psyche-eros.jpg"));
+  assert.ok(staticImg, "reveal uses static greek-psyche-eros.jpg");
+  staticImg.onload();
   mainOps.length = 0;
   animation.withTime(revealAt + 150, () => app.render(revealAt + 150));
-  const bgImg = requests.find((r) => r.source.endsWith("parallax/bg-window.jpg"));
-  const fgImg = requests.find((r) => r.source.endsWith("parallax/fg-people.webp"));
-  const frameImg = requests.find((r) => r.source.endsWith("parallax/frame.webp"));
-  const bgIdx = mainOps.findIndex((op) => op.img === bgImg);
-  const fgIdx = mainOps.findIndex((op) => op.img === fgImg);
-  const frameIdx = mainOps.findIndex((op) => op.img === frameImg);
-  assert.ok(bgIdx >= 0 && fgIdx > bgIdx && frameIdx > fgIdx, "reveal draws bg -> fg -> frame in order");
+  assert.ok(mainOps.some((op) => op.img === staticImg), "reveal draws static plain portrait");
+  assert.equal(packview.revealParallax.snapshot().active, false);
 
-  // Dragging on reveal card moves parallax and does NOT dismiss reveal
+  // Tap after REVEAL_FOCUS_MS finishes reveal cleanly
   const cx = 187.5;
   const cy = layout.contentTop(vp) + layout.contentH(vp) * 0.42;
-  animation.withTime(revealAt + 400, () => {
-    app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] });
-    app.onTouchMove({ touches: [{ identifier: 1, clientX: cx + 70, clientY: cy + 30 }] });
-  });
-  for (let i = 1; i <= 15; i++) {
-    animation.withTime(revealAt + 400 + i * 16, () => app.render(revealAt + 400 + i * 16));
-  }
-  const revDrag = packview.revealParallax.snapshot();
-  assert.ok(revDrag.fgX > 0 && revDrag.fgX <= 14, "reveal drag shifts fg positively");
-  assert.ok(revDrag.bgX < 0, "reveal drag shifts bg oppositely");
-  assert.ok(revDrag.frameX > 0 && revDrag.frameX < revDrag.fgX * 0.5, "reveal drag shifts frame small positively");
-  animation.withTime(revealAt + 650, () => {
-    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: cx + 70, clientY: cy + 30 }] });
-  });
-  assert.equal(store.state.anim.kind, "reveal", "dragging reveal card does not dismiss reveal");
-
-  // Smooth return after release
-  animation.withTime(revealAt + 650 + 420, () => {
-    // Render packview directly so auto-REVEAL_MS timer in app doesn't advance state before verifying return
-    packview.render(vp, store.state);
-  });
-  assert.equal(packview.revealParallax.snapshot().fgX, 0, "reveal parallax returns cleanly to center");
-
-  // Tap (no drag) after REVEAL_FOCUS_MS still dismisses reveal cleanly
   store.state.anim = { kind: "reveal", at: 5000, series: "joy", slotIndex: 0 };
   animation.withTime(5000 + pack.REVEAL_FOCUS_MS + 20, () => {
     app.render(5000 + pack.REVEAL_FOCUS_MS + 20);
@@ -583,7 +572,7 @@ test("Calendar drag-to-flip priority, redline gameplay constants, and wx-bridge 
   }
 });
 
-test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and ring flip-up / top flight paint 3 layers for psycheeros only", () => {
+test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and ring flip-up / top flight always stay static plain card", () => {
   let failFg = true;
   const { vp, requests, mainOps, packview, todayCard } = setupEnv({
     offscreen: false,
@@ -594,11 +583,12 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
     },
   });
 
-  // Load static portrait + all 3 parallax layers
+  // Load static portrait + all 3 parallax layers for effect-tier psycheeros
   const state = {
     status: "ready",
     tab: "today",
     draw: { date: "2026-12-21", seed: "err1", role: PSYCHE, tasks: [] },
+    fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } },
     anim: { kind: "" },
     scroll: 0,
   };
@@ -613,7 +603,7 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
   animation.withTime(1016, () => todayCard.render(vp, state));
   assert.ok(mainOps.some((op) => op.img === staticImg), "falls back to static greek-psyche-eros.jpg when layer draw throws");
 
-  // Once fg draw succeeds: ring flip-up (p >= 0.5) and top flight draw all 3 layers for psycheeros, static for athena
+  // Ring flip-up (p >= 0.5) and top flight ALWAYS draw static plain card (never parallax)
   failFg = false;
   const offer = Array.from({ length: 9 }, (_, i) => (i === 0 ? PSYCHE : ATHENA));
   const flipAt = 2000;
@@ -625,6 +615,7 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
     pickedIndex: 0,
     pickedAt: { psycheeros: flipAt },
     ringSpin: 0,
+    fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } },
     anim: { kind: "top", at: flipAt + pack.FLIP_MS, series: "joy" },
   };
   // Before flip midpoint (p < 0.5): card back only, no parallax drawn
@@ -632,21 +623,20 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
   animation.withTime(flipAt + pack.FLIP_MS * 0.2, () => packview.render(vp, ringFlipState));
   assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "first half of flip stays card back");
 
-  // Past flip midpoint (p >= 0.5): psycheeros paints 3 parallax layers
+  // Past flip midpoint (p >= 0.5): ring card draws static portrait, never parallax
   mainOps.length = 0;
   animation.withTime(flipAt + pack.FLIP_MS * 0.75, () => packview.render(vp, ringFlipState));
-  const bgImg = requests.find((r) => r.source.endsWith("parallax/bg-window.jpg"));
-  const fgImg = requests.find((r) => r.source.endsWith("parallax/fg-people.webp"));
-  const frameImg = requests.find((r) => r.source.endsWith("parallax/frame.webp"));
-  assert.ok(mainOps.some((op) => op.img === bgImg) && mainOps.some((op) => op.img === fgImg) && mainOps.some((op) => op.img === frameImg), "flipped face-up ring card draws 3 parallax layers");
+  assert.ok(mainOps.some((op) => op.img === staticImg), "flipped face-up ring card draws static plain portrait");
+  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "ring flip never draws parallax layers");
 
-  // Top flight stage: psycheeros paints 3 parallax layers
+  // Top flight stage: draws static plain portrait, never parallax
   mainOps.length = 0;
   animation.withTime(flipAt + pack.FLIP_MS + 200, () => packview.render(vp, ringFlipState));
-  assert.ok(mainOps.some((op) => op.img === bgImg) && mainOps.some((op) => op.img === fgImg) && mainOps.some((op) => op.img === frameImg), "top flight draws 3 parallax layers");
+  assert.ok(mainOps.some((op) => op.img === staticImg), "top flight draws static plain portrait");
+  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "top flight never draws parallax layers");
 });
 
-test("Long-press on psycheeros Today card coexists cleanly with drag parallax (moving cancels charge, holding keeps charge)", (t) => {
+test("Long-press on effect-tier psycheeros Today card coexists cleanly with drag parallax (moving cancels charge, holding keeps charge)", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { vp, requests, todayCard, store, app } = setupEnv();
   const roleLines = require("../game/js/role-lines.js");
@@ -657,6 +647,7 @@ test("Long-press on psycheeros Today card coexists cleanly with drag parallax (m
     status: "ready",
     tab: "today",
     draw: { date: "2026-12-21", seed: "lp1", role: PSYCHE, tasks: [] },
+    fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } },
     anim: { kind: "" },
     selected: null,
   });

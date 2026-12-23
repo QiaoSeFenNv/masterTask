@@ -48,6 +48,19 @@ function loadModule(file, dependencies = {}, globals = {}) {
           "./assets.js": dependencies["./assets.js"],
         }, globals);
       }
+      if (!(name in dependencies) && name === "./fusion.js") {
+        dependencies[name] = loadModule("game/js/fusion.js", {
+          "./env.js": dependencies["./env.js"] || { getWx: () => null, size: () => ({ width: 375, height: 812, pixelRatio: 1 }) },
+        }, globals);
+      }
+      if (!(name in dependencies) && name === "./athena-fx.js" && "./draw.js" in dependencies) {
+        dependencies[name] = loadModule("game/js/athena-fx.js", {
+          "./draw.js": dependencies["./draw.js"],
+        }, globals);
+      }
+      if (!(name in dependencies) && name === "./effects.js" && "./draw.js" in dependencies) {
+        dependencies[name] = { sweep: () => {}, burst: () => {}, halo: () => {} };
+      }
       assert.ok(name in dependencies, "unexpected dependency: " + name);
       return dependencies[name];
     },

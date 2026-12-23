@@ -8,9 +8,10 @@ var layout = require("./layout.js");
 var pack = require("./pack.js");
 var sfx = require("./sfx.js");
 var animation = require("./animation.js");
+var fusion = require("./fusion.js");
 
 var state = {
-  tab: "today", // today | calendar | collection
+  tab: "today", // today | collection
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
   error: "",
   date: "",
@@ -24,6 +25,8 @@ var state = {
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
   flippedSlots: {}, // 本轮环上已落定槽位 index -> { roleId, draw, times, level, at }，不可重复翻
   roleTimes: {}, // roleId -> 累计抽到次数（即时反映新抽结果，不等 stats 回包）
+  fusion: fusion.loadInventory(), // 本地合成材料库存 { version: 1, roles: { [roleId]: { plain, holo, effect, seenTimes } } }
+  fusionFx: null, // 合成成功轻动画反馈 { roleId, target, tier, at }
   inPackFlow: false, // 是否处于开包/环上翻卡流程中（多抽时已抽过仍留在环上）
   packTorn: false, // 本次会话是否已撕过今天的包
   adBusy: false, // 激励视频播放/领奖进行中
@@ -44,12 +47,81 @@ var state = {
   sheetScrollMax: 0,
 };
 
+function normalizeTab(tab) {
+  return tab === "collection" ? "collection" : "today";
+}
+
 function levelOf(times) {
   var n = Math.max(0, Math.floor(Number(times) || 0));
   if (n >= 3) return 3;
   if (n >= 2) return 2;
   if (n >= 1) return 1;
   return 0;
+}
+
+function refreshCollectionFusion() {
+  var inv = state.fusion || fusion.createEmptyInventory();
+  if (state.collection && Array.isArray(state.collection.cards)) {
+    for (var i = 0; i < state.collection.cards.length; i++) {
+      var card = state.collection.cards[i];
+      if (!card || !card.id || card.isHidden) continue;
+      var counts = fusion.getRoleCounts(inv, card.id);
+      var tier = fusion.tierOf(inv, card.id);
+      var owned = Boolean(card.owned) || fusion.hasOwned(inv, card.id);
+      card.owned = owned;
+      card.tier = tier || (owned ? 1 : 0);
+      card.level = card.tier;
+      card.fusionCounts = counts;
+    }
+  }
+  if (state.selected && state.selected.id && !state.selected.isHidden) {
+    var sId = state.selected.id;
+    var sCounts = fusion.getRoleCounts(inv, sId);
+    var sTier = fusion.tierOf(inv, sId);
+    var sOwned = Boolean(state.selected.owned) || fusion.hasOwned(inv, sId);
+    state.selected = Object.assign({}, state.selected, {
+      owned: sOwned,
+      tier: sTier || (sOwned ? 1 : 0),
+      level: sTier || (sOwned ? 1 : 0),
+      fusionCounts: sCounts,
+    });
+  }
+}
+
+function syncFusionFromTimes(timesMap) {
+  var res = fusion.syncFromTimesMap(state.fusion, timesMap);
+  if (res.changed) {
+    state.fusion = res.inventory;
+    fusion.saveInventory(state.fusion);
+  }
+  refreshCollectionFusion();
+  return res.changed;
+}
+
+function reloadFusion() {
+  state.fusion = fusion.loadInventory();
+  refreshCollectionFusion();
+  return state.fusion;
+}
+
+function fuseCard(roleId, target) {
+  var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
+  var res = fusion.fuse(state.fusion, id, target);
+  if (!res.ok) {
+    toast(res.reason || "暂不可合成");
+    return res;
+  }
+  state.fusion = res.inventory;
+  fusion.saveInventory(state.fusion);
+  state.fusionFx = {
+    roleId: id,
+    target: target,
+    tier: res.tier,
+    at: animation.now(),
+  };
+  refreshCollectionFusion();
+  toast(target === "effect" ? "合成成功！已兑换特效卡" : "合成成功！获得彩光卡 ×1");
+  return res;
 }
 
 function canWatchAd(quota) {
@@ -116,6 +188,7 @@ function syncRoleTimesFromDraws(list) {
       if (d.times > prev) state.roleTimes[d.role.id] = d.times;
     }
   }
+  syncFusionFromTimes(state.roleTimes);
 }
 
 function loadToday() {
@@ -197,6 +270,7 @@ function fetchStats() {
           if (c && c.roleId) nextTimes[c.roleId] = c.times || 0;
         }
         state.roleTimes = nextTimes;
+        syncFusionFromTimes(nextTimes);
       }
       statsUpdatedAt = Date.now();
       return s;
@@ -611,10 +685,20 @@ function confirmPick() {
       collectionDirty = true;
       state.date = d.date;
       var norm = layout.normalizeDraw(d);
-      if (norm && norm.role && norm.role.id && typeof d.times === "number" && d.times > 0) {
-        state.roleTimes[norm.role.id] = d.times;
-        norm.times = d.times;
-        norm.level = typeof d.level === "number" ? d.level : levelOf(d.times);
+      if (norm && norm.role && norm.role.id) {
+        var prevKnownTimes = Math.max(
+          state.roleTimes[norm.role.id] || 0,
+          fusion.getRoleCounts(state.fusion, norm.role.id).seenTimes
+        );
+        var nextTimesVal = typeof d.times === "number" && d.times > 0
+          ? d.times
+          : (prevKnownTimes + 1);
+        state.roleTimes[norm.role.id] = nextTimesVal;
+        norm.times = nextTimesVal;
+        // 抽到的永远是普卡材料，不再按重复次数自动升级
+        norm.tier = fusion.TIER_PLAIN;
+        norm.level = fusion.TIER_PLAIN;
+        syncFusionFromTimes(state.roleTimes);
       }
       if (!Array.isArray(state.drawsToday)) state.drawsToday = [];
       var dupSeed = norm && norm.seed && state.drawsToday.some(function (item) { return item && item.seed === norm.seed; });
@@ -635,7 +719,8 @@ function confirmPick() {
           roleId: target,
           draw: norm,
           times: (norm && norm.times) || state.roleTimes[target] || 1,
-          level: (norm && norm.level) || levelOf((norm && norm.times) || state.roleTimes[target] || 1),
+          tier: fusion.TIER_PLAIN,
+          level: fusion.TIER_PLAIN,
           at: animation.now(),
         };
       }
@@ -940,10 +1025,15 @@ function loadCollection() {
       (s.collected || []).forEach(function (c) {
         map[c.roleId] = c.times;
       });
+      syncFusionFromTimes(map);
+      var inv = state.fusion || fusion.createEmptyInventory();
       state.collection = {
         loading: false,
         error: "",
         cards: roles.roles.map(function (r) {
+          var counts = fusion.getRoleCounts(inv, r.id);
+          var owned = Boolean(map[r.id]) || fusion.hasOwned(inv, r.id);
+          var tier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
           return {
             id: r.id,
             name: r.name,
@@ -955,8 +1045,10 @@ function loadCollection() {
             accent: r.accent,
             taskCount: (r.tasks || []).length,
             times: map[r.id] || 0,
-            level: levelOf(map[r.id] || 0),
-            owned: Boolean(map[r.id]),
+            tier: tier,
+            level: tier,
+            fusionCounts: counts,
+            owned: owned,
           };
         }),
       };
@@ -973,26 +1065,44 @@ function loadCollection() {
 /* ---------------- 通用 ---------------- */
 
 function setTab(tab) {
-  if (state.tab === tab) return;
-  state.tab = tab;
+  var nextTab = normalizeTab(tab);
+  if (state.tab === nextTab) return;
+  state.tab = nextTab;
   state.selected = null;
   state.scroll = 0;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   emit();
-  if (tab === "calendar" && (state.calendar.year === 0 || state.calendar.error || calendarDirty)) {
-    var y = state.calendar.year;
-    var m = state.calendar.month;
-    if (!y || !m) {
-      var now = new Date();
-      y = now.getFullYear();
-      m = now.getMonth() + 1;
-    }
-    loadCalendar(y, m);
-  }
-  if (tab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
+  if (nextTab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
     loadCollection();
   }
+}
+
+function openCollectionRole(roleId) {
+  var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
+  state.tab = "collection";
+  state.scroll = 0;
+  state.sheetScroll = 0;
+  state.sheetScrollMax = 0;
+  var findAndSelect = function () {
+    refreshCollectionFusion();
+    var cards = (state.collection && state.collection.cards) || [];
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i] && cards[i].id === id) {
+        selectCard(cards[i]);
+        return true;
+      }
+    }
+    return false;
+  };
+  if (state.collection.cards.length === 0 || state.collection.error || collectionDirty) {
+    emit();
+    return loadCollection().then(function () {
+      return findAndSelect();
+    });
+  }
+  emit();
+  return Promise.resolve(findAndSelect());
 }
 
 function selectCard(card) {
@@ -1050,6 +1160,11 @@ module.exports = {
   watchAdForQuota: watchAdForQuota,
   canWatchAd: canWatchAd,
   levelOf: levelOf,
+  normalizeTab: normalizeTab,
+  fuseCard: fuseCard,
+  reloadFusion: reloadFusion,
+  syncFusionFromTimes: syncFusionFromTimes,
+  openCollectionRole: openCollectionRole,
   confirmPick: confirmPick,
   loadCalendar: loadCalendar,
   loadCollection: loadCollection,
