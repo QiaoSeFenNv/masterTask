@@ -356,10 +356,12 @@ function snapshot() {
   var pBoost = cardLevel.parallaxBoostOf(currentLevel);
   var pOff = parallaxCard.computeOffsets(pIn.active ? pIn.nx : 0, pIn.active ? pIn.ny : 0, bounds ? bounds.w : TW, bounds ? bounds.h : TH, pBoost);
   var fxBusy = Boolean(currentAthenaFx && !isBack && !reducedMotion());
+  var foilActive = Boolean(holoEnabled && currentLevel >= 2 && !isBack && !motion);
   return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, tier:currentLevel,
     athenaFx:Boolean(currentAthenaFx && !isBack),
+    holoMaterial:foilActive,
     busy:Boolean(motion || fxBusy || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
-    holo:holo ? {enabled:holoEnabled,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
+    holo:holo ? {enabled:holoEnabled,materialActive:foilActive,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
       glareX:holo.glareX,glareY:holo.glareY,holoOpacity:holo.holoOpacity,holoAngle:holo.holoAngle,
       quality:holo.quality,active:holo.target.active} : null,
     parallax:allowPar ? {ready:pReady,active:Boolean(pReady && pIn.active),
@@ -778,10 +780,12 @@ function render(vp,state,opts) {
     c.fillStyle=draw.radialGradient(0,0,0,0,0,1,SHADOW_STOPS);
     c.fillRect(-1,-1,2,2);c.restore();
   }
+  var effLevel = roleLevel || 1;
+  var hasHoloFoil = Boolean(holoEnabled && effLevel >= 2);
   c.save();
   if(tilted) {
     var rear=fillSilhouette(r,-frontZ,midX,midY,cy,sy,cx,sx,rearBuf);
-    var sideLight=holoEnabled?'#d7dee7':'#dacda9',sideDark=holoEnabled?'#8995a4':'#928062';
+    var sideLight=hasHoloFoil?'#d7dee7':'#dacda9',sideDark=hasHoloFoil?'#8995a4':'#928062';
     for(var side=0;side<outline.length;side++) {
       var j=(side+1)%outline.length;
       c.beginPath();
@@ -793,7 +797,6 @@ function render(vp,state,opts) {
       c.fillStyle=side<10?sideLight:sideDark;c.fill();
     }
   }
-  var effLevel = roleLevel || 1;
   var isRevealStage = Boolean(state && state.anim && state.anim.kind === 'reveal');
   var stageName = isRevealStage ? 'reveal' : 'today';
   var allowParallax = fusion.shouldUseParallax(role, effLevel, stageName);
@@ -812,7 +815,8 @@ function render(vp,state,opts) {
     ? parallaxRenderer.surface(role, parallaxLayers, parX, parY,
         {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true,level:effLevel,parallaxBoost:cardLevel.parallaxBoostOf(effLevel)})
     : surface(back, effLevel);
-  var showingHolo=holoEnabled && !back && !motion;
+  // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面手势但绝无彩光
+  var showingHolo=hasHoloFoil && !back && !motion;
   if(showingHolo && image) image=material.surface(image,holo,effLevel);
   if (image && typeof c.transform === 'function') {
     // Rounded corners are projected with the face, including at steep angles.
@@ -861,9 +865,8 @@ function render(vp,state,opts) {
         ny: holo ? holo.ny : 0,
       });
     }
-    if(holoEnabled && !back) {
-      if (effLevel >= 2) cardLevel.paintBorder(0,0,TW,TH,18,effLevel);
-      else draw.strokeRoundRect(3.5,3.5,TW-7,TH-7,14.5,'#c0c6ce',7);
+    if(holoEnabled && !back && effLevel >= 2) {
+      cardLevel.paintBorder(0,0,TW,TH,18,effLevel);
     }
   }
   c.restore();

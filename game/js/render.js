@@ -294,8 +294,9 @@ function renderCollection(vp, state) {
     // Do not decode offscreen/locked portraits; scroll clipping also bounds hit zones.
     if (r.y + r.h <= listTop || r.y >= listBottom) continue;
     if (card.owned) {
-      var colCounts = state && state.fusion ? fusion.getRoleCounts(state.fusion, card.id) : card.fusionCounts;
-      var colTier = state && state.fusion ? fusion.tierOf(state.fusion, card.id) : 0;
+      var hasFusionInv = Boolean(state && state.fusion);
+      var colCounts = hasFusionInv ? fusion.getRoleCounts(state.fusion, card.id) : card.fusionCounts;
+      var colTier = hasFusionInv ? (fusion.tierOf(state.fusion, card.id) || 1) : 0;
       if (!colTier) colTier = typeof card.tier === "number" && card.tier > 0 ? card.tier : (typeof card.level === "number" && card.level > 0 ? card.level : 1);
       roleArt.paint(r, card, { showLevel: true, tier: colTier, counts: colCounts });
     } else {
@@ -627,6 +628,7 @@ var sheetHoloController = {
     var fxBusy = Boolean(sheetAthenaFxActive && !isBack && !roleVideo.isActive() && !sheetReducedMotion());
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
       holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active, level: sheetRoleLevel, tier: sheetRoleLevel,
+      holoMaterial: Boolean(!isBack && !sheetLocked && sheetRoleLevel >= 2),
       athenaFx: Boolean(sheetAthenaFxActive && !isBack),
       dragging: Boolean(sheetGesture), busy: holoCard.busy(sheetHolo) || Boolean(sheetMotion) || fxBusy,
       back: isBack, yaw: sheetYaw, flipping: Boolean(sheetMotion),
@@ -916,11 +918,12 @@ function resolveSheetFusion(state, sel) {
   var tier = 0;
   if (!isLocked) {
     if (inv) {
-      tier = fusion.tierOf(inv, sel.id);
+      tier = fusion.tierOf(inv, sel.id) || 1;
+    } else {
+      if (typeof sel.tier === "number" && sel.tier > 0) tier = Math.floor(sel.tier);
+      else if (typeof sel.level === "number" && sel.level > 0) tier = Math.floor(sel.level);
+      else tier = counts.effect >= 1 ? 3 : (counts.holo >= 1 ? 2 : 1);
     }
-    if (!tier && typeof sel.tier === "number" && sel.tier > 0) tier = Math.floor(sel.tier);
-    if (!tier && typeof sel.level === "number" && sel.level > 0) tier = Math.floor(sel.level);
-    if (!tier) tier = counts.effect >= 1 ? 3 : (counts.holo >= 1 ? 2 : 1);
   }
   var synthInv = inv || { version: 1, roles: {} };
   if (!inv) {
@@ -1003,10 +1006,13 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
     }
   }
 
-  // 合成路径说明
+  // 合成路径说明（由 fusion 单一常量生成，禁止硬编码数量）
   var pathY = panelY + 82;
   if (pathY >= bodyTop - 10 && pathY <= bodyBottom - 2) {
-    draw.text("普卡 ×3 → 彩光 ×1   ·   彩光 ×3 → 特效 ×1", x + w / 2, pathY, {
+    var recipeCopy = typeof fusion.recipeText === "function"
+      ? fusion.recipeText()
+      : ("普卡 ×" + fusion.COST_HOLO + " → 彩光 ×1   ·   彩光 ×" + fusion.COST_EFFECT + " → 特效 ×1");
+    draw.text(recipeCopy, x + w / 2, pathY, {
       size: 10.5,
       color: theme.muted,
       align: "center",
@@ -1131,10 +1137,14 @@ function sheetMetricsFor(vp, state) {
   }
   var maxScroll = Math.max(0, Math.ceil(contentBottomY - bodyBottom));
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
+  if (state && state.sheetAutoScrollTo === "fusion" && fInfo && maxScroll > 0) {
+    rawScroll = Math.max(0, Math.ceil(fusionY + fusionH + 12 - bodyBottom));
+    state.sheetAutoScrollTo = "";
+  }
   var sheetScroll = Math.max(0, Math.min(rawScroll, maxScroll));
   if (state && typeof state === "object") {
     state.sheetScrollMax = maxScroll;
-    if (typeof state.sheetScroll === "number" && state.sheetScroll !== sheetScroll) {
+    if (state.sheetScroll !== sheetScroll) {
       state.sheetScroll = sheetScroll;
     }
   }
@@ -1399,9 +1409,11 @@ function paintSheetBackdrop(vp, state, metrics) {
   if (m.maxScroll > 0 && scrollY > 0) {
     draw.fillRect(0, close.y - 7, W, 1, theme.line);
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
-    var progLabel = m.unlock && !m.unlock.allUnlocked
-      ? "章节目录 · " + pct + "%"
-      : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%");
+    var progLabel = m.unlock
+      ? (!m.unlock.allUnlocked
+        ? "章节目录 · " + pct + "%"
+        : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%"))
+      : "卡牌合成 · " + pct + "%";
     draw.text(progLabel, PAD, close.y + 19.5, {
       size: 11.5,
       color: theme.muted,
@@ -1467,7 +1479,9 @@ function paintSheetCard(vp, sel, metrics, state) {
   var back = Math.cos(sheetYaw) < 0;
   var squash = Math.abs(Math.cos(sheetYaw));
   var selTimes = typeof displayRole.times === "number" ? displayRole.times : 0;
-  var selLevel = isHidden ? 3 : ((m.fusion && m.fusion.tier) || (typeof sel.tier === "number" && sel.tier > 0 ? sel.tier : (typeof sel.level === "number" && sel.level > 0 ? sel.level : 1)));
+  var selLevel = isHidden
+    ? 3
+    : (m.fusion ? (m.fusion.tier || 1) : (typeof sel.tier === "number" && sel.tier > 0 ? sel.tier : (typeof sel.level === "number" && sel.level > 0 ? sel.level : 1)));
   sheetRoleLevel = selLevel || 1;
   var effLevel = sheetRoleLevel;
   var pBoost = cardLevel.parallaxBoostOf(effLevel);
@@ -1496,7 +1510,8 @@ function paintSheetCard(vp, sel, metrics, state) {
   var drawn = false;
   if (side) {
     var img = side;
-    if (!back) {
+    // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质；普卡（tier 1）保持无彩光
+    if (!back && effLevel >= 2) {
       try { img = sheetMaterial.surface(side, sheetHolo, effLevel); } catch (e) { img = null; }
     }
     if (img) {

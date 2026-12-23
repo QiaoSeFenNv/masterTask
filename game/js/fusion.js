@@ -3,7 +3,7 @@
  *
  * 规则：
  * - 三档：普卡(plain, tier=1) / 彩光卡(holo, tier=2) / 特效卡(effect, tier=3)
- * - 合成配方：普卡 ×3 -> 彩光 ×1；彩光 ×3 -> 特效 ×1
+ * - 合成配方：由单一配置常量 COST_HOLO / COST_EFFECT 决定（当前测试档：普卡 ×2 -> 彩光 ×1；彩光 ×2 -> 特效 ×1）
  * - 特效卡只能合成兑换、不能直接抽到；抽到的永远是普卡材料
  * - 已拥有特效卡（effect === 1）时禁止再合成特效，不扣材料
  * - 展示档位按已拥有最高档决定：effect(3) > holo(2) > plain(1) > none(0)
@@ -19,8 +19,8 @@ var TIER_NONE = 0;
 var TIER_PLAIN = 1;
 var TIER_HOLO = 2;
 var TIER_EFFECT = 3;
-var COST_HOLO = 3;
-var COST_EFFECT = 3;
+var COST_HOLO = 2;
+var COST_EFFECT = 2;
 
 var TIER_NAMES = {
   0: "未拥有",
@@ -416,12 +416,17 @@ function shouldUseAthenaFx(roleOrId, tier, stage) {
   return Number(tier) >= TIER_EFFECT;
 }
 
+/** 从单一配方常量生成图鉴合成路径说明文案，禁止硬编码数量 */
+function recipeText() {
+  return "普卡 ×" + COST_HOLO + " → 彩光 ×1   ·   彩光 ×" + COST_EFFECT + " → 特效 ×1";
+}
+
 /**
- * 今日页克制合成提示：
+ * 今日页克制合成提示（所有数量与文案均由 COST_HOLO / COST_EFFECT 动态生成）：
  * - 已可合成特效卡 -> 优先提示可合成特效
  * - 已可合成彩光卡 -> 提示可合成彩光
- * - 普卡 >= 2 -> 提示集齐 3 张可在图鉴合成彩光
- * - 已有彩光且未拥有特效 -> 提示集齐 3 张可在图鉴合成特效
+ * - 普卡 >= 2 且未达 COST_HOLO -> 提示集齐 COST_HOLO 张可在图鉴合成彩光
+ * - 已有彩光且未达 COST_EFFECT 且未拥有特效 -> 提示集齐 COST_EFFECT 张可在图鉴合成特效
  * - 其他情况返回 null（不打扰首屏赏卡）
  */
 function fusionHintFor(inv, roleId) {
@@ -442,18 +447,18 @@ function fusionHintFor(inv, roleId) {
       text: "普卡 ×" + c.plain + " · 已可合成彩光卡，去图鉴合成",
     };
   }
-  if (c.plain >= 2) {
+  if (c.plain >= 2 && c.plain < COST_HOLO) {
     return {
       actionable: false,
       target: "holo",
-      text: "普卡 ×" + c.plain + " · 集齐 3 张可在图鉴合成彩光",
+      text: "普卡 ×" + c.plain + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光",
     };
   }
-  if (c.holo >= 1 && c.effect < 1) {
+  if (c.holo >= 1 && c.holo < COST_EFFECT && c.effect < 1) {
     return {
       actionable: false,
       target: "effect",
-      text: "彩光 ×" + c.holo + " · 集齐 3 张可在图鉴合成特效",
+      text: "彩光 ×" + c.holo + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效",
     };
   }
   return null;
@@ -487,5 +492,6 @@ module.exports = {
   fuse: fuse,
   shouldUseParallax: shouldUseParallax,
   shouldUseAthenaFx: shouldUseAthenaFx,
+  recipeText: recipeText,
   fusionHintFor: fusionHintFor,
 };

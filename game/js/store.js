@@ -45,6 +45,7 @@ var state = {
   scrollMax: 0,
   sheetScroll: 0,
   sheetScrollMax: 0,
+  sheetAutoScrollTo: "",
 };
 
 function normalizeTab(tab) {
@@ -213,7 +214,12 @@ function loadToday() {
       var normalizedList = [];
       for (var i = 0; i < rawList.length; i++) {
         var norm = layout.normalizeDraw(rawList[i]);
-        if (norm) normalizedList.push(norm);
+        if (norm) {
+          // 抽卡结果始终为普卡材料，展示档位统一由 fusion 库存决定（忽略服务端旧 level 字段）
+          norm.tier = fusion.TIER_PLAIN;
+          norm.level = fusion.TIER_PLAIN;
+          normalizedList.push(norm);
+        }
       }
       state.drawsToday = normalizedList;
       state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
@@ -1072,6 +1078,7 @@ function setTab(tab) {
   state.scroll = 0;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetAutoScrollTo = "";
   emit();
   if (nextTab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
     loadCollection();
@@ -1084,12 +1091,15 @@ function openCollectionRole(roleId) {
   state.scroll = 0;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetAutoScrollTo = "";
   var findAndSelect = function () {
     refreshCollectionFusion();
     var cards = (state.collection && state.collection.cards) || [];
     for (var i = 0; i < cards.length; i++) {
       if (cards[i] && cards[i].id === id) {
         selectCard(cards[i]);
+        state.sheetAutoScrollTo = "fusion";
+        emit();
         return true;
       }
     }
@@ -1109,6 +1119,10 @@ function selectCard(card) {
   state.selected = card;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetAutoScrollTo = "";
+  if (card && card.id && !card.isHidden) {
+    refreshCollectionFusion();
+  }
   emit();
 }
 
@@ -1116,6 +1130,7 @@ function closeSelected() {
   state.selected = null;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetAutoScrollTo = "";
   emit();
 }
 

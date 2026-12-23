@@ -183,6 +183,8 @@ function createRenderer(options) {
   }
   function surface(image,s,level) {
     if (!image) return image;
+    // 普卡（显式传入 level < 2）绝不套彩虹膜与金属彩光边框
+    if (typeof level === 'number' && level < 2) return image;
     var lv=level>=3?3:(level>=2?2:1);
     var dpr=Math.max(1,Math.min(1.5,env.size().pixelRatio||1)),res=prepare(dpr);
     if (!res || failed) return image;

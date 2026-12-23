@@ -539,7 +539,9 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   const allDupTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(allDupTexts.some((t) => t === "×2"), "all-duplicate single card shows ×2 badge");
   assert.ok(allDupTexts.some((t) => t === "普卡"), "unsynthesized duplicate stays 普卡 tier");
-  assert.ok(allDupTexts.some((t) => t.includes("集齐 3 张可在图鉴合成彩光")), "duplicate draws show restrained fusion hint");
+  const fusion = require("../game/js/fusion.js");
+  const expectedHint = fusion.fusionHintFor(store.state.fusion, "athena");
+  assert.ok(expectedHint && allDupTexts.some((t) => t === expectedHint.text), "duplicate draws show fusion hint derived from COST_HOLO");
   assert.ok(!allDupTexts.some((t) => t.includes("同角") || t.includes("1/2") || t.includes("1/1")), "no 同角 or redundant page indicator");
 
   // Each card maintains independent task checkmark by date + roleId
