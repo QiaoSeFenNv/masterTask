@@ -286,7 +286,7 @@ function paintTabIcon(c, tabId, cx, cy, active) {
     // 双叠卡图徽记（图鉴）：后卡暖金轻描，前卡黛青实心/描边
     var bw = 8.4, bh = 11.2;
     draw.roundRect(cx - bw / 2 + 2.4, cy - bh / 2 - 1.4, bw, bh, 2);
-    c.strokeStyle = active ? goldCol : "rgba(44,63,69,0.58)";
+    c.strokeStyle = active ? goldCol : "rgba(31,51,58,0.74)";
     c.lineWidth = active ? 1.25 : 1.1;
     if (typeof c.stroke === "function") c.stroke();
     draw.roundRect(cx - bw / 2 - 2.2, cy - bh / 2 + 1.2, bw, bh, 2);
@@ -378,32 +378,55 @@ function renderTabbar(vp, active, opts) {
     draw.fillRect(0, top, W, 1, onDarkStage ? "rgba(14,124,123,0.10)" : (theme.tabbarBorder || "rgba(14,124,123,0.28)"));
   }
 
-  // #88/#102 双页签间中轴分隔线 + 金青菱星 motif（提升辨识度与仪式存在感，保持 Apple 明亮不暗黑）
-  if (rects.length === 2) {
-    draw.fillRect(Math.round(W / 2) - 0.5, top + 16, 1, 24, "rgba(14,124,123,0.18)");
-    paintGoldDiamond(c, W / 2, top + 28, 2.6, theme.ritualGold || "#c59436");
+  // #113 白底栏外层 premium 悬浮托盘（与 #107/#110 浅 surface 语言一致：暖瓷渐变 + 柔和双层影 + 内高光 + 细金边，明亮不暗黑，不挡内容、不改 tabbarRects 命中区）
+  var trayX = 12;
+  var trayY = top + 4;
+  var trayW = W - 24;
+  var trayH = 50;
+  var trayR = 16;
+  if (typeof draw.paintLightSurface === "function") {
+    draw.paintLightSurface(trayX, trayY, trayW, trayH, trayR, {
+      colors: [theme.surfaceTop || "#fffdf7", theme.surfaceMid || "#f6faf9", theme.surfaceBot || "#ebf4f2"],
+      angle: 162,
+      borderColor: theme.ritualGoldBorder || theme.surfaceBorder || "rgba(197,148,54,0.44)",
+      borderWidth: 1.1,
+      innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.92)",
+      shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
+      shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+      shadow: true,
+    });
+  } else {
+    fill({ x: trayX, y: trayY + 1.4, w: trayW, h: trayH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.055)", trayR);
+    gradientFill({ x: trayX, y: trayY, w: trayW, h: trayH }, [theme.surfaceTop || "#fffdf7", theme.surfaceMid || "#f6faf9", theme.surfaceBot || "#ebf4f2"], 162, trayR);
+    stroke({ x: trayX + 0.5, y: trayY + 0.5, w: trayW - 1, h: trayH - 1 }, theme.ritualGoldBorder || "rgba(197,148,54,0.44)", trayR - 0.5, 1.1);
   }
-  paintGoldDiamond(c, 14, top + 28, 1.9, "rgba(197,148,54,0.58)");
-  paintGoldDiamond(c, W - 14, top + 28, 1.9, "rgba(197,148,54,0.58)");
+
+  // #88/#102/#113 托盘内中轴分隔线 + 金青菱星 motif（提升辨识度与仪式存在感，保持 Apple 明亮不暗黑）
+  if (rects.length === 2) {
+    draw.fillRect(Math.round(W / 2) - 0.5, trayY + 12, 1, 26, "rgba(14,124,123,0.18)");
+    paintGoldDiamond(c, W / 2, trayY + 25, 2.6, theme.ritualGold || "#c59436");
+  }
+  paintGoldDiamond(c, trayX + 9, trayY + 25, 1.9, "rgba(197,148,54,0.62)");
+  paintGoldDiamond(c, trayX + trayW - 9, trayY + 25, 1.9, "rgba(197,148,54,0.62)");
 
   rects.forEach(function (r) {
     var on = r.id === active;
     var cx = r.x + r.w / 2;
     if (on) {
-      var pillW = 114, pillH = 42;
+      var pillW = 128, pillH = 40;
       var pillX = cx - pillW / 2;
-      var pillY = top + 7;
-      // #107 激活胶囊柔和悬浮层次 + 内瓷高光 + 细金边（零 shadowBlur）
-      fill({ x: pillX, y: pillY + 1.4, w: pillW, h: pillH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.055)", pillH / 2);
+      var pillY = top + 9;
+      // #107/#113 激活胶囊柔和悬浮层次 + 内瓷高光 + 细金边（零 shadowBlur）
+      fill({ x: pillX, y: pillY + 1.4, w: pillW, h: pillH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.06)", pillH / 2);
       gradientFill(
         { x: pillX, y: pillY, w: pillW, h: pillH },
-        ["rgba(255,253,247,0.88)", "rgba(14,124,123,0.15)", "rgba(197,148,54,0.16)"],
+        ["rgba(255,254,249,0.94)", "rgba(14,124,123,0.14)", "rgba(197,148,54,0.16)"],
         135,
         pillH / 2
       );
       stroke(
         { x: pillX + 1.5, y: pillY + 1.5, w: pillW - 3, h: pillH - 3 },
-        theme.surfaceInnerGlow || "rgba(255,254,248,0.82)",
+        theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
         pillH / 2 - 1.5,
         0.9
       );
@@ -414,19 +437,19 @@ function renderTabbar(vp, active, opts) {
         1.25
       );
     }
-    paintTabIcon(c, r.id, cx, top + 20.5, on);
+    paintTabIcon(c, r.id, cx, top + 21, on);
     draw.text(r.label, cx, top + 43, {
       size: 12.5,
-      color: on ? (theme.tabActiveText || "#085453") : (theme.tabInactiveText || "#2c3f45"),
+      color: on ? (theme.tabActiveText || "#085453") : (theme.tabInactiveText || "#1f333a"),
       align: "center",
       weight: on ? "700" : "600",
     });
     if (on) {
       gradientFill(
-        { x: cx - 16, y: top + 51.5, w: 32, h: 3 },
+        { x: cx - 16, y: top + 50.5, w: 32, h: 2.8 },
         [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b"],
         0,
-        1.5
+        1.4
       );
     }
   });
@@ -658,8 +681,8 @@ function paintCollectionNextButton(c, x, y, w, h, label, variant, pressed, clipT
     isPrimary ? 1.15 : 1
   );
   draw.text(label, x + w / 2, py + h / 2 + 4.3, {
-    size: isPrimary ? 12.5 : (onGoldPanel ? 12.5 : 12),
-    weight: isPrimary || onGoldPanel ? "600" : "500",
+    size: 12.5,
+    weight: "600",
     color: isPrimary
       ? (theme.primaryText || "#ffffff")
       : (isGhost ? (onGoldPanel ? (theme.ritualGoldInk || "#4a2d02") : (theme.ghostText || theme.muted)) : theme.body),
@@ -825,8 +848,8 @@ function renderCollection(vp, state) {
     color: allCollected ? (theme.ritualGoldDeep || theme.ritualGold || theme.text) : theme.text,
   });
   draw.text(colScrollable ? "向上滑浏览，点开看详情" : "点开角色看卡背与合成", W - PAD, top + 16, {
-    size: 12,
-    weight: "500",
+    size: 12.5,
+    weight: "600",
     color: theme.muted,
     align: "right",
   });
@@ -2004,12 +2027,13 @@ function paintStoryBlocks(c, storyLayout, originY, bodyTop, bodyBottom, onDark) 
       });
       if (b.subtitle) {
         draw.text(b.subtitle, x, topY + 44, {
-          size: 11.5,
+          size: 12,
+          weight: "500",
           color: subCol,
         });
       }
       draw.text(b.statusText, x, topY + 62, {
-        size: 11.5,
+        size: 12,
         weight: "600",
         color: b.allUnlocked ? accentCol : subCol,
       });
@@ -2046,9 +2070,9 @@ function paintStoryBlocks(c, storyLayout, originY, bodyTop, bodyBottom, onDark) 
         color: dark ? "#d8e9e7" : theme.muted,
       });
       draw.text("未解锁", x + maxW - 12, topY + 24.5, {
-        size: 11,
-        weight: "500",
-        color: dark ? "#a8c4c2" : theme.faint,
+        size: 11.5,
+        weight: "600",
+        color: dark ? "#c6dfdd" : theme.faint,
         align: "right",
       });
     }
@@ -2166,15 +2190,15 @@ function paintTierSelector(rects, fInfo, opts) {
     var labelColor = dark
       ? (active
         ? (base.tier >= 3 ? "#ffe69e" : "#ffffff")
-        : (unlocked ? "#eef6f5" : "#adc4c6"))
+        : (unlocked ? "#eef6f5" : "#c4dada"))
       : (active
         ? theme.text
-        : (unlocked ? theme.body : (theme.disabledText || "#3f4d52")));
+        : (unlocked ? theme.body : (theme.disabledText || "#2e3e44")));
     var subText = active ? "展示中" : (unlocked ? "可切换" : "合成解锁");
     var subColor = dark
       ? (active
         ? (base.tier >= 3 ? "#fff2c4" : (base.tier === 2 ? "#9cf0ea" : "#f5d88a"))
-        : (unlocked ? "#c6dfdd" : "#9db8ba"))
+        : (unlocked ? "#d2e8e6" : "#b8d1d3"))
       : (active
         ? (base.tier >= 3 ? (theme.ritualGoldInk || "#4a2d02") : theme.gold)
         : (unlocked ? theme.muted : (theme.disabledText || "#3f4d52")));
@@ -2203,7 +2227,7 @@ function paintTierSelector(rects, fInfo, opts) {
     }
     if (subY >= clipTop && subY <= clipBottom - 2) {
       draw.text(subText, r.x + r.w / 2, subY, {
-        size: active && base.tier >= 3 ? 11 : 10.5,
+        size: 11,
         weight: active ? "600" : "500",
         color: subColor,
         align: "center",
@@ -2255,8 +2279,8 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     var hasEffectTop = fInfo.counts.effect >= 1;
     var noteLabel = hasEffectTop ? "" : "特效卡只能合成获得";
     draw.text(noteLabel, x + w - 12, titleY - 0.5, {
-      size: 11,
-      weight: hasEffectTop ? "600" : "500",
+      size: 11.5,
+      weight: "600",
       color: dark
         ? (hasEffectTop ? (theme.stageKickerText || "#f5d88a") : (theme.stageMutedText || "#cde2e0"))
         : (hasEffectTop ? (theme.ritualGoldDeep || theme.ritualGold || theme.gold) : theme.muted),
@@ -2353,7 +2377,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     var pathYFocus = panelY + 97;
     if (pathYFocus >= bodyTop - 10 && pathYFocus <= bodyBottom - 2) {
       draw.text(recipeCopy, x + w / 2, pathYFocus, {
-        size: 11.5,
+        size: 12,
         weight: "500",
         color: dark ? (theme.stageMutedText || "#cde2e0") : theme.body,
         align: "center",
@@ -2378,7 +2402,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     var pathY = panelY + 60;
     if (pathY >= bodyTop - 10 && pathY <= bodyBottom - 2) {
       draw.text(recipeCopy, x + w / 2, pathY, {
-        size: 11.5,
+        size: 12,
         weight: "500",
         color: dark ? (theme.stageMutedText || "#cde2e0") : theme.body,
         align: "center",
@@ -2488,12 +2512,13 @@ function formatEncounter(sel) {
   return "当过 0 天";
 }
 
-function measureSheetIntro(text, maxW, expanded) {
+function measureSheetIntro(text, maxW, expanded, maxCollapsedLines) {
   var cleaned = cleanTrailingPeriod(text);
   if (!cleaned) return null;
   var allLines = wrapStoryText(cleaned, maxW, 12.5, "400", false);
   if (!allLines.length) return null;
-  var needsExpand = allLines.length > 2;
+  var limit = Math.max(1, Math.floor(Number(maxCollapsedLines) || 2));
+  var needsExpand = allLines.length > limit;
   if (!needsExpand || expanded) {
     return {
       lines: allLines,
@@ -2502,16 +2527,17 @@ function measureSheetIntro(text, maxW, expanded) {
       needsExpand: needsExpand,
     };
   }
-  var preview = allLines.slice(0, 2);
+  var preview = allLines.slice(0, limit);
   var c = draw.getCtx();
   c.save();
   try {
     c.font = draw.font(12.5, "400", false);
-    var lastChars = Array.from(preview[1]);
+    var lastIdx = preview.length - 1;
+    var lastChars = Array.from(preview[lastIdx]);
     while (lastChars.length && c.measureText(lastChars.join("") + "…").width > maxW) {
       lastChars.pop();
     }
-    preview[1] = lastChars.join("") + "…";
+    preview[lastIdx] = lastChars.join("") + "…";
   } finally {
     c.restore();
   }
@@ -2539,11 +2565,17 @@ function sheetMetricsFor(vp, state) {
   var tierSelectorRects = null;
   var fusionY = 0;
   var fusionH = 0;
+  var videoHintY = 0;
   var infoTop = 0;
+  var encounterY = 0;
   var introStart = 0;
-  var introLineH = 15;
   var introExpanded = Boolean(state && state.sheetIntroExpanded);
+  var introLineH = introExpanded ? 19 : 17;
   var introLayout = null;
+  var introTextBottom = 0;
+  var actionRowTop = 0;
+  var actionRowH = introExpanded ? 24 : 18;
+  var actionRowBottom = 0;
   var hasStoryJump = Boolean(unlock && unlock.allUnlocked);
   if (fInfo) {
     fusionH = 132;
@@ -2553,16 +2585,30 @@ function sheetMetricsFor(vp, state) {
       tierSelectorY = baseCardBottom + 24;
       tierSelectorH = 38;
       tierSelectorRects = layout.tierSelectorRects(PAD, tierSelectorY, W - PAD * 2, tierSelectorH);
+      var tierSelectorBottom = tierSelectorY + tierSelectorH;
       var canVid = roleVideo.canPlay(sel);
-      infoTop = tierSelectorY + tierSelectorH + (canVid ? 24 : 11);
-      introStart = infoTop + 28;
-      introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded) : null;
+      if (canVid) {
+        videoHintY = tierSelectorBottom + 12;
+        infoTop = tierSelectorBottom + 26;
+      } else {
+        infoTop = tierSelectorBottom + 13;
+      }
+      encounterY = infoTop + 14;
+      introStart = encounterY + 16;
+      // #112 折叠态按首屏净空自动选 1 或 2 行，确保「展开全文 ▾」在 scroll=0 严格落在 bodyBottom 内不被裁切；
+      // 展开态采用舒展 19px 行高并将「收起 ▴」药丸与下方合成面板严格隔开零重叠。
+      var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
+      introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded, collapsedLimit) : null;
       var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
       var introLinesCount = introLayout ? introLayout.lines.length : 0;
-      var introHeight = introLinesCount
-        ? (introLinesCount * introLineH + (showActionRow ? 24 : 6))
-        : (hasStoryJump ? 20 : 6);
-      fusionY = introStart + introHeight + 8;
+      introTextBottom = introLinesCount
+        ? (introStart + (introLinesCount - 1) * introLineH + 4)
+        : (encounterY + 4);
+      actionRowTop = introLinesCount
+        ? (introTextBottom + (introExpanded ? 8 : 3))
+        : (encounterY + 6);
+      actionRowBottom = showActionRow ? (actionRowTop + actionRowH) : introTextBottom;
+      fusionY = actionRowBottom + 14;
     }
   }
   var storyStartY = bodyBottom + 14;
@@ -2578,18 +2624,25 @@ function sheetMetricsFor(vp, state) {
   }
   var maxScroll = Math.max(0, Math.ceil(contentBottomY - bodyBottom));
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
+  var didIntroAutoScroll = false;
   if (state && state.sheetAutoScrollTo === "fusion" && fInfo) {
     rawScroll = maxScroll > 0 ? Math.max(1, Math.ceil(fusionY + fusionH + 12 - bodyBottom)) : 0;
     state.sheetAutoScrollTo = "";
     if (!fInfo.isLocked) state.sheetFocus = "fusion";
   } else if (state && state.sheetAutoScrollTo === "intro" && introLayout && maxScroll > 0) {
-    var introActionBottom = introStart + introLayout.lines.length * introLineH + 18;
-    if (introActionBottom > bodyBottom + rawScroll) {
-      rawScroll = Math.max(rawScroll, Math.ceil(introActionBottom - bodyBottom));
+    var introScrollBottom = actionRowBottom + 12;
+    if (introScrollBottom > bodyBottom + rawScroll) {
+      var desired = Math.ceil(introScrollBottom - bodyBottom);
+      var maxStartScroll = Math.max(0, Math.floor(introStart - 16 - bodyTop));
+      rawScroll = Math.max(rawScroll, Math.min(desired, maxStartScroll));
+      didIntroAutoScroll = true;
     }
     state.sheetAutoScrollTo = "";
   }
   var sheetScroll = Math.max(0, Math.min(rawScroll, maxScroll));
+  if (didIntroAutoScroll && state && typeof state === "object") {
+    state.sheetScrollAfterExpand = sheetScroll;
+  }
   if (state && typeof state === "object") {
     state.sheetScrollMax = maxScroll;
     if (state.sheetScroll !== sheetScroll) {
@@ -2636,10 +2689,16 @@ function sheetMetricsFor(vp, state) {
     tierSelectorY: tierSelectorY,
     tierSelectorH: tierSelectorH,
     tierSelectorRects: tierSelectorRects,
+    videoHintY: videoHintY,
     infoTop: infoTop,
+    encounterY: encounterY,
     introStart: introStart,
     introLineH: introLineH,
     introLayout: introLayout,
+    introTextBottom: introTextBottom,
+    actionRowTop: actionRowTop,
+    actionRowH: actionRowH,
+    actionRowBottom: actionRowBottom,
     introExpanded: introExpanded,
     hasStoryJump: hasStoryJump,
     fusionY: fusionY,
@@ -2853,7 +2912,8 @@ function paintSheetBackdrop(vp, state, metrics) {
     var cardBottom = cardY + baseCard.h;
     var isLocked = Boolean(sel.owned === false);
 
-    if (cardBottom < bodyBottom + 240 && cardBottom > bodyTop - 220) {
+    var upperBlockBottom = (m.fusionY ? m.fusionY : (baseCard.y + baseCard.h + 120)) - scrollY;
+    if (cardBottom < bodyBottom + 240 && upperBlockBottom > bodyTop - 40) {
       if (isLocked) {
         var lHintY = cardBottom + 18;
         if (lHintY >= bodyTop - 16 && lHintY <= bodyBottom - 2) {
@@ -2889,11 +2949,12 @@ function paintSheetBackdrop(vp, state, metrics) {
         }
         var selectorBottom = (m.tierSelectorY + m.tierSelectorH) - scrollY;
         var infoTop = (m.infoTop || (selectorBottom + 14 + scrollY)) - scrollY;
+        var encounterDrawY = (m.encounterY || (m.infoTop + 15)) - scrollY;
         if (canVideo) {
-          var vY = selectorBottom + 12;
+          var vY = (m.videoHintY || (m.tierSelectorY + m.tierSelectorH + 13)) - scrollY;
           if (vY >= bodyTop - 16 && vY <= bodyBottom - 2) {
             draw.text(roleLines.videoHintOf(sel), W / 2, vY, {
-              size: 11, weight: "600", color: sheetKickerText, align: "center",
+              size: 11.5, weight: "600", color: sheetKickerText, align: "center",
             });
           }
         }
@@ -2902,32 +2963,35 @@ function paintSheetBackdrop(vp, state, metrics) {
             size: 12.5, weight: "500", color: sheetBodyText, align: "center",
           });
         }
-        if (infoTop + 14 >= bodyTop - 16 && infoTop + 14 <= bodyBottom - 2) {
+        if (encounterDrawY >= bodyTop - 16 && encounterDrawY <= bodyBottom - 2) {
           var encounterCopy = formatEncounter(sel);
-          draw.text(encounterCopy, W / 2, infoTop + 14, {
-            size: fitSingleLineSize(encounterCopy, W - PAD * 2, 11.5, 10, "500", false),
+          draw.text(encounterCopy, W / 2, encounterDrawY, {
+            size: fitSingleLineSize(encounterCopy, W - PAD * 2, 12, 10.5, "500", false),
             weight: "500",
             color: sheetMutedText,
             align: "center",
           });
         }
-        var introStartY = (m.introStart || (infoTop + 32 + scrollY)) - scrollY;
-        var introLineH = m.introLineH || 17;
+        var introStartY = (m.introStart || (m.encounterY + 17)) - scrollY;
+        var introLineH = m.introLineH || 19;
         var introLines = (m.introLayout && m.introLayout.lines) || [];
         for (var ili = 0; ili < introLines.length; ili++) {
           var lineY = introStartY + ili * introLineH;
-          if (lineY >= bodyTop - introLineH && lineY <= bodyBottom - 2) {
+          if (lineY >= bodyTop + 8 && lineY <= bodyBottom - 2) {
             draw.text(introLines[ili], PAD, lineY, {
               size: 12.5, color: sheetBodyText,
             });
           }
         }
         var needsExpand = Boolean(m.introLayout && m.introLayout.needsExpand);
-        var actionY = introStartY + introLines.length * introLineH;
+        var introBotY = (m.introTextBottom || (introStartY + scrollY + Math.max(0, introLines.length - 1) * introLineH + 4)) - scrollY;
+        var actTopY = (m.actionRowTop || (m.introTextBottom + (m.introExpanded ? 8 : 3))) - scrollY;
+        var actBotY = (m.actionRowBottom || (actTopY + scrollY + (m.actionRowH || 22))) - scrollY;
+        var actionTextY = m.introExpanded ? (actTopY + 15.5) : (actTopY + 12);
         if (needsExpand && introLines.length) {
-          // 点击简介正文区域本身也可展开/收起全文，避免用户点省略号无响应
-          var textTop = Math.max(bodyTop, introStartY - 13);
-          var textBot = Math.min(bodyBottom, introStartY + (introLines.length - 1) * introLineH + 4);
+          // 点击简介正文区域本身也可展开/收起全文，且命中区严格收在文本底线内不与下方操作行重叠
+          var textTop = Math.max(bodyTop, introStartY - 12);
+          var textBot = Math.min(bodyBottom, introBotY);
           if (textBot > textTop) {
             zones.push({
               id: "sheet-intro-toggle",
@@ -2936,24 +3000,24 @@ function paintSheetBackdrop(vp, state, metrics) {
             });
           }
         }
-        if ((needsExpand || m.hasStoryJump) && actionY >= bodyTop - 14 && actionY <= bodyBottom + 4) {
-          var actHitTop = Math.max(bodyTop, actionY - 15);
-          var actHitBot = Math.min(bodyBottom, actionY + 8);
+        if ((needsExpand || m.hasStoryJump) && actTopY < bodyBottom - 2 && actBotY > bodyTop + 2) {
+          var actHitTop = Math.max(bodyTop, actTopY);
+          var actHitBot = Math.min(bodyBottom, actBotY);
           if (needsExpand) {
             var toggleLabel = m.introExpanded ? "收起 ▴" : "展开全文 ▾";
             if (m.introExpanded) {
               var pillW = 68;
               var pillH = 22;
-              var pillY = actionY - 14;
-              if (pillY + pillH >= bodyTop && pillY <= bodyBottom) {
-                fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, "rgba(245,216,138,0.16)", 11);
-                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(245,216,138,0.52)", 11, 0.9);
+              var pillY = actTopY + 1;
+              if (pillY + pillH >= bodyTop + 2 && pillY <= bodyBottom - 2) {
+                fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, "rgba(245,216,138,0.18)", 11);
+                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(245,216,138,0.58)", 11, 0.95);
                 draw.text(toggleLabel, PAD + pillW / 2, pillY + 14.5, {
                   size: 11.5, weight: "600", color: sheetGoldText, align: "center",
                 });
               }
-            } else {
-              draw.text(toggleLabel, PAD, actionY, {
+            } else if (actionTextY >= bodyTop + 8 && actionTextY <= bodyBottom - 2) {
+              draw.text(toggleLabel, PAD, actionTextY, {
                 size: 11.5, weight: "600", color: sheetKickerText,
               });
             }
@@ -2967,9 +3031,11 @@ function paintSheetBackdrop(vp, state, metrics) {
           }
           if (m.hasStoryJump) {
             var jumpLabel = "阅读完整故事 · " + m.unlock.totalCount + "章 ↓";
-            draw.text(jumpLabel, W - PAD, actionY, {
-              size: 11.5, weight: "600", color: sheetKickerText, align: "right",
-            });
+            if (actionTextY >= bodyTop + 8 && actionTextY <= bodyBottom - 2) {
+              draw.text(jumpLabel, W - PAD, actionTextY, {
+                size: 11.5, weight: "600", color: sheetKickerText, align: "right",
+              });
+            }
             if (actHitBot > actHitTop) {
               var jumpW = 168;
               zones.push({
@@ -3630,10 +3696,10 @@ function renderSharePreview(vp, state) {
     zhSize = compactSheet ? 18.5 : (hasMottoAndTask ? 19.5 : 20.5);
     zhLineH = compactSheet ? 21.5 : (hasMottoAndTask ? 23 : 25);
     zhLines = wrapPreview(zhText, textMaxW, zhSize, "700", true).slice(0, 2);
-    enSize = 9.5;
-    enLineH = 12;
-    enLines = enText ? wrapPreview(enText, textMaxW, enSize, "400", true).slice(0, 2) : [];
-    enGap = enLines.length ? 2 : 0;
+    enSize = compactSheet ? 10.5 : 11;
+    enLineH = compactSheet ? 13.5 : 14.5;
+    enLines = enText ? wrapPreview(enText, textMaxW, enSize, "500", true).slice(0, 2) : [];
+    enGap = enLines.length ? 3 : 0;
     var peTaskStr = String(content.taskText || "").trim();
     peTaskSize = compactSheet ? 14.5 : 15;
     peTaskLines = peTaskStr ? wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false) : [];
@@ -3722,9 +3788,9 @@ function renderSharePreview(vp, state) {
     }
     var afterPreviewMottoY = startY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enY = afterPreviewMottoY + enGap + 11;
+      var enY = afterPreviewMottoY + enGap + enSize;
       for (var ei = 0; ei < enLines.length; ei++) {
-        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "400", serif: true, color: "rgba(74, 63, 44, 0.52)", align: "center" });
+        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "500", serif: true, color: "rgba(52, 46, 36, 0.74)", align: "center" });
       }
       afterPreviewMottoY = enY + (enLines.length - 1) * enLineH;
     }
@@ -3747,7 +3813,7 @@ function renderSharePreview(vp, state) {
       var tpX = (W - tpW) / 2, tpY = tpBoxY + 4;
       fill({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.14)", tpH / 2);
       stroke({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.36)", tpH / 2, 0.9);
-      draw.text("今日任务", W / 2, tpY + 13, { size: 11, weight: "700", color: "#095e5d", align: "center" });
+      draw.text("今日任务", W / 2, tpY + 13, { size: 11.5, weight: "700", color: "#074e4d", align: "center" });
       var peTaskY = tpY + tpH + 15.5;
       for (var pti = 0; pti < peTaskLines.length; pti++) {
         draw.text(peTaskLines[pti], W / 2, peTaskY + pti * peTaskLineH, { size: peTaskSize, weight: "600", color: "#10191c", align: "center" });

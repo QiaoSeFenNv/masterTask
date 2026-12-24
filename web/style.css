@@ -1,4 +1,4 @@
-:root { color-scheme: light; --paper: #182226; --muted: #5f6e73; --line: rgba(14, 124, 123, 0.18); --teal: #0e7c7b; --gold: #c59436; --gold-deep: #7a520c; }
+:root { color-scheme: light; --paper: #182226; --muted: #38494f; --line: rgba(14, 124, 123, 0.20); --teal: #0e7c7b; --gold: #c59436; --gold-deep: #5c3a04; }
 * { box-sizing: border-box; }
 html { background: #e8f1ef; }
 body {
@@ -37,7 +37,7 @@ body {
 .brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 h1 { font-family: STSong, SimSun, serif; font-size: 21px; font-weight: 600; letter-spacing: 1px; margin: 0; color: var(--paper); }
 .brand span {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--gold-deep);
   letter-spacing: 0.9px;
   font-weight: 600;
@@ -83,7 +83,7 @@ button:focus-visible, textarea:focus-visible, canvas:focus-visible { outline: 2p
     0 24px 56px rgba(14, 62, 64, 0.14),
     0 6px 18px rgba(14, 62, 64, 0.07),
     0 1px 0 rgba(255, 255, 255, 0.96) inset,
-    0 -1px 0 rgba(197, 148, 54, 0.28) inset;
+    0 -1.5px 0 rgba(197, 148, 54, 0.36) inset;
 }
 .phone-frame::after {
   content: '';

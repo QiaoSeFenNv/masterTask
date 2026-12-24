@@ -129,57 +129,198 @@ function previous(date) {
   return new Date(Date.parse(date + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 }
 
-/** 将旧版 v1 profile（draws[date] 为单条对象）平滑迁移为多抽数组结构，不丢失已有记录。 */
-function migrateProfile(raw) {
-  if (!raw || typeof raw !== 'object' || (raw.version !== 1 && raw.version !== 2) ||
-      typeof raw.visitor !== 'string' || !raw.draws || typeof raw.draws !== 'object' ||
-      !raw.rounds || typeof raw.rounds !== 'object') {
-    return {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}};
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function finiteIntOr(v, fallback) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.floor(n) : fallback;
+}
+
+function firstDefinedField(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (const k of keys) {
+    if (obj[k] !== undefined) return obj[k];
+  }
+  return undefined;
+}
+
+/**
+ * #111 从旧档案里的 quota 对象推算真实已领广告次数与已用次数底线：
+ * - 兼容字符串数字、snake_case（ad_grants / ad_max / draws_used）、别名（adUsed / adRemaining / videoGrants）；
+ * - 严禁旧字段 exhausted:false / adExhausted:false / canWatchAd:true 压过真实 draws/adGrants/used/remaining 推算；
+ * - 合法未耗尽态（如圣诞 remaining=0, adGrants=1, used=3, holiday=1）严格保留可继续领广告。
+ */
+function reconcileLegacyQuotaEntry(date, qObj, adGrants, usedFloor) {
+  if (!date || !DATE_KEY_RE.test(date) || !qObj || typeof qObj !== 'object') return;
+  const qBase = Math.max(0, finiteIntOr(firstDefinedField(qObj, ['base', 'baseQuota', 'base_quota']), BASE_QUOTA));
+  const qCap = Math.max(0, finiteIntOr(firstDefinedField(qObj, ['cap', 'dailyCap', 'daily_cap']), BASE_AD_CAP));
+  const qAdMax = Math.max(0, finiteIntOr(firstDefinedField(qObj, ['adMax', 'ad_max', 'videoMax', 'video_max', 'maxAds', 'max_ads']), AD_MAX));
+  const rawHol = firstDefinedField(qObj, ['holiday', 'holidayBonus', 'holiday_bonus']);
+  const qHoliday = rawHol !== undefined && rawHol !== null && rawHol !== ''
+    ? Math.max(0, finiteIntOr(rawHol, 0))
+    : (isHoliday(date) ? 1 : 0);
+  const qExplicit = Math.max(0, finiteIntOr(firstDefinedField(qObj, [
+    'adGrants', 'ad_grants', 'adUsed', 'ad_used', 'adsUsed', 'ads_used',
+    'adCount', 'ad_count', 'videoGrants', 'video_grants', 'videoUsed', 'video_used',
+    'adGranted', 'ad_granted',
+  ]), 0));
+  const rawAdRem = firstDefinedField(qObj, ['adRemaining', 'ad_remaining', 'videoRemaining', 'video_remaining']);
+  const qFromAdRem = rawAdRem !== undefined && rawAdRem !== null && rawAdRem !== '' && Number.isFinite(Number(rawAdRem))
+    ? Math.max(0, qAdMax - Math.max(0, Math.floor(Number(rawAdRem))))
+    : 0;
+  const rawUsed = firstDefinedField(qObj, ['used', 'drawsUsed', 'draws_used', 'drawnCount', 'drawn_count']);
+  const hasUsed = rawUsed !== undefined && rawUsed !== null && rawUsed !== '' && Number.isFinite(Number(rawUsed));
+  const qUsed = hasUsed ? Math.max(0, Math.floor(Number(rawUsed))) : 0;
+  const rawRem = firstDefinedField(qObj, ['remaining', 'left', 'drawsLeft', 'draws_left']);
+  const hasRem = rawRem !== undefined && rawRem !== null && rawRem !== '' && Number.isFinite(Number(rawRem));
+  const qRem = hasRem ? Math.max(0, Math.floor(Number(rawRem))) : 0;
+
+  let inferred = 0;
+  if (hasUsed || hasRem) {
+    const nonHolidayGranted = Math.max(0, qUsed + qRem - qHoliday);
+    inferred = Math.max(0, nonHolidayGranted - qBase);
+  }
+  let grants = Math.max(qExplicit, qFromAdRem, inferred);
+  const reachedTotalCap = hasUsed && qUsed >= qCap + qHoliday && (!hasRem || qRem <= 0);
+  const explicitExhausted = (
+    qObj.exhausted === true ||
+    qObj.adExhausted === true ||
+    qObj.ad_exhausted === true ||
+    qObj.videoExhausted === true ||
+    qObj.video_exhausted === true ||
+    qObj.canWatchAd === false ||
+    qObj.can_watch_ad === false
+  );
+  if (reachedTotalCap || explicitExhausted) {
+    grants = Math.max(grants, qAdMax, Math.max(0, qCap - qBase));
+  }
+  const clamped = Math.max(0, Math.min(AD_MAX, grants));
+  if (clamped > (adGrants[date] || 0)) adGrants[date] = clamped;
+  if (hasUsed && qUsed > (usedFloor[date] || 0)) {
+    usedFloor[date] = Math.min(BASE_AD_CAP + (isHoliday(date) ? 1 : 0), qUsed);
+  }
+}
+
+/** 将旧版 v1/v2 profile（含缺 rounds、嵌在 profile 里的旧 quota/exhausted:false、字段名变体、字符串数字）平滑迁移并对账，不丢失已有记录。 */
+function migrateProfile(raw, fallbackDate) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}, usedFloor: {}};
+  }
+  const hasKnownShape = Boolean(
+    (raw.draws && typeof raw.draws === 'object') ||
+    (raw.adGrants && typeof raw.adGrants === 'object') ||
+    (raw.ad_grants && typeof raw.ad_grants === 'object') ||
+    (raw.quota && typeof raw.quota === 'object') ||
+    (raw.quotas && typeof raw.quotas === 'object') ||
+    (raw.rounds && typeof raw.rounds === 'object')
+  );
+  const ver = raw.version !== undefined && raw.version !== null ? Number(raw.version) : 2;
+  if (!hasKnownShape || (ver !== 1 && ver !== 2)) {
+    return {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}, usedFloor: {}};
   }
   const draws = {};
-  for (const [date, value] of Object.entries(raw.draws)) {
-    if (!value) continue;
-    const list = Array.isArray(value) ? value : [value];
-    const normalized = [];
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i];
-      if (!item || typeof item !== 'object' || !item.role || !item.role.id) continue;
-      normalized.push({
-        ...item,
-        date: item.date || date,
-        seq: typeof item.seq === 'number' && item.seq > 0 ? item.seq : normalized.length + 1,
-        source: item.source === 'ad' || item.source === 'holiday' ? item.source : 'base',
-        tasks: Array.isArray(item.tasks) ? item.tasks : [],
-        checkins: Array.isArray(item.checkins) ? item.checkins : [],
-      });
+  const rawDrawStats = {};
+  if (raw.draws && typeof raw.draws === 'object' && !Array.isArray(raw.draws)) {
+    for (const [date, value] of Object.entries(raw.draws)) {
+      if (!value) continue;
+      const list = Array.isArray(value) ? value : [value];
+      let rawAdCount = 0;
+      let rawCount = 0;
+      const normalized = [];
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        if (!item || typeof item !== 'object') continue;
+        rawCount++;
+        if (item.source === 'ad') rawAdCount++;
+        if (!item.role || !item.role.id) continue;
+        normalized.push({
+          ...item,
+          date: item.date || date,
+          seq: typeof item.seq === 'number' && item.seq > 0 ? item.seq : normalized.length + 1,
+          source: item.source === 'ad' || item.source === 'holiday' ? item.source : 'base',
+          tasks: Array.isArray(item.tasks) ? item.tasks : [],
+          checkins: Array.isArray(item.checkins) ? item.checkins : [],
+        });
+      }
+      if (rawCount > 0) rawDrawStats[date] = {rawCount, rawAdCount};
+      if (normalized.length) draws[date] = normalized;
     }
-    if (normalized.length) draws[date] = normalized;
   }
   const adGrants = {};
-  if (raw.adGrants && typeof raw.adGrants === 'object') {
-    for (const [date, count] of Object.entries(raw.adGrants)) {
-      const n = Math.max(0, Math.min(AD_MAX, Math.floor(Number(count) || 0)));
-      if (n > 0) adGrants[date] = n;
+  const usedFloor = {};
+  const grantSources = [
+    raw.adGrants, raw.ad_grants, raw.adUsed, raw.ad_used,
+    raw.videoGrants, raw.video_grants,
+  ];
+  for (const srcMap of grantSources) {
+    if (!srcMap || typeof srcMap !== 'object' || Array.isArray(srcMap)) continue;
+    for (const [date, count] of Object.entries(srcMap)) {
+      if (!DATE_KEY_RE.test(date)) continue;
+      const n = Math.max(0, Math.min(AD_MAX, finiteIntOr(count, 0)));
+      if (n > (adGrants[date] || 0)) adGrants[date] = n;
     }
   }
-  // #106 对账旧版/残缺 profile：若当日抽卡记录已消耗广告次数或超过基础+节假日免费额度，补齐真实 adGrants
-  for (const [date, list] of Object.entries(draws)) {
-    if (!Array.isArray(list) || !list.length) continue;
-    let adSourceCount = 0;
-    for (const item of list) {
-      if (item && item.source === 'ad') adSourceCount++;
+  if (raw.usedFloor && typeof raw.usedFloor === 'object' && !Array.isArray(raw.usedFloor)) {
+    for (const [date, count] of Object.entries(raw.usedFloor)) {
+      if (!DATE_KEY_RE.test(date)) continue;
+      const n = Math.max(0, finiteIntOr(count, 0));
+      if (n > (usedFloor[date] || 0)) usedFloor[date] = n;
     }
+  }
+  // #111 对账嵌在旧 profile 里的 quota / quotas（扁平单日对象或按日期映射表），绝不让旧 exhausted:false 压过真实耗尽状态
+  const drawDates = Object.keys(draws).filter(d => DATE_KEY_RE.test(d)).sort();
+  const defaultQuotaDate = (
+    (typeof raw.date === 'string' && DATE_KEY_RE.test(raw.date) && raw.date) ||
+    (typeof raw.today === 'string' && DATE_KEY_RE.test(raw.today) && raw.today) ||
+    (drawDates.length ? drawDates[drawDates.length - 1] : '') ||
+    (typeof fallbackDate === 'string' && DATE_KEY_RE.test(fallbackDate) ? fallbackDate : '')
+  );
+  for (const qContainer of [raw.quota, raw.quotas]) {
+    if (!qContainer || typeof qContainer !== 'object' || Array.isArray(qContainer)) continue;
+    const keys = Object.keys(qContainer);
+    const dateKeys = keys.filter(k => DATE_KEY_RE.test(k) && qContainer[k] && typeof qContainer[k] === 'object');
+    if (dateKeys.length) {
+      for (const dk of dateKeys) {
+        reconcileLegacyQuotaEntry(dk, qContainer[dk], adGrants, usedFloor);
+      }
+    } else {
+      const qDate = firstDefinedField(qContainer, ['date', 'localDate', 'local_date', 'day']) || defaultQuotaDate;
+      if (typeof qDate === 'string' && DATE_KEY_RE.test(qDate)) {
+        reconcileLegacyQuotaEntry(qDate, qContainer, adGrants, usedFloor);
+      }
+    }
+  }
+  // #106/#111 对账旧版/残缺 profile：若当日抽卡记录已消耗广告次数或超过基础+节假日免费额度，补齐真实 adGrants
+  const allDrawDates = new Set([...Object.keys(draws), ...Object.keys(rawDrawStats)]);
+  for (const date of allDrawDates) {
+    const list = Array.isArray(draws[date]) ? draws[date] : [];
+    const stats = rawDrawStats[date] || {rawCount: list.length, rawAdCount: 0};
+    const drawCount = Math.max(list.length, stats.rawCount);
+    if (!drawCount) continue;
+    let adSourceCount = stats.rawAdCount;
+    for (const item of list) {
+      if (item && item.source === 'ad') adSourceCount = Math.max(adSourceCount, 0);
+    }
+    let normAdCount = 0;
+    for (const item of list) {
+      if (item && item.source === 'ad') normAdCount++;
+    }
+    adSourceCount = Math.max(adSourceCount, normAdCount);
     const freeTotal = BASE_QUOTA + (isHoliday(date) ? 1 : 0);
-    const excessDraws = Math.max(0, list.length - freeTotal);
+    const excessDraws = Math.max(0, drawCount - freeTotal);
     const reconciled = Math.max(adGrants[date] || 0, Math.min(AD_MAX, Math.max(adSourceCount, excessDraws)));
     if (reconciled > 0) adGrants[date] = reconciled;
   }
+  const rounds = raw.rounds && typeof raw.rounds === 'object' && !Array.isArray(raw.rounds) ? {...raw.rounds} : {};
+  const visitor = typeof raw.visitor === 'string' && raw.visitor.trim() ? raw.visitor : randomId();
   return {
     version: 2,
-    visitor: raw.visitor,
+    visitor,
     draws,
-    rounds: {...raw.rounds},
+    rounds,
     adGrants,
+    usedFloor,
   };
 }
 
@@ -191,9 +332,9 @@ export function createPreviewAPI(roles, options = {}) {
   function loadFromStorage() {
     try {
       const stored = storage ? storage.getItem(PROFILE_KEY) : null;
-      profile = migrateProfile(JSON.parse(stored || 'null'));
+      profile = migrateProfile(JSON.parse(stored || 'null'), today());
     } catch (_) {
-      profile = migrateProfile(null);
+      profile = migrateProfile(null, today());
     }
   }
   function save() {
@@ -208,8 +349,13 @@ export function createPreviewAPI(roles, options = {}) {
     try {
       const stored = storage.getItem(PROFILE_KEY);
       if (stored && stored !== lastSerialized) {
-        profile = migrateProfile(JSON.parse(stored));
-        lastSerialized = stored;
+        profile = migrateProfile(JSON.parse(stored), today());
+        const migrated = JSON.stringify(profile);
+        if (migrated !== stored && typeof storage.setItem === 'function') {
+          save();
+        } else {
+          lastSerialized = stored;
+        }
       }
     } catch (_) {}
   }
@@ -257,7 +403,8 @@ export function createPreviewAPI(roles, options = {}) {
   function quotaFor(date) {
     const list = drawsFor(date);
     const grants = profile.adGrants[date] || 0;
-    return computeQuota(date, grants, list.length);
+    const used = Math.max(list.length, (profile.usedFloor && profile.usedFloor[date]) || 0);
+    return computeQuota(date, grants, used);
   }
 
   function offer(date) {
@@ -422,9 +569,11 @@ export function createPreviewAPI(roles, options = {}) {
     if (method === 'POST' && path === '/api/draw/redraw') {
       const hasDraws = drawsFor(date).length > 0;
       const hasGrants = (profile.adGrants[date] || 0) > 0;
-      if (!hasDraws && !hasGrants) throw apiError('NOT_DRAWN_YET', '今天还没有抽卡，直接去抽吧');
+      const hasFloor = ((profile.usedFloor && profile.usedFloor[date]) || 0) > 0;
+      if (!hasDraws && !hasGrants && !hasFloor) throw apiError('NOT_DRAWN_YET', '今天还没有抽卡，直接去抽吧');
       delete profile.draws[date];
       delete profile.adGrants[date];
+      if (profile.usedFloor) delete profile.usedFloor[date];
       profile.rounds[date] = (profile.rounds[date] || 0) + 1;
       save();
       return {date, round: profile.rounds[date]};
@@ -498,7 +647,7 @@ export function createPreviewAPI(roles, options = {}) {
       }
     },
     reset() {
-      profile = {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}};
+      profile = {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}, usedFloor: {}};
       save();
     },
     getToday() {

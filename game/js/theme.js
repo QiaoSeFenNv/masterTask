@@ -16,8 +16,8 @@ var LIGHT = {
   text: "#182226",
   body: "#2c3a3f",
   bodyBright: "#0f171a",
-  muted: "#36464c",
-  faint: "#4f5e64",
+  muted: "#27383e",
+  faint: "#374a50",
 
   gold: "#0e7c7b",
   teal: "#0e7c7b",
@@ -41,7 +41,7 @@ var LIGHT = {
   stageGoldText: "#ffe69e",
   stageKickerText: "#f5d88a",
   stageBodyText: "#f5f3ec",
-  stageMutedText: "#cde2e0",
+  stageMutedText: "#d8ecea",
   stageSubtleBorder: "rgba(238,200,112,0.34)",
   stageMotifGold: "rgba(238,200,112,0.48)",
   stageMotifTeal: "rgba(68,198,194,0.34)",
@@ -57,11 +57,11 @@ var LIGHT = {
   ghostFill: "rgba(255,255,255,0.62)",
   ghostPressed: "rgba(14,124,123,0.12)",
   ghostBorder: "rgba(14,124,123,0.28)",
-  ghostText: "#214246",
+  ghostText: "#16373b",
   disabledFill: "rgba(116,128,132,0.16)",
   disabledBorder: "rgba(48,66,72,0.22)",
-  disabledText: "#3f4d52",
-  disabledNote: "#2c3e44",
+  disabledText: "#2e3e44",
+  disabledNote: "#213339",
   disabledDarkFill: "rgba(18,46,54,0.76)",
   disabledDarkBorder: "rgba(186,206,210,0.44)",
   disabledDarkText: "rgba(220,232,234,0.82)",
@@ -124,7 +124,7 @@ var LIGHT = {
   tabActiveFill: "rgba(14,124,123,0.16)",
   tabActiveBorder: "rgba(197,148,54,0.62)",
   tabActiveText: "#085453",
-  tabInactiveText: "#2c3f45",
+  tabInactiveText: "#1f333a",
 };
 
 /**

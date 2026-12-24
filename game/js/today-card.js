@@ -738,10 +738,10 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
   // 顶行固定单行（勾选框 + 今日小任务 + 状态），正文断行全宽排在下方，整体共用唯一一个 today-task 完整点击区
   var textX = boxX + bs + metrics.boxGap;
   draw.text('今日小任务', textX, y + metrics.padY + 15.5, {
-    size: 12.5, weight: '500', color: done ? '#1e7e34' : theme.muted,
+    size: 12.5, weight: '600', color: done ? '#1e7e34' : theme.muted,
   });
   draw.text(done ? '已完成 ✓' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 15.5, {
-    size: 12, weight: done ? '600' : '500', color: done ? '#1e7e34' : theme.gold, align: 'right',
+    size: 12.5, weight: '600', color: done ? '#1e7e34' : '#096362', align: 'right',
   });
 
   var curY = y + metrics.padY + metrics.headerH;
@@ -1000,10 +1000,13 @@ function render(vp,state,opts) {
   var videoHint=showTodayLine && options.videoHint!==false && !suppressHints && role && role.owned!==false
     ? roleLines.videoHintOf(role) : '';
   var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
-  var quota = showTaskArea && state && state.quota ? state.quota : null;
+  var rawQuota = showTaskArea && state && state.quota ? state.quota : null;
+  var quota = rawQuota && typeof layout.normalizeQuota === 'function'
+    ? layout.normalizeQuota(rawQuota, state && state.drawsToday)
+    : rawQuota;
   var showResume = Boolean(quota && Number(quota.remaining) > 0);
-  var showAd = Boolean(quota && (typeof layout.canWatchAd === 'function'
-    ? layout.canWatchAd(quota, state && state.drawsToday)
+  var showAd = Boolean(rawQuota && (typeof layout.canWatchAd === 'function'
+    ? layout.canWatchAd(rawQuota, state && state.drawsToday)
     : ((Number(quota.adGrants) || 0) < (Number(quota.adMax) || 2) && (Number(quota.base) || 1) + (Number(quota.adGrants) || 0) < (Number(quota.cap) || 3))));
   var adExhausted = Boolean(quota && !showAd);
   var quotaExhausted = Boolean(quota && !showResume && !showAd);

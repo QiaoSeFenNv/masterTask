@@ -151,6 +151,7 @@ var state = {
   sheetScroll: 0,
   sheetScrollMax: 0,
   sheetScrollBeforeExpand: 0,
+  sheetScrollAfterExpand: 0,
   sheetAutoScrollTo: "",
   sheetFocus: "",
   sheetIntroExpanded: false,
@@ -390,6 +391,8 @@ function applyTodayResponse(res, opts) {
     state.sheetScroll = 0;
     state.sheetScrollMax = 0;
     state.sheetScrollBeforeExpand = 0;
+  state.sheetScrollAfterExpand = 0;
+    state.sheetScrollAfterExpand = 0;
     state.sheetAutoScrollTo = "";
     state.sheetFocus = "";
     state.sheetIntroExpanded = false;
@@ -418,7 +421,7 @@ function applyTodayResponse(res, opts) {
   }
   state.fusionCelebration = null;
   syncRoleTimesFromDraws(normalizedList);
-  var canOffer = res.quota ? res.quota.remaining > 0 : !state.draw;
+  var canOffer = state.quota ? state.quota.remaining > 0 : !state.draw;
   var rawOffer = canOffer ? res.offer || [] : [];
   state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
   state.picked = [];
@@ -1429,6 +1432,7 @@ function setTab(tab) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
+  state.sheetScrollAfterExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   state.sheetIntroExpanded = false;
@@ -1448,6 +1452,7 @@ function openCollectionRole(roleId) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
+  state.sheetScrollAfterExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   state.sheetIntroExpanded = false;
@@ -1461,6 +1466,9 @@ function openCollectionRole(roleId) {
         state.sheetScroll = 0;
         state.sheetScrollMax = 0;
         state.sheetScrollBeforeExpand = 0;
+        state.sheetScrollAfterExpand = 0;
+  state.sheetScrollAfterExpand = 0;
+    state.sheetScrollAfterExpand = 0;
         state.sheetIntroExpanded = false;
         state.sheetAutoScrollTo = "fusion";
         state.sheetFocus = "fusion";
@@ -1503,6 +1511,7 @@ function selectCard(card) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
+  state.sheetScrollAfterExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   state.sheetIntroExpanded = false;
@@ -1518,6 +1527,7 @@ function closeSelected() {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
+  state.sheetScrollAfterExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   state.sheetIntroExpanded = false;
@@ -1529,13 +1539,15 @@ function toggleSheetIntro(force) {
   state.sheetFocus = "";
   if (next && !state.sheetIntroExpanded) {
     state.sheetScrollBeforeExpand = typeof state.sheetScroll === "number" ? state.sheetScroll : 0;
+    state.sheetScrollAfterExpand = state.sheetScrollBeforeExpand;
     state.sheetIntroExpanded = true;
     state.sheetAutoScrollTo = "intro";
   } else if (!next && state.sheetIntroExpanded) {
     state.sheetIntroExpanded = false;
     state.sheetAutoScrollTo = "";
     var pre = typeof state.sheetScrollBeforeExpand === "number" ? state.sheetScrollBeforeExpand : 0;
-    if (state.sheetScroll > pre && state.sheetScroll <= pre + 140) {
+    var autoAfter = typeof state.sheetScrollAfterExpand === "number" ? state.sheetScrollAfterExpand : (pre + 140);
+    if (state.sheetScroll > pre && state.sheetScroll <= Math.max(pre + 180, autoAfter + 24)) {
       state.sheetScroll = pre;
     }
   } else {

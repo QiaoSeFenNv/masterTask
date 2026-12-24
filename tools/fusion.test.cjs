@@ -1379,8 +1379,8 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   assert.equal(theme.bg, "#ffffff");
   assert.equal(theme.gold, "#0e7c7b");
   assert.equal(theme.ritualGold, "#c59436");
-  assert.equal(theme.muted, "#36464c");
-  assert.equal(theme.disabledText, "#3f4d52");
+  assert.equal(theme.muted, "#27383e");
+  assert.equal(theme.disabledText, "#2e3e44");
 
   // #14 & #15 Web shell hides duplicate .hint-bar visually and removes internal jargon
   const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
@@ -4674,9 +4674,9 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
   const pePosterEn = pePosterTexts.find((e) => e.text === "For the one who doesn't know.");
   const pePosterBrand = pePosterTexts.find((e) => e.text.includes(shareCard.BRAND_FOOTER));
   assert.ok(pePosterZh && pePosterZh.size >= 40, `#103 poster Psyche Chinese motto primary & large (${pePosterZh && pePosterZh.size}px)`);
-  assert.ok(pePosterEn && pePosterEn.size <= 20 && pePosterEn.size < pePosterZh.size * 0.52,
-    `#103 poster Psyche English weakened in size (${pePosterEn && pePosterEn.size}px vs ${pePosterZh && pePosterZh.size}px)`);
-  assert.ok(pePosterEn && /rgba\([^)]*0\.[45]/.test(pePosterEn.color), `#103 poster Psyche English softened in tone (${pePosterEn && pePosterEn.color})`);
+  assert.ok(pePosterEn && pePosterEn.size >= 20 && pePosterEn.size <= 23 && pePosterEn.size < pePosterZh.size * 0.56,
+    `#103/#114 poster Psyche English weakened yet readable (${pePosterEn && pePosterEn.size}px vs ${pePosterZh && pePosterZh.size}px)`);
+  assert.ok(pePosterEn && /rgba\([^)]*0\.7\d/.test(pePosterEn.color), `#103/#114 poster Psyche English softened yet readable (${pePosterEn && pePosterEn.color})`);
   assert.ok(pePosterBrand && pePosterBrand.size >= 34, `#103 poster brand large (${pePosterBrand && pePosterBrand.size}px)`);
 
   const atPosterCanvas = makeSpyCanvas({ width: 375, height: 590 });
@@ -4697,8 +4697,8 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
       const pvZh = pvTexts.find((e) => e.text === "心有所向，行有所往。");
       const pvEn = pvTexts.find((e) => e.text === "For the one who doesn't know.");
       assert.ok(pvZh && pvZh.size >= 18, `#103 preview Psyche Chinese primary (${pvZh && pvZh.size}px)`);
-      assert.ok(pvEn && pvEn.size <= 10.5 && pvEn.size < pvZh.size * 0.55, `#103 preview Psyche English weakened (${pvEn && pvEn.size}px vs ${pvZh && pvZh.size}px)`);
-      assert.ok(pvEn && /rgba\([^)]*0\.[45]/.test(pvEn.color), `#103 preview Psyche English softer color (${pvEn && pvEn.color})`);
+      assert.ok(pvEn && pvEn.size >= 11 && pvEn.size <= 12 && pvEn.size < pvZh.size * 0.62, `#103/#114 preview Psyche English weakened yet readable (${pvEn && pvEn.size}px vs ${pvZh && pvZh.size}px)`);
+      assert.ok(pvEn && /rgba\([^)]*0\.7\d/.test(pvEn.color), `#103/#114 preview Psyche English softer yet readable color (${pvEn && pvEn.color})`);
     } else {
       const pvAtTask = pvTexts.find((e) => e.text.includes("最近拖着"));
       assert.ok(pvAtTask && pvAtTask.size >= 15.5, `#103 preview Athena task large (${pvAtTask && pvAtTask.size}px)`);
@@ -5021,4 +5021,474 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
   assert.ok(theme.surfaceTop && theme.surfaceMid && theme.surfaceBot && theme.surfaceBorder && theme.surfaceInnerGlow,
     "#110: theme exports unified light surface tokens");
   assert.equal(getShadowBlurWrites(), 0, "#106-#110: zero shadowBlur writes");
+});
+
+
+test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliation across all 4 surfaces, non-overlapping expanded detail intro & fusion, premium outer tabbar tray, readable weakened Psyche English, and light-surface small-text contrast", async () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const draw = require("../game/js/draw.js");
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const animation = require("../game/js/animation.js");
+  const todayCard = require("../game/js/today-card.js");
+  const packview = require("../game/js/packview.js");
+  const shareCard = require("../game/js/share-card.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roles = require("../shared/roles.json").roles;
+  const { createPreviewAPI } = await import("../web/preview-api.js");
+
+  let curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
+  const wxStorage = {};
+  let activeApi = null;
+  const fakeWx = {
+    getStorageSync: (k) => wxStorage[k] || "",
+    setStorageSync: (k, v) => { wxStorage[k] = String(v); },
+    removeStorageSync: (k) => { delete wxStorage[k]; },
+    login: (o) => o.success({ code: "se111-real" }),
+    request: (o) => o.success(activeApi.request(o.method || "GET", o.url, o.data)),
+    getWindowInfo: () => ({
+      windowWidth: curVp.width, windowHeight: curVp.height,
+      screenWidth: curVp.width, screenHeight: curVp.height,
+      pixelRatio: 2,
+      safeArea: { top: curVp.safeTop, bottom: curVp.height - curVp.safeBottom, right: curVp.width },
+    }),
+    getSystemInfoSync: () => fakeWx.getWindowInfo(),
+    createCanvas: () => null,
+    showToast: () => {},
+    vibrateShort: () => {},
+    onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(fakeWx);
+  env.refreshMetrics();
+
+  function makeSpy(vpObj, charW = 8) {
+    const events = [];
+    const stack = [];
+    const ctx = {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, font: this.font }); },
+      restore() { const s = stack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {},
+      beginPath() {}, closePath() {},
+      moveTo(x, y) { events.push({ op: "moveTo", x, y }); },
+      lineTo(x, y) { events.push({ op: "lineTo", x, y }); },
+      quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, rect() {},
+      clip() {},
+      stroke() { events.push({ op: "stroke", strokeStyle: this.strokeStyle, lineWidth: this.lineWidth }); },
+      fill() { events.push({ op: "fill", fillStyle: this.fillStyle, alpha: this.globalAlpha }); },
+      clearRect() {}, drawImage() {},
+      createLinearGradient(x0, y0, x1, y1) {
+        const stops = [];
+        return { kind: "linear", x0, y0, x1, y1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      createRadialGradient(x0, y0, r0, x1, y1, r1) {
+        const stops = [];
+        return { kind: "radial", x0, y0, r0, x1, y1, r1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      measureText(t) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        const px = m ? parseFloat(m[1]) : 12;
+        return { width: String(t).length * (charW === "font" ? px : charW) };
+      },
+      fillRect(x, y, w, h) {
+        events.push({ op: "fillRect", x, y, w, h, fillStyle: this.fillStyle, alpha: this.globalAlpha });
+      },
+      fillText(t, x, y) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        const wm = String(this.font).match(/\b([4-9]00)\b/);
+        events.push({
+          op: "fillText", text: String(t), x, y,
+          size: m ? parseFloat(m[1]) : 12,
+          weight: wm ? wm[1] : "400",
+          font: String(this.font),
+          color: String(this.fillStyle),
+          alpha: this.globalAlpha,
+        });
+      },
+    };
+    return { width: vpObj.width * 2, height: vpObj.height * 2, events, reset() { events.length = 0; }, getContext: () => ctx };
+  }
+
+  let spy = makeSpy(curVp);
+  app.setCanvas(spy);
+  const vp844 = env.viewport();
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const d1 = { date: "2026-12-24", seed: "l1", role: roles[0], tasks: [], checkins: [], seq: 1 };
+  const d2 = { date: "2026-12-24", seed: "l2", role: roles[1], tasks: [], checkins: [], seq: 2 };
+  const d3 = { date: "2026-12-24", seed: "l3", role: roles[0], tasks: [], checkins: [], seq: 3 };
+
+  function assertAllFourSurfaces111(quotaObj, expectCanWatch, label, drawsList, dateStr) {
+    const drawsToday = (drawsList && drawsList.length) ? drawsList : [d1];
+    const dStr = dateStr || (Number(quotaObj.holiday) > 0 ? "2026-12-25" : "2026-12-24");
+    const normQ = layout.normalizeQuota(quotaObj, drawsToday) || quotaObj;
+    const surfaces = [
+      {
+        name: "pack",
+        run: () => animation.withTime(2000, () => packview.render(vp844, {
+          tab: "today", status: "ready", date: dStr, offer: offer9, inPackFlow: true,
+          drawsToday, draw: drawsToday[drawsToday.length - 1], quota: quotaObj, anim: { kind: "pack", at: 1800, series: "joy" },
+        })),
+      },
+      {
+        name: "ring",
+        run: () => animation.withTime(2000, () => packview.render(vp844, {
+          tab: "today", status: "ready", date: dStr, offer: offer9, inPackFlow: true,
+          drawsToday, draw: drawsToday[drawsToday.length - 1], quota: quotaObj, ringSpin: 0, anim: { kind: "ring", at: 1800, series: "joy" },
+        })),
+      },
+      {
+        name: "reveal",
+        run: () => animation.withTime(2600, () => packview.render(vp844, {
+          tab: "today", status: "ready", date: dStr, offer: Number(normQ.remaining) > 0 ? offer9 : [],
+          inPackFlow: Number(normQ.remaining) > 0, drawsToday, draw: drawsToday[drawsToday.length - 1],
+          quota: quotaObj, anim: { kind: "reveal", at: 2000, series: "joy", moreLeft: Number(normQ.remaining) > 0 },
+        })),
+      },
+      {
+        name: "today",
+        run: () => {
+          todayCard.reset();
+          return animation.withTime(3000, () => todayCard.render(vp844, {
+            tab: "today", status: "ready", date: dStr, drawsToday, draw: drawsToday[drawsToday.length - 1],
+            activeDrawIndex: drawsToday.length - 1, quota: quotaObj, anim: { kind: "" }, scroll: 0,
+          }));
+        },
+      },
+    ];
+    for (const s of surfaces) {
+      spy.reset();
+      const res = s.run();
+      const texts = spy.events.filter((e) => e.op === "fillText").map((e) => e.text);
+      const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
+      if (expectCanWatch) {
+        assert.ok(!texts.includes("今日视频已用完"), `#111 ${label} (${s.name}): legal state must not falsely gray out`);
+        if (s.name !== "reveal" || Number(normQ.remaining) <= 0) {
+          assert.ok(texts.includes("看视频再翻"), `#111 ${label} (${s.name}): legal state keeps 看视频再翻`);
+          assert.ok(hasWatchZone, `#111 ${label} (${s.name}): legal state keeps watch-ad zone`);
+        }
+      } else {
+        assert.ok(texts.includes("今日视频已用完"), `#111 ${label} (${s.name}): exhausted state shows 今日视频已用完`);
+        assert.ok(!texts.includes("看视频再翻"), `#111 ${label} (${s.name}): exhausted state hides 看视频再翻`);
+        assert.ok(!hasWatchZone, `#111 ${label} (${s.name}): exhausted state removes watch-ad zone`);
+      }
+    }
+  }
+
+  // === #111-A: Legacy localStorage profiles with exhausted:false / adExhausted:false / canWatchAd:true ===
+  const legacyProfiles = [
+    {
+      name: "legacy v1 single-draw + embedded flat quota (exhausted:false, adGrants:2, used:3, rem:0)",
+      date: "2026-12-24",
+      raw: {
+        version: 1, visitor: "legacy-111-a", rounds: {},
+        draws: { "2026-12-24": d1 },
+        quota: { date: "2026-12-24", base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0, exhausted: false },
+      },
+      expectAdGrants: 2, expectRemaining: 0, expectCanWatch: false,
+    },
+    {
+      name: "legacy v2 per-date quota map (strings, snake_case, exhausted:false, adExhausted:false, canWatchAd:true)",
+      date: "2026-12-25",
+      raw: {
+        version: 2, visitor: "legacy-111-b", rounds: {},
+        draws: { "2026-12-25": [{ ...d1, date: "2026-12-25" }] },
+        quota: {
+          "2026-12-25": { base: "1", ad_grants: "2", ad_max: "2", holiday: "1", cap: "3", used: "4", remaining: "0", exhausted: false, adExhausted: false, canWatchAd: true },
+        },
+      },
+      expectAdGrants: 2, expectRemaining: 0, expectCanWatch: false,
+    },
+    {
+      name: "legacy profile missing rounds (3 draws + adGrants:2 + quota.exhausted:false)",
+      date: "2026-12-24",
+      raw: {
+        version: 2, visitor: "legacy-111-c",
+        draws: { "2026-12-24": [d1, d2, d3] },
+        adGrants: { "2026-12-24": 2 },
+        quota: { exhausted: false, remaining: 0 },
+      },
+      expectAdGrants: 2, expectRemaining: 0, expectCanWatch: false,
+    },
+    {
+      name: "legacy profile with top-level ad_grants snake_case string + exhausted:false",
+      date: "2026-12-24",
+      raw: {
+        version: 2, visitor: "legacy-111-d", rounds: {},
+        draws: { "2026-12-24": [d1] },
+        ad_grants: { "2026-12-24": "2" },
+        quota: { date: "2026-12-24", used: "3", remaining: "0", exhausted: false },
+      },
+      expectAdGrants: 2, expectRemaining: 0, expectCanWatch: false,
+    },
+    {
+      name: "legal Christmas state (rem=0, adGrants=1, used=3, holiday=1, exhausted:false) MUST stay watchable",
+      date: "2026-12-25",
+      raw: {
+        version: 2, visitor: "legacy-111-legal", rounds: {},
+        draws: { "2026-12-25": [{ ...d1, date: "2026-12-25", source: "base" }, { ...d2, date: "2026-12-25", source: "holiday" }, { ...d3, date: "2026-12-25", source: "ad" }] },
+        adGrants: { "2026-12-25": 1 },
+        quota: { "2026-12-25": { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 0, exhausted: false } },
+      },
+      expectAdGrants: 1, expectRemaining: 0, expectCanWatch: true,
+    },
+  ];
+
+  for (const lp of legacyProfiles) {
+    const mem = new Map([["roles.web-preview.v1", JSON.stringify(lp.raw)]]);
+    const storage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+    };
+    activeApi = createPreviewAPI(roles, { storage, getToday: () => lp.date });
+    await store.loadToday({ nowDate: lp.date });
+    assert.equal(store.state.quota.adGrants, lp.expectAdGrants, `#111 ${lp.name}: adGrants reconciled`);
+    assert.equal(store.state.quota.remaining, lp.expectRemaining, `#111 ${lp.name}: remaining reconciled`);
+    assert.equal(store.canWatchAd(store.state.quota, store.state.drawsToday), lp.expectCanWatch, `#111 ${lp.name}: store.canWatchAd matches`);
+    // Verify stale exhausted:false is purged from persisted profile
+    const savedProfile = JSON.parse(storage.getItem("roles.web-preview.v1"));
+    assert.equal(savedProfile.quota, undefined, `#111 ${lp.name}: legacy quota field purged on migration`);
+    assertAllFourSurfaces111(store.state.quota, lp.expectCanWatch, lp.name, store.state.drawsToday, lp.date);
+    // Verify real ad-grant endpoint matches canWatchAd decision
+    const grantAttempt = activeApi.request("POST", "/api/draw/ad-grant", {});
+    if (lp.expectCanWatch) {
+      assert.equal(grantAttempt.statusCode, 200, `#111 ${lp.name}: legal state really grants ad`);
+    } else {
+      assert.equal(grantAttempt.statusCode, 400, `#111 ${lp.name}: exhausted state rejected by ad-grant`);
+      assert.equal(grantAttempt.data.error.code, "AD_LIMIT", `#111 ${lp.name}: returns AD_LIMIT`);
+    }
+  }
+
+  // === #111-B: Direct layout.canWatchAd & render checks on un-normalized legacy quota variants ===
+  const directVariants = [
+    { name: "stale used=1 + exhausted:false with 3 drawsToday (no source)", quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0, exhausted: false }, draws: [d1, d2, d3], expect: false },
+    { name: "adUsed string + videoMax + exhausted:false", quota: { base: "1", adUsed: "2", videoMax: "2", cap: "3", holiday: "0", used: "1", remaining: "0", exhausted: false }, draws: [d1], expect: false },
+    { name: "adRemaining=0 + canWatchAd:true + exhausted:false", quota: { base: 1, adRemaining: 0, adMax: 2, cap: 3, holiday: 0, used: 1, remaining: 0, exhausted: false, canWatchAd: true }, draws: [d1], expect: false },
+    { name: "drawsUsed=3 + remaining=0 + exhausted:false", quota: { base: 1, adGrants: 0, adMax: 2, cap: 3, holiday: 0, drawsUsed: 3, remaining: 0, exhausted: false }, draws: [d1], expect: false },
+    { name: "legal Christmas direct rem=0, adGrants=1, used=3, holiday=1", quota: { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 0, exhausted: false }, draws: [d1, d2, { ...d3, source: "ad" }], expect: true },
+  ];
+  for (const dv of directVariants) {
+    assert.equal(layout.canWatchAd(dv.quota, dv.draws), dv.expect, `#111 direct (${dv.name}): layout.canWatchAd === ${dv.expect}`);
+    assertAllFourSurfaces111(dv.quota, dv.expect, dv.name, dv.draws);
+  }
+
+  // === #112: Detail sheet expanded intro layout (zero clipping, zero overlap with tier/fusion, scrollability, collapse restore, #104/#108 preserved) ===
+  for (const vpCfg of [
+    { name: "375x812", width: 375, height: 812, safeTop: 44, safeBottom: 34 },
+    { name: "390x844", width: 390, height: 844, safeTop: 16, safeBottom: 12 },
+  ]) {
+    curVp = vpCfg;
+    env.refreshMetrics();
+    const detailSpy = makeSpy(vpCfg, 12.5);
+    app.setCanvas(detailSpy);
+    const dvp = env.viewport();
+    const sh = layout.sheetRect(dvp);
+    const cr = layout.sheetCardRect(dvp);
+    const bodyTop = sh.y + 4;
+    const bodyBottom = sh.y + sh.h - 46 - 8;
+
+    // #104/#108 card size untouched
+    assert.equal(sh.h, 520, `#112/#104 (${vpCfg.name}): sheetRect height stays 520`);
+    assert.ok(cr.w >= 220 && cr.h >= 330, `#112/#108 (${vpCfg.name}): detail card size preserved (${cr.w}x${cr.h})`);
+
+    for (const roleCfg of [
+      { id: "athena", extra: "", label: "athena" },
+      { id: "athena", extra: roles[0].intro, label: "athena-long-2x" },
+      { id: "psycheeros", extra: "", label: "psycheeros" },
+    ]) {
+      const baseRole = roles.find((r) => r.id === roleCfg.id);
+      const cardObj = { ...baseRole, intro: baseRole.intro + roleCfg.extra, owned: true, days: 2, times: 3, tier: 1, level: 1 };
+      Object.assign(store.state, {
+        tab: "collection", status: "ready",
+        fusion: { version: 1, roles: { [cardObj.id]: { plain: 2, holo: 0, effect: 0, seenTimes: 2 } } },
+        collection: { cards: [cardObj], loading: false, error: "" },
+        selected: cardObj,
+        sheetScroll: 0, sheetScrollMax: 0, sheetScrollBeforeExpand: 0, sheetScrollAfterExpand: 0,
+        sheetIntroExpanded: false, sheetAutoScrollTo: "", sheetFocus: "", anim: { kind: "" },
+      });
+
+      // 1) Collapsed state: 展开全文 ▾ strictly inside bodyBottom (no clip!)
+      detailSpy.reset();
+      const collapsedZones = render.renderSheet(dvp, store.state);
+      const expandText = detailSpy.events.find((e) => e.op === "fillText" && e.text === "展开全文 ▾");
+      assert.ok(expandText, `#112 ${vpCfg.name}/${roleCfg.label}: collapsed renders 展开全文 ▾`);
+      assert.ok(expandText.y >= bodyTop + 8 && expandText.y <= bodyBottom - 1,
+        `#112 ${vpCfg.name}/${roleCfg.label}: collapsed 展开全文 ▾ y=${expandText.y} strictly inside [${bodyTop + 8}, ${bodyBottom - 1}]`);
+      assert.ok(collapsedZones.some((z) => z.id === "sheet-intro-toggle"), `#112 ${vpCfg.name}/${roleCfg.label}: collapsed has clickable toggle zone`);
+
+      // 2) Expanded state: full text readable, zero overlap between tier / text / 收起 pill / fusion panel
+      store.toggleSheetIntro(true);
+      detailSpy.reset();
+      const expandedZones = render.renderSheet(dvp, store.state);
+      const expTexts = detailSpy.events.filter((e) => e.op === "fillText");
+      const tierZones = expandedZones.filter((z) => z.id === "sheet-tier");
+      const introToggleZones = expandedZones.filter((z) => z.id === "sheet-intro-toggle");
+      const textToggleZ = introToggleZones[0];
+      const pillToggleZ = introToggleZones[introToggleZones.length - 1];
+      const collapseTxt = expTexts.find((e) => e.text === "收起 ▴");
+      assert.ok(collapseTxt, `#112 ${vpCfg.name}/${roleCfg.label}: expanded shows 收起 ▴`);
+      assert.ok(collapseTxt.y >= bodyTop + 8 && collapseTxt.y <= bodyBottom - 2,
+        `#112 ${vpCfg.name}/${roleCfg.label}: expanded 收起 ▴ y=${collapseTxt.y} inside viewport`);
+      assert.ok(textToggleZ && pillToggleZ && introToggleZones.length >= 2,
+        `#112 ${vpCfg.name}/${roleCfg.label}: expanded has distinct text & pill toggle zones`);
+      assert.ok(textToggleZ.rect.y + textToggleZ.rect.h <= pillToggleZ.rect.y - 4,
+        `#112 ${vpCfg.name}/${roleCfg.label}: intro text bottom (${textToggleZ.rect.y + textToggleZ.rect.h}) clears collapse pill top (${pillToggleZ.rect.y}) — ZERO overlap`);
+      if (tierZones.length) {
+        const tierBot = tierZones[0].rect.y + tierZones[0].rect.h;
+        assert.ok(tierBot < textToggleZ.rect.y,
+          `#112 ${vpCfg.name}/${roleCfg.label}: tier row bottom (${tierBot}) strictly above intro text top (${textToggleZ.rect.y})`);
+      }
+      // Verify fusion panel reachable on scroll and strictly below collapse pill with zero overlap
+      store.state.sheetScroll = Math.min(store.state.sheetScrollMax, store.state.sheetScroll + 160);
+      detailSpy.reset();
+      const scrolledZones = render.renderSheet(dvp, store.state);
+      const fuseBtn = scrolledZones.find((z) => z.id === "fuse-holo");
+      const scrolledToggles = scrolledZones.filter((z) => z.id === "sheet-intro-toggle");
+      assert.ok(fuseBtn, `#112 ${vpCfg.name}/${roleCfg.label}: fusion entry (fuse-holo) unobstructed & clickable when expanded`);
+      if (scrolledToggles.length) {
+        const lastToggleBot = Math.max(...scrolledToggles.map((z) => z.rect.y + z.rect.h));
+        assert.ok(lastToggleBot < fuseBtn.rect.y,
+          `#112 ${vpCfg.name}/${roleCfg.label}: collapse control bottom (${lastToggleBot}) strictly above fusion button top (${fuseBtn.rect.y})`);
+      }
+
+      // 3) Collapse restores cleanly
+      store.state.sheetScroll = store.state.sheetScrollAfterExpand || 0;
+      store.toggleSheetIntro(false);
+      assert.equal(store.state.sheetIntroExpanded, false, `#112 ${vpCfg.name}/${roleCfg.label}: collapsed flag restored`);
+      assert.equal(store.state.sheetScroll, 0, `#112 ${vpCfg.name}/${roleCfg.label}: scroll restored to 0 on collapse`);
+      detailSpy.reset();
+      render.renderSheet(dvp, store.state);
+      assert.ok(detailSpy.events.some((e) => e.op === "fillText" && e.text === "展开全文 ▾"),
+        `#112 ${vpCfg.name}/${roleCfg.label}: collapse restores 展开全文 ▾`);
+    }
+    store.closeSelected();
+  }
+
+  // === #113: Premium outer white bottom bar (light-surface tray + gold border + soft shadow + intact hit zones) ===
+  curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
+  env.refreshMetrics();
+  spy = makeSpy(curVp);
+  app.setCanvas(spy);
+  const vp113 = env.viewport();
+  const tabTop113 = layout.contentBottom(vp113);
+  const tabH113 = layout.tabbarH();
+
+  let surfaceCalls = [];
+  const origPaintSurface = draw.paintLightSurface;
+  draw.paintLightSurface = function (x, y, w, h, r, opts) {
+    surfaceCalls.push({ x, y, w, h, r, opts: opts || {} });
+    return origPaintSurface.call(this, x, y, w, h, r, opts);
+  };
+  try {
+    for (const onDark of [false, true]) {
+      surfaceCalls = [];
+      spy.reset();
+      const tabRects = render.renderTabbar(vp113, onDark ? "today" : "collection", { onDarkStage: onDark });
+      assert.deepEqual(tabRects.map((t) => t.id), ["today", "collection"], `#113 (onDark=${onDark}): tab hit zones preserved`);
+      assert.equal(tabRects[0].y, tabTop113, `#113 (onDark=${onDark}): tabbar y unchanged`);
+      assert.equal(tabRects[0].h, tabH113, `#113 (onDark=${onDark}): tabbar height unchanged`);
+      assert.equal(tabRects[0].w, layout.W / 2, `#113 (onDark=${onDark}): tabbar half-width hit zones unchanged`);
+      assert.ok(surfaceCalls.length >= 1, `#113 (onDark=${onDark}): tabbar outer tray painted with unified paintLightSurface`);
+      const tray = surfaceCalls[0];
+      assert.ok(tray.y >= tabTop113 && tray.y + tray.h <= tabTop113 + tabH113,
+        `#113 (onDark=${onDark}): outer tray (${tray.y}..${tray.y + tray.h}) stays inside tabbar [${tabTop113}, ${tabTop113 + tabH113}] and never blocks content`);
+      assert.ok(tray.opts.shadow !== false && /197\s*,\s*148\s*,\s*54/.test(String(tray.opts.borderColor || "")),
+        `#113 (onDark=${onDark}): outer tray uses soft shadow + fine gold border`);
+    }
+  } finally {
+    draw.paintLightSurface = origPaintSurface;
+  }
+
+  // === #114 & #115: WCAG contrast verification for Psyche English & all light-surface small texts ===
+  function relLum(r, g, b) {
+    const ch = [r, g, b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  function parseColorOnBg(colorStr, bgRgb) {
+    const hex = String(colorStr).match(/^#([0-9a-f]{6})$/i);
+    if (hex) {
+      const n = parseInt(hex[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const rgba = String(colorStr).match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (rgba) {
+      const a = rgba[4] !== undefined ? parseFloat(rgba[4]) : 1;
+      return [
+        parseFloat(rgba[1]) * a + bgRgb[0] * (1 - a),
+        parseFloat(rgba[2]) * a + bgRgb[1] * (1 - a),
+        parseFloat(rgba[3]) * a + bgRgb[2] * (1 - a),
+      ];
+    }
+    throw new Error(`Unsupported color format: ${colorStr}`);
+  }
+  function contrastRatio(fgStr, bgHex) {
+    const bgRgb = parseColorOnBg(bgHex, [255, 255, 255]);
+    const fgRgb = parseColorOnBg(fgStr, bgRgb);
+    const l1 = relLum(...fgRgb);
+    const l2 = relLum(...bgRgb);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  // #114 Psyche English weakened yet readable (WCAG AA >= 4.5:1) while Chinese stays bold primary; motto verbatim; Athena has no motto
+  const psycheRole = roles.find((r) => r.id === "psycheeros");
+  const athenaRole = roles.find((r) => r.id === "athena");
+  assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "#114 redline: Psyche motto verbatim");
+  assert.equal(shareCard.shareContentOf(athenaRole, "2026-12-25").hasMotto, false, "#114 redline: non-Psyche role never fabricates motto");
+
+  const posterSpy = makeSpy({ width: 375, height: 590 }, "font");
+  shareCard.renderSharePoster(posterSpy, shareCard.shareContentOf(psycheRole, "2026-12-25"), null);
+  const pEn = posterSpy.events.find((e) => e.op === "fillText" && e.text === "For the one who doesn't know.");
+  const pZh = posterSpy.events.find((e) => e.op === "fillText" && e.text === "心有所向，行有所往。");
+  assert.ok(pEn && pZh, "#114 poster renders both Chinese & English Psyche motto");
+  const pEnCr = contrastRatio(pEn.color, "#f5faf9");
+  const pZhCr = contrastRatio(pZh.color, "#f5faf9");
+  assert.ok(pEnCr >= 4.5 && pEnCr < pZhCr * 0.6, `#114 poster English contrast ${pEnCr.toFixed(2)}:1 is WCAG AA readable yet subordinate to Chinese ${pZhCr.toFixed(2)}:1`);
+  assert.ok(pEn.size >= 20 && pEn.size < pZh.size * 0.56, `#114 poster English size ${pEn.size}px weakened yet legible vs ${pZh.size}px`);
+
+  const pvSpy = makeSpy(curVp, "font");
+  app.setCanvas(pvSpy);
+  store.openSharePreview(psycheRole, "2026-12-25");
+  const pvZones = render.renderSharePreview(vp113, store.state);
+  store.closeSharePreview();
+  const pvEn = pvSpy.events.find((e) => e.op === "fillText" && e.text === "For the one who doesn't know.");
+  const pvZh = pvSpy.events.find((e) => e.op === "fillText" && e.text === "心有所向，行有所往。");
+  const pvSaveZ = pvZones.find((z) => z.id === "share-save");
+  assert.ok(pvEn && pvZh, "#114 preview renders both Chinese & English Psyche motto");
+  const pvEnCr = contrastRatio(pvEn.color, "#f5faf9");
+  const pvZhCr = contrastRatio(pvZh.color, "#f5faf9");
+  assert.ok(pvEnCr >= 4.5 && pvEnCr < pvZhCr * 0.6, `#114 preview English contrast ${pvEnCr.toFixed(2)}:1 is WCAG AA readable yet subordinate to Chinese ${pvZhCr.toFixed(2)}:1`);
+  assert.ok(pvEn.size >= 10.5 && pvEn.size < pvZh.size * 0.62 && Number(pvEn.weight) < Number(pvZh.weight),
+    `#114 preview English (${pvEn.size}px/${pvEn.weight}) weakened yet readable vs Chinese (${pvZh.size}px/${pvZh.weight})`);
+  assert.ok(pvSaveZ && pvSaveZ.rect.h >= 46 && pvSaveZ.rect.w >= 200, "#114/#109 share bottom dock preserved");
+
+  // #115 Light-surface small-text contrast tokens >= 7.0:1 while bright theme remains untouched
+  assert.equal(theme.phase, "light", "#115 bright light theme preserved");
+  assert.equal(theme.bg, "#ffffff", "#115 white base preserved");
+  assert.equal(theme.surfaceTop, "#fffdf7", "#115 bright surfaceTop preserved");
+  assert.equal(theme.surfaceBot, "#ebf4f2", "#115 bright surfaceBot preserved");
+  for (const [tokenName, colorVal] of [
+    ["theme.muted", theme.muted],
+    ["theme.faint", theme.faint],
+    ["theme.ghostText", theme.ghostText],
+    ["theme.disabledText", theme.disabledText],
+    ["theme.tabInactiveText", theme.tabInactiveText],
+  ]) {
+    const cr = contrastRatio(colorVal, theme.surfaceBot);
+    assert.ok(cr >= 7.0, `#115 ${tokenName} (${colorVal}) contrast on light surface ${theme.surfaceBot} is ${cr.toFixed(2)}:1 (>= 7.0:1)`);
+  }
+  const webCss115 = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  const cssMutedMatch = webCss115.match(/--muted:\s*(#[0-9a-f]{6})/i);
+  assert.ok(cssMutedMatch, "#115 web/style.css defines --muted hex");
+  assert.ok(contrastRatio(cssMutedMatch[1], "#ebf4f2") >= 7.0, `#115 web CSS --muted (${cssMutedMatch[1]}) >= 7.0:1 on light surface`);
+
+  assert.equal(getShadowBlurWrites(), 0, "#111-#115: zero shadowBlur writes");
 });

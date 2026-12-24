@@ -49,27 +49,59 @@ function finiteNumOr(v, fallback) {
   return isFinite(n) ? n : fallback;
 }
 
+function firstDefined(obj, keys) {
+  for (var i = 0; i < keys.length; i++) {
+    if (obj[keys[i]] !== undefined) return obj[keys[i]];
+  }
+  return undefined;
+}
+
+function isExplicitAdExhaustedFlag(quota) {
+  if (!quota || typeof quota !== "object") return false;
+  return (
+    quota.canWatchAd === false ||
+    quota.can_watch_ad === false ||
+    quota.exhausted === true ||
+    quota.adExhausted === true ||
+    quota.ad_exhausted === true ||
+    quota.videoExhausted === true ||
+    quota.video_exhausted === true
+  );
+}
+
 /**
- * #106 统一配额归一：兼容字符串数字、snake_case（ad_grants / ad_max）、
- * 以及缺 adGrants 字段或旧状态滞后时按 used+remaining 与 drawsToday 中的 ad 消耗推算真实已领次数。
+ * #106/#111 统一配额归一：
+ * - 兼容字符串数字、snake_case（ad_grants / ad_max / draws_used）与旧字段别名（adUsed / adRemaining / videoGrants / left）；
+ * - 真实 drawsToday.length 始终参与 used 下界对账（旧 quota.used 滞后时自动纠偏）；
+ * - 旧档案残留的乐观布尔（exhausted:false / adExhausted:false / canWatchAd:true）永不压过真实推算，输出洁净标准配额对象。
  */
 function normalizeQuota(quota, drawsToday) {
   if (!quota || typeof quota !== "object") return null;
-  var base = Math.max(0, Math.floor(finiteNumOr(quota.base, 1)));
-  var cap = Math.max(0, Math.floor(finiteNumOr(quota.cap, 3)));
-  var adMaxRaw = quota.adMax !== undefined ? quota.adMax : quota.ad_max;
+  var base = Math.max(0, Math.floor(finiteNumOr(firstDefined(quota, ["base", "baseQuota", "base_quota"]), 1)));
+  var cap = Math.max(0, Math.floor(finiteNumOr(firstDefined(quota, ["cap", "dailyCap", "daily_cap"]), 3)));
+  var adMaxRaw = firstDefined(quota, ["adMax", "ad_max", "videoMax", "video_max", "maxAds", "max_ads"]);
   var adMax = Math.max(0, Math.floor(finiteNumOr(adMaxRaw, 2)));
-  var holiday = Math.max(0, Math.floor(finiteNumOr(quota.holiday, 0)));
-  var explicitGrantsRaw = quota.adGrants !== undefined ? quota.adGrants : quota.ad_grants;
+  var holiday = Math.max(0, Math.floor(finiteNumOr(firstDefined(quota, ["holiday", "holidayBonus", "holiday_bonus"]), 0)));
+  var explicitGrantsRaw = firstDefined(quota, [
+    "adGrants", "ad_grants", "adUsed", "ad_used", "adsUsed", "ads_used",
+    "adCount", "ad_count", "videoGrants", "video_grants", "videoUsed", "video_used",
+    "adGranted", "ad_granted",
+  ]);
   var explicitGrants = Math.max(0, Math.floor(finiteNumOr(explicitGrantsRaw, 0)));
-  var hasUsed = quota.used !== undefined && quota.used !== null && quota.used !== "";
-  var hasRem = quota.remaining !== undefined && quota.remaining !== null && quota.remaining !== "";
-  var used = hasUsed ? Math.max(0, Math.floor(finiteNumOr(quota.used, 0))) : 0;
-  var remaining = hasRem ? Math.max(0, Math.floor(finiteNumOr(quota.remaining, 0))) : 0;
+  var adRemRaw = firstDefined(quota, ["adRemaining", "ad_remaining", "videoRemaining", "video_remaining"]);
+  var hasAdRem = adRemRaw !== undefined && adRemRaw !== null && adRemRaw !== "" && isFinite(Number(adRemRaw));
+  var grantsFromAdRem = hasAdRem ? Math.max(0, adMax - Math.max(0, Math.floor(Number(adRemRaw)))) : 0;
+
+  var usedRaw = firstDefined(quota, ["used", "drawsUsed", "draws_used", "drawnCount", "drawn_count"]);
+  var remRaw = firstDefined(quota, ["remaining", "left", "drawsLeft", "draws_left"]);
+  var hasUsed = usedRaw !== undefined && usedRaw !== null && usedRaw !== "" && isFinite(Number(usedRaw));
+  var hasRem = remRaw !== undefined && remRaw !== null && remRaw !== "" && isFinite(Number(remRaw));
+  var used = hasUsed ? Math.max(0, Math.floor(Number(usedRaw))) : 0;
+  var remaining = hasRem ? Math.max(0, Math.floor(Number(remRaw))) : 0;
 
   var drawsAdCount = 0;
   if (Array.isArray(drawsToday) && drawsToday.length) {
-    if (!hasUsed && drawsToday.length > used) used = drawsToday.length;
+    if (drawsToday.length > used) used = drawsToday.length;
     for (var i = 0; i < drawsToday.length; i++) {
       if (drawsToday[i] && drawsToday[i].source === "ad") drawsAdCount++;
     }
@@ -80,14 +112,16 @@ function normalizeQuota(quota, drawsToday) {
     var grantedNonHoliday = Math.max(0, used + remaining - holiday);
     inferredGrants = Math.max(0, grantedNonHoliday - base);
   }
-  var effectiveGrants = Math.max(explicitGrants, drawsAdCount, inferredGrants);
-  if (quota.canWatchAd === false || quota.adExhausted === true) {
+  var effectiveGrants = Math.max(explicitGrants, grantsFromAdRem, drawsAdCount, inferredGrants);
+  if (isExplicitAdExhaustedFlag(quota) || (remaining <= 0 && used >= cap + holiday)) {
     effectiveGrants = Math.max(effectiveGrants, adMax, Math.max(0, cap - base));
   }
   var nonHolidayTotal = Math.min(cap, base + Math.min(adMax, effectiveGrants));
   var total = nonHolidayTotal + holiday;
   if (!hasRem) {
     remaining = Math.max(0, total - used);
+  } else if (used >= cap + holiday) {
+    remaining = 0;
   }
   return {
     base: base,
@@ -100,12 +134,23 @@ function normalizeQuota(quota, drawsToday) {
   };
 }
 
-/** #106 单一权威判断：是否还能通过看激励视频领取 +1 次抽卡机会（选包 / 环 / 揭晓 / 今日 / store 共用） */
+/**
+ * #106/#111 单一权威判断：是否还能通过看激励视频领取 +1 次抽卡机会（选包 / 环 / 揭晓 / 今日 / store 共用）。
+ * 判定公式：
+ *   canWatchAd = !explicitExhaustedFlag
+ *     && !(norm.remaining <= 0 && norm.used >= norm.cap + norm.holiday)
+ *     && norm.adGrants < norm.adMax
+ *     && norm.base + norm.adGrants < norm.cap
+ * 其中 norm.adGrants = max(explicitGrants, adMax - adRemaining, drawsAdCount, max(0, used + remaining - holiday - base))，
+ * 乐观旧字段 exhausted:false / adExhausted:false / canWatchAd:true 永不参与放行，
+ * 合法未耗尽态（如圣诞 remaining=0, adGrants=1, used=3, holiday=1 -> used=3 < cap+holiday=4 且 adGrants=1 < 2）保持可点。
+ */
 function canWatchAd(quota, drawsToday) {
   if (!quota || typeof quota !== "object") return false;
-  if (quota.canWatchAd === false || quota.adExhausted === true) return false;
+  if (isExplicitAdExhaustedFlag(quota)) return false;
   var norm = normalizeQuota(quota, drawsToday);
   if (!norm) return false;
+  if (norm.remaining <= 0 && norm.used >= norm.cap + norm.holiday) return false;
   return norm.adGrants < norm.adMax && norm.base + norm.adGrants < norm.cap;
 }
 

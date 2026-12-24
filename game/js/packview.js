@@ -472,7 +472,10 @@ function renderSeriesPick(vp, state, options) {
     c.fillRect(W/2 - 18, top + 20, 36, 1.8);
     c.restore();
   }
-  var q = state && state.quota;
+  var rawQ = state && state.quota;
+  var q = rawQ && typeof layout.normalizeQuota === "function"
+    ? layout.normalizeQuota(rawQ, state && state.drawsToday)
+    : rawQ;
   var holDate = (state && (state.date || (state.draw && state.draw.date))) || "";
   var holTag = typeof layout.holidayBonusLabel === "function"
     ? layout.holidayBonusLabel(holDate, q, state && state.drawsToday)
@@ -480,7 +483,7 @@ function renderSeriesPick(vp, state, options) {
   if (holTag) {
     paintHolidayPill(W / 2, Math.max(vp.safeTop + 46, top - 28), holTag, opacity);
   }
-  var canAdNow = Boolean(q && canWatchAd(q, state && state.drawsToday));
+  var canAdNow = Boolean(rawQ && canWatchAd(rawQ, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
       ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (holTag ? "（" + holTag + "）" : ""))
@@ -2856,7 +2859,10 @@ function renderRing(vp, state, anim) {
     ? draw.radialGradient(0, 0, 0, 0, 0, 1, CARD_SHADOW_STOPS)
     : null;
 
-  var q = state && state.quota;
+  var rawRingQ = state && state.quota;
+  var q = rawRingQ && typeof layout.normalizeQuota === "function"
+    ? layout.normalizeQuota(rawRingQ, state && state.drawsToday)
+    : rawRingQ;
   var flippedSlots = (state && state.flippedSlots) || null;
   var drawnCount = state && Array.isArray(state.drawsToday) ? state.drawsToday.length : (state && state.draw ? 1 : 0);
   var ringHolDate = (state && (state.date || (state.draw && state.draw.date))) || "";
@@ -2871,7 +2877,7 @@ function renderRing(vp, state, anim) {
   if (q && typeof q.remaining === "number") {
     if (q.remaining > 0) {
       ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (ringHolTag ? "（" + ringHolTag + "）" : "");
-    } else if (canWatchAd(q, state && state.drawsToday)) {
+    } else if (canWatchAd(rawRingQ, state && state.drawsToday)) {
       ringHint = "免费次数已用完 · 看视频可再翻";
     } else {
       ringHint = "明天再来遇见新的自己";
@@ -2987,7 +2993,7 @@ function renderRing(vp, state, anim) {
 
   }
 
-  var showAdBtn = Boolean(q && canWatchAd(q, state && state.drawsToday));
+  var showAdBtn = Boolean(rawRingQ && canWatchAd(rawRingQ, state && state.drawsToday));
   var adExhaustedRing = Boolean(q && !showAdBtn);
   var showFinishBtn = Boolean(q && drawnCount > 0);
   var hasActionBar = showAdBtn || showFinishBtn || adExhaustedRing;
@@ -3291,7 +3297,11 @@ function renderReveal(vp, state, anim) {
   var y = target.cy;
   var w = width * cardScale;
   var h = height * cardScale;
-  var moreRemaining = state && state.inPackFlow && state.quota && state.quota.remaining > 0 ? state.quota.remaining : 0;
+  var rawRevQ = state && state.quota;
+  var normRevQ = rawRevQ && typeof layout.normalizeQuota === "function"
+    ? layout.normalizeQuota(rawRevQ, state && state.drawsToday)
+    : rawRevQ;
+  var moreRemaining = state && state.inPackFlow && normRevQ && normRevQ.remaining > 0 ? normRevQ.remaining : 0;
   // #63 尾段平滑溶出：仅最后一次进今日页时整块舞台连底一起交叉淡出（底层今日卡已在 app.js 同帧就位），绝不再出现先淡掉卡面留全屏白底的闪帧；
   // 仍有剩余次数回环时保持舞台满透明度直到切回环形。
   var fade = moreRemaining > 0
