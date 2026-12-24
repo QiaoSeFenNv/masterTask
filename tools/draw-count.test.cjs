@@ -722,7 +722,7 @@ test('Feedback #1, #6, #9: Today page shows role name below card (switches on sw
   // Feedback #6: Quota exhausted replaces watch-ad button with explicit hint (no watch-ad/resume zone)
   assert.ok(!topZones.includes('watch-ad'), 'watch-ad button hidden once adGrants reaches limit');
   assert.ok(!topZones.includes('resume-draw'), 'resume-draw button hidden when remaining=0');
-  assert.ok(topTexts.some(t => t.includes('今日次数已用完')), 'displays explicit quota-exhausted hint when 3 draws are used up');
+  assert.ok(topTexts.some(t => t.includes('明天再来遇见新的自己') || t.includes('今日次数已用完')), 'displays explicit quota-exhausted tomorrow hint when 3 draws are used up');
 
   // Feedback #9 (multi-card switch): switching active card to psycheeros immediately switches displayed role name
   const switchedState = { ...exhaustedState, draw: d2, activeDrawIndex: 1 };

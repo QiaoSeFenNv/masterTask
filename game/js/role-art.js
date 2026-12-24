@@ -109,7 +109,7 @@ function paint(rect, role, opts) {
     }
     cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, badgeCount, {
       align: "right",
-      showTimes: tier < 3 && badgeCount > 0,
+      showTimes: o.showBadgeCount === false ? false : (tier < 3 && badgeCount > 0),
     });
   }
   return painted;

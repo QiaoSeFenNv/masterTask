@@ -1520,7 +1520,7 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
     anim: { kind: "" }, scroll: 0,
   });
   texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(texts.some((t) => t.includes("今日次数已用完")), "quota-exhausted hint is preserved");
+  assert.ok(texts.some((t) => t.includes("明天再来遇见新的自己") || t.includes("今日次数已用完")), "quota-exhausted tomorrow hint is preserved");
 
   // #24: Multi-line wrapped today task yields strictly ONE unified today-task zone covering all lines, and tapping top/middle/bottom toggles check
   todayCard.setTaskDone("2026-12-26", athena.id, false);
@@ -2757,12 +2757,12 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   }
   const colTitleDraw = colTextDraws.find((d) => d.text === "集齐目标");
   const colDoneHeadline = colTextDraws.find((d) => d.text === "✦ 本批角色全部集齐 ✦");
-  const colTomorrowDraw = colTextDraws.find((d) => d.text.startsWith("明日目标"));
+  const colTomorrowDraw = colTextDraws.find((d) => d.text.includes("明天再来遇见新的自己"));
   assert.equal(colTextDraws.filter((d) => d.text.includes("2/2")).length, 1, "#65/#90: 2/2 count appears strictly once");
   assert.ok(!colTextDraws.some((d) => d.text === "已集齐" || /已集齐\s*\d/.test(d.text)), "#65/#90: no duplicate 已集齐 badge");
   assert.ok(colTitleDraw && colTitleDraw.size >= 14 && colTitleDraw.color === theme.ritualGoldInk, `#67: gold panel title enlarged & darkened (${colTitleDraw && colTitleDraw.size}px ${colTitleDraw && colTitleDraw.color})`);
   assert.ok(colDoneHeadline && colDoneHeadline.size >= 16 && colDoneHeadline.color === theme.ritualGoldInk, `#67: gold panel completion headline enlarged & darkened (${colDoneHeadline && colDoneHeadline.size}px)`);
-  assert.ok(colTomorrowDraw && colTomorrowDraw.size >= 12.5 && colTomorrowDraw.color === "#3f2602", `#67: gold panel tomorrow text enlarged & darkened (${colTomorrowDraw && colTomorrowDraw.size}px ${colTomorrowDraw && colTomorrowDraw.color})`);
+  assert.ok(colTomorrowDraw && colTomorrowDraw.size >= 12.5 && colTomorrowDraw.color === "#3f2602", `#67/#96: gold panel tomorrow text enlarged & darkened (${colTomorrowDraw && colTomorrowDraw.size}px ${colTomorrowDraw && colTomorrowDraw.color})`);
 
   // #68: Share card poster & in-app preview bottom texts (date, task/motto, brand colophon) enlarged & darkened
   function makePosterProbe() {
@@ -2793,7 +2793,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   const posterFooter = atPoster.drawn.find((d) => d.text.includes(shareCard.BRAND_FOOTER));
   assert.ok(posterDate && posterDate.size >= 24 && posterDate.color === "#4a2d02", `#68 poster date enlarged & darkened (${posterDate && posterDate.size}px ${posterDate && posterDate.color})`);
   assert.ok(posterTask && posterTask.size >= 34 && posterTask.color === "#10191c", `#68 poster task enlarged & darkened (${posterTask && posterTask.size}px ${posterTask && posterTask.color})`);
-  assert.ok(posterFooter && posterFooter.size >= 22 && posterFooter.color === "#1f3035" && !posterFooter.text.includes("2026 · 12 · 25"), `#68/#72 poster bottom colophon enlarged & darkened without duplicating date (${posterFooter && posterFooter.size}px ${posterFooter && posterFooter.color})`);
+  assert.ok(posterFooter && posterFooter.size >= 28 && (posterFooter.color === "#102328" || posterFooter.color === "#1f3035") && !posterFooter.text.includes("2026 · 12 · 25"), `#68/#72/#99 poster bottom brand headline enlarged & darkened without duplicating date (${posterFooter && posterFooter.size}px ${posterFooter && posterFooter.color})`);
 
   const pePoster = makePosterProbe();
   shareCard.renderSharePoster(pePoster, shareCard.shareContentOf(psyche, "2026-12-25"), null);
@@ -2818,7 +2818,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   const pvDate = previewDraws.find((d) => d.text === "2026 · 12 · 25");
   const pvFooter = previewDraws.find((d) => d.text.includes("每日角色 · 希腊神话"));
   assert.ok(pvDate && pvDate.size >= 13 && pvDate.color === theme.ritualGoldInk, `#68 preview date enlarged & darkened`);
-  assert.ok(pvFooter && pvFooter.size >= 12 && pvFooter.color === "#1f3035", `#68/#94 preview footer enlarged & darkened`);
+  assert.ok(pvFooter && pvFooter.size >= 14 && (pvFooter.color === "#102328" || pvFooter.color === "#1f3035"), `#68/#94/#99 preview footer enlarged & darkened`);
 
   assert.equal(getShadowBlurWrites(), 0, "#62-#68: zero shadowBlur writes");
 });
@@ -3214,7 +3214,7 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
   const todayAdDisZeroTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
   assert.ok(todayAdDisZeroTexts.includes("看视频再翻"), "#77 today (rem=0): renders grayed 看视频再翻 button");
   assert.ok(todayAdDisZeroTexts.includes("今日视频次数已用完"), "#77 today (rem=0): explains 今日视频次数已用完");
-  assert.ok(todayAdDisZeroTexts.some((t) => t.includes("今日次数已用完")), "#77 today (rem=0): preserves quota-exhausted hint");
+  assert.ok(todayAdDisZeroTexts.some((t) => t.includes("明天再来遇见新的自己") || t.includes("今日次数已用完")), "#77/#96 today (rem=0): preserves quota-exhausted tomorrow hint");
   assert.ok(!todayAdDisZero.zones.some((z) => z.id === "watch-ad"), "#77 today (rem=0): emits no clickable watch-ad zone");
 
   // 3) Pack select: adGrants === 2
@@ -3554,14 +3554,14 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
   assert.ok(col85Today.res.zones.some((z) => z.id === "collection-next-inspect" && z.roleId === "psycheeros"),
     "#85/#41 (no fuse, rem=0): keeps secondary inspect routed to today/recent role");
 
-  // 3) Partial collection, NOT fuseable, quota remaining === 0, no draw -> pushes "下一步：明日再来抽" (not draw/fusion)
+  // 3) Partial collection, NOT fuseable, quota remaining === 0, no draw -> pushes "明天再来遇见新的自己" (not draw/fusion)
   const col85Tomorrow = captureTextDraws(() => render.renderCollection(vpTall, {
     tab: "collection", status: "ready", date: "2026-12-24", draw: null,
     collection: { cards: partialOwned85, loading: false, error: "" },
     fusion: invNotFuseable, quota: qExZero, scroll: 0,
   }));
   const col85TomTexts = col85Tomorrow.draws.map((d) => d.text);
-  assert.ok(col85TomTexts.includes("下一步：明日再来抽"), "#85 (partial, no fuse, rem=0, no draw): pushes 下一步：明日再来抽");
+  assert.ok(col85TomTexts.includes("明天再来遇见新的自己"), "#85/#96 (partial, no fuse, rem=0, no draw): pushes 明天再来遇见新的自己");
   assert.ok(!col85TomTexts.some((t) => t.includes("去合成") || t.includes("攒合成")), "#85 (partial, rem=0): never pushes synthesis");
 
   // 4) Fuseable target exists -> keeps "下一步：去合成"
@@ -4141,4 +4141,276 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
   installViewport(defaultVp);
   assert.equal(getShadowBlurWrites(), 0, "#89-#94: zero shadowBlur writes");
 });
+
+test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial viewport, warm tomorrow copy, detail-sheet background count dedup, tabbar seam fusion, share bottom hierarchy, and premium bright outer chrome", async () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const animation = require("../game/js/animation.js");
+  const draw = require("../game/js/draw.js");
+  const todayCard = require("../game/js/today-card.js");
+  const packview = require("../game/js/packview.js");
+  const shareCard = require("../game/js/share-card.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const roles = require("../shared/roles.json").roles;
+  const { createPreviewAPI } = await import("../web/preview-api.js");
+
+  // === #95 [Priority, Round 4]: REAL preview-api + store 2026-12-25 holiday playthrough ===
+  const mem = new Map();
+  const previewStorage = { getItem: (k) => mem.get(k) || null, setItem: (k, v) => mem.set(k, v) };
+  const previewApi = createPreviewAPI(roles, { storage: previewStorage, getToday: () => "2026-12-25" });
+
+  let curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
+  const wxStorage = {};
+  const realWx = {
+    getStorageSync: (k) => wxStorage[k] || "",
+    setStorageSync: (k, v) => { wxStorage[k] = String(v); },
+    removeStorageSync: (k) => { delete wxStorage[k]; },
+    login: (o) => o.success({ code: "se95-real" }),
+    request: (o) => o.success(previewApi.request(o.method || "GET", o.url, o.data)),
+    getWindowInfo: () => ({
+      windowWidth: curVp.width, windowHeight: curVp.height,
+      screenWidth: curVp.width, screenHeight: curVp.height,
+      pixelRatio: 2,
+      safeArea: { top: curVp.safeTop, bottom: curVp.height - curVp.safeBottom, right: curVp.width },
+    }),
+    getSystemInfoSync: () => realWx.getWindowInfo(),
+    createCanvas: () => null,
+    showToast: () => {},
+    vibrateShort: () => {},
+    onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(realWx);
+  env.refreshMetrics();
+
+  function makeSpyCanvas(vpObj) {
+    const events = [];
+    let seq = 0;
+    const stateStack = [];
+    const ctx = {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stateStack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, font: this.font }); },
+      restore() { const s = stateStack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, rect() {},
+      clip() {}, stroke() {}, fill() {}, clearRect() {}, drawImage() {},
+      createLinearGradient(x0, y0, x1, y1) {
+        const stops = [];
+        return { kind: "linear", x0, y0, x1, y1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      createRadialGradient(x0, y0, r0, x1, y1, r1) {
+        const stops = [];
+        return { kind: "radial", x0, y0, r0, x1, y1, r1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      measureText(t) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        const px = m ? parseFloat(m[1]) : 12;
+        return { width: String(t).length * px };
+      },
+      fillRect(x, y, w, h) {
+        events.push({ seq: ++seq, op: "fillRect", x, y, w, h, fillStyle: this.fillStyle, alpha: this.globalAlpha });
+      },
+      fillText(t, x, y) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        events.push({
+          seq: ++seq, op: "fillText", text: String(t), x, y,
+          size: m ? parseFloat(m[1]) : 12, color: String(this.fillStyle), alpha: this.globalAlpha,
+        });
+      },
+    };
+    return {
+      width: Math.round(vpObj.width * 2),
+      height: Math.round(vpObj.height * 2),
+      events,
+      reset() { events.length = 0; seq = 0; },
+      getContext: () => ctx,
+    };
+  }
+
+  let probe = makeSpyCanvas(curVp);
+  app.setCanvas(probe);
+
+  // Execute the REAL 2026-12-25 playthrough (base 1 + holiday 1 + ad 1 + ad 1 = 4 draws -> remaining=0, adGrants=2)
+  await store.loadToday({ nowDate: "2026-12-25" });
+  assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2 },
+    "#95 real initial 2026-12-25 quota");
+  store.chooseSeries("joy");
+  store.enterTear();
+  store.openPack();
+  store.enterRing();
+  // Draw 1 (base)
+  store.flipCard(store.state.offer[0].id, 0);
+  await store.confirmPick();
+  store.finishReveal();
+  // Draw 2 (holiday)
+  store.flipCard(store.state.offer[1].id, 1);
+  await store.confirmPick();
+  store.finishReveal();
+  assert.equal(store.state.quota.remaining, 0);
+  assert.equal(store.state.quota.adGrants, 0);
+  assert.equal(store.canWatchAd(store.state.quota), true, "#95 before ads: watch-ad remains clickable");
+  // Watch ad 1 & Draw 3
+  const ad1 = await store.watchAdForQuota({ mockDelayMs: 0 });
+  assert.equal(ad1.ok, true);
+  store.flipCard(store.state.offer[2].id, 2);
+  await store.confirmPick();
+  store.finishReveal();
+  // Watch ad 2 & Draw 4
+  const ad2 = await store.watchAdForQuota({ mockDelayMs: 0 });
+  assert.equal(ad2.ok, true);
+  store.flipCard(store.state.offer[3].id, 3);
+  await store.confirmPick();
+  store.finishReveal();
+
+  // Verify real exhausted store state after all 4 draws on 2026-12-25
+  assert.deepEqual(store.state.quota, { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 },
+    "#95 real exhausted 2026-12-25 quota");
+  assert.equal(store.stage(), "", "#95 landed on Today page");
+  assert.equal(store.state.scroll, 0, "#95 initial Today scroll === 0");
+  assert.equal(store.state.drawsToday.length, 4, "#95 drawsToday has 4 real draws");
+
+  // Verify across real desktop / mobile / extreme-short browser viewports at scroll=0
+  const realViewports = [
+    { name: "web-390x844", width: 390, height: 844, safeTop: 16, safeBottom: 12 },
+    { name: "web-390x620", width: 390, height: 620, safeTop: 16, safeBottom: 12 },
+    { name: "wx-375x812", width: 375, height: 812, safeTop: 44, safeBottom: 34 },
+    { name: "wx-375x667", width: 375, height: 667, safeTop: 20, safeBottom: 0 },
+    { name: "short-390x440", width: 390, height: 440, safeTop: 16, safeBottom: 12 },
+  ];
+  let clock = 20000;
+  for (const rvp of realViewports) {
+    curVp = rvp;
+    env.refreshMetrics();
+    probe = makeSpyCanvas(rvp);
+    app.setCanvas(probe);
+    const vp = env.viewport();
+    const tabbarTop = layout.contentBottom(vp);
+    store.state.scroll = 0;
+
+    clock += 1000;
+    animation.withTime(clock, () => app.render(clock));
+    probe.reset();
+    clock += 400;
+    animation.withTime(clock, () => app.render(clock));
+
+    const fills = probe.events.filter((e) => e.op === "fillText");
+    const grayBtn = fills.find((e) => e.text === "看视频再翻");
+    const noteEv = fills.find((e) => e.text === "今日视频次数已用完");
+    assert.ok(grayBtn && noteEv, `#95 (${rvp.name}): scroll=0 draws gray 看视频再翻 + 今日视频次数已用完`);
+    assert.ok(noteEv.size >= 11, `#95 (${rvp.name}): note fontSize ${noteEv.size} >= 11`);
+    assert.ok(noteEv.alpha >= 0.9, `#95 (${rvp.name}): note alpha ${noteEv.alpha} >= 0.9`);
+    assert.ok(noteEv.y >= 0 && noteEv.y < tabbarTop,
+      `#95 (${rvp.name}): note baseline y=${noteEv.y.toFixed(1)} strictly inside initial viewport [0, ${tabbarTop.toFixed(1)})`);
+    const notePillBot = Math.round(noteEv.y - 13) + 18;
+    assert.ok(notePillBot <= tabbarTop,
+      `#95 (${rvp.name}): note pill bottom (${notePillBot}) <= tabbarTop (${tabbarTop.toFixed(1)}), zero tabbar overlap`);
+    const zones95 = animation.withTime(clock, () => todayCard.render(vp, store.state)).zones;
+    assert.ok(!zones95.some((z) => z.id === "watch-ad"), `#95 (${rvp.name}): gray watch-ad has no clickable zone`);
+  }
+
+  // Reload from preview local storage (simulating refresh on 4173) -> still exhausted and visible at scroll=0
+  curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
+  env.refreshMetrics();
+  probe = makeSpyCanvas(curVp);
+  app.setCanvas(probe);
+  await store.loadToday({ nowDate: "2026-12-25" });
+  const vp844 = env.viewport();
+  clock += 1000;
+  animation.withTime(clock, () => app.render(clock));
+  probe.reset();
+  clock += 400;
+  animation.withTime(clock, () => app.render(clock));
+  const refreshedNote = probe.events.find((e) => e.op === "fillText" && e.text === "今日视频次数已用完");
+  const refreshedTomorrow = probe.events.find((e) => e.op === "fillText" && e.text === "明天再来遇见新的自己");
+  assert.ok(refreshedNote && refreshedNote.y >= 0 && refreshedNote.y < layout.contentBottom(vp844),
+    "#95 after refresh: 今日视频次数已用完 visible in initial viewport");
+  assert.ok(refreshedTomorrow, "#96 today exhausted pill uses warm copy 明天再来遇见新的自己");
+
+  // === #96: Collection tomorrow copy uses 「明天再来遇见新的自己」 without system phrasing 「明日目标：」 ===
+  await store.loadCollection();
+  store.setTab("collection");
+  clock += 1000;
+  animation.withTime(clock, () => app.render(clock));
+  probe.reset();
+  clock += 400;
+  animation.withTime(clock, () => app.render(clock));
+  const col96Texts = probe.events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(col96Texts.some((t) => t.includes("明天再来遇见新的自己")), "#96 collection panel uses 明天再来遇见新的自己");
+  assert.ok(!col96Texts.some((t) => t.includes("明日目标：")), "#96 collection panel drops system copy 明日目标：");
+
+  // === #97: Detail sheet background count dedup (background layer omits x/N, tier×N, and encounter counts while sheet is open) ===
+  store.selectCard(store.state.collection.cards[0]);
+  clock += 1000;
+  animation.withTime(clock, () => app.render(clock));
+  probe.reset();
+  clock += 400;
+  animation.withTime(clock, () => app.render(clock));
+  const sheetRect97 = layout.sheetRect(vp844);
+  const allSheetOpenTexts = probe.events.filter((e) => e.op === "fillText");
+  const aboveSheetTexts = allSheetOpenTexts.filter((e) => e.y < sheetRect97.y).map((e) => e.text);
+  assert.ok(!aboveSheetTexts.some((t) => /已收集\s*\d+\/\d+/.test(t)),
+    `#97: background layer omits 已收集 x/N while detail sheet is open (got ${JSON.stringify(aboveSheetTexts)})`);
+  assert.ok(!aboveSheetTexts.some((t) => /×\d+/.test(t)),
+    `#97: background cards omit tier ×N count while detail sheet is open (got ${JSON.stringify(aboveSheetTexts)})`);
+  const encounterCount = allSheetOpenTexts.filter((e) => e.text.includes("当过") && e.text.includes("抽到")).length;
+  assert.equal(encounterCount, 1, `#97: encounter count rendered strictly once inside detail sheet (got ${encounterCount})`);
+  store.closeSelected();
+
+  // === #98: Tabbar seam fusion on both dark stage and light pages (zero opaque solid 1px hard border when gradients available) ===
+  probe.reset();
+  render.renderTabbar(vp844, "today", { onDarkStage: true });
+  const darkTabTop = layout.contentBottom(vp844);
+  const darkRimRects = probe.events.filter((e) => e.op === "fillRect" && e.y === darkTabTop && e.h === 1);
+  assert.equal(darkRimRects.length, 1, "#98: dark stage tabbar paints single gradient seam rim without double hard solid line");
+  assert.equal(darkRimRects[0].fillStyle.kind, "linear", "#98: dark stage tabbar rim uses soft fade-to-0 linear gradient");
+
+  // === #99: Share card poster & preview sheet bottom task + prominent brand/role headline (Psyche motto intact!) ===
+  assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。",
+    "#99 red line: Psyche fixed motto untouched");
+  for (const roleObj of roles) {
+    const posterCanvas = makeSpyCanvas({ width: 375, height: 590 });
+    shareCard.renderSharePoster(posterCanvas, shareCard.shareContentOf(roleObj, "2026-12-25"), null);
+    const pTexts = posterCanvas.events.filter((e) => e.op === "fillText");
+    const roleHead = pTexts.find((e) => e.text === roleObj.name && e.y > 600);
+    const brandHead = pTexts.find((e) => e.text.includes(shareCard.BRAND_FOOTER));
+    const taskLabel = pTexts.find((e) => e.text === "今日任务");
+    assert.ok(roleHead && roleHead.size >= 46, `#99 poster (${roleObj.id}): large role headline (${roleHead && roleHead.size}px >= 46px)`);
+    assert.ok(brandHead && brandHead.size >= 30, `#99 poster (${roleObj.id}): prominent brand headline (${brandHead && brandHead.size}px >= 30px)`);
+    assert.ok(taskLabel, `#99 poster (${roleObj.id}): clear 今日任务 section visible`);
+
+    probe.reset();
+    store.openSharePreview(roleObj, "2026-12-25");
+    render.renderSharePreview(vp844, store.state);
+    store.closeSharePreview();
+    const pvTexts = probe.events.filter((e) => e.op === "fillText");
+    const pvRole = pvTexts.find((e) => e.text === roleObj.name);
+    const pvBrand = pvTexts.find((e) => e.text.includes(shareCard.BRAND_FOOTER));
+    assert.ok(pvRole && pvRole.size >= 19, `#99 preview (${roleObj.id}): prominent role headline (${pvRole && pvRole.size}px >= 19px)`);
+    assert.ok(pvBrand && pvBrand.size >= 14, `#99 preview (${roleObj.id}): prominent brand headline (${pvBrand && pvBrand.size}px >= 14px)`);
+  }
+
+  // === #100: Outer bright chrome & white tabbar premium styling (backdrop-filter frost, hairline, subtle shadow, gold-teal accent, Apple light) ===
+  assert.equal(theme.phase, "light", "#100: Apple bright light theme preserved");
+  const cssSrc = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
+  assert.match(cssSrc, /\.toolbar[\s\S]*backdrop-filter:\s*blur\(/, "#100: web .toolbar uses frosted glass backdrop-filter");
+  assert.match(cssSrc, /\.phone-frame[\s\S]*backdrop-filter:\s*blur\(/, "#100: web .phone-frame uses frosted glass + fine gold-teal border");
+  assert.match(cssSrc, /\.phone-frame::after[\s\S]*linear-gradient\(90deg/, "#100: web .phone-frame bottom edge has subtle gold-teal accent hairline");
+  probe.reset();
+  render.renderTabbar(vp844, "collection", { onDarkStage: false });
+  const tabBottomY = vp844.height - 1;
+  assert.ok(
+    probe.events.some((e) => e.op === "fillRect" && Math.abs(e.y - tabBottomY) <= 1 && e.h === 1 && e.fillStyle && e.fillStyle.kind === "linear"),
+    "#100: canvas white tabbar finishes bottom edge with subtle gold-teal hairline"
+  );
+  assert.equal(getShadowBlurWrites(), 0, "#95-#100: zero shadowBlur writes");
+});
+
 

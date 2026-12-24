@@ -21,9 +21,14 @@ body {
   margin: 0 auto;
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(197, 148, 54, 0.26);
-  background: rgba(255, 253, 247, 0.78);
-  box-shadow: 0 6px 20px rgba(14, 62, 64, 0.06), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+  border: 1px solid rgba(197, 148, 54, 0.30);
+  background: rgba(255, 253, 248, 0.78);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow:
+    0 8px 24px rgba(14, 62, 64, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.94) inset,
+    0 -1px 0 rgba(14, 124, 123, 0.10) inset;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,14 +73,28 @@ button:focus-visible, textarea:focus-visible, canvas:focus-visible { outline: 2p
   max-height: 844px;
   overflow: hidden;
   border-radius: 26px;
-  border: 1px solid rgba(197, 148, 54, 0.42);
-  background: linear-gradient(180deg, #fdf4dd 0%, #e9f3f0 58%, #dcece9 100%);
+  border: 1px solid rgba(197, 148, 54, 0.44);
+  background: linear-gradient(180deg, #fdf4dd 0%, #e9f3f0 56%, #d9ebe7 100%);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
   box-shadow:
-    0 0 0 4px rgba(247, 251, 250, 0.78),
-    0 0 0 5px rgba(14, 124, 123, 0.14),
-    0 22px 52px rgba(14, 62, 64, 0.13),
-    0 4px 14px rgba(14, 62, 64, 0.06),
-    0 1px 0 rgba(255, 255, 255, 0.95) inset;
+    0 0 0 4px rgba(248, 252, 251, 0.84),
+    0 0 0 5px rgba(14, 124, 123, 0.16),
+    0 24px 56px rgba(14, 62, 64, 0.14),
+    0 6px 18px rgba(14, 62, 64, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.96) inset,
+    0 -1px 0 rgba(197, 148, 54, 0.28) inset;
+}
+.phone-frame::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 1.5px;
+  pointer-events: none;
+  z-index: 30;
+  background: linear-gradient(90deg, rgba(197, 148, 54, 0) 0%, rgba(197, 148, 54, 0.44) 24%, rgba(14, 124, 123, 0.36) 50%, rgba(197, 148, 54, 0.44) 76%, rgba(197, 148, 54, 0) 100%);
 }
 .hint-bar { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .hint-bar p { margin: 0; }
