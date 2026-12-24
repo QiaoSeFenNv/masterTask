@@ -25,6 +25,7 @@ var todayCard = require("./today-card.js");
 var roleVideo = require("./role-video.js");
 var fusion = require("./fusion.js");
 var cardLevel = require("./card-level.js");
+var shareCard = require("./share-card.js");
 var story;
 try {
   story = require("./story.js");
@@ -293,6 +294,11 @@ function paint() {
   st.scrollMax = Math.max(0, contentH - layout.contentH(v));
   if (st.scroll > st.scrollMax) st.scroll = st.scrollMax;
 
+  var todayShareZone = null;
+  if (!packStage && st.tab === "today" && st.status === "ready" && st.draw && !st.selected && typeof view.renderTodayShareButton === "function") {
+    todayShareZone = view.renderTodayShareButton(v, st);
+  }
+
   glass.capture(); // snapshot for the tab bar / toast glass
   var tabRects = view.renderTabbar(v, st.tab);
 
@@ -300,8 +306,8 @@ function paint() {
   for (var ti = 0; ti < tabRects.length; ti++) {
     tabZones.push({ id: "tab", tab: tabRects[ti].id, rect: tabRects[ti] });
   }
-  // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → tabbar；弹层打开时独占命中避免点穿底层卡与导航
-  zones = list.concat(tabZones);
+  // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → 今日分享按钮 → tabbar；弹层打开时独占命中避免点穿底层卡与导航
+  zones = todayShareZone ? list.concat([todayShareZone], tabZones) : list.concat(tabZones);
   if (st.selected) {
     zones = view.renderSheet(v, st);
   } else {
@@ -317,6 +323,10 @@ function paint() {
     if (enteringPack) draw.restore();
     zones = (enteringPack ? entryZones(packRes.zones || []) : packRes.zones || []).concat(tabZones);
     if (packStage === "reveal") st.scrollMax = 0;
+  }
+  // #44 合成结果全屏庆祝屏（绘于详情弹层之上、确认弹窗之下，关闭后回图鉴/详情）
+  if (st.fusionCelebration && typeof view.renderFusionCelebration === "function") {
+    zones = view.renderFusionCelebration(v, st);
   }
   // 提示条始终绘在弹层与开包过场之上，避免图鉴详情内合成 toast 被弹层遮住
   view.renderToast(v, st);
@@ -335,10 +345,11 @@ function paint() {
       view.sheetHolo.snapshot().busy ||
       (view.cardViewer && view.cardViewer.isOpen() && view.cardViewer.snapshot().busy)
     )) ||
+    (st.fusionCelebration && time - (st.fusionCelebration.at || 0) < 1200) ||
     (st.fusionFx && time - st.fusionFx.at < 600) ||
     entryFrame.busy || starfield.isFading() || backdrop.isFading() ||
     (packStage && (recoiling || ringMoving || packview.busy(st))) ||
-    (st.toast && time - st.toastAt < 2000)
+    (st.toast && !st.fusionCelebration && time - st.toastAt < 2000)
   );
 }
 
@@ -354,6 +365,8 @@ var PRESSABLE_ZONES = {
   "resume-draw": true,
   "watch-ad": true,
   "go-collection-fusion": true,
+  "share-card": true,
+  "fusion-celebrate-close": true,
 };
 
 function setPressedZone(id) {
@@ -627,6 +640,23 @@ function onTouchStart(e) {
     };
     return;
   }
+  if (store.state.fusionCelebration) {
+    var ft = firstTouch(e);
+    if (!ft) return;
+    var fp = toDesign(ft);
+    var fz = topZoneAt(fp.x, fp.y);
+    drag = {
+      fusionCelebration: true,
+      pressedZone: fz && PRESSABLE_ZONES[fz.id] ? fz : null,
+      startX: fp.x,
+      startY: fp.y,
+      lastX: fp.x,
+      lastY: fp.y,
+      moved: false,
+    };
+    setPressedZone(drag.pressedZone ? drag.pressedZone.id : "");
+    return;
+  }
   if (roleVideo.isActive()) {
     // 视频播放中：长按手指尚未抬起时忽略副手指；新的点击准备关闭并销毁视频。
     if (drag && drag.longPressed) return;
@@ -760,7 +790,7 @@ function cardTouch(e, ending) {
   return null;
 }
 function onMouseMove(e) {
-  if(drag || roleVideo.isActive() || store.state.confirmModal) return;
+  if(drag || roleVideo.isActive() || store.state.confirmModal || store.state.fusionCelebration) return;
   var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
@@ -794,6 +824,19 @@ function onTouchMove(e) {
     drag.lastX = cp.x;
     drag.lastY = cp.y;
     if (Math.abs(cp.x - drag.startX) > 10 || Math.abs(cp.y - drag.startY) > 10) drag.moved = true;
+    return;
+  }
+  if (drag.fusionCelebration) {
+    var ftm = firstTouch(e);
+    if (!ftm) return;
+    var fpm = toDesign(ftm);
+    drag.lastX = fpm.x;
+    drag.lastY = fpm.y;
+    if (Math.abs(fpm.x - drag.startX) > 10 || Math.abs(fpm.y - drag.startY) > 10) {
+      drag.moved = true;
+      drag.pressedZone = null;
+      setPressedZone("");
+    }
     return;
   }
   if (drag.longPressed) return;
@@ -1009,6 +1052,15 @@ function onTouchEnd(e) {
     if ((!e || !e.canceled) && !cWasDrag) dispatch(cPoint.x, cPoint.y);
     return;
   }
+  if (drag.fusionCelebration) {
+    var fWasDrag = drag.moved;
+    var ftEnd = firstTouch(e);
+    var fPoint = ftEnd ? toDesign(ftEnd) : { x: drag.lastX, y: drag.lastY };
+    drag = null;
+    setPressedZone("");
+    if ((!e || !e.canceled) && !fWasDrag) dispatch(fPoint.x, fPoint.y);
+    return;
+  }
   if (drag.dismissVideo) {
     drag = null;
     if (!e || !e.canceled) roleVideo.close();
@@ -1175,6 +1227,15 @@ function dispatch(x, y) {
     return;
   }
 
+  // #44 合成结果全屏庆祝屏独占点击，点确认按钮关闭回到图鉴/详情且绝不点穿底层
+  if (st.fusionCelebration) {
+    if (z && z.id === "fusion-celebrate-close") {
+      store.closeFusionCelebration();
+      requestFrame();
+    }
+    return;
+  }
+
   // 环形阶段优先响应底部按钮和导航栏，未命中按钮时再做环形卡片几何命中
   if (st.tab === "today" && st.status === "ready" && store.stage() === "ring") {
     if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab")) {
@@ -1291,6 +1352,21 @@ function dispatch(x, y) {
       store.toast(nextDone ? "今日任务完成！" : "已取消打勾，随时可以再打卡");
       requestFrame();
     }
+    return;
+  }
+  if (z.id === "share-card") {
+    var shareRole = z.role || (st.draw && st.draw.role) || null;
+    var shareDate = z.date || (st.draw && st.draw.date) || st.date || "";
+    if (shareRole && shareCard && typeof shareCard.shareRoleCard === "function") {
+      shareCard.shareRoleCard({
+        role: shareRole,
+        date: shareDate,
+        onToast: function (msg) {
+          if (msg) store.toast(msg);
+        },
+      });
+    }
+    requestFrame();
     return;
   }
   if (z.id === "tab") {

@@ -171,33 +171,41 @@ function halo(rect, color, strength) {
   c.restore();
 }
 
+var BURST_CELEBRATE_COLORS = ["#e67c9a", "#d89c2e", "#f0a0b8", "#1ca09c"];
+
 function burst(rect, p, color, seed, count) {
   if (!(p > 0 && p < 1)) return;
-  var n = Math.min(MAX_PARTICLES, count == null ? 16 : Math.max(0, count));
+  var n = Math.min(MAX_PARTICLES, count == null ? 18 : Math.max(0, count));
   if (n <= 0) return;
   var c = draw.getCtx();
   var x = rect.x + rect.w / 2;
   var y = rect.y + rect.h / 2;
-  var fall = p * p * 24;
-  var sizeScale = 1 - p * 0.65;
+  var fall = p * p * 22;
+  var sizeScale = 1 - p * 0.55;
   c.save();
   var fade = c.globalAlpha * Math.sin(p * Math.PI);
-  c.fillStyle = color;
-  c.strokeStyle = color;
-  c.lineWidth = 1;
+  c.lineWidth = 1.3;
+  c.lineCap = "round";
   for (var i = 0; i < n; i++) {
     var a = noise(i, seed) * TAU;
-    var distance = rect.w * (0.38 + p * (0.3 + noise(i + 31, seed) * 0.45));
+    var distance = rect.w * (0.40 + p * (0.34 + noise(i + 31, seed) * 0.46));
     var px = x + Math.cos(a) * distance;
-    var py = y + Math.sin(a) * distance * 1.25 + fall;
-    var size = (1 + noise(i + 67, seed) * 2) * sizeScale;
-    c.globalAlpha = fade * (0.45 + noise(i + 101, seed) * 0.5);
+    var py = y + Math.sin(a) * distance * 1.24 + fall;
+    var size = (1.6 + noise(i + 67, seed) * 2.4) * sizeScale;
+    var col = i % 3 === 0 ? (color || BURST_CELEBRATE_COLORS[0]) : BURST_CELEBRATE_COLORS[i % BURST_CELEBRATE_COLORS.length];
+    c.fillStyle = col;
+    c.strokeStyle = col;
+    c.globalAlpha = fade * (0.58 + noise(i + 101, seed) * 0.42);
     if (i % 3 === 0) {
       c.beginPath();
-      c.moveTo(px - size * 2, py);
-      c.lineTo(px + size * 2, py);
-      c.moveTo(px, py - size * 2);
-      c.lineTo(px, py + size * 2);
+      c.moveTo(px - size * 2.1, py);
+      c.lineTo(px + size * 2.1, py);
+      c.moveTo(px, py - size * 2.1);
+      c.lineTo(px, py + size * 2.1);
+      c.moveTo(px - size * 1.1, py - size * 1.1);
+      c.lineTo(px + size * 1.1, py + size * 1.1);
+      c.moveTo(px + size * 1.1, py - size * 1.1);
+      c.lineTo(px - size * 1.1, py + size * 1.1);
       c.stroke();
     } else {
       c.beginPath();
@@ -1092,11 +1100,37 @@ function rainbowDissipate(rect, fromP, p, options) {
   c.restore();
 }
 
-var REVEAL_RAY_ANGLES = [0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498];
+var REVEAL_RAY_ANGLES = [
+  0, 0.5236, 1.0472, 1.5708, 2.0944, 2.618,
+  3.1416, 3.6652, 4.1888, 4.7124, 5.236, 5.7596,
+];
+var REVEAL_BLOOM_PINK_STOPS = [
+  [0, "rgba(232,126,158,0.44)"],
+  [0.36, "rgba(232,148,168,0.26)"],
+  [0.68, "rgba(218,172,76,0.12)"],
+  [1, "rgba(232,148,168,0)"],
+];
+var REVEAL_BLOOM_GOLD_STOPS = [
+  [0, "rgba(255,244,210,0.72)"],
+  [0.34, "rgba(236,192,92,0.42)"],
+  [0.68, "rgba(232,148,168,0.18)"],
+  [1, "rgba(218,172,76,0)"],
+];
+// 16 颗揭晓粉色+金青庆祝星光/花瓣微粒（固定表，零每帧分配）：[angle, distFactor, size, colorKind]
+var REVEAL_CELEBRATE_SPARKS = [
+  [0.18, 0.62, 3.8, 0], [0.58, 0.74, 3.2, 1], [0.96, 0.66, 4.0, 0], [1.38, 0.80, 3.0, 2],
+  [1.76, 0.64, 3.6, 1], [2.18, 0.76, 3.4, 0], [2.56, 0.68, 4.1, 0], [2.98, 0.82, 3.0, 1],
+  [3.36, 0.64, 3.8, 0], [3.78, 0.75, 3.3, 2], [4.16, 0.66, 4.0, 1], [4.58, 0.78, 3.2, 0],
+  [4.96, 0.65, 3.7, 0], [5.38, 0.77, 3.1, 1], [5.76, 0.68, 3.9, 0], [6.08, 0.74, 3.0, 2],
+];
 
 /**
- * 揭晓时刻庆祝光效（绘在卡面后方，与卡面共用统一变换，零 shadowBlur）：
- * 金作仪式高光、青作主色——克制暖金放射光束 + 双层青金扩张光环，节制有仪式感且不抢浅色主题卡面。
+ * 揭晓与合成时刻统一庆祝光效（绘在卡面后方，与卡面共用同一居中变换逐帧同步缩放，零 shadowBlur）：
+ * 首次与后续、普卡/彩光/特效、Canvas 与 PAG 路径全部执行同一套庆祝：
+ * 1. 暖金 + 柔粉放射光晕（浅色明亮底上清晰可见、无暗黑压抑感）
+ * 2. 12 道金/粉交替仪式放射光线（缓慢旋转）
+ * 3. 三层同心扩张庆祝光环（暖金 + 柔粉 + 青/角色色）
+ * 4. 16 颗粉色与暖金庆祝星芒/花瓣粒子
  */
 function revealCelebrate(rect, p, color, reduced) {
   if (!(p >= 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
@@ -1104,53 +1138,106 @@ function revealCelebrate(rect, p, color, reduced) {
   var cx = rect.x + rect.w / 2;
   var cy = rect.y + rect.h / 2;
   var baseAlpha = c.globalAlpha;
-  var ritualGold = "#d8ad4e";
-  var tealAccent = "#0e7c7b";
-  var outerTone = color || tealAccent;
+  var ritualGold = "#d89c2e";
+  var celebratePink = "#e67c9a";
+  var outerTone = color || "#0e7c7b";
   var expand = animation.easing.outCubic(p);
-  var env = p < 0.14 ? (0.38 + 0.62 * (p / 0.14)) : Math.pow(1 - (p - 0.14) / 0.86, 1.55);
+  // 快速起光 + 饱满停留平台 + 柔和收光，避免中后段突然掉回纯白无光
+  var env;
+  if (p < 0.14) {
+    env = 0.48 + 0.52 * (p / 0.14);
+  } else if (p < 0.66) {
+    env = 1 - 0.16 * ((p - 0.14) / 0.52);
+  } else {
+    var tail = (p - 0.66) / 0.34;
+    env = 0.84 * (1 - tail * tail);
+  }
   if (!(env > 0.005)) return;
 
+  var maxDim = Math.max(rect.w, rect.h);
   c.save();
-  // 1. 柔和放射光束（8 道缓旋暖金仪式光锥，减弱动效时跳过）
+
+  // 1. 柔粉 + 暖金双层庆祝光晕（在浅色背景上提供明确视觉 payoff，无残影）
+  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.24 * expand), maxDim * (0.68 + 0.22 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.58 : 0.82));
+  fillRadialUnit(c, cx, cy, maxDim * (0.50 + 0.18 * expand), maxDim * (0.48 + 0.16 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.64 : 0.88));
+
+  // 2. 12 道金/粉交替放射庆祝光线（与卡面同居中变换缩放，减弱动效时保留静态柔和光晕）
   if (!reduced && typeof c.beginPath === "function") {
-    var rayLen = Math.max(rect.w, rect.h) * (0.60 + 0.26 * expand);
-    var rot = p * 0.18;
-    var spread = 0.068;
-    c.fillStyle = ritualGold;
-    c.globalAlpha = baseAlpha * env * 0.17;
+    var rayLen = maxDim * (0.72 + 0.30 * expand);
+    var rot = p * 0.22;
     for (var i = 0; i < REVEAL_RAY_ANGLES.length; i++) {
+      var isPinkRay = i % 2 === 1;
       var a = REVEAL_RAY_ANGLES[i] + rot;
+      var spread = isPinkRay ? 0.064 : 0.082;
+      var len = isPinkRay ? rayLen * 0.92 : rayLen;
+      c.fillStyle = isPinkRay ? celebratePink : ritualGold;
+      c.globalAlpha = baseAlpha * env * (isPinkRay ? 0.26 : 0.30);
       c.beginPath();
       c.moveTo(cx, cy);
-      c.lineTo(cx + Math.cos(a - spread) * rayLen, cy + Math.sin(a - spread) * rayLen);
-      c.lineTo(cx + Math.cos(a + spread) * rayLen, cy + Math.sin(a + spread) * rayLen);
+      c.lineTo(cx + Math.cos(a - spread) * len, cy + Math.sin(a - spread) * len);
+      c.lineTo(cx + Math.cos(a + spread) * len, cy + Math.sin(a + spread) * len);
       c.closePath();
       c.fill();
     }
   }
-  // 2. 扩张庆祝光环（外环黛青/角色色 + 内环香槟金，与卡面同中心同缩放，零错位拖尾）
-  if (p < 0.80 && typeof c.arc === "function") {
-    var rp = p / 0.80;
+
+  // 3. 三层扩张庆祝光环（柔粉外环 + 暖金中环 + 青/角色色内环，与卡面同步缩放零错位）
+  if (p < 0.88 && typeof c.arc === "function") {
+    var rp = p / 0.88;
     var rEase = animation.easing.outCubic(rp);
-    var ringR = Math.max(rect.w, rect.h) * (0.34 + 0.40 * rEase);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * (reduced ? 0.24 : 0.42);
-    c.strokeStyle = outerTone;
-    c.lineWidth = Math.max(1, 2.2 * (1 - rp * 0.6));
+    var ringR = maxDim * (0.36 + 0.44 * rEase);
+    c.globalAlpha = baseAlpha * (1 - rp * rp) * (reduced ? 0.34 : 0.58);
+    c.strokeStyle = celebratePink;
+    c.lineWidth = Math.max(1.2, 2.8 * (1 - rp * 0.52));
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
   }
-  if (!reduced && p < 0.58 && typeof c.arc === "function") {
-    var rp2 = p / 0.58;
+  if (!reduced && p < 0.74 && typeof c.arc === "function") {
+    var rp2 = p / 0.74;
     var rEase2 = animation.easing.outCubic(rp2);
-    var ringR2 = Math.max(rect.w, rect.h) * (0.26 + 0.30 * rEase2);
-    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.44;
-    c.strokeStyle = "#e6c36d";
-    c.lineWidth = Math.max(0.8, 1.5 * (1 - rp2 * 0.5));
+    var ringR2 = maxDim * (0.28 + 0.34 * rEase2);
+    c.globalAlpha = baseAlpha * (1 - rp2 * rp2) * 0.62;
+    c.strokeStyle = ritualGold;
+    c.lineWidth = Math.max(1.0, 2.2 * (1 - rp2 * 0.45));
     c.beginPath();
     c.arc(cx, cy, ringR2, 0, TAU);
     c.stroke();
+  }
+  if (!reduced && p < 0.60 && typeof c.arc === "function") {
+    var rp3 = p / 0.60;
+    var rEase3 = animation.easing.outCubic(rp3);
+    var ringR3 = maxDim * (0.22 + 0.26 * rEase3);
+    c.globalAlpha = baseAlpha * (1 - rp3 * rp3) * 0.46;
+    c.strokeStyle = outerTone;
+    c.lineWidth = Math.max(0.9, 1.6 * (1 - rp3 * 0.45));
+    c.beginPath();
+    c.arc(cx, cy, ringR3, 0, TAU);
+    c.stroke();
+  }
+
+  // 4. 16 颗粉色与暖金庆祝星芒/花瓣微粒（环绕卡面外扩，零每帧分配）
+  if (!reduced) {
+    var spFade = env * Math.min(1, p * 7 + 0.25);
+    var spScale = 1 - p * 0.32;
+    for (var si = 0; si < REVEAL_CELEBRATE_SPARKS.length; si++) {
+      var sp = REVEAL_CELEBRATE_SPARKS[si];
+      var sa = sp[0] + p * 0.16;
+      var dist = maxDim * (0.34 + sp[1] * 0.44 * expand);
+      var sx = cx + Math.cos(sa) * dist * 0.88;
+      var sy = cy + Math.sin(sa) * dist;
+      var sr = sp[2] * spScale;
+      var ck = sp[3];
+      c.fillStyle = ck === 0 ? celebratePink : (ck === 1 ? ritualGold : "#1ca09c");
+      c.globalAlpha = baseAlpha * spFade * (ck === 0 ? 0.78 : (ck === 1 ? 0.74 : 0.56));
+      if (si % 2 === 0) {
+        paintStar4(c, sx, sy, sr * 1.9, sr * 1.9, Math.max(0.55, sr * 0.45));
+      } else {
+        c.beginPath();
+        c.arc(sx, sy, sr * 0.85, 0, TAU);
+        c.fill();
+      }
+    }
   }
   c.restore();
 }

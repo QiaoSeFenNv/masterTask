@@ -1070,9 +1070,10 @@ function render(vp,state,opts) {
           if (fusionActionable) {
             var fBtnY = cursorY + fusionHintGap;
             if (fBtnY + fusionHintH <= panelY - 6 && fBtnY < contentBottom && fBtnY + fusionHintH > contentTop) {
+              var fusionVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('go-collection-fusion') : 'ghost';
               c.save();
               c.globalAlpha *= middleAlpha;
-              paintTodayPill(c, panelX, fBtnY, panelW, fusionHintH, fusionHint.text, 'secondary', pressedId === 'go-collection-fusion');
+              paintTodayPill(c, panelX, fBtnY, panelW, fusionHintH, fusionHint.text, fusionVar, pressedId === 'go-collection-fusion');
               c.restore();
               var fhTop = Math.max(contentTop, fBtnY);
               var fhBot = Math.min(contentBottom, fBtnY + fusionHintH);
@@ -1158,8 +1159,11 @@ function render(vp,state,opts) {
           cursorY = ty + th;
         }
         if (hasQuotaBar && showMiddle) {
+          // #39 今日页按钮主次恒定：用剩余次数继续抽（resume-draw）恒为实心 primary，看视频再翻（watch-ad）恒为 ghost
           var by = cursorY + barGap;
           var adText = state.adBusy ? '视频加载中…' : (showResume ? '看视频再翻' : '看视频再翻一张');
+          var resumeVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary';
+          var adVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost';
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + barH);
           if (by + barH <= panelY - 6) {
@@ -1168,8 +1172,8 @@ function render(vp,state,opts) {
             if (showResume && showAd) {
               var bgap = 8, rw = 180, aw = 136;
               var bx0 = (layout.W - rw - aw - bgap) / 2;
-              paintTodayPill(c, bx0, by, rw, barH, '用剩余次数继续抽(' + quota.remaining + ')', 'primary', pressedId === 'resume-draw');
-              paintTodayPill(c, bx0 + rw + bgap, by, aw, barH, adText, 'ghost', pressedId === 'watch-ad');
+              paintTodayPill(c, bx0, by, rw, barH, '用剩余次数继续抽(' + quota.remaining + ')', resumeVar, pressedId === 'resume-draw');
+              paintTodayPill(c, bx0 + rw + bgap, by, aw, barH, adText, adVar, pressedId === 'watch-ad');
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: barH / 2 });
                 extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: barH / 2 });
@@ -1178,14 +1182,14 @@ function render(vp,state,opts) {
               var rLabel = '用剩余次数继续抽（剩 ' + quota.remaining + ' 次' + (quota.holiday ? ' · 节日+1' : '') + '）';
               var rwOnly = Math.min(layout.innerW(), 268);
               var rxOnly = (layout.W - rwOnly) / 2;
-              paintTodayPill(c, rxOnly, by, rwOnly, barH, rLabel, 'primary', pressedId === 'resume-draw');
+              paintTodayPill(c, rxOnly, by, rwOnly, barH, rLabel, resumeVar, pressedId === 'resume-draw');
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
               }
             } else if (showAd) {
               var awOnly = 228;
               var axOnly = (layout.W - awOnly) / 2;
-              paintTodayPill(c, axOnly, by, awOnly, barH, adText, 'primary', pressedId === 'watch-ad');
+              paintTodayPill(c, axOnly, by, awOnly, barH, adText, adVar, pressedId === 'watch-ad');
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
               }

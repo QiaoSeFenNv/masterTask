@@ -650,9 +650,22 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   assert.match(store.state.toast, /合成成功.*彩光/);
   assert.equal(render.sheetHolo.snapshot().back, false, "tapping fusion button does not flip card");
 
-  // Render frame after first holo fusion -> toast is drawn AFTER sheet, and effect button shows 差1张
+  // Render frame after first holo fusion -> #44 full-screen fusion celebration screen opens with confirm button, then closes back to detail sheet
+  assert.ok(store.state.fusionCelebration && store.state.fusionCelebration.target === "holo", "#44: holo fusion opens celebration screen");
   ops.length = 0;
   animation.withTime(1300, () => app.render(1300));
+  const celTexts1 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(celTexts1.includes("彩光卡合成成功"), "#44: celebration screen shows big holo title");
+  assert.ok(celTexts1.includes("确认收下"), "#44: celebration screen shows confirm button");
+  const celZones1 = render.renderFusionCelebration(vp, store.state);
+  const celClose1 = celZones1.find((z) => z.id === "fusion-celebrate-close");
+  assert.ok(celClose1, "celebration screen exposes fusion-celebrate-close hit zone");
+  app.dispatch(celClose1.rect.x + celClose1.rect.w / 2, celClose1.rect.y + celClose1.rect.h / 2);
+  assert.equal(store.state.fusionCelebration, null, "tapping confirm closes celebration screen cleanly");
+  assert.equal(store.state.selected && store.state.selected.id, "athena", "closing celebration returns to athena detail sheet");
+
+  ops.length = 0;
+  animation.withTime(1320, () => app.render(1320));
   const textOps = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   const closeIdx = textOps.lastIndexOf("关闭");
   const toastIdx = textOps.findIndex((t) => t.includes("合成成功"));
@@ -680,6 +693,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
     seenTimes: 4,
     total: 2,
   });
+  store.closeFusionCelebration();
 
   // Step 3 of full x2 cycle: 2 holo -> 1 effect -> upgrades athena immediately to tier 3 across sheet, collection, storage, and today
   animation.withTime(1380, () => app.render(1380));
@@ -691,10 +705,15 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   assert.equal(store.state.selected.tier, 3, "selected card refreshes immediately to tier 3");
   assert.equal(store.state.collection.cards[0].tier, 3, "collection list card refreshes immediately to tier 3");
   assert.equal(fusion.tierOf(fusion.loadInventory(storage), "athena"), 3, "updated inventory persisted to wx storage");
-
+  assert.ok(store.state.fusionCelebration && store.state.fusionCelebration.target === "effect", "#44: effect fusion opens celebration screen");
+  ops.length = 0;
   animation.withTime(1400, () => app.render(1400));
+  const celTexts3 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(celTexts3.includes("特效卡觉醒成功"), "#44: effect celebration screen shows big golden effect title");
   assert.equal(render.sheetHolo.snapshot().athenaFx, true, "sheet immediately activates Athena FX after effect fusion");
   assert.equal(render.sheetHolo.snapshot().holoMaterial, true, "sheet enables holo material at tier 3");
+  store.closeFusionCelebration();
+  animation.withTime(1420, () => app.render(1420));
 
   // Tapping fuse-effect again refuses duplicate fusion
   app.dispatch(effTap.rect.x + effTap.rect.w / 2, effTap.rect.y + effTap.rect.h / 2);
@@ -1380,8 +1399,8 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
     quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 },
   }));
   const packTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(packTexts.includes("今天先不当自己了"), "pack screen shows title 今天先不当自己了");
-  assert.ok(packTexts.some((t) => t.includes("抽一张角色卡") && t.includes("扮演这个角色")), "pack screen uses gender-neutral 扮演这个角色 slogan");
+  assert.ok(packTexts.includes("今天先不当自己了"), "pack screen shows single hero slogan 今天先不当自己了");
+  assert.ok(!packTexts.some((t) => t.includes("抽一张角色卡")), "#42: pack screen trims redundant second slogan line so card is hero");
   assert.ok(!packTexts.some((t) => /扮演[他她]/.test(t)), "pack screen contains no gendered 扮演他/她 slogan");
   assert.ok(!packTexts.some((t) => /测试|stub|随机 9 张成环/.test(t)), "pack screen contains no internal jargon");
 
@@ -1596,12 +1615,21 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
   assert.ok(fusionTexts.includes("静态原画"), "fusion slot explains 普卡 in plain words");
   assert.ok(fusionTexts.includes("晃动泛彩"), "fusion slot explains 彩光 in plain words");
   assert.ok(fusionTexts.includes("专属动态"), "fusion slot explains 特效 in plain words");
-  assert.ok(fusionTexts.some((t) => t.includes("普卡静态原画") && t.includes("彩光晃动泛彩") && t.includes("特效专属动态")),
-    "fusion panel shows plain upgrade path across all 3 tiers");
   assert.ok(fusionTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")),
     "fusion panel preserves x2 plain recipe");
   assert.ok(!fusionTexts.some((t) => /shader|holo|2\.5D|视差|FPS/i.test(t)),
     "fusion panel avoids technical jargon");
+  // Normal detail sheet (scrolled to fusion panel) renders single-line tierExplainText without duplicating 3-slot tier cards
+  ops.length = 0;
+  render.renderSheet(vp, {
+    selected: { ...athena, owned: true, times: 2 },
+    fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } },
+    sheetFocus: "",
+    sheetScroll: 200,
+  });
+  const normalFusionTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(normalFusionTexts.some((t) => t.includes("普卡静态原画") && t.includes("彩光晃动泛彩") && t.includes("特效专属动态")),
+    "normal scrolled fusion panel shows plain upgrade path across all 3 tiers");
   render.renderSheet(vp, { selected: null });
 
   // #28: Background & frame elements stay quiet and restrained so the card face remains the visual center
@@ -1776,4 +1804,270 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
   assert.equal(pack.TEAR_SWIPE, 150, "red line: TEAR_SWIPE untouched");
   assert.equal(pack.FLIP_MS, 420, "red line: FLIP_MS untouched");
 });
+
+test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS & fallback, stable button hierarchy, count/tier dedup, today-role next-step routing, single slogan/no footer, gold-teal atmosphere, and fusion celebration screen", async () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["theme", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const effects = require("../game/js/effects.js");
+  const pagReveal = require("../game/js/pag-reveal.js");
+  const pack = require("../game/js/pack.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const shareCard = require("../game/js/share-card.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+
+  // #37: Every reveal (1st & 2nd, Canvas & PAG, athena & psycheeros) runs unified celebration with pink + gold rays/bloom/halo/sweep/burst
+  const paintedColors = [];
+  const ctx = draw.getCtx();
+  const origFill = ctx.fill;
+  const origStroke = ctx.stroke;
+  ctx.fill = function () { paintedColors.push(this.fillStyle); return origFill.call(this); };
+  ctx.stroke = function () { paintedColors.push(this.strokeStyle); return origStroke.call(this); };
+  let haloCalls = 0;
+  const origHalo = effects.halo;
+  const origPagPaint = pagReveal.paint;
+  effects.halo = function (...args) { haloCalls++; return origHalo.apply(this, args); };
+  try {
+    for (const [idx, cfg] of [
+      { role: athena, pag: false },
+      { role: psyche, pag: true },
+      { role: psyche, pag: false },
+    ].entries()) {
+      paintedColors.length = 0;
+      const beforeHalo = haloCalls;
+      pagReveal.paint = () => cfg.pag;
+      animation.withTime(3000 + idx * 1000 + 200, () => packview.render(vp, {
+        tab: "today", status: "ready",
+        draw: { date: "2026-12-24", seed: "cel-" + idx, role: cfg.role, tasks: [], times: idx + 1 },
+        anim: { kind: "reveal", at: 3000 + idx * 1000, series: "joy" },
+        inPackFlow: true,
+        quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: idx + 1, remaining: 2 - idx },
+      }));
+      assert.equal(haloCalls - beforeHalo, 1, `#37: reveal #${idx + 1} (pag=${cfg.pag}) unconditionally paints halo`);
+      assert.ok(paintedColors.includes("#e67c9a"), `#37: reveal #${idx + 1} (pag=${cfg.pag}) paints pink celebration rays/particles`);
+      assert.ok(paintedColors.includes("#d89c2e"), `#37: reveal #${idx + 1} (pag=${cfg.pag}) paints golden celebration rays/rings`);
+    }
+  } finally {
+    ctx.fill = origFill;
+    ctx.stroke = origStroke;
+    effects.halo = origHalo;
+    pagReveal.paint = origPagPaint;
+  }
+
+  // #38: Share card content rules (Psyche finalized motto verbatim; Athena uses today task without inventing motto)
+  const peShare = shareCard.shareContentOf(psyche, "2026-12-24");
+  assert.equal(peShare.hasMotto, true);
+  assert.equal(peShare.bodyText, "For the one who doesn't know. 心有所向，行有所往。");
+  assert.equal(peShare.dateDisplay, "2026 · 12 · 24");
+  assert.equal(peShare.roleName, psyche.name);
+
+  const atShare = shareCard.shareContentOf(athena, "2026-12-24");
+  assert.equal(atShare.hasMotto, false, "#38: non-Psyche roles must not invent finalized motto");
+  assert.equal(atShare.sectionLabel, "今日任务");
+  assert.equal(atShare.bodyText, roleLines.taskOf("athena"));
+
+  // #38: CORS tainted canvas automatically falls back to untainted no-image gold-teal poster without throwing
+  function makePosterCanvas(shouldTaint) {
+    const texts = [];
+    let tainted = false;
+    const pCtx = new Proxy({
+      fillStyle: "#000", strokeStyle: "#000", font: "", textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1,
+      measureText: (s) => ({ width: String(s).length * 14 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage: () => { if (shouldTaint) tainted = true; },
+      fillText: (t) => texts.push(String(t)),
+    }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+    return {
+      width: 0, height: 0, texts,
+      getContext: () => pCtx,
+      toDataURL: () => {
+        if (tainted) throw new Error("SecurityError: Tainted canvas");
+        return "data:image/png;base64,OK";
+      },
+    };
+  }
+  const origDoc = global.document;
+  let downloadedName = "";
+  const createdCanvases = [];
+  global.document = {
+    body: { appendChild() {}, removeChild() {} },
+    createElement(tag) {
+      if (tag === "a") {
+        return { style: {}, click() { downloadedName = this.download; } };
+      }
+      const c = makePosterCanvas(createdCanvases.length === 0);
+      createdCanvases.push(c);
+      return c;
+    },
+  };
+  let shareToast = "";
+  try {
+    const res = await shareCard.shareRoleCard({
+      role: psyche,
+      date: "2026-12-24",
+      portraitLoader: () => Promise.resolve({ width: 512, height: 768 }),
+      onToast: (m) => { shareToast = m; },
+    });
+    assert.equal(res.ok, true, "#38: tainted canvas degrades gracefully instead of throwing");
+    assert.equal(res.fallbackNoImage, true, "#38: marks fallbackNoImage=true after SecurityError recovery");
+    assert.ok(downloadedName.includes("2026-12-24") && downloadedName.endsWith(".png"), "#38: triggers PNG download with date");
+    assert.ok(shareToast.length > 0, "#38: emits user toast feedback");
+    const fallbackTexts = createdCanvases[1].texts.join(" ");
+    assert.ok(fallbackTexts.includes(psyche.name) && fallbackTexts.includes("心有所向"), "#38: fallback poster preserves role name & finalized motto");
+  } finally {
+    if (origDoc === undefined) delete global.document;
+    else global.document = origDoc;
+  }
+
+  // #38: WeChat Mini Game export degrades from album failure to preview/toast cleanly
+  let wxToasts = [];
+  const prevWx = env.getWx();
+  env.setWx({
+    ...prevWx,
+    createOffscreenCanvas: () => makePosterCanvas(false),
+    canvasToTempFilePath: (opts) => opts.success({ tempFilePath: "/tmp/share.png" }),
+    saveImageToPhotosAlbum: (opts) => opts.fail({ errMsg: "auth deny" }),
+    previewImage: (opts) => opts.success(),
+  });
+  try {
+    const wxRes = await shareCard.shareRoleCard({
+      role: athena,
+      date: "2026-12-24",
+      portraitLoader: () => Promise.resolve(null),
+      onToast: (m) => wxToasts.push(m),
+    });
+    assert.equal(wxRes.ok, true);
+    assert.equal(wxRes.mode, "wx-preview");
+    assert.ok(wxToasts.some((m) => m.includes("长按")));
+  } finally {
+    env.setWx(prevWx);
+  }
+
+  // #39: Button hierarchy stays stable across states (no flip-flop of primary vs ghost)
+  assert.equal(theme.buttonVariant("watch-ad"), "ghost");
+  assert.equal(theme.buttonVariant("ring-finish"), "primary");
+  assert.equal(theme.buttonVariant("reveal-continue"), "primary");
+  assert.equal(theme.buttonVariant("reveal-finish"), "ghost");
+  assert.equal(theme.buttonVariant("resume-draw"), "primary");
+  assert.equal(theme.buttonVariant("collection-primary"), "primary");
+  assert.equal(theme.buttonVariant("collection-secondary"), "ghost");
+
+  function captureButtonFills(fn) {
+    const fills = [];
+    const c = draw.getCtx();
+    const of = c.fill;
+    c.fill = function () { fills.push(this.fillStyle); return of.call(this); };
+    try { fn(); } finally { c.fill = of; }
+    return fills;
+  }
+  const drawPe = { date: "2026-12-24", seed: "pe-39", role: psyche, tasks: [], times: 1 };
+  // Today page: watch-ad stays ghost even when free quota is used up (remaining=0)
+  const fillsAdOnlyToday = captureButtonFills(() => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", draw: drawPe, drawsToday: [drawPe], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+    anim: { kind: "" }, scroll: 0,
+  }));
+  assert.ok(!fillsAdOnlyToday.includes(theme.primaryFill), "#39: Today watch-ad alone must not flip-flop into solid primaryFill");
+  assert.ok(fillsAdOnlyToday.includes(theme.ghostFill), "#39: Today watch-ad stays ghostFill when remaining=0");
+
+  // Ring page: finish-draw stays primaryFill on LEFT and watch-ad stays ghostFill on RIGHT for BOTH remaining>0 and remaining=0
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  for (const rem of [1, 0]) {
+    let ringRes;
+    const ringFills = captureButtonFills(() => {
+      ringRes = animation.withTime(5000, () => packview.render(vp, {
+        tab: "today", status: "ready", date: "2026-12-24",
+        offer: offer9, draw: drawPe, drawsToday: [drawPe], inPackFlow: true,
+        quota: { base: 1, adGrants: 0, adMax: 2, holiday: rem, cap: 3 + rem, used: 1, remaining: rem },
+        anim: { kind: "ring", at: 4500, series: "joy" },
+      }));
+    });
+    const finZ = ringRes.zones.find((z) => z.id === "finish-draw");
+    const adZ = ringRes.zones.find((z) => z.id === "watch-ad");
+    assert.ok(finZ && adZ && finZ.rect.x < adZ.rect.x, `#39: Ring keeps Primary(finish-draw) left of Ghost(watch-ad) when remaining=${rem}`);
+    assert.ok(ringFills.includes(theme.primaryFill) && ringFills.includes(theme.ghostFill), `#39: Ring preserves both primary and ghost fills without flip-flop when remaining=${rem}`);
+  }
+
+  // #40 & #41: Collection deduplicates 2/2 to 1 occurrence AND next-step button opens today's/recent role (psycheeros), NOT hardcoded Athena!
+  const twoCardsAll = roles.map((r) => ({ ...r, owned: true, days: 1, times: 2, tier: 1, level: 1 }));
+  Object.assign(store.state, {
+    tab: "collection", status: "ready", date: "2026-12-24",
+    draw: drawPe, drawsToday: [drawPe], lastRoleId: "psycheeros",
+    collection: { cards: twoCardsAll, loading: false, error: "" },
+    fusion: {
+      version: 1,
+      roles: {
+        athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+        psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+      },
+    },
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
+    selected: null, fusionCelebration: null, scroll: 0, anim: { kind: "" },
+  });
+  ops.length = 0;
+  const colInspectRes = render.renderCollection(vp, store.state);
+  const colTexts40 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.equal(colTexts40.filter((t) => t.includes("2/2")).length, 1, "#40: 2/2 appears strictly ONCE in collection");
+  const inspectBtn = colInspectRes.zones.find((z) => z.id === "collection-next-inspect");
+  assert.ok(inspectBtn && inspectBtn.roleId === "psycheeros", "#41: next-step inspect routes to today/recent role (psycheeros), not hardcoded Athena");
+
+  // Also when BOTH roles are fuseable, next-step fuse prioritizes today's/recent role (psycheeros)!
+  store.state.fusion.roles.athena.plain = 2;
+  store.state.fusion.roles.psycheeros.plain = 2;
+  const colFusePrefRes = render.renderCollection(vp, store.state);
+  const fusePrefBtn = colFusePrefRes.zones.find((z) => z.id === "collection-next-fuse");
+  assert.ok(fusePrefBtn && fusePrefBtn.roleId === "psycheeros", "#41: next-step fuse prioritizes today/recent fuseable role (psycheeros) over Athena");
+
+  // #40: Detail sheet (fusionFocus) renders strictly ONE set of 3 tier slots (no duplicate tier bar + inventory bar, no corner badge)
+  store.openCollectionRole("psycheeros");
+  ops.length = 0;
+  const focusZones40 = render.renderSheet(vp, store.state);
+  assert.equal(focusZones40.filter((z) => z.id === "sheet-tier").length, 3, "#40: fusionFocus exposes strictly ONE 3-tier selector row");
+  const focusTexts40 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.equal(focusTexts40.filter((t) => t === "普卡" || t.startsWith("普卡 ")).length, 1, "#40: 普卡 tier label appears strictly once in fusionFocus");
+  assert.equal(focusTexts40.filter((t) => t === "彩光" || t.startsWith("彩光 ")).length, 1, "#40: 彩光 tier label appears strictly once in fusionFocus");
+  assert.equal(focusTexts40.filter((t) => t === "特效" || t.startsWith("特效 ")).length, 1, "#40: 特效 tier label appears strictly once in fusionFocus");
+
+  // #42: Web index.html removes redundant brand footer & CSS stays bright gold-teal linear-gradient
+  const html42 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
+  const css43 = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  assert.ok(!html42.includes('<footer class="caption">'), "#42: redundant brand footer removed from web/index.html");
+  assert.ok(css43.includes("linear-gradient") && !css43.includes("#15303b"), "#43: web/style.css uses bright luminous gold-teal linear-gradient");
+  assert.ok(theme.ritualGoldDeep && theme.bgTop !== theme.bgBottom, "#43: theme defines gold-teal gradient stops & ceremonial deep gold title ink");
+
+  // #44: Fusion celebration screen displays upgraded result, blocks click-through, and closes back to detail sheet with updated tier
+  store.fuseCard("psycheeros", "holo");
+  assert.ok(store.state.fusionCelebration && store.state.fusionCelebration.roleId === "psycheeros");
+  ops.length = 0;
+  animation.withTime(6000, () => app.render(6000));
+  const celTexts44 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(celTexts44.includes("✦ 合成达成 ✦") && celTexts44.includes("彩光卡合成成功"), "#44: full-screen celebration shows golden big title");
+  // Tapping outside confirm button does not close or leak click to underlying sheet
+  app.dispatch(20, 20);
+  assert.ok(store.state.fusionCelebration, "#44: celebration backdrop blocks click-through");
+  const celZones44 = render.renderFusionCelebration(vp, store.state);
+  const okZ = celZones44.find((z) => z.id === "fusion-celebrate-close");
+  app.dispatch(okZ.rect.x + okZ.rect.w / 2, okZ.rect.y + okZ.rect.h / 2);
+  assert.equal(store.state.fusionCelebration, null, "#44: confirm button closes celebration screen");
+  assert.equal(store.state.selected && store.state.selected.id, "psycheeros", "#44: returns to psycheeros detail sheet");
+  assert.equal(store.state.selected.tier, 2, "#44: detail sheet reflects newly fused holo tier 2");
+
+  // #38: Today page exposes restrained ghost share-card button via app.render
+  store.closeSelected();
+  store.setTab("today");
+  ops.length = 0;
+  animation.withTime(6200, () => app.render(6200));
+  const todayAppTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(todayAppTexts.includes("分享卡图"), "#38: Today page displays restrained 分享卡图 button");
+});
+
 

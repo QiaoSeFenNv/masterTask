@@ -1500,7 +1500,8 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2/2 completed collection preserves 2 card zones');
   assert.ok(twoTexts.some(t => t.includes('集齐目标')), '2/2 collection renders 集齐目标 panel');
-  assert.ok(twoTexts.some(t => t.includes('已集齐 2/2')), '2/2 completed state shows 已集齐 2/2 using actual pool size');
+  assert.equal(twoTexts.filter(t => t.includes('2/2')).length, 1, '#40: 2/2 ratio appears strictly ONCE across collection page');
+  assert.ok(twoTexts.some(t => t.includes('本批角色全部集齐')), '#43: 2/2 completed state shows ceremonial gold completion title');
   assert.ok(!twoTexts.some(t => t.includes('18')), '2-card test pool never hardcodes 18');
   assert.ok(twoRes.zones.some(z => z.id === 'collection-next-fuse' && z.roleId === 'athena'), '2/2 fuseable state exposes real clickable collection-next-fuse button');
   assert.ok(twoRes.zones.some(z => z.id === 'collection-next-today'), '2/2 completed state exposes real clickable collection-next-today button');
@@ -1523,7 +1524,8 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   const col18End = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: max18});
   const end18Texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
-  assert.ok(end18Texts.some(t => t.includes('已集齐本批 18/18')), '18/18 completed state renders 18/18 completion heading at bottom');
+  assert.equal(end18Texts.filter(t => t.includes('18/18')).length, 1, '#40: 18/18 completed state renders 18/18 ratio strictly once');
+  assert.ok(end18Texts.some(t => t.includes('当前收录 18 位')) && end18Texts.some(t => t.includes('本批角色全部集齐')), '18/18 completed state renders completion goal panel at bottom');
   assert.ok(col18End.zones.some(z => z.id === 'collection-next-inspect' || z.id === 'collection-next-today'),
     '18/18 completed state renders real clickable next-step button instead of blank bottom');
 
@@ -1562,7 +1564,7 @@ test('Feedback #31, #34, #35: Collection goal panel (2-card vs 18-card), real ne
   animation.withTime(1000, () => app.render(1000));
   const partTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(partTexts.includes('集齐目标'), 'goal panel renders 集齐目标 title');
-  assert.ok(partTexts.some(t => t.includes('已集齐 1/2')), 'goal panel shows 已集齐 1/2 for 2-card pool');
+  assert.equal(partTexts.filter(t => t.includes('1/2')).length, 1, '#40: 1/2 ratio appears strictly once on collection page');
   assert.ok(partTexts.some(t => t.includes('距离集齐还差 1 张')), 'goal panel shows exact missing count 1');
   assert.ok(!partTexts.some(t => t.includes('18')), '2-card pool goal panel never hardcodes 18');
 

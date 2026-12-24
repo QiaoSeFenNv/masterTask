@@ -465,12 +465,18 @@ function fuse(inv, roleId, target) {
   }
   var next = cloneInventory(norm);
   var entry = next.roles[id] || { plain: 0, holo: 0, effect: 0, seenTimes: 0, displayTier: TIER_NONE };
+  var fusedTier = TIER_NONE;
   if (target === "holo") {
     entry.plain -= COST_HOLO;
     entry.holo += 1;
+    fusedTier = TIER_HOLO;
   } else if (target === "effect") {
     entry.holo -= COST_EFFECT;
     entry.effect = 1;
+    fusedTier = TIER_EFFECT;
+  }
+  if (entry.displayTier > TIER_NONE && entry.displayTier < fusedTier) {
+    entry.displayTier = fusedTier;
   }
   next.roles[id] = entry;
   return {

@@ -69,7 +69,12 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed) {
   var r = h / 2;
   c.save();
   if (opacity != null) c.globalAlpha *= opacity;
-  draw.roundRect(x, py, w, h, r);
+  if (typeof draw.roundRect === "function") {
+    draw.roundRect(x, py, w, h, r);
+  } else if (typeof c.beginPath === "function" && typeof c.rect === "function") {
+    c.beginPath();
+    c.rect(x, py, w, h);
+  }
   if (isPrimary) {
     c.fillStyle = pressed
       ? (theme.primaryPressed || "#0a5e5d")
@@ -83,18 +88,20 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed) {
       ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
       : (theme.secondaryFill || "rgba(255,255,255,0.90)");
   }
-  c.fill();
-  draw.strokeRoundRect(
-    x + 0.5,
-    py + 0.5,
-    w - 1,
-    h - 1,
-    Math.max(0, r - 0.5),
-    isPrimary
-      ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
-      : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.18)")),
-    isPrimary ? 1.1 : 1
-  );
+  if (typeof c.fill === "function") c.fill();
+  if (typeof draw.strokeRoundRect === "function") {
+    draw.strokeRoundRect(
+      x + 0.5,
+      py + 0.5,
+      w - 1,
+      h - 1,
+      Math.max(0, r - 0.5),
+      isPrimary
+        ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
+        : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.18)")),
+      isPrimary ? 1.1 : 1
+    );
+  }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : 12.5,
     weight: isPrimary ? "600" : "500",
@@ -286,7 +293,7 @@ var revealParallax = {
 /* ---------------- 阶段一：卡包展示 ---------------- */
 
 /** A shared packet surface for the picker and its movement into the tear stage. */
-function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint) {
+function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
   var pose = packMotion.sample(s.id);
@@ -297,9 +304,13 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint) {
   }
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
   if (alpha > 0) {
-    draw.text(s.name,cx,rect.y+rect.h+24,{size:15.5,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
-    if (captionHint) {
-      draw.text(captionHint,cx,rect.y+rect.h+46,{size:13,color:theme.muted,align:"center",alpha:alpha});
+    if (showTitle) {
+      draw.text(s.name,cx,rect.y+rect.h+24,{size:15.5,weight:"600",serif:true,color:theme.text,align:"center",alpha:alpha});
+      if (captionHint) {
+        draw.text(captionHint,cx,rect.y+rect.h+46,{size:13,color:theme.muted,align:"center",alpha:alpha});
+      }
+    } else if (captionHint) {
+      draw.text(captionHint,cx,rect.y+rect.h+26,{size:13,weight:"500",color:theme.muted,align:"center",alpha:alpha});
     }
   }
   c.restore();
@@ -308,11 +319,11 @@ function seriesRect(vp, index, at) {
   var top = layout.contentTop(vp);
   var gap = 12, count = pack.SERIES.length, maxW = (layout.innerW() - gap * (count - 1)) / count;
   var tear = pack.tearRect(top, vp);
-  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.88, Math.max(64, layout.contentH(vp) - 130));
+  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.90, Math.max(64, layout.contentH(vp) - 116));
   var w = h * packetSurface.WIDTH / packetSurface.HEIGHT;
   var left = (W - w * count - gap * (count - 1)) / 2;
-  // 预览包略小于撕包位并微居中偏上，点击进撕包时迎向用户放大落位，不再缩小上移。
-  var baseY = Math.max(top + 54, Math.min(top + 68, tear.y + (tear.h - h) * 0.42));
+  // 精简为单句 slogan 后，卡包主舞台居中上提成为绝对主角，点击进撕包时仍平滑放大落位。
+  var baseY = Math.max(top + 38, Math.min(top + 54, tear.y + (tear.h - h) * 0.36));
   return { x: left + index * (w + gap), y: baseY + (packMotion.reduced() ? 0 : Math.sin(at / 2600 + index) * 2), w: w, h: h };
 }
 function renderSeriesPick(vp, state, options) {
@@ -320,38 +331,39 @@ function renderSeriesPick(vp, state, options) {
   var zones = [], top = layout.contentTop(vp);
   var opacity = (options.opacity == null ? 1 : options.opacity) * draw.getCtx().globalAlpha;
   var at = options.at == null ? now() : options.at;
-  // 全站唯一一处展示 slogan，辅以克制金青仪式细线点缀
+  // #42 选包主舞台仅保留一句简洁 slogan，删多余副文案与重复品牌名，让卡包成为主角
   var c = draw.getCtx();
-  draw.text("今天先不当自己了", W/2, top+8, {size:17,weight:"600",serif:true,color:theme.text,align:"center",alpha:opacity});
+  draw.text("今天先不当自己了", W/2, top+12, {size:18,weight:"600",serif:true,color:theme.text,align:"center",alpha:opacity});
   if (c && typeof c.fillRect === "function") {
     c.save();
-    c.globalAlpha = opacity * 0.55;
+    c.globalAlpha = opacity * 0.72;
     c.fillStyle = theme.ritualGold || "#c59436";
-    c.fillRect(W/2 - 14, top + 14.5, 28, 1.2);
+    c.fillRect(W/2 - 18, top + 20, 36, 1.8);
     c.restore();
   }
-  draw.text("抽一张角色卡，今天扮演这个角色", W/2, top+30, {size:13,color:theme.muted,align:"center",alpha:opacity});
   var q = state && state.quota;
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
-      ? ("点一下拆包 · 今日还可翻 " + q.remaining + " 次" + (q.holiday ? "（节日 +1）" : ""))
+      ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (q.holiday ? "（节日 +1）" : ""))
       : "今日免费次数已用完")
     : "点一下拆包，看看今天轮到谁";
   pack.SERIES.forEach(function(s,i) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
-    paintSeriesPacket(s,rect,opacity,1,packFlipOf(state.anim),packetHint);
+    paintSeriesPacket(s,rect,opacity,1,packFlipOf(state.anim),packetHint,false);
     // The foil pouch and its caption are one selectable option.
     zones.push({id:"series",seriesId:s.id,rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h+48}});
   });
   if (q && canWatchAd(q) && !options.skip) {
+    // #39 按钮主次稳定：看视频再翻（watch-ad）在所有状态下恒为次按钮 ghost，绝不随配额状态翻转为主按钮
     var freeUsedUp = q.remaining <= 0;
     var btnW = freeUsedUp ? 228 : 200;
     var btnH = freeUsedUp ? 38 : 32;
     var btnX = (W - btnW) / 2;
     var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
     var label = state.adBusy ? "视频加载中…" : "看视频再翻一张";
-    paintActionPill(btnX, btnY, btnW, btnH, label, freeUsedUp ? "primary" : "ghost", freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
+    var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
+    paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
     zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
   }
   return {zones:zones,contentH:layout.contentH(vp)};
@@ -2862,31 +2874,36 @@ function renderRing(vp, state, anim) {
   c.restore();
 
   if (hasActionBar) {
+    // #39 环上按钮主次与左右位置恒定（左主右次，不随剩余次数翻转）：
+    // - 去今日（finish-draw）恒为实心主按钮 primary（左位/中位）
+    // - 看视频再翻（watch-ad）恒为次按钮 ghost（右位/中位）
     var freeUsedUpRing = Boolean(q && q.remaining <= 0);
     var hasRemainingRing = Boolean(q && q.remaining > 0);
     var pressedId = state && state.pressedZoneId;
     var adLabel = state.adBusy ? "视频加载中…" : (showFinishBtn ? "看视频再翻" : "看视频再翻一张");
     var finishLabel = hasRemainingRing ? "先去看今日" : (showAdBtn ? "去看今日" : "完成，去看今日卡");
+    var finishVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("ring-finish") : "primary";
+    var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
     if (showAdBtn && showFinishBtn) {
       var gap = 10;
-      var adW = freeUsedUpRing ? 156 : 152;
-      var finW = 128;
-      var startX = (W - adW - finW - gap) / 2;
-      paintActionPill(startX, actionBtnY, adW, actionBtnH, adLabel, freeUsedUpRing ? "secondary" : "ghost", freeUsedUpRing ? 1 : 0.92, pressedId === "watch-ad");
-      zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: adW, h: actionBtnH }, radius: actionBtnH / 2 });
-      paintActionPill(startX + adW + gap, actionBtnY, finW, actionBtnH, finishLabel, hasRemainingRing ? "ghost" : "primary", 1, pressedId === "finish-draw");
-      zones.push({ id: "finish-draw", rect: { x: startX + adW + gap, y: actionBtnY, w: finW, h: actionBtnH }, radius: actionBtnH / 2 });
+      var finW = 140;
+      var adW = 144;
+      var startX = (W - finW - adW - gap) / 2;
+      paintActionPill(startX, actionBtnY, finW, actionBtnH, finishLabel, finishVariant, 1, pressedId === "finish-draw");
+      zones.push({ id: "finish-draw", rect: { x: startX, y: actionBtnY, w: finW, h: actionBtnH }, radius: actionBtnH / 2 });
+      paintActionPill(startX + finW + gap, actionBtnY, adW, actionBtnH, adLabel, adVariant, freeUsedUpRing ? 1 : 0.94, pressedId === "watch-ad");
+      zones.push({ id: "watch-ad", rect: { x: startX + finW + gap, y: actionBtnY, w: adW, h: actionBtnH }, radius: actionBtnH / 2 });
     } else if (showFinishBtn) {
-      var fw = hasRemainingRing ? 148 : 186;
+      var fw = hasRemainingRing ? 156 : 186;
       var fx = (W - fw) / 2;
-      paintActionPill(fx, actionBtnY, fw, actionBtnH, finishLabel, hasRemainingRing ? "ghost" : "primary", 1, pressedId === "finish-draw");
+      paintActionPill(fx, actionBtnY, fw, actionBtnH, finishLabel, finishVariant, 1, pressedId === "finish-draw");
       zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
     } else if (showAdBtn) {
       var aw = freeUsedUpRing ? 228 : 200;
       var ah = freeUsedUpRing ? 38 : actionBtnH;
       var ay = layout.contentBottom(vp) - ah - 8;
       var ax = (W - aw) / 2;
-      paintActionPill(ax, ay, aw, ah, adLabel, freeUsedUpRing ? "primary" : "ghost", freeUsedUpRing ? 1 : 0.90, pressedId === "watch-ad");
+      paintActionPill(ax, ay, aw, ah, adLabel, adVariant, freeUsedUpRing ? 1 : 0.92, pressedId === "watch-ad");
       zones.push({ id: "watch-ad", rect: { x: ax, y: ay, w: aw, h: ah }, radius: ah / 2 });
     }
   }
@@ -3101,35 +3118,50 @@ function renderReveal(vp, state, anim) {
   c.beginPath();
   c.rect(0, top, W, available);
   c.clip();
-  // 内容区纯白不透明打底（避免任何上一屏/底层卡面透出残影），标题区保持稳定不闪烁
-  c.fillStyle = theme.bg;
-  c.fillRect(0, top, W, available);
+  // #37 & #43 明亮暖金柔粉渐变不透明打底（彻底隔绝上一屏残影，又让金色光线与粉色庆祝粒子有饱满视觉 payoff）
+  if (typeof draw.fillGradientRect === "function") {
+    draw.fillGradientRect(0, top, W, available, ["#fffdf8", "#fdf5ee", "#edf5f4"], 145, 0);
+  } else {
+    c.fillStyle = theme.bgTop || theme.bg;
+    c.fillRect(0, top, W, available);
+  }
   c.globalAlpha *= fade;
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
-  // 统一变换矩阵：庆祝光束/光环、卡背光晕、卡面（含 PAG）、卡面扫光与微粒完全同步缩放，零错位/零重影
+  var revealP = animation.progress(anim.at, pack.REVEAL_MS);
+  // #37 统一居中变换：庆祝光线/粉色光晕粒子、角色光晕、卡面（含 PAG）、扫光与微粒逐帧同步缩放，首次/后续与普卡/彩光/特效 100% 一致且零残影
   c.save();
   c.translate(x, y);
   c.scale(cardScale, cardScale);
   if (typeof effects.revealCelebrate === "function") {
-    effects.revealCelebrate(localRect, animation.progress(anim.at, 880), accent, reduced);
+    effects.revealCelebrate(localRect, revealP, accent, reduced);
   }
-  var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, animation.progress(anim.at, pack.REVEAL_MS));
+  effects.halo(localRect, accent, animation.tween(0, 1, anim.at, 260));
+  var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
   if (!pagPainted) {
-    effects.halo(localRect, accent, animation.tween(0, 1, anim.at, 260));
     paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.ritualGoldBorder || theme.frame, borderWidth: 1,
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.ritualGold || "#c59436", borderWidth: 1.5,
       tier: fusion.TIER_PLAIN,
     }, "reveal");
   }
   // 每次揭晓在卡面与周围均叠加与卡面同缩放的扫光与庆祝微粒（零彩光/零彩虹箔，普卡保持纯静面）
-  effects.sweep(localRect, animation.progress(anim.at + 120, 440));
-  effects.burst(localRect, animation.progress(anim.at + 40, 860), accent, (role.id || "").length + 1, 20);
+  effects.sweep(localRect, animation.progress(anim.at + 100, 460));
+  effects.burst(localRect, animation.progress(anim.at + 20, 920), accent, (role.id || "").length + 1, 22);
   c.restore();
 
+  // #43 揭晓金色仪式眉标（空间充足时展示在卡面上方，不压卡头）
+  var kickerY = y - height / 2 - 14;
+  if (kickerY >= top + 16) {
+    draw.text("✦ 今日揭晓 ✦", W / 2, kickerY, {
+      size: 11.5, weight: "600", color: theme.ritualGoldDeep || "#9f6f18", align: "center",
+      alpha: fade * titleIn,
+    });
+  }
+
   var cardBottom = y + height / 2;
-  var titleY = Math.max(cardBottom + 24, top + available * 0.72);
+  var titleY = Math.max(cardBottom + 25, top + available * 0.72);
+  // #43 金色大字时刻：揭晓角色名放大加仪式暖金字色
   draw.text("今天你是" + role.name, W / 2, titleY, {
-    size: 18, weight: "600", serif: true, color: theme.text, align: "center",
+    size: 20.5, weight: "600", serif: true, color: theme.ritualGoldDeep || "#9f6f18", align: "center",
     alpha: fade * titleIn,
   });
   var revealQuote = roleLines.revealOf(role);
@@ -3151,18 +3183,27 @@ function renderReveal(vp, state, anim) {
   var zones = [{ id: "reveal", rect: { x: 0, y: top, w: W, h: available } }];
   var moreRemaining = state && state.inPackFlow && state.quota && state.quota.remaining > 0 ? state.quota.remaining : 0;
   var actionAlpha = fade * animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
+  var pressedId = state && state.pressedZoneId;
+  // #38 揭晓右上角克制 ghost 分享按钮（不抢主按钮）
+  var shareW = 64, shareH = 26;
+  var shareX = W - PAD - shareW;
+  var shareY = top + 4;
+  var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
+  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, fade * titleIn * 0.92, pressedId === "share-card");
+  zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   if (moreRemaining > 0) {
-    // 按钮层级：主按钮「用剩余次数」实心突出；次按钮「先去看今日」ghost 描边弱化，不标「可选」
+    // #39 按钮层级恒定：主按钮「用剩余次数」实心突出；次按钮「先去看今日」ghost 描边弱化，不标「可选」
     var btnH = 38;
     var btnY = Math.min(top + available - btnH - 8, Math.max(quoteBottom + 14, top + available - btnH - 12));
     var btnGap = 10;
     var priW = 196;
     var secW = 114;
     var startX = (W - priW - secW - btnGap) / 2;
-    var pressedId = state && state.pressedZoneId;
     var priLabel = "用剩余次数继续抽（剩" + moreRemaining + "）";
-    paintActionPill(startX, btnY, priW, btnH, priLabel, "primary", actionAlpha, pressedId === "reveal-continue");
-    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "先去看今日", "ghost", actionAlpha, pressedId === "finish-draw");
+    var revPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
+    var revSecVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-finish") : "ghost";
+    paintActionPill(startX, btnY, priW, btnH, priLabel, revPriVar, actionAlpha, pressedId === "reveal-continue");
+    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "先去看今日", revSecVar, actionAlpha, pressedId === "finish-draw");
     zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
     zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
   } else {

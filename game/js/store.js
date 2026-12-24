@@ -130,6 +130,8 @@ var state = {
   roleDates: loadRoleDates(), // roleId -> ["YYYY-MM-DD", ...] 客户端本地日期记录（兼容旧服务端）
   fusion: fusion.loadInventory(), // 本地合成材料库存 { version: 1, roles: { [roleId]: { plain, holo, effect, seenTimes } } }
   fusionFx: null, // 合成成功轻动画反馈 { roleId, target, tier, at }
+  fusionCelebration: null, // #44 合成结果全屏庆祝屏状态 { roleId, target, tier, counts, at }
+  lastRoleId: "", // #41 最近抽到/查看/合成的角色 id，供图鉴下一步按钮路由（绝不写死第一位）
   inPackFlow: false, // 是否处于开包/环上翻卡流程中（多抽时已抽过仍留在环上）
   packTorn: false, // 本次会话是否已撕过今天的包
   adBusy: false, // 激励视频播放/领奖进行中
@@ -229,15 +231,33 @@ function fuseCard(roleId, target) {
   }
   state.fusion = res.inventory;
   fusion.saveInventory(state.fusion);
+  var nowTs = animation.now();
+  if (id) state.lastRoleId = id;
   state.fusionFx = {
     roleId: id,
     target: target,
     tier: res.tier,
-    at: animation.now(),
+    at: nowTs,
+  };
+  state.fusionCelebration = {
+    roleId: id,
+    target: target,
+    tier: res.tier,
+    counts: res.counts,
+    at: nowTs,
   };
   refreshCollectionFusion();
+  sfx.play("settle");
   toast(target === "effect" ? "合成成功！已兑换特效卡" : "合成成功！获得彩光卡 ×1");
   return res;
+}
+
+function closeFusionCelebration() {
+  if (!state.fusionCelebration) return false;
+  state.fusionCelebration = null;
+  refreshCollectionFusion();
+  emit();
+  return true;
 }
 
 function setCardDisplayTier(roleId, tier) {
@@ -362,6 +382,10 @@ function loadToday() {
       state.drawsToday = normalizedList;
       state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
       state.draw = normalizedList.length > 0 ? normalizedList[state.activeDrawIndex] : null;
+      if (state.draw && state.draw.role && state.draw.role.id) {
+        state.lastRoleId = state.draw.role.id;
+      }
+      state.fusionCelebration = null;
       syncRoleTimesFromDraws(normalizedList);
       var canOffer = res.quota ? res.quota.remaining > 0 : !state.draw;
       var rawOffer = canOffer ? res.offer || [] : [];
@@ -849,6 +873,9 @@ function confirmPick() {
       if (norm && !dupSeed) state.drawsToday.push(norm);
       state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
       state.draw = norm;
+      if (norm && norm.role && norm.role.id) {
+        state.lastRoleId = norm.role.id;
+      }
       if (d.quota) {
         state.quota = d.quota;
       } else if (state.quota) {
@@ -985,6 +1012,9 @@ function selectTodayDraw(index) {
   if (next === state.activeDrawIndex && state.draw === state.drawsToday[next]) return false;
   state.activeDrawIndex = next;
   state.draw = state.drawsToday[next];
+  if (state.draw && state.draw.role && state.draw.role.id) {
+    state.lastRoleId = state.draw.role.id;
+  }
   state.scroll = 0;
   emit();
   return true;
@@ -1003,6 +1033,9 @@ function stepTodayDraw(delta) {
   }
   state.activeDrawIndex = next;
   state.draw = list[next];
+  if (state.draw && state.draw.role && state.draw.role.id) {
+    state.lastRoleId = state.draw.role.id;
+  }
   state.scroll = 0;
   emit();
   return { changed: true, index: next, count: list.length };
@@ -1259,6 +1292,7 @@ function setTab(tab) {
   if (state.tab === nextTab) return;
   state.tab = nextTab;
   state.selected = null;
+  state.fusionCelebration = null;
   state.scroll = 0;
   state.scrollMax = 0;
   state.sheetScroll = 0;
@@ -1329,6 +1363,10 @@ function openCollectionRole(roleId) {
 
 function selectCard(card) {
   state.selected = card;
+  state.fusionCelebration = null;
+  if (card && card.id && card.owned !== false) {
+    state.lastRoleId = card.id;
+  }
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
@@ -1343,6 +1381,7 @@ function selectCard(card) {
 
 function closeSelected() {
   state.selected = null;
+  state.fusionCelebration = null;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
@@ -1448,6 +1487,7 @@ module.exports = {
   levelOf: levelOf,
   normalizeTab: normalizeTab,
   fuseCard: fuseCard,
+  closeFusionCelebration: closeFusionCelebration,
   setCardDisplayTier: setCardDisplayTier,
   reloadFusion: reloadFusion,
   syncFusionFromTimes: syncFusionFromTimes,

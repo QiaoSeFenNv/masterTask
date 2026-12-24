@@ -5,13 +5,13 @@
  * 别的模块 require 一次，拿到的是同一个对象；apply() 永远铺浅色。
  */
 
-/** 明亮（唯一主题，Apple 浅色 + 金青） */
+/** 明亮（唯一主题，Apple 浅色 + 金青仪式氛围） */
 var LIGHT = {
   name: "明亮",
   bg: "#ffffff",
-  bgTop: "#ffffff",
-  bgMid: "#fafcfb",
-  bgBottom: "#f3f6f6",
+  bgTop: "#fffdf7",
+  bgMid: "#f4faf9",
+  bgBottom: "#e8f2f0",
 
   text: "#182226",
   body: "#344247",
@@ -21,28 +21,33 @@ var LIGHT = {
 
   gold: "#0e7c7b",
   teal: "#0e7c7b",
-  tealSoft: "rgba(14,124,123,0.10)",
-  tealBorder: "rgba(14,124,123,0.22)",
+  tealSoft: "rgba(14,124,123,0.12)",
+  tealBorder: "rgba(14,124,123,0.26)",
+  tealAtmosphere: "rgba(14,124,123,0.11)",
   accentWarm: "#c59436",
   ritualGold: "#c59436",
+  ritualGoldDeep: "#9f6f18",
   ritualGoldBright: "#e5be67",
-  ritualGoldSoft: "rgba(197,148,54,0.13)",
-  ritualGoldBorder: "rgba(197,148,54,0.34)",
+  ritualGoldSoft: "rgba(197,148,54,0.16)",
+  ritualGoldWash: "rgba(218,172,76,0.20)",
+  ritualGoldBorder: "rgba(197,148,54,0.42)",
+  celebratePink: "#e67c9a",
+  celebratePinkSoft: "rgba(232,148,168,0.28)",
   primaryFill: "#0e7c7b",
   primaryPressed: "#0a5e5d",
-  primaryBorder: "rgba(197,148,54,0.42)",
+  primaryBorder: "rgba(197,148,54,0.52)",
   primaryText: "#ffffff",
-  secondaryFill: "rgba(255,255,255,0.90)",
+  secondaryFill: "rgba(255,255,255,0.92)",
   secondaryPressed: "rgba(14,124,123,0.10)",
-  secondaryBorder: "rgba(14,124,123,0.18)",
-  ghostFill: "rgba(255,255,255,0.46)",
-  ghostPressed: "rgba(14,124,123,0.10)",
-  ghostBorder: "rgba(14,124,123,0.22)",
-  ghostText: "#3a5458",
+  secondaryBorder: "rgba(14,124,123,0.20)",
+  ghostFill: "rgba(255,255,255,0.56)",
+  ghostPressed: "rgba(14,124,123,0.12)",
+  ghostBorder: "rgba(14,124,123,0.28)",
+  ghostText: "#2b4d50",
   disabledFill: "rgba(120,120,128,0.12)",
   disabledBorder: "rgba(60,60,67,0.14)",
   disabledText: "#5c5c63",
-  surfaceCard: "rgba(255,255,255,0.90)",
+  surfaceCard: "rgba(255,255,255,0.92)",
 
   line: "rgba(14,42,46,0.065)",
   frame: "rgba(0,0,0,0.07)",
@@ -73,6 +78,44 @@ var LIGHT = {
   glassHairline: "rgba(14,124,123,0.09)",
 };
 
+/**
+ * 全站按钮主次稳定规范（单源常量，严禁随剩余次数/配额状态翻转主次）：
+ * - 主行动（primary，实心黛青 + 金边白字）：固定占左位/主位
+ *   - 揭晓页：用剩余次数继续抽（reveal-continue）
+ *   - 环形选卡：去今日（finish-draw，已抽卡时稳定为实心主按钮）
+ *   - 今日页：用剩余次数继续抽（resume-draw）
+ *   - 图鉴集齐目标：下一步行动（collection-next-draw / collection-next-fuse / collection-next-inspect / collection-next-today 仅主位）
+ *   - 合成结果庆祝屏：确认收下（fusion-celebrate-close）
+ * - 次行动（ghost，通透描边弱化）：固定占右位/辅助位，永不因状态切换升级成实心主按钮
+ *   - 看视频再翻（watch-ad）：选包 / 环 / 今日全状态恒为 ghost
+ *   - 揭晓页先去看今日（finish-draw 在揭晓双按钮右侧）：恒为 ghost
+ *   - 图鉴次级出口（右侧「去合成」/「看今日」）：恒为 ghost
+ *   - 今日页去合成提示按钮（go-collection-fusion）与分享按钮（share-card）：恒为 ghost
+ */
+var BUTTON_HIERARCHY = {
+  PRIMARY: "primary",
+  GHOST: "ghost",
+  byAction: {
+    "reveal-continue": "primary",
+    "reveal-finish": "ghost",
+    "ring-finish": "primary",
+    "resume-draw": "primary",
+    "watch-ad": "ghost",
+    "share-card": "ghost",
+    "go-collection-fusion": "ghost",
+    "collection-primary": "primary",
+    "collection-secondary": "ghost",
+    "fusion-celebrate-close": "primary",
+  },
+};
+
+function buttonVariant(actionKey) {
+  if (actionKey && Object.prototype.hasOwnProperty.call(BUTTON_HIERARCHY.byAction, actionKey)) {
+    return BUTTON_HIERARCHY.byAction[actionKey];
+  }
+  return BUTTON_HIERARCHY.GHOST;
+}
+
 /** 对外暴露的就是这个对象，apply() 原地改键，所有引用自动跟着变 */
 var theme = { phase: "light" };
 
@@ -91,3 +134,5 @@ apply();
 module.exports = theme;
 module.exports.apply = apply;
 module.exports.PALETTES = { light: LIGHT };
+module.exports.BUTTON_HIERARCHY = BUTTON_HIERARCHY;
+module.exports.buttonVariant = buttonVariant;

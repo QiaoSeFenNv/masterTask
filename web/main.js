@@ -70,10 +70,12 @@ function updateHint() {
   const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
   status.textContent = state.confirmModal
     ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
-    : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
+    : (state.fusionCelebration
+      ? '合成成功！点确认收下返回图鉴详情'
+      : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
       (state.tab === 'collection'
         ? sheetHint
-        : hints[state.anim.kind] || todayHint));
+        : hints[state.anim.kind] || todayHint)));
   const endSentence = text => {
     const s = String(text || '').trim().replace(/。+$/, '。');
     if (!s) return '';
@@ -88,6 +90,11 @@ window.addEventListener('keydown', event => {
     if (game.store.state.confirmModal) {
       event.preventDefault();
       game.store.closeConfirm();
+      return;
+    }
+    if (game.store.state.fusionCelebration) {
+      event.preventDefault();
+      game.store.closeFusionCelebration();
       return;
     }
     const roleVideo = requireGame('js/role-video.js');
