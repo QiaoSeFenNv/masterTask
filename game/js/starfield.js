@@ -25,42 +25,53 @@ var LIGHT_CLOUDS = [
   { xr: 0.24, yr: 0.90, r: 0.58, stops: [[0, "rgba(197,148,54,0.11)"], [0.58, "rgba(14,124,123,0.04)"], [1, "rgba(197,148,54,0)"]] },
 ];
 
-/** #58 锐利金青矢量 motif（画在离屏缓存水彩纹理之上，零 shadowBlur、零每帧开销，加强金青仪式感且不糊不抢卡面） */
-function paintGoldTealMotif(ctx, w, h) {
+/** #58/#66 锐利金青矢量 motif（各屏一致的希腊仪式双角框、同心金青弧与菱星；零 shadowBlur，不糊不抢卡面） */
+function paintMotif(ctx, w, h, opts) {
   if (!ctx || typeof ctx.beginPath !== "function") return;
-  var goldLine = theme.goldMotifLine || "rgba(197,148,54,0.22)";
-  var goldAccent = theme.goldMotifAccent || "rgba(197,148,54,0.38)";
-  var tealLine = theme.tealMotifLine || "rgba(14,124,123,0.17)";
+  var o = opts || {};
+  var ox = o.offsetX || 0;
+  var oy = o.offsetY || 0;
+  var goldLine = o.goldLine || theme.goldMotifLine || "rgba(181,132,38,0.44)";
+  var goldAccent = o.goldAccent || theme.goldMotifAccent || "rgba(181,132,38,0.72)";
+  var tealLine = o.tealLine || theme.tealMotifLine || "rgba(14,124,123,0.34)";
   ctx.save();
-  // 1. 右上/左下极细同心金青仪式圆弧（退在边角留白带，不干扰中央卡面）
+  if (ox || oy) ctx.translate(ox, oy);
+  ctx.lineCap = "square";
+  ctx.lineJoin = "miter";
+
+  // 1. 右上/左下锐利同心金青仪式圆弧（退在边角留白带，不干扰中央卡面）
   if (typeof ctx.arc === "function") {
+    var minDim = Math.min(w, h);
     ctx.strokeStyle = goldLine;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.35;
     ctx.beginPath();
-    ctx.arc(w * 0.94, h * 0.08, Math.min(w, h) * 0.34, Math.PI * 0.52, Math.PI * 1.06);
+    ctx.arc(w * 0.94, h * 0.08, minDim * 0.34, Math.PI * 0.52, Math.PI * 1.06);
     ctx.stroke();
 
     ctx.strokeStyle = tealLine;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(w * 0.94, h * 0.08, Math.min(w, h) * 0.42, Math.PI * 0.56, Math.PI * 1.04);
+    ctx.arc(w * 0.94, h * 0.08, minDim * 0.42, Math.PI * 0.56, Math.PI * 1.04);
     ctx.stroke();
 
     ctx.strokeStyle = tealLine;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(w * 0.06, h * 0.92, Math.min(w, h) * 0.36, -Math.PI * 0.48, Math.PI * 0.04);
+    ctx.arc(w * 0.06, h * 0.92, minDim * 0.36, -Math.PI * 0.48, Math.PI * 0.04);
     ctx.stroke();
 
     ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1.35;
     ctx.beginPath();
-    ctx.arc(w * 0.06, h * 0.92, Math.min(w, h) * 0.28, -Math.PI * 0.46, Math.PI * 0.02);
+    ctx.arc(w * 0.06, h * 0.92, minDim * 0.28, -Math.PI * 0.46, Math.PI * 0.02);
     ctx.stroke();
   }
-  // 2. 四角克制细金折线纹 + 锐利四角金菱星（不模糊、不堆叠）
-  var m = 10;
-  var arm = 18;
+
+  // 2. 四角双层金青折线框（外金内青 + 侧边克制仪式细线 + 角点金菱星，锐利清晰）
+  var m = 10.5;
+  var arm = 22;
   ctx.strokeStyle = goldLine;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
   ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
@@ -68,11 +79,38 @@ function paintGoldTealMotif(ctx, w, h) {
   ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
   ctx.stroke();
 
+  var m2 = 15.5;
+  var arm2 = 13;
+  ctx.strokeStyle = tealLine;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(m2, m2 + arm2); ctx.lineTo(m2, m2); ctx.lineTo(m2 + arm2, m2);
+  ctx.moveTo(w - m2 - arm2, m2); ctx.lineTo(w - m2, m2); ctx.lineTo(w - m2, m2 + arm2);
+  ctx.moveTo(m2, h - m2 - arm2); ctx.lineTo(m2, h - m2); ctx.lineTo(m2 + arm2, h - m2);
+  ctx.moveTo(w - m2 - arm2, h - m2); ctx.lineTo(w - m2, h - m2); ctx.lineTo(w - m2, h - m2 - arm2);
+  ctx.stroke();
+
+  // 左右边栏极细仪式中轴金青线（仅占边缘留白，强化整屏统一框架感）
+  if (h > 220) {
+    var segY0 = Math.round(h * 0.34) + 0.5;
+    var segY1 = Math.round(h * 0.66) + 0.5;
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m, segY0); ctx.lineTo(m, segY1);
+    ctx.moveTo(w - m, segY0); ctx.lineTo(w - m, segY1);
+    ctx.stroke();
+  }
+
   var stars = [
-    [w * 0.11, h * 0.13, 3.2, goldAccent],
-    [w * 0.89, h * 0.19, 2.8, tealLine],
-    [w * 0.88, h * 0.82, 3.2, goldAccent],
-    [w * 0.12, h * 0.78, 2.6, tealLine],
+    [m + 6, m + 6, 3.0, goldAccent],
+    [w - m - 6, m + 6, 3.0, goldAccent],
+    [m + 6, h - m - 6, 3.0, goldAccent],
+    [w - m - 6, h - m - 6, 3.0, goldAccent],
+    [w * 0.11, h * 0.13, 3.6, goldAccent],
+    [w * 0.89, h * 0.19, 3.2, tealLine],
+    [w * 0.88, h * 0.82, 3.6, goldAccent],
+    [w * 0.12, h * 0.78, 3.2, tealLine],
   ];
   for (var i = 0; i < stars.length; i++) {
     var st = stars[i];
@@ -80,13 +118,17 @@ function paintGoldTealMotif(ctx, w, h) {
     ctx.fillStyle = st[3];
     ctx.beginPath();
     ctx.moveTo(sx, sy - sr);
-    ctx.lineTo(sx + sr * 0.62, sy);
+    ctx.lineTo(sx + sr * 0.68, sy);
     ctx.lineTo(sx, sy + sr);
-    ctx.lineTo(sx - sr * 0.62, sy);
+    ctx.lineTo(sx - sr * 0.68, sy);
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
+}
+
+function paintGoldTealMotif(ctx, w, h) {
+  return paintMotif(ctx, w, h);
 }
 
 /* ---------------- 画法 ---------------- */
@@ -214,6 +256,7 @@ function compose(vp, layer) {
   if (!scene) {
     c.drawImage(base.img, 0, 0, w, h);
     var drawn = image && alpha > 0 ? draw.image(image, 0, 0, w, h, 0, alpha, "stretch") : Boolean(image);
+    paintGoldTealMotif(c, w, h);
     paintFade(c, w, h);
     return drawn;
   }
@@ -253,6 +296,7 @@ function isFading() {
 module.exports = {
   paint: paint,
   compose: compose,
+  paintMotif: paintMotif,
   forcePhase: forcePhase,
   isFading: isFading,
   FADE_MS: FADE_MS,

@@ -1292,11 +1292,111 @@ function revealCelebrate(rect, p, color, reduced) {
   c.restore();
 }
 
+/** #58/#66 锐利金青矢量 motif（各屏一致的希腊仪式双角框、同心金青弧与菱星；零 shadowBlur，不糊不抢卡面） */
+function paintMotif(ctx, w, h, opts) {
+  if (!ctx || typeof ctx.beginPath !== "function") return;
+  var o = opts || {};
+  var ox = o.offsetX || 0;
+  var oy = o.offsetY || 0;
+  var goldLine = o.goldLine || "rgba(181,132,38,0.44)";
+  var goldAccent = o.goldAccent || "rgba(181,132,38,0.72)";
+  var tealLine = o.tealLine || "rgba(14,124,123,0.34)";
+  ctx.save();
+  if (ox || oy) ctx.translate(ox, oy);
+  ctx.lineCap = "square";
+  ctx.lineJoin = "miter";
+
+  if (typeof ctx.arc === "function") {
+    var minDim = Math.min(w, h);
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(w * 0.94, h * 0.08, minDim * 0.34, Math.PI * 0.52, Math.PI * 1.06);
+    ctx.stroke();
+
+    ctx.strokeStyle = tealLine;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(w * 0.94, h * 0.08, minDim * 0.42, Math.PI * 0.56, Math.PI * 1.04);
+    ctx.stroke();
+
+    ctx.strokeStyle = tealLine;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(w * 0.06, h * 0.92, minDim * 0.36, -Math.PI * 0.48, Math.PI * 0.04);
+    ctx.stroke();
+
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(w * 0.06, h * 0.92, minDim * 0.28, -Math.PI * 0.46, Math.PI * 0.02);
+    ctx.stroke();
+  }
+
+  var m = 10.5;
+  var arm = 22;
+  ctx.strokeStyle = goldLine;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
+  ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
+  ctx.moveTo(m, h - m - arm); ctx.lineTo(m, h - m); ctx.lineTo(m + arm, h - m);
+  ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
+  ctx.stroke();
+
+  var m2 = 15.5;
+  var arm2 = 13;
+  ctx.strokeStyle = tealLine;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(m2, m2 + arm2); ctx.lineTo(m2, m2); ctx.lineTo(m2 + arm2, m2);
+  ctx.moveTo(w - m2 - arm2, m2); ctx.lineTo(w - m2, m2); ctx.lineTo(w - m2, m2 + arm2);
+  ctx.moveTo(m2, h - m2 - arm2); ctx.lineTo(m2, h - m2); ctx.lineTo(m2 + arm2, h - m2);
+  ctx.moveTo(w - m2 - arm2, h - m2); ctx.lineTo(w - m2, h - m2); ctx.lineTo(w - m2, h - m2 - arm2);
+  ctx.stroke();
+
+  if (h > 220) {
+    var segY0 = Math.round(h * 0.34) + 0.5;
+    var segY1 = Math.round(h * 0.66) + 0.5;
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m, segY0); ctx.lineTo(m, segY1);
+    ctx.moveTo(w - m, segY0); ctx.lineTo(w - m, segY1);
+    ctx.stroke();
+  }
+
+  var stars = [
+    [m + 6, m + 6, 3.0, goldAccent],
+    [w - m - 6, m + 6, 3.0, goldAccent],
+    [m + 6, h - m - 6, 3.0, goldAccent],
+    [w - m - 6, h - m - 6, 3.0, goldAccent],
+    [w * 0.11, h * 0.13, 3.6, goldAccent],
+    [w * 0.89, h * 0.19, 3.2, tealLine],
+    [w * 0.88, h * 0.82, 3.6, goldAccent],
+    [w * 0.12, h * 0.78, 3.2, tealLine],
+  ];
+  for (var i = 0; i < stars.length; i++) {
+    var st = stars[i];
+    var sx = st[0], sy = st[1], sr = st[2];
+    ctx.fillStyle = st[3];
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - sr);
+    ctx.lineTo(sx + sr * 0.68, sy);
+    ctx.lineTo(sx, sy + sr);
+    ctx.lineTo(sx - sr * 0.68, sy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 module.exports = {
   halo: halo,
   burst: burst,
   sweep: sweep,
   revealCelebrate: revealCelebrate,
+  paintMotif: paintMotif,
   tearLine: tearLine,
   tearFlash: tearFlash,
   rainbowCharge: rainbowCharge,

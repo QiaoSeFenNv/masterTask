@@ -60,7 +60,7 @@ function canWatchAd(quota) {
   return adGrants < adMax && base + adGrants < cap;
 }
 
-function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge) {
+function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, onDark) {
   var c = draw.getCtx();
   var mode = variant === true ? "primary" : (variant === false || !variant ? "secondary" : variant);
   var isPrimary = mode === "primary";
@@ -82,7 +82,7 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge) {
   } else if (isGhost) {
     c.fillStyle = pressed
       ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
-      : (theme.ghostFill || "rgba(255,255,255,0.46)");
+      : (theme.ghostFill || "rgba(255,255,255,0.56)");
   } else {
     c.fillStyle = pressed
       ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
@@ -96,18 +96,20 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge) {
       w - 1,
       h - 1,
       Math.max(0, r - 0.5),
-      isPrimary
-        ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
-        : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.18)")),
-      isPrimary ? 1.1 : 1
+      onDark
+        ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
+        : (isPrimary
+          ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
+          : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.18)"))),
+      isPrimary ? 1.2 : 1
     );
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : 12.5,
-    weight: isPrimary ? "600" : "500",
+    weight: isPrimary ? "600" : (onDark ? "600" : "500"),
     color: isPrimary
       ? (theme.primaryText || "#ffffff")
-      : (isGhost ? (theme.ghostText || theme.muted) : theme.body),
+      : (onDark ? "#0f262a" : (isGhost ? (theme.ghostText || theme.muted) : theme.body)),
     align: "center",
   });
   // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
@@ -3122,7 +3124,12 @@ function renderReveal(vp, state, anim) {
   var y = target.cy;
   var w = width * cardScale;
   var h = height * cardScale;
-  var fade = animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
+  var moreRemaining = state && state.inPackFlow && state.quota && state.quota.remaining > 0 ? state.quota.remaining : 0;
+  // #63 尾段平滑溶出：仅最后一次进今日页时整块舞台连底一起交叉淡出（底层今日卡已在 app.js 同帧就位），绝不再出现先淡掉卡面留全屏白底的闪帧；
+  // 仍有剩余次数回环时保持舞台满透明度直到切回环形。
+  var fade = moreRemaining > 0
+    ? 1
+    : animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
   var titleIn = animation.tween(0, 1, anim.at + 40, 220, "outCubic");
   var rect = { x: x - w / 2, y: y - h / 2, w: w, h: h, r: 16 * cardScale };
   var localRect = { x: -width / 2, y: -height / 2, w: width, h: height, r: 16 };
@@ -3143,14 +3150,27 @@ function renderReveal(vp, state, anim) {
   c.beginPath();
   c.rect(0, top, W, available);
   c.clip();
-  // #37 & #43 明亮暖金柔粉渐变不透明打底（彻底隔绝上一屏残影，又让金色光线与粉色庆祝粒子有饱满视觉 payoff）
+  // #63 先应用整幕淡出再画深青舞台底，确保退出时整幕交叉溶到下方今日卡，绝无白闪帧
+  c.globalAlpha *= fade;
+  // #62 揭晓时刻真正落地深青色舞台（仅限揭晓/庆祝局部，整体明亮主题不推翻），让光线与卡图强对比 pop
+  var stageDeepTop = theme.stageDeepTop || "#092028";
+  var stageDeepMid = theme.stageDeepMid || "#0f3842";
+  var stageDeepBottom = theme.stageDeepBottom || "#071a22";
   if (typeof draw.fillGradientRect === "function") {
-    draw.fillGradientRect(0, top, W, available, ["#fffdf8", "#fdf5ee", "#edf5f4"], 145, 0);
+    draw.fillGradientRect(0, top, W, available, [stageDeepTop, stageDeepMid, stageDeepBottom], 155, 0);
   } else {
-    c.fillStyle = theme.bgTop || theme.bg;
+    c.fillStyle = stageDeepMid;
     c.fillRect(0, top, W, available);
   }
-  c.globalAlpha *= fade;
+  // #66 深青舞台叠加与全站一致的锐利金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
+  if (typeof effects.paintMotif === "function") {
+    effects.paintMotif(c, W, available, {
+      offsetY: top,
+      goldLine: theme.stageMotifGold || "rgba(238,200,112,0.48)",
+      goldAccent: theme.stageKickerText || "#f5d88a",
+      tealLine: theme.stageMotifTeal || "rgba(68,198,194,0.34)",
+    });
+  }
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
   var revealP = animation.progress(anim.at, pack.REVEAL_MS);
   // #37 统一居中变换：庆祝光线/粉色光晕粒子、角色光晕、卡面（含 PAG）、扫光与微粒逐帧同步缩放，首次/后续与普卡/彩光/特效 100% 一致且零残影
@@ -3173,20 +3193,20 @@ function renderReveal(vp, state, anim) {
   effects.burst(localRect, animation.progress(anim.at + 20, 920), accent, (role.id || "").length + 1, 22);
   c.restore();
 
-  // #43 揭晓金色仪式眉标（空间充足时展示在卡面上方，不压卡头）
+  // #43/#62 深青舞台金色仪式眉标（高亮暖金，不压卡头）
   var kickerY = y - height / 2 - 14;
   if (kickerY >= top + 16) {
     draw.text("✦ 今日揭晓 ✦", W / 2, kickerY, {
-      size: 11.5, weight: "600", color: theme.ritualGoldDeep || "#9f6f18", align: "center",
+      size: 12, weight: "600", color: theme.stageKickerText || "#f5d88a", align: "center",
       alpha: fade * titleIn,
     });
   }
 
   var cardBottom = y + height / 2;
   var titleY = Math.max(cardBottom + 25, top + available * 0.72);
-  // #43 金色大字时刻：揭晓角色名放大加仪式暖金字色
+  // #43/#62 深青舞台香槟金大字时刻
   draw.text("今天你是" + role.name, W / 2, titleY, {
-    size: 20.5, weight: "600", serif: true, color: theme.ritualGoldDeep || "#9f6f18", align: "center",
+    size: 21, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
     alpha: fade * titleIn,
   });
   var revealQuote = roleLines.revealOf(role);
@@ -3196,11 +3216,18 @@ function renderReveal(vp, state, anim) {
     var qSize = 14;
     var qLines = splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2);
     var qStartY = titleY + 25;
-    // #48 金句只画一遍：不透明衬底隔绝光效/残影，一句可读
-    fillRound(PAD + 6, qStartY - 17, W - (PAD + 6) * 2, qLines.length * 20 + 12, 10, "rgba(255,253,246,0.94)");
+    // #48/#62 深青半透金边铭牌衬底：隔绝光效/残影且在深青舞台上清晰易读
+    var qBoxX = PAD + 6;
+    var qBoxY = qStartY - 17;
+    var qBoxW = W - (PAD + 6) * 2;
+    var qBoxH = qLines.length * 20 + 12;
+    fillRound(qBoxX, qBoxY, qBoxW, qBoxH, 10, "rgba(6,22,29,0.78)");
+    if (typeof draw.strokeRoundRect === "function") {
+      draw.strokeRoundRect(qBoxX + 0.5, qBoxY + 0.5, qBoxW - 1, qBoxH - 1, 9.5, "rgba(238,200,112,0.46)", 1);
+    }
     for (var qi = 0; qi < qLines.length; qi++) {
       draw.text(qLines[qi], W / 2, qStartY + qi * 19, {
-        size: qSize, color: theme.body, align: "center",
+        size: qSize, color: theme.stageBodyText || "#f5f3ec", align: "center",
         alpha: fade * quoteIn,
       });
     }
@@ -3208,15 +3235,14 @@ function renderReveal(vp, state, anim) {
   }
 
   var zones = [{ id: "reveal", rect: { x: 0, y: top, w: W, h: available } }];
-  var moreRemaining = state && state.inPackFlow && state.quota && state.quota.remaining > 0 ? state.quota.remaining : 0;
-  var actionAlpha = fade * animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
+  var actionAlpha = animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
   var pressedId = state && state.pressedZoneId;
-  // #38 揭晓右上角克制 ghost 分享按钮（不抢主按钮）
+  // #38/#62 揭晓右上角深底克制 ghost 分享按钮（不抢主按钮）
   var shareW = 64, shareH = 26;
   var shareX = W - PAD - shareW;
   var shareY = top + 4;
   var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
-  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, fade * titleIn * 0.92, pressedId === "share-card");
+  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", true);
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   if (moreRemaining > 0) {
     // #39/#55 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」ghost 描边弱化
@@ -3228,15 +3254,23 @@ function renderReveal(vp, state, anim) {
     var startX = (W - priW - secW - btnGap) / 2;
     var revPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     var revSecVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-finish") : "ghost";
-    paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining);
-    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw");
+    paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
+    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
     zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
     zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
   } else {
-    var continueY = Math.min(top + available - 14, Math.max(quoteBottom + 24, top + available * 0.90));
-    draw.text("点一下，开始今天", W / 2, continueY, {
-      size: 13, color: theme.muted, align: "center",
-      alpha: fade * animation.tween(0, 1, anim.at + pack.REVEAL_FOCUS_MS, 180),
+    // #64 独立高优先级「点一下，开始今天」按钮与命中区（排在底部远离卡面，点开始只进今日不误翻卡背）
+    var startBtnH = 38;
+    var startBtnW = 196;
+    var startBtnX = Math.round((W - startBtnW) / 2);
+    var startBtnY = Math.min(top + available - startBtnH - 8, Math.max(quoteBottom + 14, top + available - startBtnH - 12));
+    var startAlpha = animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
+    var startPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
+    paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+    zones.push({
+      id: "reveal-continue",
+      rect: { x: startBtnX - 8, y: startBtnY - 4, w: startBtnW + 16, h: startBtnH + 8 },
+      radius: startBtnH / 2,
     });
   }
   c.restore();

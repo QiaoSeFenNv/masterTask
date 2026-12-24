@@ -304,6 +304,14 @@ var calendarReqId = 0;
 var collectionReqId = 0;
 var calendarDirty = false;
 var collectionDirty = false;
+var lastLoadedLogicalDate = "";
+var daySyncPromise = null;
+
+/** Asia/Shanghai 06:00 滚动逻辑日（与服务端及 web/preview-api.js 严格一致，不改滚动时刻） */
+function logicalDate(nowMs) {
+  var ts = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(ts + 2 * 3600000).toISOString().slice(0, 10);
+}
 
 function subscribe(fn) {
   listeners.push(fn);
@@ -351,7 +359,71 @@ function syncRoleTimesFromDraws(list) {
   syncFusionFromTimes(state.roleTimes);
 }
 
-function loadToday() {
+function applyTodayResponse(res, opts) {
+  var o = opts || {};
+  var prevDate = state.date;
+  var dayChanged = Boolean(prevDate && res && res.date && prevDate !== res.date);
+  if (dayChanged) {
+    invalidateStats();
+    calendarDirty = true;
+    collectionDirty = true;
+    // 跨逻辑日重置旧日残留弹层与滚动位置，避免停留在昨日界面
+    state.selected = null;
+    state.sharePreview = null;
+    state.confirmModal = null;
+    state.scroll = 0;
+    state.scrollMax = 0;
+    state.sheetScroll = 0;
+    state.sheetScrollMax = 0;
+    state.sheetScrollBeforeExpand = 0;
+    state.sheetAutoScrollTo = "";
+    state.sheetFocus = "";
+    state.sheetIntroExpanded = false;
+  }
+  state.date = res.date;
+  lastLoadedLogicalDate = typeof o.nowDate === "string" && o.nowDate ? o.nowDate : logicalDate(o.nowMs);
+  state.quota = res.quota || null;
+  var rawList = Array.isArray(res.drawsToday)
+    ? res.drawsToday
+    : (res.drawn && res.draw ? [res.draw] : []);
+  var normalizedList = [];
+  for (var i = 0; i < rawList.length; i++) {
+    var norm = layout.normalizeDraw(rawList[i]);
+    if (norm) {
+      // 抽卡结果始终为普卡材料，展示档位统一由 fusion 库存决定（忽略服务端旧 level 字段）
+      norm.tier = fusion.TIER_PLAIN;
+      norm.level = fusion.TIER_PLAIN;
+      normalizedList.push(norm);
+    }
+  }
+  state.drawsToday = normalizedList;
+  state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
+  state.draw = normalizedList.length > 0 ? normalizedList[state.activeDrawIndex] : null;
+  if (state.draw && state.draw.role && state.draw.role.id) {
+    state.lastRoleId = state.draw.role.id;
+  }
+  state.fusionCelebration = null;
+  syncRoleTimesFromDraws(normalizedList);
+  var canOffer = res.quota ? res.quota.remaining > 0 : !state.draw;
+  var rawOffer = canOffer ? res.offer || [] : [];
+  state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
+  state.picked = [];
+  state.pickedIndex = -1;
+  state.pickedAt = {};
+  state.flippedSlots = {};
+  state.packTorn = false;
+  state.inPackFlow = normalizedList.length === 0 && state.offer.length > 0;
+  stopRing();
+  state.ringSpin = 0;
+  state.slot = "";
+  state.anim = { kind: state.inPackFlow ? "pack" : "", at: animation.now(), series: "" };
+  state.status = "ready";
+  state.error = "";
+  emit();
+  return loadStats();
+}
+
+function loadToday(opts) {
   var reqId = ++todayReqId;
   state.status = "loading";
   state.error = "";
@@ -360,50 +432,7 @@ function loadToday() {
     .get("/api/draw/today")
     .then(function (res) {
       if (reqId !== todayReqId) return;
-      if (state.date && state.date !== res.date) {
-        invalidateStats();
-        calendarDirty = true;
-        collectionDirty = true;
-      }
-      state.date = res.date;
-      state.quota = res.quota || null;
-      var rawList = Array.isArray(res.drawsToday)
-        ? res.drawsToday
-        : (res.drawn && res.draw ? [res.draw] : []);
-      var normalizedList = [];
-      for (var i = 0; i < rawList.length; i++) {
-        var norm = layout.normalizeDraw(rawList[i]);
-        if (norm) {
-          // 抽卡结果始终为普卡材料，展示档位统一由 fusion 库存决定（忽略服务端旧 level 字段）
-          norm.tier = fusion.TIER_PLAIN;
-          norm.level = fusion.TIER_PLAIN;
-          normalizedList.push(norm);
-        }
-      }
-      state.drawsToday = normalizedList;
-      state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
-      state.draw = normalizedList.length > 0 ? normalizedList[state.activeDrawIndex] : null;
-      if (state.draw && state.draw.role && state.draw.role.id) {
-        state.lastRoleId = state.draw.role.id;
-      }
-      state.fusionCelebration = null;
-      syncRoleTimesFromDraws(normalizedList);
-      var canOffer = res.quota ? res.quota.remaining > 0 : !state.draw;
-      var rawOffer = canOffer ? res.offer || [] : [];
-      state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
-      state.picked = [];
-      state.pickedIndex = -1;
-      state.pickedAt = {};
-      state.flippedSlots = {};
-      state.packTorn = false;
-      state.inPackFlow = normalizedList.length === 0 && state.offer.length > 0;
-      stopRing();
-      state.ringSpin = 0;
-      state.slot = "";
-      state.anim = { kind: state.inPackFlow ? "pack" : "", at: animation.now(), series: "" };
-      state.status = "ready";
-      emit();
-      return loadStats();
+      return applyTodayResponse(res, opts);
     })
     .catch(function (err) {
       if (reqId !== todayReqId) return;
@@ -411,6 +440,52 @@ function loadToday() {
       state.error = msgOf(err);
       emit();
     });
+}
+
+/**
+ * 跨逻辑日（06:00 Asia/Shanghai）自动刷新：
+ * - 页面保持打开跨日：对比上次加载时的逻辑日，若已跨日则自动重新拉取今日并重置配额与状态；
+ * - 切回前台（forceFetch: true）：静默请求 /api/draw/today，仅当服务端/预览端日期变化时才重置到新逻辑日，同日不打断当前画面。
+ */
+function refreshIfDayRolled(opts) {
+  var o = opts || {};
+  var forceFetch = Boolean(o.forceFetch);
+  var nowDate = typeof o.nowDate === "string" && o.nowDate ? o.nowDate : logicalDate(o.nowMs);
+  if (state.status === "loading") return Promise.resolve(false);
+  if (state.status === "error") {
+    return loadToday({ nowDate: nowDate, nowMs: o.nowMs }).then(function () {
+      return state.status === "ready";
+    });
+  }
+  if (lastLoadedLogicalDate && nowDate && nowDate !== lastLoadedLogicalDate) {
+    return loadToday({ nowDate: nowDate, nowMs: o.nowMs }).then(function () {
+      return true;
+    });
+  }
+  if (!forceFetch) return Promise.resolve(false);
+  if (daySyncPromise) return daySyncPromise;
+  var startReqId = todayReqId;
+  var syncReq = api
+    .get("/api/draw/today")
+    .then(function (res) {
+      if (startReqId !== todayReqId) return false;
+      if (res && res.date && (!state.date || res.date !== state.date)) {
+        return applyTodayResponse(res, { nowDate: nowDate, nowMs: o.nowMs }).then(function () {
+          return true;
+        });
+      }
+      if (nowDate) lastLoadedLogicalDate = nowDate;
+      return false;
+    })
+    .catch(function () {
+      return false;
+    })
+    .then(function (changed) {
+      if (daySyncPromise === syncReq) daySyncPromise = null;
+      return changed;
+    });
+  daySyncPromise = syncReq;
+  return syncReq;
 }
 
 function invalidateStats() {
@@ -1305,6 +1380,8 @@ function setTab(tab) {
   emit();
   if (nextTab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
     loadCollection();
+  } else if (nextTab === "today") {
+    refreshIfDayRolled();
   }
 }
 
@@ -1465,7 +1542,9 @@ module.exports = {
   openSharePreview: openSharePreview,
   closeSharePreview: closeSharePreview,
   resetToast: resetToast,
+  logicalDate: logicalDate,
   loadToday: loadToday,
+  refreshIfDayRolled: refreshIfDayRolled,
   loadStats: loadStats,
   chooseSeries: chooseSeries,
   enterTear: enterTear,

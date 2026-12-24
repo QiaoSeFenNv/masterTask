@@ -115,14 +115,30 @@ export function installWechatBridge({canvas, surface, api, modal}) {
     emit('move', {...packet({...start, clientY: start.clientY - distance}), scrollOnly: true});
     emit('end', {...packet({...start, clientY: start.clientY - distance}, true), scrollOnly: true});
   }, {passive: false});
+  let lastShowEmitAt = 0;
+  function emitShowOnce() {
+    const nowMs = Date.now();
+    if (nowMs - lastShowEmitAt < 80) return;
+    lastShowEmitAt = nowMs;
+    emit('show');
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && activePointer !== null) {
       activePointer = null;
       activeKind = null;
       emit('end', packet(lastPoint, true, true));
     }
-    emit(document.hidden ? 'hide' : 'show');
+    if (document.hidden) emit('hide');
+    else emitShowOnce();
   });
+  if (globalTarget) {
+    globalTarget.addEventListener('focus', () => {
+      if (!document.hidden) emitShowOnce();
+    });
+    globalTarget.addEventListener('pageshow', event => {
+      if (event && event.persisted && !document.hidden) emitShowOnce();
+    });
+  }
   const nativeWasm = globalThis.WebAssembly;
   if (nativeWasm) {
     const facade = Object.create(nativeWasm);

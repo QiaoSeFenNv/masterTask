@@ -121,7 +121,10 @@ function shuffled(items, rand) {
   return result;
 }
 // Asia/Shanghai, with the same 06:00 daily rollover as the game server.
-const defaultToday = () => new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+export const defaultToday = (nowMs = Date.now()) => {
+  const ts = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(ts + 2 * 3600000).toISOString().slice(0, 10);
+};
 function previous(date) {
   return new Date(Date.parse(date + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 }
@@ -466,6 +469,9 @@ export function createPreviewAPI(roles, options = {}) {
     reset() {
       profile = {version: 2, visitor: randomId(), draws: {}, rounds: {}, adGrants: {}};
       save();
+    },
+    getToday() {
+      return today();
     },
   };
 }

@@ -42,6 +42,10 @@ var longPressTimer = null;
 var longPressBurstTimer = null;
 var longPressSeq = 0;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
+var lastAutoRevealEndAt = 0; // #64 揭晓自动结束时刻，防止刚抬手/慢半拍点「点一下，开始今天」误触今日卡翻背
+var AUTO_REVEAL_TAP_GUARD_MS = 320;
+var rolloverTimer = null;
+var ROLLOVER_CHECK_MS = 30000;
 var TAB_TITLES = { today: "今日角色", collection: "角色图鉴" };
 var ENTRY_MS = 220;
 var entryKey = "";
@@ -177,14 +181,15 @@ function sampleEntry(vp, state, kind, time) {
     key += (state.draw && !state.inPackFlow) ? ":draw:" + state.draw.date + ":" + state.draw.role.id :
       state.status === "ready" && state.offer.length ? ":pack" : ":" + state.status;
   }
+  var leavingReveal = entryFrame.kind === "reveal" && kind !== "reveal";
   if (key !== entryKey) {
     entryKey = key;
-    entryAt = state.selected ? time - ENTRY_MS : time;
+    // #63 揭晓进入今日页直接满不透明度落位，严禁从 opacity=0 淡入造成全屏白闪帧
+    entryAt = (state.selected || kind === "reveal" || leavingReveal) ? time - ENTRY_MS : time;
   }
-  if (state.selected && time < entryAt + ENTRY_MS) {
+  if (leavingReveal || (state.selected && time < entryAt + ENTRY_MS)) {
     entryAt = time - ENTRY_MS;
   }
-  if (entryFrame.kind === "reveal" && kind !== "reveal" && time < entryAt) entryAt = time;
   var p = animation.tween(0, 1, entryAt, ENTRY_MS, "outCubic", time);
   entryFrame.opacity = p;
   entryFrame.scale = 0.96 + 0.04 * p;
@@ -246,7 +251,9 @@ function paint() {
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
   } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
+    lastAutoRevealEndAt = time;
     store.finishReveal();
+    todayCard.cancel();
   }
   // 旧状态若出现已移除的 calendar tab，安全回落 today 不崩溃
   if (st.tab !== "today" && st.tab !== "collection") {
@@ -278,9 +285,20 @@ function paint() {
     view.header(v, TAB_TITLES[st.tab] || "", sub);
   }
 
-  // 揭晓阶段全权占屏，不在底层叠加绘制今日页，避免不同尺寸卡面重影。
+  // 揭晓主舞台期全权占屏避免不同尺寸卡面重影；#63 末段 180ms 退出进今日页时先铺满今日卡，
+  // 使深青揭晓舞台连底平滑交叉溶入今日卡，彻底消除第三翻后全屏白闪帧。
+  var revealLeavingToToday = Boolean(
+    packStage === "reveal" &&
+    !st.inPackFlow &&
+    st.draw &&
+    anim && anim.kind === "reveal" &&
+    time >= (anim.at || 0) + pack.REVEAL_MS - 180
+  );
   var result;
-  if (packStage === "reveal") {
+  if (packStage === "reveal" && !revealLeavingToToday) {
+    result = { zones: [], contentH: layout.contentH(v) };
+  } else if (revealLeavingToToday) {
+    view.renderToday(v, st);
     result = { zones: [], contentH: layout.contentH(v) };
   } else {
     beginEntry();
@@ -632,6 +650,9 @@ function findTouchById(list, id) {
 }
 
 function onTouchStart(e) {
+  if (typeof store.refreshIfDayRolled === "function") {
+    store.refreshIfDayRolled();
+  }
   if (store.state.confirmModal) {
     var ct = firstTouch(e);
     if (!ct) return;
@@ -730,6 +751,7 @@ function onTouchStart(e) {
   var tilting = inPacket(packetPoint) || inPacket(p);
   var packZone = (store.state.anim || {}).kind === "pack" ? topZoneAt(p.x, p.y) : null;
   var flipPack = packZone && packZone.id === "series" ? {seriesId: packZone.seriesId, packW: packZone.rect.w, from: null} : null;
+  var zone = topZoneAt(p.x, p.y);
   drag = {
     startX: p.x,
     startY: p.y,
@@ -746,16 +768,29 @@ function onTouchStart(e) {
     flipPack: flipPack,
     flipping: false,
     longPressed: false,
+    startStage: store.stage(),
+    startZoneId: zone ? zone.id : "",
+    suppressAutoRevealTap: false,
   };
   if (tilting && (store.state.anim.tilt || store.state.anim.tiltAt)) {
     store.tiltTear(store.state.anim.tilt || 0);
   }
-  var zone = topZoneAt(p.x, p.y);
   if (!(e && e.scrollOnly) && zone && PRESSABLE_ZONES[zone.id]) {
     drag.pressedZone = zone;
     setPressedZone(zone.id);
   } else {
     setPressedZone("");
+  }
+  // #64 若揭晓刚自动结束的极短窗口内落点在今日卡上（玩家正欲点「点一下，开始今天」），绝不误触发翻卡背
+  var inAutoRevealGuard = Boolean(
+    zone && zone.id === "today-card" &&
+    lastAutoRevealEndAt > 0 &&
+    animation.now() - lastAutoRevealEndAt >= 0 &&
+    animation.now() - lastAutoRevealEndAt < AUTO_REVEAL_TAP_GUARD_MS
+  );
+  if (inAutoRevealGuard) {
+    drag.suppressAutoRevealTap = true;
+    return;
   }
   var controller=cardController(store.state);
   if(!(e && e.scrollOnly) && controller && zone && (zone.id==='today-card' || zone.id==='sheet-card')) {
@@ -1152,7 +1187,20 @@ function onTouchEnd(e) {
   var wasFlipping = drag.flipping;
   var wasRevealParallax = drag.revealParallax;
   var wasTodaySwipe = drag.todaySwipe;
+  var wasStartStage = drag.startStage;
+  var wasSuppressAutoReveal = drag.suppressAutoRevealTap;
   drag = null;
+  if (wasSuppressAutoReveal) {
+    todayCard.cancel();
+    requestFrame();
+    return;
+  }
+  // #64 按下时仍在揭晓屏、抬手前揭晓恰好切入今日页：只完成进入今日，绝不把这一次抬手透传给今日卡翻背
+  if (wasStartStage === "reveal" && store.stage() !== "reveal") {
+    todayCard.cancel();
+    requestFrame();
+    return;
+  }
   if (wasTodaySwipe) {
     if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
     if (todayCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
@@ -1365,6 +1413,8 @@ function dispatch(x, y) {
   }
   if (z.id === "finish-draw") {
     store.finishDrawing();
+    todayCard.cancel();
+    requestFrame();
     return;
   }
   if (z.id === "today-task" && todayCardActive(st)) {
@@ -1388,8 +1438,20 @@ function dispatch(x, y) {
     store.setTab(z.tab);
     return;
   }
-  if (z.id === "reveal" || z.id === "reveal-continue") {
-    if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) store.finishReveal();
+  if (z.id === "reveal-continue") {
+    if (animation.now() - st.anim.at >= Math.round(pack.REVEAL_FOCUS_MS * 0.65)) {
+      store.finishReveal();
+      todayCard.cancel();
+      requestFrame();
+    }
+    return;
+  }
+  if (z.id === "reveal") {
+    if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) {
+      store.finishReveal();
+      todayCard.cancel();
+      requestFrame();
+    }
     return;
   }
   if (packOwnsScreen(st)) {
@@ -1462,6 +1524,25 @@ function dispatch(x, y) {
 
 /* ---------------- 启动 ---------------- */
 
+function stopRolloverWatcher() {
+  if (rolloverTimer !== null) {
+    clearInterval(rolloverTimer);
+    rolloverTimer = null;
+  }
+}
+
+function startRolloverWatcher() {
+  stopRolloverWatcher();
+  rolloverTimer = setInterval(function () {
+    if (typeof store.refreshIfDayRolled === "function") {
+      store.refreshIfDayRolled();
+    }
+  }, ROLLOVER_CHECK_MS);
+  if (rolloverTimer && typeof rolloverTimer.unref === "function") {
+    rolloverTimer.unref();
+  }
+}
+
 function boot() {
   packview.resetMotion();
   var w = env.getWx();
@@ -1477,8 +1558,8 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { setPressedZone(""); clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
-  if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { stopRolloverWatcher(); setPressedZone(""); clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); startRolloverWatcher(); if (typeof store.refreshIfDayRolled === "function") store.refreshIfDayRolled({ forceFetch: true }); });
 
   if (w && typeof w.onTouchStart === "function") {
     w.onTouchStart(onTouchStart);
@@ -1539,9 +1620,12 @@ function start() {
       view.cardViewer.close();
       if (drag && drag.viewer) drag = null;
     }
-    if (prevS === "reveal" && !curStage && st.tab === "today" && st.draw && st.draw.role) {
-      var unlockHint = roleVideo.consumeFirstUnlockHint(st.draw.role);
-      if (unlockHint) store.toast(unlockHint);
+    if (prevS === "reveal" && !curStage) {
+      todayCard.cancel();
+      if (st.tab === "today" && st.draw && st.draw.role) {
+        var unlockHint = roleVideo.consumeFirstUnlockHint(st.draw.role);
+        if (unlockHint) store.toast(unlockHint);
+      }
     } else if (curSelectedId && curSelectedId !== prevId && st.selected.owned !== false) {
       var sheetHint = roleVideo.consumeFirstUnlockHint(st.selected);
       if (sheetHint) store.toast(sheetHint);
@@ -1550,6 +1634,7 @@ function start() {
     syncPag();
     requestFrame();
   });
+  startRolloverWatcher();
   store.loadToday();
   return {
     canvas: canvas,
