@@ -821,7 +821,7 @@ test('Shared pack drag-flip state machine and axis classifier handle over-half f
   assert.equal(cancelRes.to, 0);
 });
 
-test('Collection detail sheet card supports pack-style 3D drag-flip (over-half flip, under-half spring-back, axis lock vs sheet scroll, tier parity & viewer isolation)', () => {
+test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry tilt, 340ms return, over-half flip, back free-drag, outside scroll & wheel, tap viewer, tier selector parity)', () => {
   const holoCard = require('../game/js/holo-card.js');
   const athenaFx = require('../game/js/athena-fx.js');
   const pack = require('../game/js/pack.js');
@@ -919,178 +919,263 @@ test('Collection detail sheet card supports pack-style 3D drag-flip (over-half f
     assert.ok(store.state.sheetScrollMax > 0, 'psyche detail sheet is vertically scrollable (fusion + story)');
     assert.equal(view.sheetHolo.snapshot().parallax.ready, true);
 
-    const tStart = (id, x, y) => ({touches: [{identifier: id, clientX: x, clientY: y}], changedTouches: [{identifier: id, clientX: x, clientY: y}]});
+    const tStart = (id, x, y, extra) => ({touches: [{identifier: id, clientX: x, clientY: y}], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
     const tEnd = (id, x, y, extra) => ({touches: [], changedTouches: [{identifier: id, clientX: x, clientY: y}], ...(extra || {})});
     const r = view.sheetHolo.rect();
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
 
-    // 1. Vertical-dominant drag starting ON the detail card releases to sheetScroll (never flips)
+    // 1. Pure vertical drag starting ON the detail card tilts rx (pitch) without scrolling sheet, capped within ±22°, and springs back over 340ms
+    surfaceCalls.length = 0;
     animation.withTime(1050, () => {
       app.onTouchStart(tStart(1, cx, cy));
-      app.onTouchMove(tStart(1, cx + 10, cy - 50));
-      app.onTouchMove(tStart(1, cx + 14, cy - 110));
-      app.onTouchEnd(tEnd(1, cx + 14, cy - 110));
+      app.onTouchMove(tStart(1, cx, cy - 110));
     });
-    animation.withTime(1070, () => app.render(1070));
-    assert.ok(store.state.sheetScroll > 80, 'vertical drag on detail card scrolls story/fusion area');
-    assert.equal(view.sheetHolo.snapshot().back, false, 'vertical scroll never flips card');
-    assert.equal(view.sheetHolo.snapshot().dragFlipping, false);
-    assert.equal(view.sheetHolo.snapshot().flipP, 0);
-    assert.equal(view.cardViewer.isOpen(), false);
+    for (let i = 1; i <= 10; i++) animation.withTime(1050 + i * 16, () => app.render(1050 + i * 16));
+    const vertUp = view.sheetHolo.snapshot();
+    assert.equal(store.state.sheetScroll, 0, 'vertical drag starting on detail card belongs to card, never scrolls sheet');
+    assert.equal(vertUp.back, false);
+    assert.equal(vertUp.yaw, 0, 'pure vertical drag keeps yaw at 0');
+    assert.ok(vertUp.pitch > 0.15 && vertUp.rx > 10 && vertUp.rx <= 22.01, 'upward drag produces positive rx tilt within ±22°');
+    assert.ok(vertUp.ny < 0 && vertUp.holoOpacity > 0, 'holo tracks vertical drag direction');
+    assert.ok(vertUp.parallax.active && vertUp.parallax.fgY < 0 && vertUp.parallax.bgY > 0, 'Psyche 2.5D parallax tracks vertical drag');
+    assert.ok(surfaceCalls.some(c => c.lv === 3 && c.ny < 0), 'holo material rendered with vertical ny');
 
-    // Scroll back to top vertically from visible card area
-    const rScrolled = view.sheetHolo.rect();
-    const scx = rScrolled.x + rScrolled.w / 2;
-    const scy = rScrolled.y + rScrolled.h - 24;
-    animation.withTime(1100, () => {
-      app.onTouchStart(tStart(2, scx, scy));
-      app.onTouchMove(tStart(2, scx - 6, scy + 120));
-      app.onTouchEnd(tEnd(2, scx - 6, scy + 120));
-    });
-    animation.withTime(1120, () => app.render(1120));
-    assert.equal(store.state.sheetScroll, 0, 'downward vertical drag on card scrolls sheet back to top');
-    assert.equal(view.sheetHolo.snapshot().back, false);
+    // Extreme downward vertical drag stays cleanly capped within -22°
+    animation.withTime(1230, () => app.onTouchMove(tStart(1, cx, cy + 500)));
+    animation.withTime(1246, () => app.render(1246));
+    const vertDown = view.sheetHolo.snapshot();
+    assert.ok(vertDown.rx < -18 && vertDown.rx >= -22.01, 'extreme downward drag caps rx cleanly at -22°');
 
-    // 2. Horizontal drag < 50% on effect-tier Psyche: follows finger with 3D yaw + holo + 2.5D parallax, does NOT scroll sheet, springs back on release
+    // Release -> rx springs back smoothly to 0 over PACK_FLIP_MS (340ms), never opens viewer
+    const relVertAt = 1260;
+    animation.withTime(relVertAt, () => app.onTouchEnd(tEnd(1, cx, cy + 500)));
+    animation.withTime(relVertAt + 120, () => app.render(relVertAt + 120));
+    const vertReturning = view.sheetHolo.snapshot();
+    assert.equal(vertReturning.returning, true, 'vertical release animates rx spring-back');
+    assert.equal(vertReturning.busy, true, 'busy stays true during rx spring-back');
+    assert.ok(vertReturning.rx < 0 && vertReturning.rx > vertDown.rx, 'rx moves smoothly back toward 0');
+    animation.withTime(relVertAt + pack.PACK_FLIP_MS + 100, () => app.render(relVertAt + pack.PACK_FLIP_MS + 100));
+    const vertSettled = view.sheetHolo.snapshot();
+    assert.equal(vertSettled.returning, false);
+    assert.equal(vertSettled.pitch, 0);
+    assert.equal(vertSettled.yaw, 0);
+    assert.equal(view.cardViewer.isOpen(), false, 'vertical drag release never opens fullscreen viewer');
+
+    // 2. Diagonal drag (< 50% horizontal): drives rx AND ry simultaneously + holo & 2.5D parallax in both axes, then springs BOTH back together over 340ms
     surfaceCalls.length = 0;
-    animation.withTime(1200, () => {
+    animation.withTime(1800, () => {
       app.onTouchStart(tStart(3, cx, cy));
-      app.onTouchMove(tStart(3, cx + 70, cy + 12));
+      app.onTouchMove(tStart(3, cx + 70, cy - 90));
     });
-    for (let i = 1; i <= 10; i++) animation.withTime(1200 + i * 16, () => app.render(1200 + i * 16));
-    const midUnder = view.sheetHolo.snapshot();
-    assert.equal(store.state.sheetScroll, 0, 'horizontal drag locks to flip and does not scroll sheet');
-    assert.equal(midUnder.dragFlipping, true);
-    assert.ok(midUnder.flipP > 0.3 && midUnder.flipP < 0.4, 'flipP tracks dx/cardW (70/200=0.35)');
-    assert.ok(midUnder.yaw > 0.3 * Math.PI && midUnder.yaw < 0.5 * Math.PI, '3D yaw follows horizontal drag');
-    assert.equal(midUnder.back, false);
-    assert.ok(midUnder.holoOpacity > 0 && midUnder.nx > 0, 'holo follows drag angle');
-    assert.equal(midUnder.holoMaterial, true);
-    assert.ok(midUnder.parallax.active && midUnder.parallax.fgX > 0 && midUnder.parallax.bgX < 0, 'effect-tier Psyche 2.5D parallax follows drag angle');
-    assert.ok(surfaceCalls.some(c => c.lv === 3 && c.nx > 0), 'holo material rendered with live drag nx');
+    for (let i = 1; i <= 10; i++) animation.withTime(1800 + i * 16, () => app.render(1800 + i * 16));
+    const midDiag = view.sheetHolo.snapshot();
+    assert.equal(store.state.sheetScroll, 0, 'diagonal drag on card never scrolls sheet');
+    assert.equal(midDiag.dragFlipping, true);
+    assert.ok(midDiag.flipP > 0.3 && midDiag.flipP < 0.4, 'flipP tracks dx/cardW (70/200=0.35)');
+    assert.ok(midDiag.yaw > 0.3 * Math.PI && midDiag.yaw < 0.5 * Math.PI, '3D yaw follows horizontal displacement');
+    assert.ok(midDiag.pitch > 0.15 && midDiag.rx > 10 && midDiag.rx <= 22.01, '3D pitch (rx) simultaneously follows vertical displacement');
+    assert.equal(midDiag.back, false);
+    assert.ok(midDiag.holoOpacity > 0 && midDiag.nx > 0 && midDiag.ny < 0, 'holo follows diagonal tilt in both X and Y');
+    assert.equal(midDiag.holoMaterial, true);
+    assert.ok(midDiag.parallax.active && midDiag.parallax.fgX > 0 && midDiag.parallax.bgX < 0 && midDiag.parallax.fgY < 0 && midDiag.parallax.bgY > 0, 'effect-tier Psyche 2.5D parallax follows diagonal tilt in both axes');
+    assert.ok(surfaceCalls.some(c => c.lv === 3 && c.nx > 0 && c.ny < 0), 'holo material rendered with live diagonal nx/ny');
 
-    // Release under 50% -> springs smoothly back to front over PACK_FLIP_MS
-    const relUnderAt = 1380;
-    animation.withTime(relUnderAt, () => app.onTouchEnd(tEnd(3, cx + 70, cy + 12)));
-    animation.withTime(relUnderAt + 120, () => app.render(relUnderAt + 120));
+    // Release under 50% -> rx and ry spring back together over PACK_FLIP_MS (340ms)
+    const relDiagAt = 1980;
+    animation.withTime(relDiagAt, () => app.onTouchEnd(tEnd(3, cx + 70, cy - 90)));
+    animation.withTime(relDiagAt + 120, () => app.render(relDiagAt + 120));
     const springing = view.sheetHolo.snapshot();
-    assert.equal(springing.flipping, true, 'under-half release animates spring-back');
+    assert.equal(springing.flipping, true, 'under-half release animates ry spring-back');
+    assert.equal(springing.returning, true, 'rx/ry spring-back active together');
     assert.equal(springing.back, false);
-    assert.ok(springing.flipP > 0 && springing.flipP < 0.35, 'spring-back progress moves back toward 0');
-    animation.withTime(relUnderAt + pack.PACK_FLIP_MS + 100, () => app.render(relUnderAt + pack.PACK_FLIP_MS + 100));
+    assert.ok(springing.flipP > 0 && springing.flipP < 0.35, 'ry moves smoothly back toward 0');
+    assert.ok(springing.rx > 0 && springing.rx < midDiag.rx, 'rx moves smoothly back toward 0 in sync');
+    animation.withTime(relDiagAt + pack.PACK_FLIP_MS + 100, () => app.render(relDiagAt + pack.PACK_FLIP_MS + 100));
     const settledFront = view.sheetHolo.snapshot();
     assert.equal(settledFront.flipping, false);
+    assert.equal(settledFront.returning, false);
     assert.equal(settledFront.back, false);
     assert.equal(settledFront.flipP, 0);
     assert.equal(settledFront.yaw, 0);
-    assert.equal(view.cardViewer.isOpen(), false, 'drag release never accidentally opens fullscreen viewer');
+    assert.equal(settledFront.pitch, 0);
+    assert.equal(view.cardViewer.isOpen(), false, 'diagonal drag release never opens fullscreen viewer');
 
-    // 3. Horizontal drag > 50% -> completes flip to exclusive back; dragging left > 50% flips back to front
-    animation.withTime(2000, () => {
+    // 3. Horizontal/diagonal drag > 50% (|ry| > 90°) -> completes flip to exclusive back and levels rx to 0
+    animation.withTime(2500, () => {
       app.onTouchStart(tStart(4, cx, cy));
-      app.onTouchMove(tStart(4, cx + 125, cy - 8));
+      app.onTouchMove(tStart(4, cx + 125, cy - 75));
     });
-    animation.withTime(2016, () => app.render(2016));
+    animation.withTime(2516, () => app.render(2516));
     const midOver = view.sheetHolo.snapshot();
     assert.equal(midOver.dragFlipping, true);
     assert.ok(midOver.flipP > 0.6, 'past halfway flipP > 0.5');
+    assert.ok(Math.abs(midOver.ry) > 90, 'past halfway |ry| > 90°');
+    assert.ok(midOver.rx > 8, 'rx tilt stays active while crossing past 90°');
     assert.equal(midOver.back, true, 'past halfway renders card back immediately');
     assert.equal(midOver.parallax.active, false, 'parallax turns off on card back');
     assert.equal(midOver.holoMaterial, false, 'holo foil turns off on card back');
-    animation.withTime(2030, () => app.onTouchEnd(tEnd(4, cx + 125, cy - 8)));
-    animation.withTime(2030 + pack.PACK_FLIP_MS, () => app.render(2030 + pack.PACK_FLIP_MS));
-    assert.equal(view.sheetHolo.snapshot().back, true, 'release past halfway completes flip to back');
+    animation.withTime(2530, () => app.onTouchEnd(tEnd(4, cx + 125, cy - 75)));
+    animation.withTime(2530 + pack.PACK_FLIP_MS, () => app.render(2530 + pack.PACK_FLIP_MS));
+    const settledBack = view.sheetHolo.snapshot();
+    assert.equal(settledBack.back, true, 'release past halfway completes flip to back');
+    assert.equal(settledBack.flipP, 1);
+    assert.equal(settledBack.pitch, 0, 'rx levels back to 0 on flip completion');
+    assert.equal(settledBack.flipping, false);
+
+    // 4. Already on card back: free vertical/diagonal drag tilts back and springs back to back; horizontal > 50% flips back to front
+    animation.withTime(3000, () => {
+      app.onTouchStart(tStart(5, cx, cy));
+      app.onTouchMove(tStart(5, cx - 50, cy + 90));
+    });
+    animation.withTime(3016, () => app.render(3016));
+    const backDrag = view.sheetHolo.snapshot();
+    assert.equal(backDrag.back, true, 'under-half drag on back stays on back');
+    assert.ok(backDrag.rx < -10 && backDrag.rx >= -22.01, 'card back tilts freely in rx');
+    assert.ok(Math.abs(backDrag.yaw - Math.PI) > 0.5, 'card back tilts freely in ry');
+    assert.equal(store.state.sheetScroll, 0, 'free drag on back never scrolls sheet');
+    animation.withTime(3030, () => app.onTouchEnd(tEnd(5, cx - 50, cy + 90)));
+    animation.withTime(3030 + pack.PACK_FLIP_MS, () => app.render(3030 + pack.PACK_FLIP_MS));
+    assert.equal(view.sheetHolo.snapshot().back, true, 'under-half release on back springs back to back');
+    assert.equal(view.sheetHolo.snapshot().pitch, 0);
     assert.equal(view.sheetHolo.snapshot().flipP, 1);
-    assert.equal(view.sheetHolo.snapshot().flipping, false);
 
     // Drag left > 50% from back -> completes flip back to front
-    animation.withTime(2500, () => {
-      app.onTouchStart(tStart(5, cx, cy));
-      app.onTouchMove(tStart(5, cx - 130, cy + 6));
-      app.onTouchEnd(tEnd(5, cx - 130, cy + 6));
+    animation.withTime(3500, () => {
+      app.onTouchStart(tStart(6, cx, cy));
+      app.onTouchMove(tStart(6, cx - 130, cy + 40));
+      app.onTouchEnd(tEnd(6, cx - 130, cy + 40));
     });
-    animation.withTime(2500 + pack.PACK_FLIP_MS, () => app.render(2500 + pack.PACK_FLIP_MS));
+    animation.withTime(3500 + pack.PACK_FLIP_MS, () => app.render(3500 + pack.PACK_FLIP_MS));
     assert.equal(view.sheetHolo.snapshot().back, false, 'dragging past halfway from back returns to front');
     assert.equal(view.sheetHolo.snapshot().flipP, 0);
+    assert.equal(view.sheetHolo.snapshot().pitch, 0);
 
-    // 4. Plain tier (tier 1) via 3-tier selector: drag-flip still works, ZERO holo material, ZERO parallax
-    store.setCardDisplayTier('psycheeros', 1);
+    // 5. Vertical drag OUTSIDE card (below card in story/fusion area & side margin) still scrolls sheet cleanly, and wheel scrollOver card still works
+    const belowY = r.y + r.h + 90;
+    animation.withTime(4000, () => {
+      app.onTouchStart(tStart(7, cx, belowY));
+      app.onTouchMove(tStart(7, cx, belowY - 110));
+      app.onTouchEnd(tEnd(7, cx, belowY - 110));
+    });
+    animation.withTime(4020, () => app.render(4020));
+    assert.ok(store.state.sheetScroll > 90, 'vertical drag below card scrolls story/fusion area');
+    assert.equal(view.sheetHolo.snapshot().back, false, 'outside scroll never flips card');
+    assert.equal(view.sheetHolo.snapshot().pitch, 0, 'outside scroll never tilts card');
+
+    // Drag downward in left margin beside card scrolls back toward top
+    animation.withTime(4060, () => {
+      app.onTouchStart(tStart(8, 16, r.y + 80));
+      app.onTouchMove(tStart(8, 16, r.y + 200));
+      app.onTouchEnd(tEnd(8, 16, r.y + 200));
+    });
+    animation.withTime(4080, () => app.render(4080));
+    assert.equal(store.state.sheetScroll, 0, 'vertical drag on margin outside card scrolls sheet back to top');
+
+    // Wheel scroll (scrollOnly: true) directly over the card still scrolls sheet without tilting card
+    animation.withTime(4120, () => {
+      app.onTouchStart(tStart(9, cx, cy, {scrollOnly: true}));
+      app.onTouchMove(tStart(9, cx, cy - 80, {scrollOnly: true}));
+      app.onTouchEnd(tEnd(9, cx, cy - 80, {scrollOnly: true}));
+    });
+    animation.withTime(4140, () => app.render(4140));
+    assert.ok(store.state.sheetScroll >= 70, 'mouse wheel over card still scrolls detail sheet');
+    assert.equal(view.sheetHolo.snapshot().pitch, 0);
+    store.state.sheetScroll = 0;
+    animation.withTime(4160, () => app.render(4160));
+
+    // 6. 3-tier selector taps are NEVER swallowed by card drag, and plain tier keeps zero holo & zero parallax during free drag
+    const tierZones = view.renderSheet(env.viewport(), store.state).filter(z => z.id === 'sheet-tier');
+    const plainBtn = tierZones.find(z => z.tier === 1);
+    assert.ok(plainBtn, 'tier 1 selector button exists');
+    const pbx = plainBtn.rect.x + plainBtn.rect.w / 2;
+    const pby = plainBtn.rect.y + plainBtn.rect.h / 2;
+    animation.withTime(4200, () => {
+      app.onTouchStart(tStart(10, pbx, pby));
+      app.onTouchEnd(tEnd(10, pbx, pby));
+    });
     surfaceCalls.length = 0;
-    animation.withTime(3000, () => app.render(3000));
-    assert.equal(view.sheetHolo.snapshot().tier, 1);
+    animation.withTime(4220, () => app.render(4220));
+    assert.equal(view.sheetHolo.snapshot().tier, 1, 'tapping 3-tier selector switches to plain tier cleanly');
+    assert.equal(view.sheetHolo.snapshot().back, false, 'tapping tier selector does not flip card');
+    assert.equal(view.cardViewer.isOpen(), false, 'tapping tier selector does not open viewer');
     assert.equal(view.sheetHolo.snapshot().holoMaterial, false);
     assert.equal(view.sheetHolo.snapshot().parallax, null);
-    animation.withTime(3020, () => {
-      app.onTouchStart(tStart(6, cx, cy));
-      app.onTouchMove(tStart(6, cx + 70, cy));
+
+    // Drag plain card diagonally: free 3D tilt/flip works, ZERO holo material
+    animation.withTime(4260, () => {
+      app.onTouchStart(tStart(11, cx, cy));
+      app.onTouchMove(tStart(11, cx + 70, cy - 80));
     });
-    for (let i = 1; i <= 5; i++) animation.withTime(3020 + i * 16, () => app.render(3020 + i * 16));
-    assert.ok(view.sheetHolo.snapshot().yaw > 0, 'plain card still 3D drag-tilts');
-    assert.equal(view.sheetHolo.snapshot().holoMaterial, false, 'plain card has zero holo during drag');
-    assert.equal(surfaceCalls.length, 0, 'plain card NEVER invokes holo material.surface during drag-flip');
-    animation.withTime(3120, () => {
-      app.onTouchMove(tStart(6, cx + 130, cy));
-      app.onTouchEnd(tEnd(6, cx + 130, cy));
+    for (let i = 1; i <= 5; i++) animation.withTime(4260 + i * 16, () => app.render(4260 + i * 16));
+    assert.ok(view.sheetHolo.snapshot().yaw > 0 && view.sheetHolo.snapshot().rx > 8, 'plain card still freely 3D tilts in rx+ry');
+    assert.equal(view.sheetHolo.snapshot().holoMaterial, false, 'plain card has zero holo during free drag');
+    assert.equal(surfaceCalls.length, 0, 'plain card NEVER invokes holo material.surface during drag');
+    animation.withTime(4360, () => {
+      app.onTouchMove(tStart(11, cx + 130, cy - 80));
+      app.onTouchEnd(tEnd(11, cx + 130, cy - 80));
     });
-    animation.withTime(3120 + pack.PACK_FLIP_MS, () => app.render(3120 + pack.PACK_FLIP_MS));
+    animation.withTime(4360 + pack.PACK_FLIP_MS, () => app.render(4360 + pack.PACK_FLIP_MS));
     assert.equal(view.sheetHolo.snapshot().back, true, 'plain card completes flip to back past halfway');
+    assert.equal(view.sheetHolo.snapshot().tier, 1, 'card drag never accidentally changes selected tier');
     assert.equal(surfaceCalls.length, 0, 'plain card never invokes holo material.surface across full flip');
 
-    // 5. Effect-tier Athena (tier 3): AthenaFX follows drag angle (nx != 0); plain tier disables AthenaFX & holo
+    // 7. Effect-tier Athena (tier 3): AthenaFX follows diagonal drag angle (nx & ny); plain tier disables AthenaFX & holo
     store.selectCard(athena);
-    animation.withTime(3600, () => app.render(3600));
+    animation.withTime(4900, () => app.render(4900));
     for (const req of requests) if (typeof req.onload === 'function') req.onload();
     athenaFxCalls.length = 0;
     surfaceCalls.length = 0;
-    animation.withTime(3620, () => {
-      app.onTouchStart(tStart(7, cx, cy));
-      app.onTouchMove(tStart(7, cx + 80, cy - 10));
+    animation.withTime(4920, () => {
+      app.onTouchStart(tStart(12, cx, cy));
+      app.onTouchMove(tStart(12, cx + 80, cy - 90));
     });
-    for (let i = 1; i <= 8; i++) animation.withTime(3620 + i * 16, () => app.render(3620 + i * 16));
+    for (let i = 1; i <= 8; i++) animation.withTime(4920 + i * 16, () => app.render(4920 + i * 16));
     assert.equal(view.sheetHolo.snapshot().tier, 3);
     assert.equal(view.sheetHolo.snapshot().athenaFx, true);
-    assert.ok(athenaFxCalls.some(c => typeof c.nx === 'number' && c.nx > 0), 'AthenaFX follows horizontal drag angle');
-    animation.withTime(3800, () => app.onTouchEnd(tEnd(7, cx + 80, cy - 10)));
-    animation.withTime(3800 + pack.PACK_FLIP_MS, () => app.render(3800 + pack.PACK_FLIP_MS));
+    assert.ok(athenaFxCalls.some(c => typeof c.nx === 'number' && c.nx > 0 && typeof c.ny === 'number' && c.ny < 0), 'AthenaFX follows diagonal drag in both X and Y');
+    animation.withTime(5100, () => app.onTouchEnd(tEnd(12, cx + 80, cy - 90)));
+    animation.withTime(5100 + pack.PACK_FLIP_MS, () => app.render(5100 + pack.PACK_FLIP_MS));
     assert.equal(view.sheetHolo.snapshot().back, false);
+    assert.equal(view.sheetHolo.snapshot().pitch, 0);
 
     // Switch Athena to tier 1 (plain) via 3-tier selector -> zero holo, zero AthenaFX
     store.setCardDisplayTier('athena', 1);
     athenaFxCalls.length = 0;
     surfaceCalls.length = 0;
-    animation.withTime(4200, () => app.render(4200));
+    animation.withTime(5500, () => app.render(5500));
     assert.equal(view.sheetHolo.snapshot().tier, 1);
     assert.equal(view.sheetHolo.snapshot().holoMaterial, false);
     assert.equal(view.sheetHolo.snapshot().athenaFx, false);
     assert.equal(athenaFxCalls.length, 0);
     assert.equal(surfaceCalls.length, 0);
 
-    // 6. Tap (no drag) on detail card opens fullscreen viewer cleanly, where swipe switches card and tap flips without gesture conflict
-    animation.withTime(4300, () => {
-      app.onTouchStart(tStart(8, cx, cy));
-      app.onTouchEnd(tEnd(8, cx + 2, cy - 1));
+    // 8. Tap (small jitter <= 5px) on detail card opens fullscreen viewer cleanly, where swipe switches card and tap flips without gesture conflict
+    animation.withTime(5600, () => {
+      app.onTouchStart(tStart(13, cx, cy));
+      app.onTouchMove(tStart(13, cx + 2, cy - 2));
+      app.onTouchEnd(tEnd(13, cx + 2, cy - 2));
     });
-    animation.withTime(4320, () => app.render(4320));
+    animation.withTime(5620, () => app.render(5620));
     assert.equal(view.cardViewer.isOpen(), true, 'tap on detail card opens fullscreen viewer');
     assert.equal(view.cardViewer.snapshot().back, false, 'tap on detail card does not flip');
     const vl = view.cardViewer.layout(env.viewport());
     const vcx = vl.card.x + vl.card.w / 2;
     const vcy = vl.card.y + vl.card.h / 2;
     // Tap inside viewer flips
-    animation.withTime(4400, () => {
-      app.onTouchStart(tStart(9, vcx, vcy));
-      app.onTouchEnd(tEnd(9, vcx, vcy));
+    animation.withTime(5700, () => {
+      app.onTouchStart(tStart(14, vcx, vcy));
+      app.onTouchEnd(tEnd(14, vcx, vcy));
     });
-    animation.withTime(4400 + 420, () => app.render(4400 + 420));
+    animation.withTime(5700 + 420, () => app.render(5700 + 420));
     assert.equal(view.cardViewer.snapshot().back, true, 'viewer tap still flips');
     // Horizontal swipe inside viewer switches card instead of triggering detail drag-flip
-    animation.withTime(4900, () => {
-      app.onTouchStart(tStart(10, vcx + 40, vcy));
-      app.onTouchMove(tStart(10, vcx - 50, vcy));
-      app.onTouchEnd(tEnd(10, vcx - 50, vcy));
+    animation.withTime(6200, () => {
+      app.onTouchStart(tStart(15, vcx + 40, vcy));
+      app.onTouchMove(tStart(15, vcx - 50, vcy));
+      app.onTouchEnd(tEnd(15, vcx - 50, vcy));
     });
-    animation.withTime(4920, () => app.render(4920));
+    animation.withTime(6220, () => app.render(6220));
     assert.equal(view.cardViewer.snapshot().roleId, 'psycheeros', 'viewer horizontal swipe still switches owned card');
     assert.equal(view.cardViewer.snapshot().back, false, 'switched viewer card resets to front');
     assert.equal(view.sheetHolo.snapshot().dragFlipping, false, 'viewer gesture stays isolated from detail drag-flip');

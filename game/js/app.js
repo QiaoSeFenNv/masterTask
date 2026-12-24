@@ -816,23 +816,10 @@ function onTouchMove(e) {
         }
       }
     }
-    if (drag.card === view.sheetHolo && !drag.cardMode) {
-      var sheetAxis = pack.classifyDragAxis(dx, dy);
-      if (sheetAxis === "y") {
-        if (store.state.sheetScrollMax > 0) {
-          // 纵向为主：放行详情页滚动（故事/合成区），不触发横拖翻面
-          if (longPressTimer !== null) clearLongPress(true);
-          drag.card.end(true);
-          drag.card = null;
-          drag.moved = true;
-        } else {
-          drag.cardMode = "tilt";
-        }
-      } else if (sheetAxis === "x") {
-        // 横向为主：接管卡包式 3D 拖翻，并取消长按蓄力
-        if (longPressTimer !== null) clearLongPress(true);
-        drag.cardMode = "flip";
-      }
+    if (drag.card === view.sheetHolo && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+      // 起点在图鉴详情大卡内：上下左右自由拖动均归卡片（不再纵向放行详情滚动），同时取消长按蓄力
+      if (longPressTimer !== null) clearLongPress(true);
+      drag.cardMode = "free";
     }
     // 今日多张：小位移留在卡面看反光视差，大位移横向划动切换上一张/下一张
     if (drag.card === todayCard && todayCanSwipe(store.state)) {
@@ -845,14 +832,10 @@ function onTouchMove(e) {
       }
     }
     if (drag.card) {
-      if(Math.abs(dx)>5 || Math.abs(dy)>5 || drag.cardMode==="flip") drag.moved=true;
+      if(Math.abs(dx)>5 || Math.abs(dy)>5) drag.moved=true;
       if(drag.moved || drag.card===todayCard || drag.card===view.sheetHolo) {
         var cardPoint=drag.card===todayCard?entryPoint(p.x,p.y,''):p;
-        if (drag.card === view.sheetHolo) {
-          drag.card.move(cardPoint.x, cardPoint.y, drag.cardMode === "flip" ? "flip" : "tilt");
-        } else {
-          drag.card.move(cardPoint.x, cardPoint.y);
-        }
+        drag.card.move(cardPoint.x, cardPoint.y);
         requestFrame();
       }
       return;
