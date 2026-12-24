@@ -271,10 +271,6 @@ function paint() {
     var sub = "";
     if (st.tab === "today") {
       sub = st.draw ? layout.monthDay(st.draw.date) : "";
-    } else if (st.tab === "collection" && !st.collection.loading && !st.collection.error) {
-      var colTotal = st.collection.cards.length;
-      var colOwned = countOwned(st);
-      sub = colTotal > 0 && colOwned >= colTotal ? colTotal + " 位全碰过面了" : "认识了 " + colOwned + " / " + colTotal + " 位";
     }
     view.header(v, TAB_TITLES[st.tab] || "", sub);
   }
@@ -433,6 +429,7 @@ function syncViewerSelectionToStore() {
   st.sheetScroll = active.id === originId ? originScroll : 0;
   st.sheetScrollMax = 0;
   st.sheetAutoScrollTo = "";
+  st.sheetIntroExpanded = false;
   store.emit();
 }
 
@@ -1208,6 +1205,18 @@ function dispatch(x, y) {
   }
   if (z.id === "sheet-card" && st.selected && st.selected.id && view.cardViewer && !isViewerOpen()) {
     view.cardViewer.open(st);
+    requestFrame();
+    return;
+  }
+  if (z.id === "sheet-intro-toggle") {
+    store.toggleSheetIntro();
+    requestFrame();
+    return;
+  }
+  if (z.id === "sheet-story-jump") {
+    var maxSheetS = store.state.sheetScrollMax || 0;
+    var targetSheetS = typeof z.targetScroll === "number" ? z.targetScroll : 0;
+    store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
     requestFrame();
     return;
   }

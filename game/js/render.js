@@ -1599,6 +1599,57 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
   return zones;
 }
 
+function cleanTrailingPeriod(str) {
+  return String(str || "").replace(/。{2,}$/, "。");
+}
+
+function formatEncounter(sel) {
+  if (roleArt && typeof roleArt.encounterText === "function") {
+    return roleArt.encounterText(sel);
+  }
+  var times = Math.max(0, Math.floor(Number(sel && sel.times) || 0));
+  var days = (sel && typeof sel.days === "number" && isFinite(sel.days) && sel.days >= 0)
+    ? Math.floor(sel.days)
+    : (times > 0 ? 1 : 0);
+  if (times > 0) return "当过 " + Math.max(1, Math.min(days, times)) + " 天 · 抽到 " + times + " 次";
+  return "当过 0 天";
+}
+
+function measureSheetIntro(text, maxW, expanded) {
+  var cleaned = cleanTrailingPeriod(text);
+  if (!cleaned) return null;
+  var allLines = wrapStoryText(cleaned, maxW, 12.5, "400", false);
+  if (!allLines.length) return null;
+  var needsExpand = allLines.length > 2;
+  if (!needsExpand || expanded) {
+    return {
+      lines: allLines,
+      allLines: allLines,
+      truncated: false,
+      needsExpand: needsExpand,
+    };
+  }
+  var preview = allLines.slice(0, 2);
+  var c = draw.getCtx();
+  c.save();
+  try {
+    c.font = draw.font(12.5, "400", false);
+    var lastChars = Array.from(preview[1]);
+    while (lastChars.length && c.measureText(lastChars.join("") + "…").width > maxW) {
+      lastChars.pop();
+    }
+    preview[1] = lastChars.join("") + "…";
+  } finally {
+    c.restore();
+  }
+  return {
+    lines: preview,
+    allLines: allLines,
+    truncated: true,
+    needsExpand: true,
+  };
+}
+
 function sheetMetricsFor(vp, state) {
   var sheet = layout.sheetRect(vp);
   var close = { x: W - PAD - 64, y: sheet.y + sheet.h - 46, w: 64, h: 30, r: 15 };
@@ -1615,6 +1666,12 @@ function sheetMetricsFor(vp, state) {
   var tierSelectorRects = null;
   var fusionY = 0;
   var fusionH = 0;
+  var infoTop = 0;
+  var introStart = 0;
+  var introLineH = 17;
+  var introExpanded = Boolean(state && state.sheetIntroExpanded);
+  var introLayout = null;
+  var hasStoryJump = Boolean(unlock && unlock.allUnlocked);
   if (fInfo) {
     fusionH = 140;
     if (fInfo.isLocked) {
@@ -1624,10 +1681,15 @@ function sheetMetricsFor(vp, state) {
       tierSelectorH = 38;
       tierSelectorRects = layout.tierSelectorRects(PAD, tierSelectorY, W - PAD * 2, tierSelectorH);
       var canVid = roleVideo.canPlay(sel);
-      var infoTop = tierSelectorY + tierSelectorH + (canVid ? 28 : 16);
-      var introStart = infoTop + 36;
-      var introHeight = sel.intro ? 36 : 6;
-      fusionY = introStart + introHeight + 10;
+      infoTop = tierSelectorY + tierSelectorH + (canVid ? 26 : 13);
+      introStart = infoTop + 32;
+      introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded) : null;
+      var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
+      var introLinesCount = introLayout ? introLayout.lines.length : 0;
+      var introHeight = introLinesCount
+        ? (introLinesCount * introLineH + (showActionRow ? 18 : 6))
+        : (hasStoryJump ? 18 : 6);
+      fusionY = introStart + introHeight + 8;
     }
   }
   var storyStartY = bodyBottom + 14;
@@ -1666,6 +1728,12 @@ function sheetMetricsFor(vp, state) {
     tierSelectorY: tierSelectorY,
     tierSelectorH: tierSelectorH,
     tierSelectorRects: tierSelectorRects,
+    infoTop: infoTop,
+    introStart: introStart,
+    introLineH: introLineH,
+    introLayout: introLayout,
+    introExpanded: introExpanded,
+    hasStoryJump: hasStoryJump,
     fusionY: fusionY,
     fusionH: fusionH,
     maxScroll: maxScroll,
@@ -1733,7 +1801,7 @@ function renderSheet(vp, state) {
   var fusionSig = metrics.fusion
     ? [metrics.fusion.displayTier, metrics.fusion.maxTier, metrics.fusion.counts.plain, metrics.fusion.counts.holo, metrics.fusion.counts.effect].join(",")
     : "";
-  var key = JSON.stringify([state.selected, unlockSig, fusionSig, vp.width, vp.height, vp.safeTop, vp.safeBottom,
+  var key = JSON.stringify([state.selected, unlockSig, fusionSig, Boolean(state.sheetIntroExpanded), vp.width, vp.height, vp.safeTop, vp.safeBottom,
     state.scroll || 0, metrics.sheetScroll, theme.phase, theme.sheetFill, theme.scrim,
     theme.glassTintSheet, theme.glassHairline,
     theme.frame, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
@@ -1842,7 +1910,7 @@ function paintSheetBackdrop(vp, state, metrics) {
           for (var tzi = 0; tzi < tierZones.length; tzi++) zones.push(tierZones[tzi]);
         }
         var selectorBottom = (m.tierSelectorY + m.tierSelectorH) - scrollY;
-        var infoTop = selectorBottom + 16;
+        var infoTop = (m.infoTop || (selectorBottom + 14 + scrollY)) - scrollY;
         if (canVideo) {
           var vY = selectorBottom + 12;
           if (vY >= bodyTop - 16 && vY <= bodyBottom - 2) {
@@ -1850,23 +1918,73 @@ function paintSheetBackdrop(vp, state, metrics) {
               size: 10.5, color: theme.gold, align: "center",
             });
           }
-          infoTop = selectorBottom + 28;
         }
         if (infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
-          draw.text(sel.tagline || "", W / 2, infoTop, {
+          draw.text(cleanTrailingPeriod(sel.tagline || ""), W / 2, infoTop, {
             size: 12, color: theme.muted, align: "center",
           });
         }
-        if (infoTop + 18 >= bodyTop - 16 && infoTop + 18 <= bodyBottom - 2) {
-          draw.text("当过 " + sel.times + " 天", W / 2, infoTop + 18, {
+        if (infoTop + 16 >= bodyTop - 16 && infoTop + 16 <= bodyBottom - 2) {
+          draw.text(formatEncounter(sel), W / 2, infoTop + 16, {
             size: 11, color: theme.muted, align: "center",
           });
         }
-        var introStartY = infoTop + 36;
-        if (introStartY >= bodyTop - 60 && introStartY <= bodyBottom - 4) {
-          draw.wrapText(sel.intro || "", PAD, introStartY, W - PAD * 2, 18, {
-            size: 12.5, color: theme.body, maxLines: 2,
-          });
+        var introStartY = (m.introStart || (infoTop + 32 + scrollY)) - scrollY;
+        var introLineH = m.introLineH || 17;
+        var introLines = (m.introLayout && m.introLayout.lines) || [];
+        for (var ili = 0; ili < introLines.length; ili++) {
+          var lineY = introStartY + ili * introLineH;
+          if (lineY >= bodyTop - introLineH && lineY <= bodyBottom - 2) {
+            draw.text(introLines[ili], PAD, lineY, {
+              size: 12.5, color: theme.body,
+            });
+          }
+        }
+        var needsExpand = Boolean(m.introLayout && m.introLayout.needsExpand);
+        var actionY = introStartY + introLines.length * introLineH + 2;
+        if (needsExpand && introLines.length) {
+          // 点击简介正文区域本身也可展开/收起全文，避免用户点省略号无响应
+          var textTop = Math.max(bodyTop, introStartY - 13);
+          var textBot = Math.min(bodyBottom, introStartY + (introLines.length - 1) * introLineH + 4);
+          if (textBot > textTop) {
+            zones.push({
+              id: "sheet-intro-toggle",
+              rect: { x: PAD, y: textTop, w: W - PAD * 2, h: textBot - textTop },
+              radius: 6,
+            });
+          }
+        }
+        if ((needsExpand || m.hasStoryJump) && actionY >= bodyTop - 14 && actionY <= bodyBottom - 2) {
+          var actHitTop = Math.max(bodyTop, actionY - 13);
+          var actHitBot = Math.min(bodyBottom, actionY + 6);
+          if (needsExpand) {
+            var toggleLabel = m.introExpanded ? "收起 ▴" : "展开全文 ▾";
+            draw.text(toggleLabel, PAD, actionY, {
+              size: 11.5, weight: "600", color: theme.gold,
+            });
+            if (actHitBot > actHitTop) {
+              zones.push({
+                id: "sheet-intro-toggle",
+                rect: { x: PAD, y: actHitTop, w: m.hasStoryJump ? 120 : (W - PAD * 2), h: actHitBot - actHitTop },
+                radius: 6,
+              });
+            }
+          }
+          if (m.hasStoryJump) {
+            var jumpLabel = "阅读完整故事 · " + m.unlock.totalCount + "章 ↓";
+            draw.text(jumpLabel, W - PAD, actionY, {
+              size: 11.5, weight: "600", color: theme.gold, align: "right",
+            });
+            if (actHitBot > actHitTop) {
+              var jumpW = 168;
+              zones.push({
+                id: "sheet-story-jump",
+                targetScroll: Math.max(0, m.storyStartY - m.bodyTop - 4),
+                rect: { x: W - PAD - jumpW, y: actHitTop, w: jumpW, h: actHitBot - actHitTop },
+                radius: 6,
+              });
+            }
+          }
         }
       }
     }
@@ -1892,7 +2010,7 @@ function paintSheetBackdrop(vp, state, metrics) {
       color: theme.muted,
     });
 
-    var introLines = draw.wrapText(sel.intro || "", sheet.x + PAD, sheet.y + 100, sheet.w - PAD * 2, 19, {
+    var introLines = draw.wrapText(cleanTrailingPeriod(sel.intro || ""), sheet.x + PAD, sheet.y + 100, sheet.w - PAD * 2, 19, {
       size: 12.5,
       color: theme.body,
       maxLines: 5,
@@ -1900,7 +2018,7 @@ function paintSheetBackdrop(vp, state, metrics) {
     var metaY = introLines ? sheet.y + 100 + introLines * 19 + 12 : sheet.y + 100;
 
     if (typeof sel.times === "number") {
-      draw.text("当过 " + sel.times + " 天", sheet.x + PAD, metaY, {
+      draw.text(formatEncounter(sel), sheet.x + PAD, metaY, {
         size: 11,
         color: theme.faint,
       });
@@ -1919,9 +2037,9 @@ function paintSheetBackdrop(vp, state, metrics) {
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
     var progLabel = m.unlock
       ? (!m.unlock.allUnlocked
-        ? "章节目录 · " + pct + "%"
+        ? "章节目录"
         : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%"))
-      : "卡牌合成 · " + pct + "%";
+      : "卡牌合成";
     draw.text(progLabel, PAD, close.y + 19.5, {
       size: 11.5,
       color: theme.muted,

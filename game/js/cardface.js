@@ -5,15 +5,23 @@ var assets = require("./assets.js");
 
 var EMPTY_OPTS = {};
 
+function fitForRole(role, opts) {
+  if (opts && opts.fit) return opts.fit;
+  // 雅典娜原图 9:16 头盔紧贴上沿，2:3 卡面用 cover-top 顶对齐避免切头；
+  // 普绪克保持居中裁切以与 2.5D 三层视差（parallax-card.js）构图完全一致。
+  if (role && role.id === "athena") return "cover-top";
+  return "cover";
+}
+
 function paint(x, y, w, h, r, role, opts) {
   if (!role) return;
   var o = opts || EMPTY_OPTS;
 
   // Role portrait fills the card (cover-crop); draw gradient only when the image is unavailable.
-  if (!draw.image(assets.role(role.id), x, y, w, h, r)) {
+  if (!draw.image(assets.role(role.id), x, y, w, h, r, null, fitForRole(role, o))) {
     draw.fillGradientRect(x, y, w, h, role.gradient || [theme.packTop, theme.packBottom], 150, r);
   }
   draw.strokeRoundRect(x, y, w, h, r, o.border || theme.frame, o.borderWidth || 1);
 }
 
-module.exports = { paint: paint };
+module.exports = { paint: paint, fitForRole: fitForRole };

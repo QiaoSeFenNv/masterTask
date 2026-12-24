@@ -53,7 +53,7 @@ function makeCanvasSetup(opts = {}) {
     fillStyle: "#000",
     save() { stack.push(this.globalAlpha); },
     restore() { this.globalAlpha = stack.pop() ?? 1; },
-    measureText: (s) => ({ width: String(s).length * 7 }),
+    measureText: (s) => ({ width: String(s).length * (opts.charWidth || 7) }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     fillText: (...args) => ops.push(["text", ...args]),
@@ -616,6 +616,108 @@ test("Collection tap opens locked story sheet for unowned psycheeros and support
   // Tap close returns to collection
   app.dispatch(layout.W - layout.PAD - 32, closeY + 15);
   assert.equal(store.state.selected, null, "close returns to collection list");
+});
+
+test("Feedback #4: Detail sheet intro expands to full text without ellipsis, owned Psycheeros jumps to 12ch+epilogue, locked Psycheeros never leaks body", () => {
+  // Use realistic CJK glyph width (12.5px) matching actual 12.5px PingFang SC rendering
+  const { vp, ops, canvas } = makeCanvasSetup({ charWidth: 12.5 });
+  freshModules(["store", "assets", "role-art", "cardback", "cardface", "holo-card", "render", "app"]);
+  const store = require("../game/js/store.js");
+  const view = require("../game/js/render.js");
+  const app = require("../game/js/app.js");
+  app.setCanvas(canvas);
+
+  // 1. Owned Athena: initially truncated with clickable "展开全文 ▾", tapping expands full intro without ellipsis
+  const athena = { ...roles.find((r) => r.id === "athena"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
+  Object.assign(store.state, {
+    tab: "collection",
+    status: "ready",
+    collection: { cards: [athena], loading: false, error: "" },
+    selected: athena,
+    sheetScroll: 0,
+    sheetScrollMax: 0,
+    sheetIntroExpanded: false,
+    anim: { kind: "" },
+  });
+  ops.length = 0;
+  animation.withTime(1000, () => app.render(1000));
+  const atCollapsedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(atCollapsedTexts.includes("展开全文 ▾"), "athena collapsed intro shows clickable 展开全文 ▾");
+  const atZones0 = view.renderSheet(vp, store.state);
+  const expandBtn = atZones0.find((z) => z.id === "sheet-intro-toggle");
+  assert.ok(expandBtn, "athena exposes clickable sheet-intro-toggle zone");
+  assert.ok(!atZones0.some((z) => z.id === "sheet-story-jump"), "athena has no 12-chapter story jump button");
+
+  // Tap expand -> full Athena intro renders with zero ellipsis & shows "收起 ▴"
+  app.dispatch(expandBtn.rect.x + expandBtn.rect.w / 2, expandBtn.rect.y + expandBtn.rect.h / 2);
+  assert.equal(store.state.sheetIntroExpanded, true);
+  store.state.sheetScroll = 80;
+  ops.length = 0;
+  animation.withTime(1040, () => app.render(1040));
+  const atExpandedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  const atJoined = atExpandedTexts.join("");
+  assert.ok(atJoined.includes("而不是围着谁的回信转。"), "expanded Athena intro shows full ending without ellipsis");
+  assert.ok(!atJoined.includes("而不是围着谁的回信转。。"), "expanded Athena intro has single period (no double 。。)");
+  assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro exposes collapse cue");
+
+  // 2. Owned Psycheeros: exposes both "展开全文 ▾" and "阅读完整故事 · 12章 ↓" jumping to full story
+  const psyche = { ...roles.find((r) => r.id === "psycheeros"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
+  store.selectCard(psyche);
+  assert.equal(store.state.sheetIntroExpanded, false, "switching role resets sheetIntroExpanded");
+  ops.length = 0;
+  animation.withTime(1100, () => app.render(1100));
+  const peTexts0 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(peTexts0.includes("展开全文 ▾"), "owned psycheeros shows 展开全文 ▾");
+  assert.ok(peTexts0.some((t) => t.includes("阅读完整故事")), "owned psycheeros shows jump-to-story CTA");
+  const peZones0 = view.renderSheet(vp, store.state);
+  const jumpBtn = peZones0.find((z) => z.id === "sheet-story-jump");
+  assert.ok(jumpBtn && jumpBtn.targetScroll > 0, "owned psycheeros exposes clickable sheet-story-jump zone");
+
+  // Tap story jump -> scrolls straight to Chapter 1
+  app.dispatch(jumpBtn.rect.x + jumpBtn.rect.w / 2, jumpBtn.rect.y + jumpBtn.rect.h / 2);
+  assert.ok(store.state.sheetScroll > 200, "tapping story jump scrolls down to story section");
+  ops.length = 0;
+  animation.withTime(1140, () => app.render(1140));
+  const jumpedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("");
+  assert.ok(jumpedTexts.includes("第一章：被众人赞美的少女"), "jumping lands on Chapter 1");
+  assert.ok(jumpedTexts.includes("很久以前"), "Chapter 1 body text is readable immediately after jump");
+
+  // 3. Locked Psycheeros: NO expand/jump buttons and NEVER leaks story body
+  const lockedPe = { ...roles.find((r) => r.id === "psycheeros"), owned: false, days: 0, times: 0, tier: 0, level: 0 };
+  store.selectCard(lockedPe);
+  ops.length = 0;
+  animation.withTime(1200, () => app.render(1200));
+  const lockedZones = view.renderSheet(vp, store.state);
+  assert.ok(!lockedZones.some((z) => z.id === "sheet-intro-toggle" || z.id === "sheet-story-jump"), "locked role exposes no expand/jump buttons");
+  const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("");
+  assert.ok(!lockedTexts.includes("很久以前"), "locked psycheeros never leaks story body");
+});
+
+test("Feedback #5 & #7: Zero double periods (。。) across all role copy & aria-label; web preview restart requires confirmation", () => {
+  const roleLines = require("../game/js/role-lines.js");
+  for (const r of roles) {
+    for (const field of ["name", "tagline", "intro", "trait"]) {
+      assert.ok(!String(r[field] || "").includes("。。"), `${r.id}.${field} must not contain double period 。。`);
+    }
+    for (const t of r.tasks || []) {
+      assert.ok(!String(t.text || "").includes("。。"), `${r.id}.task.${t.id} must not contain double period 。。`);
+    }
+    const lineObj = roleLines.of(r.id);
+    if (lineObj) {
+      for (const [k, v] of Object.entries(lineObj)) {
+        assert.ok(!String(v || "").includes("。。"), `${r.id}.lines.${k} must not contain double period 。。`);
+      }
+    }
+  }
+
+  // Verify web/main.js aria-label avoids double period when role.intro already ends with 。
+  const webMain = fs.readFileSync(path.join(ROOT, "web", "main.js"), "utf8");
+  assert.doesNotMatch(webMain, /role\.intro\s*\+\s*['"]。/, "web/main.js must not blindly append 。 after role.intro");
+  assert.match(webMain, /endSentence\(/, "web/main.js normalizes sentence-ending punctuation");
+
+  // Verify web/main.js #restart prompts confirm() before clearing data
+  assert.match(webMain, /#restart[\s\S]*window\.confirm\([\s\S]*api\.reset\(\)/, "web/main.js #restart requires window.confirm before resetting");
+  assert.match(webMain, /#restart[\s\S]*clearRoleDates\(\)/, "web/main.js #restart clears local roleDates too");
 });
 
 test("Redline constants and production roles remain untouched", () => {

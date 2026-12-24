@@ -14,11 +14,51 @@ var TIMES_OPTS = {
   size: 10, color: "rgba(255,255,255,0.85)", align: "center",
 };
 
+/**
+ * 计算角色的「当过天数」（按不同日期去重计数，绝不把同日重复抽卡虚增为多天）。
+ * 兼容旧数据：若只有 times、缺少 days/dates，抽过至少 1 次时保守记为 1 天，不虚增。
+ */
+function daysOf(role) {
+  if (!role) return 0;
+  var times = Math.max(0, Math.floor(Number(role.times) || 0));
+  if (Array.isArray(role.dates)) {
+    var seen = Object.create(null);
+    var count = 0;
+    for (var i = 0; i < role.dates.length; i++) {
+      var d = String(role.dates[i] || "").trim();
+      if (d && !seen[d]) {
+        seen[d] = true;
+        count++;
+      }
+    }
+    return times > 0 ? Math.min(count, times) : count;
+  }
+  if (typeof role.days === "number" && isFinite(role.days) && role.days >= 0) {
+    var explicit = Math.floor(role.days);
+    return times > 0 ? Math.min(explicit, times) : explicit;
+  }
+  return times > 0 ? 1 : 0;
+}
+
+/** 统一图鉴列表与详情弹层的相遇统计文案：「当过 X 天 · 抽到 Y 次」。 */
+function encounterText(role) {
+  var times = Math.max(0, Math.floor(Number(role && role.times) || 0));
+  var days = daysOf(role);
+  if (times > 0) {
+    return "当过 " + Math.max(1, days) + " 天 · 抽到 " + times + " 次";
+  }
+  if (days > 0) {
+    return "当过 " + days + " 天";
+  }
+  return "当过 0 天";
+}
+
 function paint(rect, role, opts) {
   if (!role) return false;
   var o = opts || EMPTY_OPTS;
+  var artFit = o.fit || (role.id === "athena" ? "cover-top" : "cover");
   // Always draw a complete first frame, even without image APIs or after decoding fails.
-  var painted = draw.image(assets.role(role.id), rect.x, rect.y, rect.w, rect.h, rect.r);
+  var painted = draw.image(assets.role(role.id), rect.x, rect.y, rect.w, rect.h, rect.r, null, artFit);
   if (!painted) {
     draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h,
       role.gradient || [theme.packTop, theme.packBottom], 150, rect.r);
@@ -41,7 +81,7 @@ function paint(rect, role, opts) {
       nameOpts = { size: fitSize, weight: NAME_OPTS.weight, serif: NAME_OPTS.serif, color: NAME_OPTS.color, align: NAME_OPTS.align };
     }
     draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 38, nameOpts);
-    draw.text("当过 " + (role.times || 0) + " 天", rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
+    draw.text(encounterText(role), rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
   }
   // 档位严格由合成最高档决定（tier/level），不再由重复次数自动升级
   var tier = 0;
@@ -75,4 +115,4 @@ function paint(rect, role, opts) {
   return painted;
 }
 
-module.exports = { paint: paint };
+module.exports = { paint: paint, daysOf: daysOf, encounterText: encounterText };

@@ -208,8 +208,9 @@ function restore() {
 }
 
 /**
- * 把一张图片铺进给定矩形（可圆角、可半透明、可按 cover 裁切）。
+ * 把一张图片铺进给定矩形（可圆角、可半透明、可按 cover / cover-top 裁切）。
  * 默认 cover：等比放大到刚好填满，居中裁掉多出来的边，永不变形。
+ * cover-top / top：顶对齐裁切（竖图裁底不裁顶，适合头盔/人物顶部紧贴上沿的立绘）。
  * img 拿不到或绘不出来就返回 false，调用方据此补一层渐变兜底。
  */
 function image(img, x, y, w, h, radius, alpha, fit) {
@@ -231,7 +232,8 @@ function image(img, x, y, w, h, radius, alpha, fit) {
       var k = Math.max(w / iw, h / ih);
       var sw = w / k;
       var sh = h / k;
-      c.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+      var sy = (fit === "cover-top" || fit === "top") ? 0 : (ih - sh) / 2;
+      c.drawImage(img, (iw - sw) / 2, sy, sw, sh, x, y, w, h);
     } else {
       c.drawImage(img, x, y, w, h);
     }

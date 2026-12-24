@@ -10,6 +10,107 @@ var sfx = require("./sfx.js");
 var animation = require("./animation.js");
 var fusion = require("./fusion.js");
 
+var ROLE_DATES_KEY = "roles.roleDates.v1";
+
+function roleDatesStorage() {
+  try {
+    var envMod = require("./env.js");
+    var w = envMod && typeof envMod.getWx === "function" ? envMod.getWx() : null;
+    if (w && typeof w.getStorageSync === "function" && typeof w.setStorageSync === "function") return w;
+  } catch (_) {}
+  try {
+    if (typeof wx !== "undefined" && wx && typeof wx.getStorageSync === "function" && typeof wx.setStorageSync === "function") return wx;
+  } catch (_) {}
+  return null;
+}
+
+function normalizeRoleDates(raw) {
+  var out = {};
+  if (!raw || typeof raw !== "object") return out;
+  var keys = Object.keys(raw);
+  for (var i = 0; i < keys.length; i++) {
+    var id = keys[i];
+    var list = raw[id];
+    if (!id || !Array.isArray(list)) continue;
+    var seen = Object.create(null);
+    var uniq = [];
+    for (var j = 0; j < list.length; j++) {
+      var d = String(list[j] || "").trim();
+      if (d && !seen[d]) {
+        seen[d] = true;
+        uniq.push(d);
+      }
+    }
+    if (uniq.length) out[id] = uniq;
+  }
+  return out;
+}
+
+function loadRoleDates() {
+  var w = roleDatesStorage();
+  if (!w) return {};
+  try {
+    var raw = w.getStorageSync(ROLE_DATES_KEY);
+    if (!raw) return {};
+    var parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return normalizeRoleDates(parsed);
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveRoleDates(map) {
+  var w = roleDatesStorage();
+  if (!w) return;
+  try {
+    w.setStorageSync(ROLE_DATES_KEY, JSON.stringify(map || {}));
+  } catch (_) {}
+}
+
+function clearRoleDates() {
+  state.roleDates = {};
+  state.roleDays = {};
+  var w = roleDatesStorage();
+  if (w) {
+    try {
+      if (typeof w.removeStorageSync === "function") w.removeStorageSync(ROLE_DATES_KEY);
+      else w.setStorageSync(ROLE_DATES_KEY, "");
+    } catch (_) {}
+  }
+}
+
+/** 记录某角色在某逻辑日被抽到过（同日去重，跨日累加） */
+function recordRoleDate(roleId, dateStr) {
+  var id = typeof roleId === "string" ? roleId.trim() : "";
+  var d = String(dateStr || "").trim();
+  if (!id || !d) return false;
+  if (!state.roleDates || typeof state.roleDates !== "object") state.roleDates = {};
+  var list = Array.isArray(state.roleDates[id]) ? state.roleDates[id] : [];
+  if (list.indexOf(d) >= 0) return false;
+  list.push(d);
+  state.roleDates[id] = list;
+  saveRoleDates(state.roleDates);
+  return true;
+}
+
+/**
+ * 解析角色的「当过天数」（按不同日期计，同日多次只算 1 天）。
+ * 优先采用服务端/预览端返回的 days 字段；若旧服务端未返回 days，则使用客户端本地记录的不同日期数；
+ * 若两者均缺失（历史旧数据仅含 times），保守返回 times > 0 ? 1 : 0，绝不虚增天数。
+ */
+function resolveRoleDays(roleId, times, explicitDays) {
+  var t = Math.max(0, Math.floor(Number(times) || 0));
+  if (typeof explicitDays === "number" && isFinite(explicitDays) && explicitDays >= 0) {
+    var d = Math.floor(explicitDays);
+    return t > 0 ? Math.min(d, t) : d;
+  }
+  var dates = state.roleDates && Array.isArray(state.roleDates[roleId]) ? state.roleDates[roleId] : null;
+  if (dates && dates.length > 0) {
+    return t > 0 ? Math.min(dates.length, t) : dates.length;
+  }
+  return t > 0 ? 1 : 0;
+}
+
 var state = {
   tab: "today", // today | collection
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
@@ -25,6 +126,8 @@ var state = {
   pickedAt: {}, // roleId -> 翻面起始时间，只给翻面动画用
   flippedSlots: {}, // 本轮环上已落定槽位 index -> { roleId, draw, times, level, at }，不可重复翻
   roleTimes: {}, // roleId -> 累计抽到次数（即时反映新抽结果，不等 stats 回包）
+  roleDays: {}, // roleId -> 按不同日期去重的当过天数
+  roleDates: loadRoleDates(), // roleId -> ["YYYY-MM-DD", ...] 客户端本地日期记录（兼容旧服务端）
   fusion: fusion.loadInventory(), // 本地合成材料库存 { version: 1, roles: { [roleId]: { plain, holo, effect, seenTimes } } }
   fusionFx: null, // 合成成功轻动画反馈 { roleId, target, tier, at }
   inPackFlow: false, // 是否处于开包/环上翻卡流程中（多抽时已抽过仍留在环上）
@@ -46,6 +149,7 @@ var state = {
   sheetScroll: 0,
   sheetScrollMax: 0,
   sheetAutoScrollTo: "",
+  sheetIntroExpanded: false,
 };
 
 function normalizeTab(tab) {
@@ -211,9 +315,13 @@ function syncRoleTimesFromDraws(list) {
   if (!Array.isArray(list)) return;
   for (var i = 0; i < list.length; i++) {
     var d = list[i];
-    if (d && d.role && d.role.id && typeof d.times === "number" && d.times > 0) {
-      var prev = state.roleTimes[d.role.id] || 0;
-      if (d.times > prev) state.roleTimes[d.role.id] = d.times;
+    if (d && d.role && d.role.id) {
+      recordRoleDate(d.role.id, d.date || state.date);
+      if (typeof d.times === "number" && d.times > 0) {
+        var prev = state.roleTimes[d.role.id] || 0;
+        if (d.times > prev) state.roleTimes[d.role.id] = d.times;
+      }
+      state.roleDays[d.role.id] = resolveRoleDays(d.role.id, state.roleTimes[d.role.id] || 1, d.days);
     }
   }
   syncFusionFromTimes(state.roleTimes);
@@ -298,11 +406,16 @@ function fetchStats() {
       state.stats = s;
       if (s && Array.isArray(s.collected)) {
         var nextTimes = {};
+        var nextDays = {};
         for (var i = 0; i < s.collected.length; i++) {
           var c = s.collected[i];
-          if (c && c.roleId) nextTimes[c.roleId] = c.times || 0;
+          if (c && c.roleId) {
+            nextTimes[c.roleId] = c.times || 0;
+            nextDays[c.roleId] = resolveRoleDays(c.roleId, c.times || 0, c.days);
+          }
         }
         state.roleTimes = nextTimes;
+        state.roleDays = nextDays;
         syncFusionFromTimes(nextTimes);
       }
       statsUpdatedAt = Date.now();
@@ -711,6 +824,7 @@ function confirmPick() {
       state.date = d.date;
       var norm = layout.normalizeDraw(d);
       if (norm && norm.role && norm.role.id) {
+        recordRoleDate(norm.role.id, norm.date || d.date || state.date);
         var prevKnownTimes = Math.max(
           state.roleTimes[norm.role.id] || 0,
           fusion.getRoleCounts(state.fusion, norm.role.id).seenTimes
@@ -719,7 +833,9 @@ function confirmPick() {
           ? d.times
           : (prevKnownTimes + 1);
         state.roleTimes[norm.role.id] = nextTimesVal;
+        state.roleDays[norm.role.id] = resolveRoleDays(norm.role.id, nextTimesVal, d.days);
         norm.times = nextTimesVal;
+        norm.days = state.roleDays[norm.role.id];
         // 抽到的永远是普卡材料，不再按重复次数自动升级
         norm.tier = fusion.TIER_PLAIN;
         norm.level = fusion.TIER_PLAIN;
@@ -1047,8 +1163,10 @@ function loadCollection() {
       if (reqId !== collectionReqId) return;
       collectionDirty = false;
       var map = {};
+      var daysMap = {};
       (s.collected || []).forEach(function (c) {
         map[c.roleId] = c.times;
+        daysMap[c.roleId] = resolveRoleDays(c.roleId, c.times, c.days);
       });
       syncFusionFromTimes(map);
       var inv = state.fusion || fusion.createEmptyInventory();
@@ -1060,6 +1178,10 @@ function loadCollection() {
           var owned = Boolean(map[r.id]) || fusion.hasOwned(inv, r.id);
           var maxTier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
           var dispTier = fusion.displayTierOf(inv, r.id) || (owned ? 1 : 0);
+          var roleTimes = map[r.id] || 0;
+          var roleDays = Object.prototype.hasOwnProperty.call(daysMap, r.id)
+            ? daysMap[r.id]
+            : resolveRoleDays(r.id, roleTimes);
           return {
             id: r.id,
             name: r.name,
@@ -1070,7 +1192,8 @@ function loadCollection() {
             gradient: r.gradient,
             accent: r.accent,
             taskCount: (r.tasks || []).length,
-            times: map[r.id] || 0,
+            days: roleDays,
+            times: roleTimes,
             maxTier: maxTier,
             displayTier: dispTier,
             tier: dispTier,
@@ -1101,6 +1224,7 @@ function setTab(tab) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetIntroExpanded = false;
   emit();
   if (nextTab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
     loadCollection();
@@ -1114,6 +1238,7 @@ function openCollectionRole(roleId) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetIntroExpanded = false;
   var findAndSelect = function () {
     refreshCollectionFusion();
     var cards = (state.collection && state.collection.cards) || [];
@@ -1142,6 +1267,7 @@ function selectCard(card) {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetIntroExpanded = false;
   if (card && card.id) {
     refreshCollectionFusion();
   }
@@ -1153,7 +1279,14 @@ function closeSelected() {
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetIntroExpanded = false;
   emit();
+}
+
+function toggleSheetIntro(force) {
+  state.sheetIntroExpanded = typeof force === "boolean" ? force : !state.sheetIntroExpanded;
+  emit();
+  return state.sheetIntroExpanded;
 }
 
 module.exports = {
@@ -1209,5 +1342,9 @@ module.exports = {
   setTab: setTab,
   selectCard: selectCard,
   closeSelected: closeSelected,
+  toggleSheetIntro: toggleSheetIntro,
+  recordRoleDate: recordRoleDate,
+  resolveRoleDays: resolveRoleDays,
+  clearRoleDates: clearRoleDates,
   buildCells: buildCells,
 };

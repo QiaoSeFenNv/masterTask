@@ -22,6 +22,7 @@ function setup(images = true) {
   const ctx = new Proxy({
     measureText: text => ({width: String(text).length * 6}),
     createLinearGradient: () => ({addColorStop() {}}),
+    createRadialGradient: () => ({addColorStop() {}}),
     drawImage: (...args) => { if (throwing) throw Error('decode failed'); ops.push(['image', ...args]); },
     fillText: (...args) => ops.push(['text', ...args]),
     fill: () => ops.push(['fill']),
@@ -159,7 +160,7 @@ test('First frame is a complete gradient card, without the old emoji artwork', (
   assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['雅典娜·清醒', '当过 2 天']);
+  assert.deepEqual(text, ['雅典娜·清醒', '当过 1 天 · 抽到 2 次']);
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
   const {art, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
@@ -244,7 +245,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const {view, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
   const zones = view.renderSheet(env.viewport(), {selected: card('athena')});
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
@@ -1186,4 +1187,167 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
     athenaFx.paint = origAthenaPaint;
   }
 });
+
+test('Feedback #2: Athena 9:16 portrait top-aligns (sy=0) to avoid helmet crop while Psycheeros keeps centered cover for 2.5D parallax', () => {
+  const {art, assets, requests, ops} = setup();
+  const cardface = require('../game/js/cardface.js');
+  const todayCard = require('../game/js/today-card.js');
+  assets.role('athena');
+  assets.role('psycheeros');
+  // Mock 9:16 portrait dimensions (720x1280)
+  for (const r of requests) {
+    r.width = 720;
+    r.height = 1280;
+    r.onload();
+  }
+  const athenaImg = assets.peekRole('athena');
+  const psycheImg = assets.peekRole('psycheeros');
+  assert.ok(athenaImg && psycheImg);
+
+  // 1. cardface.paint (used by Today card, Detail sheet, Fullscreen viewer)
+  ops.length = 0;
+  cardface.paint(0, 0, 280, 420, 18, roles.find(r => r.id === 'athena'));
+  const atFaceDraw = ops.find(op => op[0] === 'image' && op[1] === athenaImg);
+  assert.ok(atFaceDraw && atFaceDraw.length === 10, 'athena cardface uses 9-arg cover drawImage');
+  assert.equal(atFaceDraw[3], 0, 'athena cardface aligns crop to top (sy=0) so helmet is never clipped');
+
+  ops.length = 0;
+  cardface.paint(0, 0, 280, 420, 18, roles.find(r => r.id === 'psycheeros'));
+  const peFaceDraw = ops.find(op => op[0] === 'image' && op[1] === psycheImg);
+  assert.ok(peFaceDraw && peFaceDraw.length === 10, 'psycheeros cardface uses 9-arg cover drawImage');
+  assert.equal(peFaceDraw[3], 100, 'psycheeros keeps centered cover (sy=100) aligned with 2.5D parallax layers');
+
+  // 2. roleArt.paint (collection grid) matches top alignment for Athena
+  ops.length = 0;
+  art.paint(rect, card('athena'));
+  const atGridDraw = ops.find(op => op[0] === 'image' && op[1] === athenaImg);
+  assert.ok(atGridDraw && atGridDraw[3] === 0, 'athena collection thumbnail also top-aligns (sy=0)');
+
+  // 3. Today card keeps safe top margin >= 10px below contentTop so clipRect never slices top edge
+  const vp = env.viewport();
+  const r = todayCard.rect(vp);
+  assert.ok(r.y >= layout.contentTop(vp) + 10, 'today card sits at least 10px below contentTop');
+});
+
+test('Feedback #3: Collection summary renders once (no header duplication) and Athena fusion footer omits scroll percentage', () => {
+  const {view, ops} = setup();
+  const store = require('../game/js/store.js');
+  const app = require('../game/js/app.js');
+  const vp = env.viewport();
+  app.setCanvas(draw.getCanvas());
+
+  const allOwned = roles.map(r => ({...r, owned: true, days: 1, times: 1, tier: 1, level: 1}));
+  Object.assign(store.state, {
+    tab: 'collection',
+    status: 'ready',
+    collection: {cards: allOwned, loading: false, error: ''},
+    selected: null,
+    scroll: 0,
+    sheetScroll: 0,
+    sheetScrollMax: 0,
+    anim: {kind: ''},
+  });
+
+  ops.length = 0;
+  animation.withTime(1000, () => app.render(1000));
+  const texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  const fullMatches = texts.filter(t => t.includes('位全碰过面了'));
+  assert.equal(fullMatches.length, 1, 'collection full summary appears exactly once (not duplicated in header + body)');
+
+  // Partial collection also renders summary only once
+  const partialOwned = roles.map((r, i) => ({...r, owned: i === 0, days: i === 0 ? 1 : 0, times: i === 0 ? 1 : 0, tier: i === 0 ? 1 : 0, level: i === 0 ? 1 : 0}));
+  store.state.collection.cards = partialOwned;
+  ops.length = 0;
+  animation.withTime(1050, () => app.render(1050));
+  const partialTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.equal(partialTexts.filter(t => t.includes('认识了')).length, 1, 'partial collection progress appears exactly once');
+
+  // Athena scrolled detail sheet footer displays "卡牌合成" without any scroll percentage (no 100% / 98%)
+  const athenaOwned = allOwned.find(c => c.id === 'athena');
+  const sheetState = {selected: athenaOwned, sheetScroll: 0, sheetScrollMax: 0};
+  view.renderSheet(vp, sheetState);
+  assert.ok(sheetState.sheetScrollMax > 0);
+  // Test both 98% scroll and 100% scroll
+  for (const scrollY of [Math.max(1, Math.floor(sheetState.sheetScrollMax * 0.98)), sheetState.sheetScrollMax]) {
+    ops.length = 0;
+    sheetState.sheetScroll = scrollY;
+    view.renderSheet(vp, sheetState);
+    const footerTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+    assert.ok(footerTexts.includes('卡牌合成'), 'fusion-only footer renders clean "卡牌合成"');
+    assert.ok(!footerTexts.some(t => t.includes('卡牌合成') && t.includes('%')), 'fusion footer never displays scroll percentage like 100% or 98%');
+  }
+});
+
+test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-day = 2天2次, legacy times-only never inflates days)', async () => {
+  const {art, view, ops} = setup(false);
+  const store = require('../game/js/store.js');
+  const preview = await import('../web/preview-api.js');
+
+  // 1. Pure role-art formatting & legacy backward compatibility
+  assert.equal(art.encounterText({times: 2, days: 1}), '当过 1 天 · 抽到 2 次');
+  assert.equal(art.encounterText({times: 2, days: 2}), '当过 2 天 · 抽到 2 次');
+  assert.equal(art.encounterText({times: 3, dates: ['2026-12-24', '2026-12-24', '2026-12-25']}), '当过 2 天 · 抽到 3 次');
+  // Legacy object with ONLY times: 2 (no days/dates) -> never inflates days to 2!
+  assert.equal(art.daysOf({times: 2}), 1);
+  assert.equal(art.encounterText({times: 2}), '当过 1 天 · 抽到 2 次');
+  assert.equal(art.encounterText({times: 0}), '当过 0 天');
+
+  // 2. Web preview API: same-day 2 draws of Athena -> days=1, times=2; cross-day -> days=2, times=3
+  const mem = new Map();
+  const storage = {
+    getItem: k => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: k => mem.delete(k),
+  };
+  let curDate = '2026-12-24';
+  const api = preview.createPreviewAPI(roles, {storage, getToday: () => curDate});
+  assert.equal(api.request('POST', '/api/draw', {roleId: 'athena'}).statusCode, 200);
+  assert.equal(api.request('POST', '/api/draw/ad-grant').statusCode, 200);
+  const d2 = api.request('POST', '/api/draw', {roleId: 'athena'});
+  assert.equal(d2.statusCode, 200);
+  assert.equal(d2.data.data.days, 1, 'same-day 2nd draw still counts as 1 day');
+  assert.equal(d2.data.data.times, 2, 'same-day 2nd draw counts as 2 times');
+  const stDay1 = api.request('GET', '/api/stats').data.data;
+  const at1 = stDay1.collected.find(c => c.roleId === 'athena');
+  assert.equal(at1.days, 1);
+  assert.equal(at1.times, 2);
+
+  // Next day: draw Athena once more -> days=2, times=3
+  curDate = '2026-12-25';
+  const d3 = api.request('POST', '/api/draw', {roleId: 'athena'});
+  assert.equal(d3.statusCode, 200);
+  assert.equal(d3.data.data.days, 2, 'cross-day draw increments distinct days to 2');
+  assert.equal(d3.data.data.times, 3);
+  const stDay2 = api.request('GET', '/api/stats').data.data;
+  const at2 = stDay2.collected.find(c => c.roleId === 'athena');
+  assert.equal(at2.days, 2);
+  assert.equal(at2.times, 3);
+
+  // 3. Client store local date tracking (for legacy servers without days field)
+  store.clearRoleDates();
+  store.recordRoleDate('athena', '2026-12-24');
+  store.recordRoleDate('athena', '2026-12-24');
+  assert.equal(store.resolveRoleDays('athena', 2), 1, 'store dedupes same-day local dates');
+  store.recordRoleDate('athena', '2026-12-25');
+  assert.equal(store.resolveRoleDays('athena', 2), 2, 'store counts distinct cross-day local dates');
+  // Legacy role with no local dates and no explicit days -> never inflates days to times
+  assert.equal(store.resolveRoleDays('psycheeros', 5), 1, 'legacy times-only never inflates days');
+  store.clearRoleDates();
+
+  // 4. Both collection grid and detail sheet render unified "当过 X 天 · 抽到 Y 次"
+  const vp = env.viewport();
+  const sameDayCard = {...roles.find(r => r.id === 'athena'), owned: true, days: 1, times: 2, tier: 1, level: 1};
+  ops.length = 0;
+  art.paint(rect, sameDayCard);
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
+  ops.length = 0;
+  view.renderSheet(vp, {selected: sameDayCard});
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
+
+  const crossDayCard = {...roles.find(r => r.id === 'athena'), owned: true, days: 2, times: 2, tier: 1, level: 1};
+  ops.length = 0;
+  view.renderSheet(vp, {selected: crossDayCard});
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天 · 抽到 2 次'));
+});
+
 

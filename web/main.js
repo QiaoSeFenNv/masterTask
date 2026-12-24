@@ -63,8 +63,13 @@ function updateHint() {
     (state.tab === 'collection'
       ? sheetHint
       : hints[state.anim.kind] || todayHint);
+  const endSentence = text => {
+    const s = String(text || '').trim().replace(/。+$/, '。');
+    if (!s) return '';
+    return /[。！？!?…]$/.test(s) ? s : s + '。';
+  };
   canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
-    ? '今日角色卡牌：'+state.draw.role.name+'。'+state.draw.role.intro+'。移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
+    ? '今日角色卡牌：' + endSentence(state.draw.role.name) + endSentence(state.draw.role.intro) + '移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
     : '每日角色互动卡包，按屏幕提示选择和拖动');
 }
 window.addEventListener('keydown', event => {
@@ -126,8 +131,10 @@ new ResizeObserver(() => {
 }).observe(surface);
 
 document.querySelector('#restart').addEventListener('click', () => {
+  if (!window.confirm('确定要重新体验吗？这将清空当前的抽卡记录与合成进度。')) return;
   api.reset();
   try { requireGame('js/fusion.js').clearInventory(); } catch (_) {}
+  try { requireGame('js/store.js').clearRoleDates(); } catch (_) {}
   location.reload();
 });
 document.querySelector('#copy-link').addEventListener('click', async event => {

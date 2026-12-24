@@ -188,22 +188,34 @@ export function createPreviewAPI(roles, options = {}) {
     return Array.isArray(list) ? list : [];
   }
 
-  function allRoleCounts() {
+  function allRoleStats() {
     const counts = new Map();
-    for (const list of Object.values(profile.draws)) {
+    const daysByRole = new Map();
+    for (const [dateKey, list] of Object.entries(profile.draws)) {
       if (!Array.isArray(list)) continue;
       for (const draw of list) {
         if (!draw || !draw.role || !draw.role.id) continue;
-        counts.set(draw.role.id, (counts.get(draw.role.id) || 0) + 1);
+        const rid = draw.role.id;
+        counts.set(rid, (counts.get(rid) || 0) + 1);
+        const dayStr = draw.date || dateKey;
+        if (!daysByRole.has(rid)) daysByRole.set(rid, new Set());
+        if (dayStr) daysByRole.get(rid).add(dayStr);
       }
     }
-    return counts;
+    return {counts, daysByRole};
   }
 
-  function attachRoleMeta(draw, counts) {
+  function allRoleCounts() {
+    return allRoleStats().counts;
+  }
+
+  function attachRoleMeta(draw, counts, daysByRole) {
     const times = counts.get(draw.role.id) || 1;
+    const daysSet = daysByRole ? daysByRole.get(draw.role.id) : null;
+    const days = daysSet && daysSet.size > 0 ? Math.min(daysSet.size, times) : (times > 0 ? 1 : 0);
     return {
       ...draw,
+      days,
       times,
       level: roleLevel(times),
     };
@@ -241,18 +253,23 @@ export function createPreviewAPI(roles, options = {}) {
 
   function stats() {
     const counts = new Map();
+    const daysByRole = new Map();
     let totalDays = 0;
     let totalDraws = 0;
     let totalTasks = 0;
     let doneTasks = 0;
-    for (const list of Object.values(profile.draws)) {
+    for (const [dateKey, list] of Object.entries(profile.draws)) {
       if (!Array.isArray(list) || !list.length) continue;
       const valid = list.filter(draw => draw && draw.role && draw.role.id);
       if (!valid.length) continue;
       totalDays++;
       for (const draw of valid) {
         totalDraws++;
-        counts.set(draw.role.id, (counts.get(draw.role.id) || 0) + 1);
+        const rid = draw.role.id;
+        counts.set(rid, (counts.get(rid) || 0) + 1);
+        const dayStr = draw.date || dateKey;
+        if (!daysByRole.has(rid)) daysByRole.set(rid, new Set());
+        if (dayStr) daysByRole.get(rid).add(dayStr);
         const tasks = Array.isArray(draw.tasks) ? draw.tasks : [];
         const checkins = Array.isArray(draw.checkins) ? draw.checkins : [];
         totalTasks += tasks.length;
@@ -270,12 +287,15 @@ export function createPreviewAPI(roles, options = {}) {
       collected: [...counts].map(([roleId, times]) => {
         const role = roles.find(item => item.id === roleId);
         if (!role) return null;
+        const daySet = daysByRole.get(roleId);
+        const days = daySet && daySet.size > 0 ? Math.min(daySet.size, times) : (times > 0 ? 1 : 0);
         return {
           roleId,
           name: role.name,
           emoji: role.emoji,
           gradient: role.gradient,
           tagline: role.tagline,
+          days,
           times,
           level: roleLevel(times),
         };
@@ -290,8 +310,8 @@ export function createPreviewAPI(roles, options = {}) {
 
     if (method === 'GET' && path === '/api/draw/today') {
       const list = drawsFor(date);
-      const counts = allRoleCounts();
-      const drawsToday = list.map(d => ({...attachRoleMeta(d, counts), isNew: false}));
+      const {counts, daysByRole} = allRoleStats();
+      const drawsToday = list.map(d => ({...attachRoleMeta(d, counts, daysByRole), isNew: false}));
       const quota = quotaFor(date);
       // 兼容旧字段 draw：取当天最后一抽（未抽时为 null）
       const latest = drawsToday.length ? drawsToday[drawsToday.length - 1] : null;
@@ -340,12 +360,15 @@ export function createPreviewAPI(roles, options = {}) {
       if (!Array.isArray(profile.draws[date])) profile.draws[date] = [];
       profile.draws[date].push(record);
       save();
-      const counts = allRoleCounts();
+      const {counts, daysByRole} = allRoleStats();
       const times = counts.get(role.id) || 1;
+      const daySet = daysByRole.get(role.id);
+      const days = daySet && daySet.size > 0 ? Math.min(daySet.size, times) : 1;
       const level = roleLevel(times);
       return {
         ...record,
         isNew: true,
+        days,
         times,
         level,
         quota: quotaFor(date),

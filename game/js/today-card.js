@@ -528,7 +528,7 @@ function rect(vp) {
     var maxH = maxW * TH / TW;
     var h = Math.max(120, Math.min(maxH, ch - 60));
     var w = h * TW / TH;
-    var y = layout.contentTop(vp) + Math.max(6, (ch - h - 42) / 2);
+    var y = layout.contentTop(vp) + Math.max(10, (ch - h - 42) / 2);
     return {x:(layout.W-w)/2, y:y, w:w, h:h};
   }
   var h2 = Math.max(150, Math.min(TH, ch - 104));
@@ -741,6 +741,21 @@ function paintTodayPill(c, x, y, w, h, label, primary) {
   });
   c.restore();
 }
+function paintTodayMutedPill(c, x, y, w, h, label) {
+  var r = h / 2;
+  c.save();
+  draw.roundRect(x, y, w, h, r);
+  c.fillStyle = 'rgba(0,0,0,0.045)';
+  c.fill();
+  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5), 'rgba(0,0,0,0.08)', 0.85);
+  draw.text(label, x + w / 2, y + h / 2 + 3.8, {
+    size: 11,
+    weight: '400',
+    color: theme.muted,
+    align: 'center',
+  });
+  c.restore();
+}
 function paintTodayOrdinalBadge(c, x, y, label) {
   if (!label) return;
   var fontSize = 9.5;
@@ -812,25 +827,32 @@ function render(vp,state,opts) {
   var quota = showTaskArea && state && state.quota ? state.quota : null;
   var showResume = Boolean(quota && quota.remaining > 0);
   var showAd = Boolean(quota && quota.adGrants < quota.adMax && (quota.base || 1) + quota.adGrants < (quota.cap || 3));
-  var hasQuotaBar = showResume || showAd;
-  var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
-  var hintOffset=20, videoGap=videoHint ? 15 : 0, fusionHintGap=fusionHint ? 15 : 0;
-  var stripH = hasMultiDraws ? 52 : 0, stripGap = hasMultiDraws ? 10 : 0;
-  var barH = hasQuotaBar ? 34 : 0, barGap = hasQuotaBar ? 8 : 0;
-  if (showTaskArea && (hasMultiDraws || hasQuotaBar || fusionHint)) {
-    var belowCardH = hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + 10;
-    var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 8));
-    var adjW = maxCardH * TW / TH;
-    var blockH = maxCardH + belowCardH - 6;
-    var startY = contentTop + Math.max(4, (viewH - blockH) / 2);
-    baseRect = { x: (layout.W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
-  }
+  var quotaExhausted = Boolean(quota && !showResume && !showAd);
+  var hasQuotaBar = showResume || showAd || quotaExhausted;
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW) : null;
+  var showNameLabel = Boolean(showTaskArea && taskMetrics && role && role.name);
+  var showScrollCue = Boolean(showTaskArea && taskMetrics);
+  var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
+  var nameOffset = showNameLabel ? 22 : 0;
+  var hintOffset = showNameLabel ? 17 : 20;
+  var videoGap=videoHint ? 14 : 0, fusionHintGap=fusionHint ? 15 : 0;
+  var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
+  var barH = (showResume || showAd) ? 34 : (quotaExhausted ? 24 : 0);
+  var barGap = hasQuotaBar ? 8 : 0;
+  var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 16 : 0;
+  if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue)) {
+    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + cueGap + cueH + 6;
+    var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 16));
+    var adjW = maxCardH * TW / TH;
+    var blockH = maxCardH + belowCardH - 6;
+    var startY = contentTop + Math.max(10, (viewH - blockH) / 2);
+    baseRect = { x: (layout.W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
+  }
   var panelGap=16, panelBottomPad=18;
   var fusionCtaH = (showTaskArea && fusionHint && fusionHint.actionable) ? 30 : 0;
   var fusionCtaGap = fusionCtaH ? 10 : 0;
-  var firstScreenBottom = baseRect.y + baseRect.h + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH;
+  var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + cueGap + cueH;
   var basePanelY=Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
   var totalContentH=viewH;
   if (taskMetrics) {
@@ -963,7 +985,13 @@ function render(vp,state,opts) {
   if(options.hint!==false) {
     if(holo) {
       if (taskMetrics) {
-        var hintY=r.y+r.h+hintOffset;
+        var nameY = r.y + r.h + nameOffset;
+        if (showNameLabel) {
+          draw.text(role.name, r.x + r.w / 2, nameY, {
+            size: 16, weight: '600', serif: true, color: theme.text, align: 'center',
+          });
+        }
+        var hintY = (showNameLabel ? nameY : r.y + r.h) + hintOffset;
         var frontHint = hasMultiDraws
           ? (activeIdx + 1) + '/' + uniqueDraws.length + ' · 左右滑切卡 · 按住看反光 · 点一下翻面'
           : '按住划划看反光 · 点一下翻面';
@@ -1075,6 +1103,26 @@ function render(vp,state,opts) {
             if (bHitBot > bHitTop) {
               extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
             }
+          } else if (quotaExhausted) {
+            var exW = 196;
+            var exX = (layout.W - exW) / 2;
+            paintTodayMutedPill(c, exX, by, exW, barH, '今日次数已用完，明天再来');
+          }
+          cursorY = by + barH;
+        }
+        var panelY = basePanelY + fusionCtaH + fusionCtaGap - scroll;
+        if (showScrollCue && maxScroll > 0) {
+          var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
+          if (cueAlpha > 0.02) {
+            var cueY = Math.min(contentBottom - 6, cursorY + cueGap + 12);
+            if (cueY > contentTop && cueY <= contentBottom - 2) {
+              draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
+                size: 11,
+                color: theme.muted,
+                align: 'center',
+                alpha: cueAlpha * 0.85,
+              });
+            }
           }
         }
         var ctaY = basePanelY - scroll;
@@ -1091,7 +1139,6 @@ function render(vp,state,opts) {
             });
           }
         }
-        var panelY = basePanelY + fusionCtaH + fusionCtaGap - scroll;
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
           var taskDate=(activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
           var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);

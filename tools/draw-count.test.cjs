@@ -681,3 +681,66 @@ test('Server HTTP API handles login, /api/draw/today, /api/draw, /api/draw/ad-gr
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Feedback #1, #6, #9: Today page shows role name below card (switches on swipe), scroll-down task cue fades on scroll, and quota exhausted hint appears after 3 draws', () => {
+  const { vp, ops } = makeCanvasSetup();
+  const todayCard = require('../game/js/today-card.js');
+  todayCard.reset();
+
+  const athena = roles.find(r => r.id === 'athena');
+  const psyche = roles.find(r => r.id === 'psycheeros');
+  const d1 = { date: '2026-12-24', seed: 'q1', role: athena, tasks: [], times: 1, level: 1, seq: 1, source: 'base' };
+  const d2 = { date: '2026-12-24', seed: 'q2', role: psyche, tasks: [], times: 1, level: 1, seq: 2, source: 'ad' };
+  const d3 = { date: '2026-12-24', seed: 'q3', role: athena, tasks: [], times: 2, level: 1, seq: 3, source: 'ad' };
+
+  // Quota exhausted (3/3 used, remaining=0, adGrants=2/2)
+  const exhaustedState = {
+    status: 'ready',
+    tab: 'today',
+    date: '2026-12-24',
+    draw: d3,
+    drawsToday: [d1, d2, d3],
+    activeDrawIndex: 2,
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
+    anim: { kind: '' },
+    scroll: 0,
+  };
+
+  ops.length = 0;
+  const resTop = todayCard.render(vp, exhaustedState);
+  const topTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  const topZones = resTop.zones.map(z => z.id);
+
+  // Feedback #9: Role name below card (no motto on front)
+  assert.ok(topTexts.includes(athena.name), 'today page displays active role name below card');
+  assert.ok(!topTexts.some(t => t.includes("For the one who doesn") || t.includes('心有所向')), 'never adds motto to front card');
+
+  // Feedback #1: First screen shows scroll-down task cue while task stays below fold
+  assert.ok(topTexts.some(t => t.includes('往下划看今日任务')), 'first screen displays scroll-down task hint');
+  assert.ok(!topZones.includes('today-task'), 'task panel remains below fold on first screen');
+
+  // Feedback #6: Quota exhausted replaces watch-ad button with explicit hint (no watch-ad/resume zone)
+  assert.ok(!topZones.includes('watch-ad'), 'watch-ad button hidden once adGrants reaches limit');
+  assert.ok(!topZones.includes('resume-draw'), 'resume-draw button hidden when remaining=0');
+  assert.ok(topTexts.some(t => t.includes('今日次数已用完')), 'displays explicit quota-exhausted hint when 3 draws are used up');
+
+  // Feedback #9 (multi-card switch): switching active card to psycheeros immediately switches displayed role name
+  const switchedState = { ...exhaustedState, draw: d2, activeDrawIndex: 1 };
+  ops.length = 0;
+  todayCard.render(vp, switchedState);
+  const switchedTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(switchedTexts.includes(psyche.name), 'switching active today card updates role name to psycheeros');
+  assert.ok(!switchedTexts.includes(athena.name), 'previous role name is replaced after switching');
+
+  // Feedback #1 (scroll fade-out): scrolling down reveals task panel and hides scroll-down hint
+  const maxScroll = Math.max(0, resTop.contentH - layout.contentH(vp));
+  assert.ok(maxScroll > 0, 'today page has scroll range for task panel');
+  ops.length = 0;
+  const resScrolled = todayCard.render(vp, { ...exhaustedState, scroll: maxScroll });
+  const scrolledTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(!scrolledTexts.some(t => t.includes('往下划看今日任务')), 'scroll-down task cue fades out/disappears after scrolling');
+  assert.ok(resScrolled.zones.some(z => z.id === 'today-task'), 'scrolling reveals clickable today task panel');
+
+  todayCard.reset();
+});
+
