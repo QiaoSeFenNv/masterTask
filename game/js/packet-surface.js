@@ -254,7 +254,7 @@ function paint(c,image,rect,series,options) {
     c.font='400 6.2px '+sans;c.fillStyle='rgba(222,242,250,.88)';
     c.fillText('雅典娜 · 普绪克与厄洛斯',cx,151);
     c.font='400 5.8px '+sans;c.fillStyle='rgba(202,232,244,.76)';
-    c.fillText('抽一张角色，扮演他过一天',cx,164);
+    c.fillText('抽一张角色，扮演这个角色',cx,164);
     // Lower concise specification block.
     c.strokeStyle='rgba(240,214,152,.30)';c.lineWidth=.65;
     c.beginPath();c.moveTo(22,179);c.lineTo(width-22,179);c.stroke();
@@ -265,7 +265,7 @@ function paint(c,image,rect,series,options) {
     c.strokeStyle='rgba(240,214,152,.24)';c.lineWidth=.6;
     c.beginPath();c.moveTo(22,215.5);c.lineTo(width-22,215.5);c.stroke();
     c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(248,228,176,.94)';
-    c.fillText('每天抽一张 · 扮演他过一天',cx,227);
+    c.fillText('每天抽一张 · 扮演这个角色',cx,227);
     c.restore();
     material();
     var bandH=height*.075,bandY=height*.167-bandH/2;

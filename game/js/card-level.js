@@ -31,9 +31,9 @@ var LV3_STOPS = [
 
 var LV3_SHEEN_STOPS = [
   [0, "rgba(255,255,255,0)"],
-  [0.42, "rgba(255,248,225,0.16)"],
-  [0.5, "rgba(255,255,255,0.28)"],
-  [0.58, "rgba(180,235,255,0.14)"],
+  [0.42, "rgba(255,248,225,0.11)"],
+  [0.5, "rgba(255,255,255,0.20)"],
+  [0.58, "rgba(180,235,255,0.10)"],
   [1, "rgba(255,255,255,0)"],
 ];
 
@@ -145,7 +145,7 @@ function paintBorder(x, y, w, h, r, level, opts) {
   if (!level || level < 2 || !(w > 0 && h > 0)) return false;
   var o = opts || {};
   var c = draw.getCtx();
-  var lw = o.lineWidth || (level >= 3 ? 2.8 : 2.1);
+  var lw = o.lineWidth || (level >= 3 ? 2.2 : 1.7);
   var stops = level >= 3 ? LV3_STOPS : LV2_STOPS;
 
   c.save();
@@ -159,7 +159,7 @@ function paintBorder(x, y, w, h, r, level, opts) {
     c.restore();
   }
 
-  // 主彩光外描边
+  // 主彩光外描边（收束宽度与存在感，衬托卡面而不抢视觉中心）
   draw.roundRect(x + lw * 0.5, y + lw * 0.5, Math.max(1, w - lw), Math.max(1, h - lw), Math.max(0, (r || 0) - lw * 0.35));
   c.strokeStyle = draw.gradient(x, y, x + w, y + h, stops);
   c.lineWidth = lw;
@@ -169,15 +169,15 @@ function paintBorder(x, y, w, h, r, level, opts) {
   var inset = lw + 1;
   if (w > inset * 2 + 4 && h > inset * 2 + 4) {
     draw.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, (r || 0) - inset * 0.7));
-    c.strokeStyle = level >= 3 ? "rgba(255,248,220,0.68)" : "rgba(255,255,255,0.40)";
-    c.lineWidth = level >= 3 ? 1 : 0.7;
+    c.strokeStyle = level >= 3 ? "rgba(255,248,220,0.48)" : "rgba(255,255,255,0.28)";
+    c.lineWidth = level >= 3 ? 0.85 : 0.6;
     c.stroke();
   }
 
   // Lv3 边角星芒点缀
   if (level >= 3 && o.sparkles !== false && w >= 60) {
-    var arm = Math.min(7, Math.max(3.5, w * 0.032));
-    paintSparkle(c, x + Math.max(10, (r || 12) * 0.8), y + Math.max(10, (r || 12) * 0.8), arm, "rgba(255,250,224,0.92)");
+    var arm = Math.min(5.5, Math.max(3, w * 0.026));
+    paintSparkle(c, x + Math.max(10, (r || 12) * 0.8), y + Math.max(10, (r || 12) * 0.8), arm, "rgba(255,250,224,0.82)");
     paintSparkle(c, x + w - Math.max(10, (r || 12) * 0.8), y + h - Math.max(10, (r || 12) * 0.8), arm * 0.85, "rgba(186,238,255,0.88)");
   }
   c.restore();

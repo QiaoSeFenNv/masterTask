@@ -1367,10 +1367,12 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   const webHtml = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   assert.match(webCss, /\.hint-bar\s*\{[^}]*clip:\s*rect\(0,\s*0,\s*0,\s*0\)/, ".hint-bar is sr-only so screens never show duplicate top + canvas hints");
   assert.ok(!webHtml.includes("体验预览"), "web/index.html removes internal 体验预览 wording");
-  assert.ok(webHtml.includes("扮演他过一天"), "web/index.html explains 今天先不当自己了 in player language");
+  assert.ok(webHtml.includes("扮演这个角色"), "web/index.html uses gender-neutral 扮演这个角色 slogan");
+  assert.ok(!/扮演[他她]/.test(webHtml), "web/index.html contains no gendered 扮演他/她 slogan");
 
-  // #15 Pack pick screen explains 今天先不当自己了 and removes 测试/随机9张成环 jargon
+  // #15 & #22 Pack pick screen explains 今天先不当自己了 in gender-neutral plain words and removes internal jargon
   assert.ok(!/测试|stub|随机 9 张成环/.test(pack.SERIES[0].desc), "pack.SERIES desc has no internal/test jargon");
+  assert.ok(pack.SERIES[0].desc.includes("扮演这个角色") && !/扮演[他她]/.test(pack.SERIES[0].desc), "pack.SERIES desc uses gender-neutral 扮演这个角色");
   ops.length = 0;
   animation.withTime(2000, () => packview.render(vp, {
     tab: "today", status: "ready", offer: [athena, psyche], anim: { kind: "pack", at: 2000, series: "joy" },
@@ -1378,7 +1380,8 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   }));
   const packTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(packTexts.includes("今天先不当自己了"), "pack screen shows title 今天先不当自己了");
-  assert.ok(packTexts.some((t) => t.includes("抽一张角色卡") && t.includes("扮演他过一天")), "pack screen explains 今天先不当自己了 in plain words");
+  assert.ok(packTexts.some((t) => t.includes("抽一张角色卡") && t.includes("扮演这个角色")), "pack screen uses gender-neutral 扮演这个角色 slogan");
+  assert.ok(!packTexts.some((t) => /扮演[他她]/.test(t)), "pack screen contains no gendered 扮演他/她 slogan");
   assert.ok(!packTexts.some((t) => /测试|stub|随机 9 张成环/.test(t)), "pack screen contains no internal jargon");
 
   // #15 Rewarded video CTA elevates visually when free quota is used up (remaining === 0) vs subtle when remaining > 0
@@ -1457,5 +1460,155 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
     const overlapsY = tRect.y < z.rect.y + z.rect.h && tRect.y + tRect.h > z.rect.y;
     assert.equal(overlapsY, false, `toast (${tRect.y}..${tRect.y + tRect.h}) must not overlap ${id} (${z.rect.y}..${z.rect.y + z.rect.h})`);
   }
+});
+
+test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line task hitbox, consistent reveal celebration, plain fusion tiers, restrained backdrop/frames", () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["theme", "backdrop", "starfield", "card-level", "fusion", "effects", "pag-reveal", "pack", "packview", "today-card", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const backdrop = require("../game/js/backdrop.js");
+  const fusion = require("../game/js/fusion.js");
+  const effects = require("../game/js/effects.js");
+  const pagReveal = require("../game/js/pag-reveal.js");
+  const pack = require("../game/js/pack.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+
+  // #23: Optional wording on today task, remaining draws, and watch-ad entries; quota-exhausted hint preserved
+  const drawAt = { date: "2026-12-26", seed: "opt-1", role: athena, tasks: [], times: 1 };
+  ops.length = 0;
+  todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-26", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+    anim: { kind: "" }, scroll: 0,
+  });
+  let texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(texts.some((t) => t.includes("看视频") && t.includes("可选")), "watch-ad CTA explicitly marked 可选");
+  assert.ok(texts.some((t) => t.includes("往下划看今日任务") && t.includes("可选")), "today task scroll cue explicitly marked 可选");
+
+  ops.length = 0;
+  todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-26", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
+    anim: { kind: "" }, scroll: 0,
+  });
+  texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(texts.some((t) => t.includes("今日次数已用完")), "quota-exhausted hint is preserved");
+
+  // #24: Multi-line wrapped today task yields strictly ONE unified today-task zone covering all lines, and tapping top/middle/bottom toggles check
+  todayCard.setTaskDone("2026-12-26", athena.id, false);
+  const taskState = {
+    tab: "today", status: "ready", date: "2026-12-26", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+    anim: { kind: "" }, scroll: 0,
+  };
+  const topTaskRes = todayCard.render(vp, taskState);
+  const maxTodayScroll = Math.max(0, topTaskRes.contentH - layout.contentH(vp));
+  taskState.scroll = maxTodayScroll;
+  ops.length = 0;
+  const botTaskRes = todayCard.render(vp, taskState);
+  const taskZones = botTaskRes.zones.filter((z) => z.id === "today-task");
+  assert.equal(taskZones.length, 1, "wrapped multi-line today task emits strictly ONE unified hit zone");
+  const tz = taskZones[0];
+  const taskPanelTexts = ops.filter((op) => op[0] === "text" && op[3] >= tz.rect.y && op[3] <= tz.rect.y + tz.rect.h);
+  assert.ok(taskPanelTexts.some((op) => String(op[1]).includes("今日小任务（可选）")), "task panel header clearly marks 可选");
+  assert.ok(taskPanelTexts.length >= 4, "wrapped task text spans multiple drawn lines inside the single hit zone");
+  // Every single wrapped line inside the panel falls cleanly inside the unified hitbox rect
+  for (const op of taskPanelTexts) {
+    assert.ok(op[3] >= tz.rect.y && op[3] <= tz.rect.y + tz.rect.h,
+      `wrapped text '${op[1]}' (y=${op[3]}) stays within unified today-task hitbox (${tz.rect.y}..${tz.rect.y + tz.rect.h})`);
+  }
+  // Verify clicking via app.js at top (checkbox), middle (line break), and bottom (last wrapped line) all hit the single zone & toggle done
+  Object.assign(store.state, taskState, { scroll: maxTodayScroll, scrollMax: maxTodayScroll });
+  animation.withTime(5000, () => app.render(5000));
+  const tapAt = (x, y) => {
+    app.onTouchStart({ touches: [{ clientX: x, clientY: y, identifier: 1 }] });
+    app.onTouchEnd({ changedTouches: [{ clientX: x, clientY: y, identifier: 1 }] });
+  };
+  tapAt(tz.rect.x + 24, tz.rect.y + 18); // checkbox top
+  assert.equal(todayCard.isTaskDone("2026-12-26", athena.id), true, "tapping checkbox toggles done=true");
+  animation.withTime(5050, () => app.render(5050));
+  tapAt(tz.rect.x + tz.rect.w * 0.5, tz.rect.y + tz.rect.h * 0.65); // wrapped task body line
+  assert.equal(todayCard.isTaskDone("2026-12-26", athena.id), false, "tapping wrapped task body toggles done=false");
+  animation.withTime(5100, () => app.render(5100));
+  tapAt(tz.rect.x + tz.rect.w * 0.35, tz.rect.y + tz.rect.h - 10); // bottom wrapped line
+  assert.equal(todayCard.isTaskDone("2026-12-26", athena.id), true, "tapping bottom wrapped line toggles done=true");
+
+  // #25: Every reveal triggers consistent celebration feedback (draw #1, #2, #3; both Canvas fallback and PAG path; frame 0 included)
+  assert.equal(pack.FLIP_MS, 420, "red line: FLIP_MS unchanged");
+  assert.equal(pack.TEAR_SWIPE, 150, "red line: TEAR_SWIPE unchanged");
+  let celebrateCalls = 0, burstCalls = 0, sweepCalls = 0;
+  const origCelebrate = effects.revealCelebrate;
+  const origBurst = effects.burst;
+  const origSweep = effects.sweep;
+  const origPagPaint = pagReveal.paint;
+  effects.revealCelebrate = function (...args) { celebrateCalls++; return origCelebrate.apply(this, args); };
+  effects.burst = function (...args) { burstCalls++; return origBurst.apply(this, args); };
+  effects.sweep = function (...args) { sweepCalls++; return origSweep.apply(this, args); };
+  try {
+    // Draw 1 (Canvas fallback), Draw 2 (PAG painted), Draw 3 (duplicate role, Canvas fallback at frame 0)
+    const draws = [
+      { role: athena, at: 6000, t: 6000, pag: false },
+      { role: psyche, at: 8000, t: 8160, pag: true },
+      { role: athena, at: 10000, t: 10160, pag: false },
+    ];
+    for (let i = 0; i < draws.length; i++) {
+      const d = draws[i];
+      pagReveal.paint = () => d.pag;
+      const beforeC = celebrateCalls, beforeB = burstCalls, beforeS = sweepCalls;
+      animation.withTime(d.t, () => packview.render(vp, {
+        tab: "today", status: "ready",
+        draw: { date: "2026-12-26", seed: "rev-" + i, role: d.role, tasks: [], times: i + 1 },
+        anim: { kind: "reveal", at: d.at, series: "joy" },
+        inPackFlow: true,
+        quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: i + 1, remaining: 2 - i },
+      }));
+      assert.equal(celebrateCalls - beforeC, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes revealCelebrate`);
+      assert.equal(burstCalls - beforeB, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes burst`);
+      assert.equal(sweepCalls - beforeS, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes sweep`);
+    }
+  } finally {
+    effects.revealCelebrate = origCelebrate;
+    effects.burst = origBurst;
+    effects.sweep = origSweep;
+    pagReveal.paint = origPagPaint;
+  }
+
+  // #27: Fusion panel explains 普卡/彩光/特效 differences and upgrade path in plain Chinese without technical jargon
+  assert.equal(fusion.COST_HOLO, 2, "red line: COST_HOLO remains 2");
+  assert.equal(fusion.COST_EFFECT, 2, "red line: COST_EFFECT remains 2");
+  assert.equal(fusion.tierExplainText(), "普卡静态原画 → 彩光晃动泛彩 → 特效专属动态");
+  ops.length = 0;
+  render.renderSheet(vp, {
+    selected: { ...athena, owned: true, times: 2 },
+    fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } },
+    sheetFocus: "fusion",
+  });
+  const fusionTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(fusionTexts.includes("静态原画"), "fusion slot explains 普卡 in plain words");
+  assert.ok(fusionTexts.includes("晃动泛彩"), "fusion slot explains 彩光 in plain words");
+  assert.ok(fusionTexts.includes("专属动态"), "fusion slot explains 特效 in plain words");
+  assert.ok(fusionTexts.some((t) => t.includes("普卡静态原画") && t.includes("彩光晃动泛彩") && t.includes("特效专属动态")),
+    "fusion panel shows plain upgrade path across all 3 tiers");
+  assert.ok(fusionTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")),
+    "fusion panel preserves x2 plain recipe");
+  assert.ok(!fusionTexts.some((t) => /shader|holo|2\.5D|视差|FPS/i.test(t)),
+    "fusion panel avoids technical jargon");
+  render.renderSheet(vp, { selected: null });
+
+  // #28: Background & frame elements stay quiet and restrained so the card face remains the visual center
+  assert.ok(backdrop.ALPHA <= 0.25 && backdrop.PINNED_ALPHA <= 0.25,
+    "backdrop watercolor opacity stays low (<=0.25) so background never competes with card art");
+  assert.equal(theme.frame, "rgba(0,0,0,0.07)", "theme.frame stays subtle low-contrast hairline");
+  const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  assert.ok(!webCss.includes("#15303b") && !webCss.includes("radial-gradient"),
+    "web/style.css removes high-contrast dark teal radial gradient so card canvas is visual center");
 });
 

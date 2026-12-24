@@ -556,9 +556,9 @@ test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn 
 
   ops.length = 0;
   animation.withTime(1200, () => app.render(1200));
-  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看个视频，再翻一张");
-  assert.equal(adButtonTexts.length, 1, "ring screen must render '看个视频，再翻一张' exactly once, not duplicated behind ring");
-  const finishTexts = ops.filter((op) => op[0] === "text" && op[1] === "完成");
+  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频再翻（可选）");
+  assert.equal(adButtonTexts.length, 1, "ring screen must render optional watch-ad CTA exactly once, not duplicated behind ring");
+  const finishTexts = ops.filter((op) => op[0] === "text" && op[1] === "完成看卡");
   assert.equal(finishTexts.length, 1, "ring screen renders finish button once");
 });
 

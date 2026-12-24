@@ -15,7 +15,7 @@ var SERIES = [
   {
     id: "joy",
     name: "每日角色",
-    desc: "希腊神话 · 抽一张角色，今天扮演他过一天",
+    desc: "希腊神话 · 抽一张角色，今天扮演这个角色",
     top: "#d8f0f8",
     mid: "#7ec4de",
     bottom: "#2a6f96",

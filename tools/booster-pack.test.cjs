@@ -210,7 +210,8 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   assert.ok(texts.includes('希腊神话'));
   assert.ok(texts.includes('九张盲抽 · 翻一张'));
   assert.ok(texts.includes('每日一抽'));
-  assert.ok(texts.includes('每天抽一张 · 扮演他过一天'));
+  assert.ok(texts.includes('每天抽一张 · 扮演这个角色'));
+  assert.ok(!texts.some(t=>/扮演[他她]/.test(t)));
   assert.ok(!texts.some(t=>/测试|stub|SCP|收容|童话弹|18/.test(t)));
 });
 

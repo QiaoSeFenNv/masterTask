@@ -1099,14 +1099,14 @@ var REVEAL_RAY_ANGLES = [0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498];
  * 扩张双环光晕 + 柔和放射光束，节制有仪式感且不抢浅色主题卡面。
  */
 function revealCelebrate(rect, p, color, reduced) {
-  if (!(p > 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
+  if (!(p >= 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
   var c = draw.getCtx();
   var cx = rect.x + rect.w / 2;
   var cy = rect.y + rect.h / 2;
   var baseAlpha = c.globalAlpha;
   var accent = color || "#e8c468";
   var expand = animation.easing.outCubic(p);
-  var env = p < 0.16 ? p / 0.16 : Math.pow(1 - (p - 0.16) / 0.84, 1.6);
+  var env = p < 0.14 ? (0.38 + 0.62 * (p / 0.14)) : Math.pow(1 - (p - 0.14) / 0.86, 1.55);
   if (!(env > 0.005)) return;
 
   c.save();
@@ -1116,7 +1116,7 @@ function revealCelebrate(rect, p, color, reduced) {
     var rot = p * 0.22;
     var spread = 0.075;
     c.fillStyle = accent;
-    c.globalAlpha = baseAlpha * env * 0.14;
+    c.globalAlpha = baseAlpha * env * 0.18;
     for (var i = 0; i < REVEAL_RAY_ANGLES.length; i++) {
       var a = REVEAL_RAY_ANGLES[i] + rot;
       c.beginPath();
@@ -1127,23 +1127,23 @@ function revealCelebrate(rect, p, color, reduced) {
       c.fill();
     }
   }
-  // 2. 扩张庆祝光环（先强后轻收光）
-  if (p < 0.78 && typeof c.arc === "function") {
-    var rp = p / 0.78;
+  // 2. 扩张庆祝光环（每次揭晓一致触发，先强后轻收光）
+  if (p < 0.80 && typeof c.arc === "function") {
+    var rp = p / 0.80;
     var rEase = animation.easing.outCubic(rp);
     var ringR = Math.max(rect.w, rect.h) * (0.32 + 0.44 * rEase);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * (reduced ? 0.24 : 0.42);
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * (reduced ? 0.26 : 0.46);
     c.strokeStyle = accent;
     c.lineWidth = Math.max(1, 2.4 * (1 - rp * 0.6));
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
   }
-  if (!reduced && p < 0.56 && typeof c.arc === "function") {
-    var rp2 = p / 0.56;
+  if (!reduced && p < 0.58 && typeof c.arc === "function") {
+    var rp2 = p / 0.58;
     var rEase2 = animation.easing.outCubic(rp2);
     var ringR2 = Math.max(rect.w, rect.h) * (0.24 + 0.34 * rEase2);
-    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.36;
+    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.38;
     c.strokeStyle = "#f4d98c";
     c.lineWidth = Math.max(0.8, 1.5 * (1 - rp2 * 0.5));
     c.beginPath();

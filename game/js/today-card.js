@@ -560,12 +560,12 @@ function hover(x,y) {
   return p?holoCard.setTarget(holo,p.nx,p.ny):holoCard.release(holo);
 }
 function leave() {return holoEnabled && !gesture ? holoCard.release(holo) : false;}
-function copyLines(text,width,size) {
+function copyLines(text,width,size,weight) {
   var lines=[],line='';
   var c=draw.getCtx();
   c.save();
   try {
-    c.font=draw.font(size);
+    c.font=draw.font(size, weight);
     var glyphs=Array.from(String(text || ''));
     for(var i=0;i<glyphs.length;i++) {
       var ch=glyphs[i];
@@ -592,13 +592,13 @@ function paintFace(back, parallaxLayers, parX, parY, level) {
   if (!back) {
     var paintedParallax = parallaxLayers && parallaxCard.paint(
       0, 0, TW, TH, 18, role, parallaxLayers, parX || 0, parY || 0,
-      {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true,level:lv,parallaxBoost:cardLevel.parallaxBoostOf(lv)},
+      {border:'rgba(180,174,162,0.32)',borderWidth:1,innerFrame:true,level:lv,parallaxBoost:cardLevel.parallaxBoostOf(lv)},
       parallaxRenderer.glowCanvasFor(role, parallaxLayers)
     );
     if (!paintedParallax) {
       cardface.paint(0,0,TW,TH,18,role,{emojiSize:80,nameSize:32,tagline:false,
-        border:'rgba(237,220,171,.65)',borderWidth:1.2});
-      draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,.20)',.7);
+        border:'rgba(180,174,162,0.32)',borderWidth:1});
+      draw.strokeRoundRect(11,11,TW-22,TH-22,12,'rgba(255,255,255,0.10)',.65);
     }
     if (lv >= 2 && !holoEnabled) {
       cardLevel.paintBorder(0, 0, TW, TH, 18, lv);
@@ -654,18 +654,18 @@ function measureTaskPanel(roleObj, panelW, done) {
   var taskText = typeof roleLines.taskOf === 'function' ? roleLines.taskOf(roleObj) : '';
   var doneReply = typeof roleLines.doneReplyOf === 'function' ? roleLines.doneReplyOf(roleObj) : '';
   if (!lineText && !taskText) return null;
-  var padX = 16, padY = 14, boxSize = 22, boxGap = 10, statusW = 64;
-  var headerTextW = Math.max(120, panelW - padX * 2 - boxSize - boxGap - statusW);
+  var padX = 16, padY = 14, boxSize = 22, boxGap = 10;
   var bodyTextW = Math.max(140, panelW - padX * 2);
-  var lineLines = lineText ? copyLines(lineText, headerTextW, 14) : [];
+  var headerH = boxSize;
+  var lineLines = lineText ? copyLines(lineText, bodyTextW, 14, '600') : [];
   var lineStep = 20;
-  var headerH = Math.max(boxSize, lineLines.length * lineStep);
-  var taskLines = taskText ? copyLines(taskText, bodyTextW, 13) : [];
+  var taskLines = taskText ? copyLines(taskText, bodyTextW, 13, '400') : [];
   var taskStep = 20;
-  var replyLines = (done && doneReply) ? copyLines(doneReply, bodyTextW, 12.5) : [];
+  var replyLines = (done && doneReply) ? copyLines(doneReply, bodyTextW, 12.5, '500') : [];
   var replyStep = 18;
   var h = padY * 2 + headerH;
-  if (taskLines.length) h += 12 + taskLines.length * taskStep;
+  if (lineLines.length) h += 12 + lineLines.length * lineStep;
+  if (taskLines.length) h += (lineLines.length ? 6 : 12) + taskLines.length * taskStep;
   if (replyLines.length) h += 10 + replyLines.length * replyStep;
   return {
     padX: padX, padY: padY, boxSize: boxSize, boxGap: boxGap,
@@ -678,13 +678,13 @@ function measureTaskPanel(roleObj, panelW, done) {
 function paintTaskPanel(c, x, y, w, metrics, done) {
   var h = metrics.h, r = 14;
   draw.roundRect(x, y, w, h, r);
-  c.fillStyle = done ? 'rgba(236,249,240,0.96)' : 'rgba(255,255,255,0.92)';
+  c.fillStyle = done ? 'rgba(236,249,240,0.96)' : 'rgba(255,255,255,0.94)';
   c.fill();
   draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, r,
-    done ? 'rgba(52,199,89,0.58)' : 'rgba(60,60,67,0.12)', done ? 1.25 : 1);
+    done ? 'rgba(52,199,89,0.52)' : (theme.softBorder || 'rgba(0,0,0,0.06)'), done ? 1.2 : 1);
 
   var boxX = x + metrics.padX;
-  var boxY = y + metrics.padY + Math.max(0, (metrics.headerH - metrics.boxSize) / 2);
+  var boxY = y + metrics.padY;
   var bs = metrics.boxSize;
   draw.roundRect(boxX, boxY, bs, bs, 6);
   if (done) {
@@ -707,21 +707,31 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
     draw.strokeRoundRect(boxX + 0.75, boxY + 0.75, bs - 1.5, bs - 1.5, 5.5, 'rgba(60,60,67,0.28)', 1.35);
   }
 
+  // 顶行固定单行（勾选框 + 今日小任务（可选） + 状态），正文断行全宽排在下方，整体共用唯一一个 today-task 完整点击区
   var textX = boxX + bs + metrics.boxGap;
-  var lineBaseY = y + metrics.padY + 15;
-  for (var li = 0; li < metrics.lineLines.length; li++) {
-    draw.text(metrics.lineLines[li], textX, lineBaseY + li * metrics.lineStep, {
-      size: 14, weight: '600', color: done ? theme.muted : theme.text,
-    });
-  }
-  draw.text(done ? '已完成 ✓' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 15, {
+  draw.text('今日小任务（可选）', textX, y + metrics.padY + 15.5, {
+    size: 12.5, weight: '500', color: done ? '#1e7e34' : theme.muted,
+  });
+  draw.text(done ? '已完成 ✓' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 15.5, {
     size: 12, weight: done ? '600' : '500', color: done ? '#1e7e34' : theme.gold, align: 'right',
   });
 
   var curY = y + metrics.padY + metrics.headerH;
-  if (metrics.taskLines.length) {
-    draw.fillRect(x + metrics.padX, curY + 6, w - metrics.padX * 2, 1, done ? 'rgba(52,199,89,0.22)' : 'rgba(0,0,0,0.06)');
+  if (metrics.lineLines.length || metrics.taskLines.length) {
+    draw.fillRect(x + metrics.padX, curY + 6, w - metrics.padX * 2, 1, done ? 'rgba(52,199,89,0.20)' : (theme.line || 'rgba(0,0,0,0.06)'));
     curY += 12;
+  }
+  if (metrics.lineLines.length) {
+    var lineBaseY = curY + 14;
+    for (var li = 0; li < metrics.lineLines.length; li++) {
+      draw.text(metrics.lineLines[li], x + metrics.padX, lineBaseY + li * metrics.lineStep, {
+        size: 14, weight: '600', color: done ? theme.muted : theme.text,
+      });
+    }
+    curY += metrics.lineLines.length * metrics.lineStep;
+  }
+  if (metrics.taskLines.length) {
+    if (metrics.lineLines.length) curY += 6;
     var taskBaseY = curY + 14;
     for (var ti = 0; ti < metrics.taskLines.length; ti++) {
       draw.text(metrics.taskLines[ti], x + metrics.padX, taskBaseY + ti * metrics.taskStep, {
@@ -913,7 +923,7 @@ function render(vp,state,opts) {
   currentAthenaFx = useAthenaFx;
   var image = useParallax
     ? parallaxRenderer.surface(role, parallaxLayers, parX, parY,
-        {border:'rgba(237,220,171,.65)',borderWidth:1.2,innerFrame:true,level:effLevel,parallaxBoost:cardLevel.parallaxBoostOf(effLevel)})
+        {border:'rgba(180,174,162,0.32)',borderWidth:1,innerFrame:true,level:effLevel,parallaxBoost:cardLevel.parallaxBoostOf(effLevel)})
     : surface(back, effLevel);
   // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面手势但绝无彩光
   var showingHolo=hasHoloFoil && !back && !motion;
@@ -1101,11 +1111,11 @@ function render(vp,state,opts) {
         }
         if (hasQuotaBar) {
           var by = cursorY + barGap;
-          var adText = state.adBusy ? '视频加载中…' : '看个视频，再翻一张';
+          var adText = state.adBusy ? '视频加载中…' : (showResume ? '看视频再翻（可选）' : '看视频再翻一张（可选）');
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + barH);
           if (showResume && showAd) {
-            var bgap = 8, rw = 136, aw = 180;
+            var bgap = 8, rw = 132, aw = 186;
             var bx0 = (layout.W - rw - aw - bgap) / 2;
             paintTodayPill(c, bx0, by, rw, barH, '继续翻卡(剩' + quota.remaining + ')', true);
             paintTodayPill(c, bx0 + rw + bgap, by, aw, barH, adText, false);
@@ -1114,16 +1124,16 @@ function render(vp,state,opts) {
               extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: barH / 2 });
             }
           } else if (showResume) {
-            var rLabel = '继续翻卡（还剩 ' + quota.remaining + ' 次' + (quota.holiday ? ' · 节日+1' : '') + '）';
-            var rwOnly = Math.min(layout.innerW(), 236);
+            var rLabel = '继续翻卡（还剩 ' + quota.remaining + ' 次' + (quota.holiday ? ' · 节日+1' : '') + ' · 可选）';
+            var rwOnly = Math.min(layout.innerW(), 264);
             var rxOnly = (layout.W - rwOnly) / 2;
             paintTodayPill(c, rxOnly, by, rwOnly, barH, rLabel, true);
             if (bHitBot > bHitTop) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
             }
           } else if (showAd) {
-            // 免费次数已用完：激励视频入口提升为主视觉层级
-            var awOnly = 216;
+            // 免费次数已用完：保持清晰可选入口，不误导用户必须看视频
+            var awOnly = 228;
             var axOnly = (layout.W - awOnly) / 2;
             paintTodayPill(c, axOnly, by, awOnly, barH, adText, true);
             if (bHitBot > bHitTop) {
@@ -1142,7 +1152,7 @@ function render(vp,state,opts) {
           if (cueAlpha > 0.02) {
             var cueY = Math.min(contentBottom - 6, cursorY + cueGap + 13);
             if (cueY > contentTop && cueY <= contentBottom - 2) {
-              draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
+              draw.text('往下划看今日任务（可选） ↓', layout.W / 2, cueY, {
                 size: 12.5,
                 color: theme.muted,
                 align: 'center',

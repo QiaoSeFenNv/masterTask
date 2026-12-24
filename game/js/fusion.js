@@ -509,9 +509,21 @@ function shouldUseAthenaFx(roleOrId, tier, stage) {
   return Number(tier) >= TIER_EFFECT;
 }
 
+/** 三档通俗短说明（不堆技术术语，让玩家一眼看懂普卡/彩光/特效区别） */
+var TIER_PLAIN_DESC = {
+  1: "静态原画",
+  2: "晃动泛彩",
+  3: "专属动态",
+};
+
 /** 从单一配方常量生成图鉴合成规则人话说明，禁止硬编码数量 */
 function recipeText() {
   return COST_HOLO + " 张普卡合 1 张彩光，" + COST_EFFECT + " 张彩光合 1 张特效";
+}
+
+/** 三档区别与升级路径一句大白话 */
+function tierExplainText() {
+  return "普卡" + TIER_PLAIN_DESC[1] + " → 彩光" + TIER_PLAIN_DESC[2] + " → 特效" + TIER_PLAIN_DESC[3];
 }
 
 /**
@@ -567,6 +579,7 @@ module.exports = {
   COST_HOLO: COST_HOLO,
   COST_EFFECT: COST_EFFECT,
   TIER_NAMES: TIER_NAMES,
+  TIER_PLAIN_DESC: TIER_PLAIN_DESC,
   createEmptyInventory: createEmptyInventory,
   normalizeInventory: normalizeInventory,
   cloneInventory: cloneInventory,
@@ -589,5 +602,6 @@ module.exports = {
   shouldUseParallax: shouldUseParallax,
   shouldUseAthenaFx: shouldUseAthenaFx,
   recipeText: recipeText,
+  tierExplainText: tierExplainText,
   fusionHintFor: fusionHintFor,
 };

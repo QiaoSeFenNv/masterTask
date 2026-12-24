@@ -14,10 +14,10 @@ var starfield = require("./starfield.js");
 var assets = require("./assets.js");
 var animation = require("./animation.js");
 
-/** 只有一个主题（明亮）：背景图固定用 light（浅色水彩），alpha 适中 */
+/** 只有一个主题（明亮）：背景图固定用 light（浅色水彩），低不透明度只衬托卡面不抢视觉 */
 var SERIES = "light";
-var ALPHA = 0.5;
-var PINNED_ALPHA = 0.5;
+var ALPHA = 0.22;
+var PINNED_ALPHA = 0.22;
 var FADE_MS = 900;
 
 var pinned = ""; // 过场里钉住的系列
@@ -79,6 +79,8 @@ function unpin() {
 }
 
 module.exports = {
+  ALPHA: ALPHA,
+  PINNED_ALPHA: PINNED_ALPHA,
   paint: paint,
   pin: pin,
   unpin: unpin,

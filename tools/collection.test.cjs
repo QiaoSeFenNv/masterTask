@@ -1429,5 +1429,104 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   assert.match(css, /\.phone-frame\s*\{[^}]*flex-direction:\s*column/, 'web/style.css stacks .hint-bar and #screen inside .phone-frame without overlapping canvas or tabbar');
 });
 
+test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scroll, and 2/2 & 18/18 collected states show next-step guidance', () => {
+  const {view, ops} = setup(false);
+  const vp = env.viewport();
+  const glass = require('../game/js/glass.js');
+  const theme = require('../game/js/theme.js');
+  const fusion = require('../game/js/fusion.js');
+
+  // #21: Detail sheet never calls glass.paint and renders opaque sheetFill cleanly across card switch and scroll
+  let glassPaintCalls = 0;
+  const origGlassPaint = glass.paint;
+  glass.paint = function () { glassPaintCalls++; return true; };
+  const sheetFills = [];
+  const c0 = draw.getCtx();
+  const origFillRect = c0.fillRect;
+  c0.fillRect = function (x, y, w, h) {
+    sheetFills.push({x, y, w, h, fillStyle: c0.fillStyle, alpha: c0.globalAlpha, comp: c0.globalCompositeOperation});
+    return typeof origFillRect === 'function' ? origFillRect.call(this, x, y, w, h) : undefined;
+  };
+  try {
+    const at = {...roles[0], owned: true, days: 1, times: 2, tier: 1, level: 1};
+    const pe = {...roles[1], owned: true, days: 1, times: 1, tier: 1, level: 1};
+    ops.length = 0;
+    sheetFills.length = 0;
+    view.renderSheet(vp, {selected: at, sheetScroll: 0});
+    assert.equal(glassPaintCalls, 0, 'detail sheet must not invoke translucent glass.paint()');
+    const sheetR = layout.sheetRect(vp);
+    assert.ok(
+      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.w === layout.W && f.h >= vp.height - sheetR.y && f.fillStyle === theme.sheetFill && f.alpha === 1 && f.comp === 'source-over'),
+      'detail sheet fills its surface with 100% opaque theme.sheetFill'
+    );
+
+    // Switch role and scroll: still zero glass bleed and clean redraw of new role copy
+    ops.length = 0;
+    sheetFills.length = 0;
+    const peState = {selected: pe, sheetScroll: 0};
+    view.renderSheet(vp, peState);
+    assert.equal(glassPaintCalls, 0, 'switching role in detail sheet never invokes glass.paint()');
+    const peTexts0 = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+    assert.ok(!peTexts0.some(t => t.includes(at.tagline)), 'switching role leaves zero text ghosting from previous role');
+    assert.ok(peState.sheetScrollMax > 0, 'psycheeros detail sheet is scrollable');
+
+    ops.length = 0;
+    sheetFills.length = 0;
+    peState.sheetScroll = Math.min(80, peState.sheetScrollMax);
+    view.renderSheet(vp, peState);
+    assert.equal(glassPaintCalls, 0, 'scrolling detail sheet never invokes glass.paint()');
+    assert.ok(
+      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.fillStyle === theme.sheetFill && f.alpha === 1),
+      'scrolled detail sheet stays opaque without ghosting'
+    );
+    view.renderSheet(vp, {selected: null});
+  } finally {
+    glass.paint = origGlassPaint;
+    c0.fillRect = origFillRect;
+  }
+
+  // #26: 2/2 collected shows completion state + next-step guidance (fusion/appreciation/tomorrow)
+  const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1}));
+  const invCanFuse = {
+    version: 1,
+    roles: {
+      athena: {plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1},
+      psycheeros: {plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1},
+    },
+  };
+  ops.length = 0;
+  const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, fusion: invCanFuse, scroll: 0});
+  const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.equal(twoRes.zones.length, 2, '2/2 completed collection preserves 2 card zones');
+  assert.ok(twoTexts.some(t => t.includes('已集齐')), '2/2 completed state shows 已集齐');
+  assert.ok(twoTexts.some(t => t.includes('下一步') && t.includes('合成') && t.includes('欣赏') && t.includes('明日再来')),
+    '2/2 completed state gives concrete next-step guidance (合成/欣赏/明日再来)');
+
+  // #26: 18/18 collected (future full set) ALSO renders completion state + next-step guidance at bottom without blank dead-end
+  const eighteenCards = Array.from({length: 18}, (_, i) => ({
+    ...roles[i % roles.length],
+    id: i < 2 ? roles[i].id : 'role-' + (i + 1),
+    name: '角色' + (i + 1),
+    owned: true,
+    days: 1,
+    times: 1,
+    tier: 1,
+    level: 1,
+  }));
+  const col18Top = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: 0});
+  const max18 = Math.max(0, col18Top.contentH - layout.contentH(vp));
+  ops.length = 0;
+  const col18End = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: max18});
+  const end18Texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(col18End.zones.some(z => z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
+  assert.ok(end18Texts.some(t => t.includes('已集齐本批 18/18')), '18/18 completed state renders 18/18 completion heading at bottom');
+  assert.ok(end18Texts.some(t => t.includes('下一步') && t.includes('合成') && t.includes('欣赏') && t.includes('明日再来')),
+    '18/18 completed state renders next-step guidance instead of blank bottom');
+
+  // Verify fusion x2 red line untouched
+  assert.equal(fusion.COST_HOLO, 2);
+  assert.equal(fusion.COST_EFFECT, 2);
+});
+
 
 

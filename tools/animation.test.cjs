@@ -502,22 +502,28 @@ test("layout.sheetRect clamps ultra-short viewports without altering normal scre
   }
 });
 
-test("renderSheet caches static glass backdrop across card drag and flip frames", () => {
+test("renderSheet caches static opaque backdrop across card drag and flip frames without glass bleed", () => {
   const layout = require("../game/js/layout.js");
   const theme = require("../game/js/theme.js");
   const holoCard = require("../game/js/holo-card.js");
-  let captures = 0, glassPaints = 0, cardDraws = 0, backdropTexts = 0;
+  let captures = 0, glassPaints = 0, cardDraws = 0, backdropTexts = 0, clearCount = 0;
+  const offFillRects = [];
   const assetListeners = [];
   function makeCtx(onDraw) {
-    return new Proxy({
+    const ctx = {
       globalAlpha: 1,
       globalCompositeOperation: "source-over",
+      fillStyle: "",
       measureText: (s) => ({ width: String(s).length * 6 }),
       createLinearGradient: () => ({ addColorStop() {} }),
       createRadialGradient: () => ({ addColorStop() {} }),
+      clearRect: (...args) => onDraw("clearRect", args),
+      fillRect: (...args) => onDraw("fillRect", [...args, ctx.fillStyle, ctx.globalAlpha, ctx.globalCompositeOperation]),
+      fill: (...args) => onDraw("fill", [ctx.fillStyle, ctx.globalAlpha, ctx.globalCompositeOperation]),
       drawImage: (...args) => onDraw("drawImage", args),
       fillText: (...args) => onDraw("fillText", args),
-    }, { get(t, k) { return k in t ? t[k] : () => {}; } });
+    };
+    return new Proxy(ctx, { get(t, k) { return k in t ? t[k] : () => {}; } });
   }
   const offscreens = [];
   const mainOps = [];
@@ -530,6 +536,8 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
       const ctx = makeCtx((op, args) => {
         ops.push([op, args]);
         if (op === "fillText") backdropTexts++;
+        if (op === "clearRect") clearCount++;
+        if (op === "fillRect" || op === "fill") offFillRects.push([op, args]);
       });
       const cv = { width, height, ops, getContext: () => ctx };
       offscreens.push(cv);
@@ -571,26 +579,36 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
   const cardRect = layout.sheetCardRect(vp);
   const cx = cardRect.x + cardRect.w / 2, cy = cardRect.y + cardRect.h / 2;
 
-  // Frame 1: builds static glass backdrop once.
+  // Frame 1: builds static opaque sheet backdrop once (zero translucent glass capture/paint).
   const z1 = animation.withTime(1000, () => renderMod.renderSheet(vp, { selected: sel }));
   assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-tier", "sheet-tier", "sheet-tier", "sheet-fusion-jump", "sheet-close"]);
-  assert.equal(captures, 1);
-  assert.equal(glassPaints, 1);
+  assert.equal(captures, 0, "opaque detail sheet must not capture underlying page into glass");
+  assert.equal(glassPaints, 0, "opaque detail sheet must not call translucent glass.paint()");
+  assert.equal(clearCount, 1, "offscreen sheet cache cleared once on initial build");
+  const sheetR = layout.sheetRect(vp);
+  assert.ok(
+    offFillRects.some(([op, a]) =>
+      (op === "fillRect" && a[0] === 0 && a[1] === sheetR.y && a[2] === layout.W && a[4] === theme.sheetFill && a[5] === 1 && a[6] === "source-over") ||
+      (op === "fill" && a[0] === theme.sheetFill && a[1] === 1 && a[2] === "source-over")
+    ),
+    "detail sheet fills body with 100% opaque theme.sheetFill"
+  );
   const initialBackdropTexts = backdropTexts;
   assert.ok(initialBackdropTexts > 0);
 
-  // Dragging across multiple frames must NOT recapture glass or repaint static backdrop.
+  // Dragging across multiple frames must NOT repaint static opaque backdrop.
   assert.equal(renderMod.sheetHolo.begin(cx, cy), true);
   for (let i = 1; i <= 5; i++) {
     renderMod.sheetHolo.move(cx + i * 10, cy + i * 8);
     animation.withTime(1000 + i * 16, () => renderMod.renderSheet(vp, { selected: sel }));
   }
-  assert.equal(captures, 1, "dragging holo card must not call glass.capture()");
-  assert.equal(glassPaints, 1, "dragging holo card must not repaint static glass");
+  assert.equal(captures, 0);
+  assert.equal(glassPaints, 0);
+  assert.equal(clearCount, 1, "dragging holo card reuses cached static sheet without rebuilding");
   assert.equal(backdropTexts, initialBackdropTexts, "dragging holo card must not repaint static text");
   assert.ok(renderMod.sheetHolo.snapshot().nx > 0);
 
-  // Tapping sheet card opens viewer (stays front), then flipping in viewer across animation frames must NOT recapture glass either.
+  // Tapping sheet card opens viewer (stays front), then flipping in viewer across animation frames must NOT rebuild static sheet either.
   animation.withTime(1200, () => {
     renderMod.sheetHolo.end(false, false);
     renderMod.sheetHolo.begin(cx, cy);
@@ -602,20 +620,21 @@ test("renderSheet caches static glass backdrop across card drag and flip frames"
   for (const t of [1300, 1410, 1620]) {
     animation.withTime(t, () => renderMod.renderSheet(vp, { selected: sel }));
   }
-  assert.equal(captures, 1, "flipping card in viewer must not call glass.capture()");
-  assert.equal(glassPaints, 1, "flipping card in viewer must not repaint static glass");
+  assert.equal(captures, 0);
+  assert.equal(glassPaints, 0);
+  assert.equal(clearCount, 1, "flipping card in viewer reuses cached static sheet");
   assert.equal(renderMod.sheetHolo.snapshot().back, true);
 
-  // Asset load invalidates static cache cleanly and recaptures once.
+  // Asset load invalidates static cache cleanly and rebuilds once (with clearRect).
   assetListeners.forEach((fn) => fn());
   animation.withTime(1700, () => renderMod.renderSheet(vp, { selected: sel }));
-  assert.equal(captures, 2);
-  assert.equal(glassPaints, 2);
+  assert.equal(clearCount, 2);
 
-  // Switching selected role recaptures once and closes viewer back to front.
+  // Switching selected role clears cache cleanly once and closes viewer back to front.
   animation.withTime(1800, () => renderMod.renderSheet(vp, { selected: { ...sel, id: "bailu", name: "白露" } }));
-  assert.equal(captures, 3);
-  assert.equal(glassPaints, 3);
+  assert.equal(clearCount, 3);
+  assert.equal(captures, 0);
+  assert.equal(glassPaints, 0);
   assert.equal(renderMod.cardViewer.isOpen(), false);
   assert.equal(renderMod.sheetHolo.snapshot().back, false);
   assert.ok(cardDraws >= 1);
@@ -1434,7 +1453,8 @@ test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art with
   assert.ok(backTexts.includes("雅典娜 · 普绪克与厄洛斯"));
   assert.ok(backTexts.includes("希腊神话"));
   assert.ok(backTexts.includes("九张盲抽 · 翻一张"));
-  assert.ok(backTexts.includes("每天抽一张 · 扮演他过一天"));
+  assert.ok(backTexts.includes("每天抽一张 · 扮演这个角色"));
+  assert.ok(!backTexts.some((t) => /扮演[他她]/.test(t)), "packet back slogan is gender-neutral");
   assert.ok(backTexts.includes("每日一抽"));
   assert.ok(!backTexts.some((t) => /测试|stub|童话弹|18/.test(t)), "packet back uses pure player copy without internal jargon");
 

@@ -294,7 +294,7 @@ function renderSeriesPick(vp, state, options) {
   var opacity = (options.opacity == null ? 1 : options.opacity) * draw.getCtx().globalAlpha;
   var at = options.at == null ? now() : options.at;
   draw.text("今天先不当自己了", W/2, top+8, {size:17,weight:"600",serif:true,color:theme.text,align:"center",alpha:opacity});
-  draw.text("抽一张角色卡，今天扮演他过一天", W/2, top+30, {size:13,color:theme.muted,align:"center",alpha:opacity});
+  draw.text("抽一张角色卡，今天扮演这个角色", W/2, top+30, {size:13,color:theme.muted,align:"center",alpha:opacity});
   var q = state && state.quota;
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
@@ -310,11 +310,11 @@ function renderSeriesPick(vp, state, options) {
   });
   if (q && canWatchAd(q) && !options.skip) {
     var freeUsedUp = q.remaining <= 0;
-    var btnW = freeUsedUp ? 216 : 188;
+    var btnW = freeUsedUp ? 228 : 200;
     var btnH = freeUsedUp ? 38 : 32;
     var btnX = (W - btnW) / 2;
     var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
-    var label = state.adBusy ? "视频加载中…" : "看个视频，再翻一张";
+    var label = state.adBusy ? "视频加载中…" : "看视频再翻一张（可选）";
     paintActionPill(btnX, btnY, btnW, btnH, label, freeUsedUp, freeUsedUp ? opacity : opacity * 0.88);
     zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
   }
@@ -2672,7 +2672,7 @@ function renderRing(vp, state, anim) {
     if (q.remaining > 0) {
       ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (q.holiday ? "（节日+1）" : "");
     } else {
-      ringHint = "免费次数已用完，看视频可再翻一张";
+      ringHint = "免费次数已用完 · 看视频可再翻（可选）";
     }
   }
   draw.text(ringHint, W / 2, top + 14, {
@@ -2827,15 +2827,15 @@ function renderRing(vp, state, anim) {
 
   if (hasActionBar) {
     var freeUsedUpRing = Boolean(q && q.remaining <= 0);
-    var adLabel = state.adBusy ? "视频加载中…" : "看个视频，再翻一张";
+    var adLabel = state.adBusy ? "视频加载中…" : (showFinishBtn ? "看视频再翻（可选）" : "看视频再翻一张（可选）");
     if (showAdBtn && showFinishBtn) {
       var gap = 10;
-      var adW = freeUsedUpRing ? 202 : 186;
-      var finW = freeUsedUpRing ? 104 : 112;
+      var adW = freeUsedUpRing ? 196 : 186;
+      var finW = freeUsedUpRing ? 114 : 114;
       var startX = (W - adW - finW - gap) / 2;
-      paintActionPill(startX, actionBtnY, adW, actionBtnH, adLabel, freeUsedUpRing, freeUsedUpRing ? 1 : 0.88);
+      paintActionPill(startX, actionBtnY, adW, actionBtnH, adLabel, false, freeUsedUpRing ? 1 : 0.90);
       zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: adW, h: actionBtnH }, radius: actionBtnH / 2 });
-      paintActionPill(startX + adW + gap, actionBtnY, finW, actionBtnH, "完成", !freeUsedUpRing);
+      paintActionPill(startX + adW + gap, actionBtnY, finW, actionBtnH, "完成看卡", true);
       zones.push({ id: "finish-draw", rect: { x: startX + adW + gap, y: actionBtnY, w: finW, h: actionBtnH }, radius: actionBtnH / 2 });
     } else if (showFinishBtn) {
       var fw = 186;
@@ -2843,7 +2843,7 @@ function renderRing(vp, state, anim) {
       paintActionPill(fx, actionBtnY, fw, actionBtnH, "完成，去看今日卡", true);
       zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
     } else if (showAdBtn) {
-      var aw = freeUsedUpRing ? 216 : 192;
+      var aw = freeUsedUpRing ? 228 : 200;
       var ah = freeUsedUpRing ? 38 : actionBtnH;
       var ay = layout.contentBottom(vp) - ah - 8;
       var ax = (W - aw) / 2;
@@ -2979,7 +2979,7 @@ function renderTop(vp, state, anim) {
     var topNy = reduced ? 0 : -Math.sin(Math.PI * topP) * 0.28;
     // 与揭晓页共用普卡静态卡面排版规格，交接零字号/描边跳变。
     paintParallaxOrFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2, tier: fusion.TIER_PLAIN,
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.frame, borderWidth: 1, tier: fusion.TIER_PLAIN,
     }, "top");
     c.restore();
   }
@@ -3065,23 +3065,25 @@ function renderReveal(vp, state, anim) {
   c.fillRect(0, top, W, available);
   c.globalAlpha *= fade;
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
+  // 每次揭晓均在卡后绘一致庆祝光效（PAG 与 Canvas 回退双路径一致，不限首次）
+  if (typeof effects.revealCelebrate === "function") {
+    effects.revealCelebrate(rect, animation.progress(anim.at, 880), accent, reduced);
+  }
   var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: x, y: y, w: w, h: h }, animation.progress(anim.at, pack.REVEAL_MS));
   if (!pagPainted) {
     effects.halo(rect, accent, animation.tween(0, 1, anim.at, 260));
-    if (typeof effects.revealCelebrate === "function") {
-      effects.revealCelebrate(rect, animation.progress(anim.at, 780), accent, reduced);
-    }
     c.save();
     c.translate(x, y);
     c.scale(w / width, h / height);
     paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: accent, borderWidth: 2,
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.frame, borderWidth: 1,
       tier: fusion.TIER_PLAIN,
     }, "reveal");
     c.restore();
-    effects.sweep(rect, animation.progress(anim.at + 140, 440));
-    effects.burst(rect, animation.progress(anim.at + 60, 820), accent, (role.id || "").length + 1, 20);
   }
+  // 每次揭晓在卡面与周围均叠加一致的扫光与庆祝微粒（零彩光/零彩虹箔，普卡保持纯静面）
+  effects.sweep(rect, animation.progress(anim.at + 120, 440));
+  effects.burst(rect, animation.progress(anim.at + 40, 860), accent, (role.id || "").length + 1, 20);
   var cardBottom = y + height / 2;
   var titleY = Math.max(cardBottom + 26, top + available * 0.74);
   draw.text("今天你是" + role.name, W / 2, titleY, {
@@ -3106,7 +3108,7 @@ function renderReveal(vp, state, anim) {
   var continueY = Math.min(top + available - 14, Math.max(quoteBottom + 24, top + available * 0.90));
   var moreRemaining = state && state.inPackFlow && state.quota && state.quota.remaining > 0 ? state.quota.remaining : 0;
   var continueLabel = moreRemaining > 0
-    ? "点一下，继续翻下一张（还剩 " + moreRemaining + " 次）"
+    ? "点一下继续（还剩 " + moreRemaining + " 次，可选）"
     : "点一下，开始今天";
   draw.text(continueLabel, W / 2, continueY, {
     size: 13, color: theme.muted, align: "center",
