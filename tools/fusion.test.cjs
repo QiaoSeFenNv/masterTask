@@ -2077,7 +2077,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   const shareZones = render.renderSharePreview(vp, store.state);
   const shareTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(shareZones.some((z) => z.id === "share-save") && shareZones.some((z) => z.id === "share-close"), "#45 sheet save/close zones");
-  assert.ok(shareTexts.includes("保存 / 分享卡图") && shareTexts.some((x) => x.includes("心有所向")), "#45 sheet shows card content + motto");
+  assert.ok(shareTexts.includes("保存并分享") && shareTexts.some((x) => x.includes("心有所向")), "#45/#80 sheet shows card content + motto + deduped button");
   store.closeSharePreview();
   assert.equal(store.state.sharePreview, null);
 });
@@ -3125,4 +3125,249 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
   assert.match(webMainSrc, /state\.draw && state\.tab === 'today' && !stage/, "#75: web/main.js gates flip aria-label on !stage");
 
   assert.equal(getShadowBlurWrites(), 0, "#70-#75: zero shadowBlur writes");
+});
+
+test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains limit, fused today seams, single collection 2/2 count, deduped readable share preview, safe reveal share button, and premium bright outer chrome", () => {
+  const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const starfield = require("../game/js/starfield.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roleLines = require("../game/js/role-lines.js");
+  app.setCanvas(canvas);
+
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const drawBase = { date: "2026-12-25", seed: "s76-1", role: athena, tasks: [], times: 1, seq: 1, source: "base" };
+  const drawHol = { date: "2026-12-25", seed: "s76-2", role: psyche, tasks: [], times: 1, seq: 2, source: "holiday" };
+
+  // === #76 [P1]: Holiday +1 disappears once used (both remaining=0 and after holiday draw + later ad grant) ===
+  const holAvail = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 1, remaining: 1 };
+  const holSpentZero = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 2, remaining: 0 };
+  const holSpentThenAd = { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 2, remaining: 1 };
+  assert.equal(layout.isHolidayBonusUsed(holAvail, [drawBase]), false, "#76: holiday still available after base draw");
+  assert.equal(layout.holidayBonusLabel("2026-12-25", holAvail, [drawBase]), "圣诞 +1", "#76: shows 圣诞 +1 while unused");
+  assert.equal(layout.isHolidayBonusUsed(holSpentZero, [drawBase, drawHol]), true, "#76: holiday marked used when remaining=0");
+  assert.equal(layout.holidayBonusLabel("2026-12-25", holSpentZero, [drawBase, drawHol]), "", "#76: hides 圣诞 +1 when used up");
+  assert.equal(layout.isHolidayBonusUsed(holSpentThenAd, [drawBase, drawHol]), true, "#76: holiday stays used even after watching ad for +1");
+  assert.equal(layout.holidayBonusLabel("2026-12-25", holSpentThenAd, [drawBase, drawHol]), "", "#76: hides 圣诞 +1 after holiday draw + ad grant");
+
+  // Pack / Ring / Today / stageHintText all hide 圣诞 +1 once used
+  ops.length = 0;
+  animation.withTime(1000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", offer: offer9, inPackFlow: true,
+    drawsToday: [drawBase, drawHol], quota: holSpentZero, anim: { kind: "pack", at: 900, series: "joy" },
+  }));
+  assert.ok(!ops.filter((o) => o[0] === "text").some((o) => String(o[1]).includes("圣诞 +1") || String(o[1]).includes("节日 +1")),
+    "#76 pack: hides holiday badge once used");
+
+  ops.length = 0;
+  animation.withTime(2000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", offer: offer9, inPackFlow: true,
+    drawsToday: [drawBase, drawHol], quota: holSpentThenAd, anim: { kind: "ring", at: 1800, series: "joy" },
+  }));
+  assert.ok(!ops.filter((o) => o[0] === "text").some((o) => String(o[1]).includes("圣诞 +1") || String(o[1]).includes("节日 +1")),
+    "#76 ring: hides holiday badge once holiday source draw is spent");
+
+  ops.length = 0;
+  animation.withTime(3000, () => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", draw: drawHol, drawsToday: [drawBase, drawHol], activeDrawIndex: 1,
+    quota: holSpentZero, anim: { kind: "" }, scroll: 0,
+  }));
+  assert.ok(!ops.filter((o) => o[0] === "text").some((o) => String(o[1]).includes("圣诞 +1") || String(o[1]).includes("节日 +1")),
+    "#76 today: hides holiday badge once used");
+
+  const spentOuterHint = render.stageHintText({
+    tab: "today", status: "ready", date: "2026-12-25", drawsToday: [drawBase, drawHol], quota: holSpentThenAd,
+  }, { stage: "ring" });
+  assert.ok(!spentOuterHint.includes("圣诞 +1") && !spentOuterHint.includes("节日 +1"),
+    `#76 outer hint hides holiday tag once used: "${spentOuterHint}"`);
+
+  // === #77 [P1]: Exhausted video quota grays out 看视频再翻 AND explicitly explains 今日视频次数已用完 (no watch-ad zone) ===
+  const adExhaustedWithRem = { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 1 };
+  const adExhaustedZeroRem = { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 };
+
+  // 1) Today page: remaining > 0 + adGrants === 2
+  ops.length = 0;
+  const todayAdDisRem = animation.withTime(4000, () => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", draw: drawBase, drawsToday: [drawBase], activeDrawIndex: 0,
+    quota: adExhaustedWithRem, anim: { kind: "" }, scroll: 0,
+  }));
+  const todayAdDisRemTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(todayAdDisRemTexts.includes("看视频再翻"), "#77 today (rem>0): renders grayed 看视频再翻 button");
+  assert.ok(todayAdDisRemTexts.includes("今日视频次数已用完"), "#77 today (rem>0): explains 今日视频次数已用完");
+  assert.ok(!todayAdDisRem.zones.some((z) => z.id === "watch-ad"), "#77 today (rem>0): grayed watch-ad emits no clickable zone");
+  assert.ok(todayAdDisRem.zones.some((z) => z.id === "resume-draw"), "#77 today (rem>0): resume-draw stays clickable");
+
+  // 2) Today page: remaining === 0 + adGrants === 2
+  ops.length = 0;
+  const todayAdDisZero = animation.withTime(4100, () => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", draw: drawBase, drawsToday: [drawBase], activeDrawIndex: 0,
+    quota: adExhaustedZeroRem, anim: { kind: "" }, scroll: 0,
+  }));
+  const todayAdDisZeroTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(todayAdDisZeroTexts.includes("看视频再翻"), "#77 today (rem=0): renders grayed 看视频再翻 button");
+  assert.ok(todayAdDisZeroTexts.includes("今日视频次数已用完"), "#77 today (rem=0): explains 今日视频次数已用完");
+  assert.ok(todayAdDisZeroTexts.some((t) => t.includes("今日次数已用完")), "#77 today (rem=0): preserves quota-exhausted hint");
+  assert.ok(!todayAdDisZero.zones.some((z) => z.id === "watch-ad"), "#77 today (rem=0): emits no clickable watch-ad zone");
+
+  // 3) Pack select: adGrants === 2
+  ops.length = 0;
+  const packAdDis = animation.withTime(4200, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+    quota: adExhaustedZeroRem, anim: { kind: "pack", at: 4000, series: "joy" },
+  }));
+  const packAdDisTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(packAdDisTexts.includes("看视频再翻") && packAdDisTexts.includes("今日视频次数已用完"),
+    "#77 pack: grayed 看视频再翻 + 今日视频次数已用完 explanation");
+  assert.ok(!packAdDis.zones.some((z) => z.id === "watch-ad"), "#77 pack: no clickable watch-ad zone when exhausted");
+
+  // 4) Ring screen: adGrants === 2 (remaining=0 & remaining>0)
+  ops.length = 0;
+  const ringAdDis = animation.withTime(4300, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+    drawsToday: [drawBase], quota: adExhaustedZeroRem, anim: { kind: "ring", at: 4100, series: "joy" },
+  }));
+  const ringAdDisTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(ringAdDisTexts.includes("看视频再翻") && ringAdDisTexts.includes("今日视频次数已用完"),
+    "#77 ring: grayed 看视频再翻 + 今日视频次数已用完 explanation");
+  assert.ok(!ringAdDisTexts.some((t) => t.includes("看视频可再翻")),
+    "#77 ring: does not falsely promise 看视频可再翻 once video quota is exhausted");
+  assert.ok(!ringAdDis.zones.some((z) => z.id === "watch-ad"), "#77 ring: no clickable watch-ad zone when exhausted");
+
+  // === #78: Today page three-band seam fusion (top bridge + bottom bridge + top/bottom stage feather gradients) ===
+  const seamGrads = [];
+  const origGrad78 = draw.gradient;
+  draw.gradient = function (x0, y0, x1, y1, stops) {
+    seamGrads.push({ x0, y0, x1, y1, stops });
+    return origGrad78.call(this, x0, y0, x1, y1, stops);
+  };
+  try {
+    animation.withTime(5000, () => todayCard.render(vp, {
+      tab: "today", status: "ready", date: "2026-12-25", draw: drawBase, drawsToday: [drawBase], activeDrawIndex: 0,
+      quota: holAvail, anim: { kind: "" }, scroll: 0,
+    }));
+  } finally {
+    draw.gradient = origGrad78;
+  }
+  const cTop = layout.contentTop(vp);
+  const cBot = layout.contentBottom(vp);
+  assert.ok(seamGrads.some((g) => g.y0 < cTop && g.y1 === cTop), "#78: paints top seam bridge above contentTop");
+  assert.ok(seamGrads.some((g) => g.y0 === cTop && g.y1 > cTop), "#78: paints top seam feather inside stage");
+  assert.ok(seamGrads.some((g) => g.y0 < cBot && g.y1 === cBot), "#78: paints bottom seam feather inside stage");
+  assert.ok(seamGrads.some((g) => g.y0 === cBot && g.y1 > cBot), "#78: paints bottom seam bridge below contentBottom");
+
+  // === #79: Collection 2/2 count appears strictly ONCE across ALL draw paths (list + fullscreen viewer + dead countOwned removed) ===
+  const allOwned79 = roles.map((r) => ({ ...r, owned: true, days: 1, times: 2, tier: 1, level: 1 }));
+  Object.assign(store.state, {
+    tab: "collection", status: "ready", date: "2026-12-25",
+    collection: { cards: allOwned79, loading: false, error: "" },
+    fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2 }, psycheeros: { plain: 2, holo: 0, effect: 0, seenTimes: 2 } } },
+    selected: null, anim: { kind: "" }, scroll: 0,
+  });
+  ops.length = 0;
+  animation.withTime(6000, () => app.render(6000));
+  const colFullFrameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  const ratioHits = colFullFrameTexts.filter((t) => /\d+\s*\/\s*\d+/.test(t));
+  assert.equal(ratioHits.length, 1, `#79: collection full frame has strictly ONE X/Y count (got ${JSON.stringify(ratioHits)})`);
+  assert.equal(ratioHits[0], "已收集 2/2", "#79: single collection count is 已收集 2/2");
+
+  // Fullscreen card viewer skips occluded background renderCollection so 已收集 2/2 is not redundantly emitted underneath
+  store.state.selected = allOwned79[1];
+  render.cardViewer.open(store.state);
+  ops.length = 0;
+  try {
+    animation.withTime(6100, () => app.render(6100));
+  } finally {
+    render.cardViewer.close();
+    store.state.selected = null;
+  }
+  const viewerFrameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(!viewerFrameTexts.some((t) => t.includes("已收集 2/2")), "#79: fullscreen viewer does not redundantly emit background 已收集 2/2");
+
+  const appSrc79 = fs.readFileSync(path.join(ROOT, "game/js/app.js"), "utf8");
+  assert.ok(!/function countOwned/.test(appSrc79), "#79: dead countOwned helper removed from app.js");
+
+  // === #80: Share preview sheet title & buttons are deduplicated and task text is readable (>=14px, zero truncation) ===
+  for (const roleObj of [athena, psyche]) {
+    const pvDraws = [];
+    const origFillText80 = draw.getCtx().fillText;
+    draw.getCtx().fillText = function (t, x, y) {
+      const m = String(this.font || "").match(/(\d+(?:\.\d+)?)px/);
+      pvDraws.push({ text: String(t), size: m ? parseFloat(m[1]) : 14, y });
+      return origFillText80.call(this, t, x, y);
+    };
+    try {
+      store.openSharePreview(roleObj, "2026-12-25");
+      render.renderSharePreview(vp, store.state);
+    } finally {
+      draw.getCtx().fillText = origFillText80;
+      store.closeSharePreview();
+    }
+    const titleDraw = pvDraws.find((d) => d.text === "卡图预览");
+    const saveBtnDraw = pvDraws.find((d) => d.text === "保存并分享");
+    const closeBtnDraw = pvDraws.find((d) => d.text === "关闭");
+    assert.ok(titleDraw && saveBtnDraw && closeBtnDraw, `#80 (${roleObj.id}): deduped title 卡图预览 + buttons 保存并分享 / 关闭`);
+    assert.ok(!pvDraws.some((d) => d.text === "分享今日卡" || d.text === "保存 / 分享卡图"),
+      `#80 (${roleObj.id}): old duplicated title/button copy removed`);
+    const expectedTask = roleLines.taskOf(roleObj.id);
+    const joined = pvDraws.map((d) => d.text).join("");
+    assert.ok(joined.includes(expectedTask), `#80 (${roleObj.id}): complete today task rendered with zero truncation`);
+    const taskSample = expectedTask.slice(0, 8);
+    const taskLine = pvDraws.find((d) => d.text.includes(taskSample));
+    assert.ok(taskLine && taskLine.size >= 14, `#80 (${roleObj.id}): task font size readable (${taskLine && taskLine.size}px >= 14px)`);
+  }
+
+  // === #81: Reveal share button stays strictly inside safe right & top margins (never clipped) ===
+  for (const testVp of [
+    { width: 375, height: 812, safeTop: 44, safeBottom: 34, safeRight: 0 },
+    { width: 375, height: 667, safeTop: 20, safeBottom: 0, safeRight: 16 },
+  ]) {
+    Object.assign(store.state, {
+      tab: "today", status: "ready", date: "2026-12-25",
+      draw: drawBase, drawsToday: [drawBase], activeDrawIndex: 0, inPackFlow: false,
+      quota: holSpentZero, anim: { kind: "reveal", at: 80000, series: "joy", moreLeft: false },
+      selected: null, fusionCelebration: null, sharePreview: null, confirmModal: null,
+    });
+    const rev81 = animation.withTime(80200, () => packview.render(testVp, store.state));
+    const shareZ = rev81.zones.find((z) => z.id === "share-card");
+    assert.ok(shareZ, "#81: reveal exposes share-card zone");
+    const rightEdge = shareZ.rect.x + shareZ.rect.w;
+    const minRightInset = Math.max(32, (testVp.safeRight || 0) + 24);
+    assert.ok(rightEdge <= layout.W - minRightInset,
+      `#81: reveal share button right edge (${rightEdge}) tucked inside safe margin (<= ${layout.W - minRightInset})`);
+    assert.ok(shareZ.rect.y >= layout.contentTop(testVp) + 14,
+      `#81: reveal share button top (${shareZ.rect.y}) stays inside safe top margin`);
+  }
+
+  // === #82: Outer light background & chrome strengthened for premium look while keeping bright light theme ===
+  assert.equal(theme.phase, "light", "#82: theme stays bright light (never dark)");
+  assert.equal(theme.bg, "#ffffff", "#82: white base preserved");
+  assert.ok(theme.headerGlazeTop && theme.chromePillFill && theme.tabActiveFill && theme.tabActiveBorder,
+    "#82: chrome elevation tokens defined");
+  const radialCalls = [];
+  const origRadial82 = draw.radialGradient;
+  draw.radialGradient = function (...args) {
+    radialCalls.push(args);
+    return origRadial82.apply(this, args);
+  };
+  try {
+    starfield.forcePhase();
+    starfield.compose(vp, { image: null, alpha: 0, key: "" });
+  } finally {
+    draw.radialGradient = origRadial82;
+  }
+  assert.ok(radialCalls.length >= 4, `#82: outer light backdrop layers luminous clouds + gallery light + edge frame (${radialCalls.length} radial layers)`);
+  const styleCss82 = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  assert.match(styleCss82, /linear-gradient/, "#82: web outer background uses layered Apple-light gradient wash");
+  assert.ok(!styleCss82.includes("#15303b") && !styleCss82.includes("radial-gradient"), "#82: web outer chrome stays Apple-light without dark radial gradients");
+  assert.match(styleCss82, /0 0 0 4px/, "#82: web phone-frame uses layered premium double bezel");
+
+  assert.equal(getShadowBlurWrites(), 0, "#76-#82: zero shadowBlur writes");
 });

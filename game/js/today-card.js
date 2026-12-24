@@ -118,6 +118,12 @@ function activeUniqueIndex(uniqueList, state) {
 }
 var SHADOW_STOPS = [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']];
 var STAGE_SPOTLIGHT_STOPS = [[0,'rgba(244,210,126,0.16)'],[.46,'rgba(28,140,140,0.11)'],[1,'rgba(9,32,40,0)']];
+// #78 今日三段色带融合过渡（顶浅→深青舞台→底浅玻璃栏，缓存色标零每帧分配、零 shadowBlur）
+var STAGE_TOP_BRIDGE_STOPS = [[0,'rgba(14,56,64,0)'],[.48,'rgba(14,56,64,0.12)'],[.82,'rgba(11,42,50,0.34)'],[1,'rgba(9,32,40,0.58)']];
+var STAGE_BOT_BRIDGE_STOPS = [[0,'rgba(7,26,34,0.54)'],[.36,'rgba(14,56,64,0.22)'],[.75,'rgba(14,56,64,0.06)'],[1,'rgba(14,56,64,0)']];
+var STAGE_TOP_FEATHER_STOPS = [[0,'rgba(222,238,234,0.44)'],[.28,'rgba(116,174,170,0.18)'],[.66,'rgba(18,66,74,0.06)'],[1,'rgba(9,32,40,0)']];
+var STAGE_BOT_FEATHER_STOPS = [[0,'rgba(7,26,34,0)'],[.34,'rgba(18,66,74,0.06)'],[.72,'rgba(128,184,180,0.20)'],[1,'rgba(226,241,238,0.46)']];
+var STAGE_SEAM_SHEEN_STOPS = [[0,'rgba(229,190,103,0)'],[.22,'rgba(229,190,103,0.18)'],[.5,'rgba(245,216,138,0.34)'],[.78,'rgba(229,190,103,0.18)'],[1,'rgba(229,190,103,0)']];
 var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
 var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
 var CORNER_ARC = (function () {
@@ -763,11 +769,16 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   var mode = variant === true ? 'primary' : (variant === false || !variant ? 'secondary' : variant);
   var isPrimary = mode === 'primary';
   var isGhost = mode === 'ghost';
-  var py = pressed ? y + 1 : y;
+  var isDisabled = mode === 'disabled';
+  var py = pressed && !isDisabled ? y + 1 : y;
   var r = h / 2;
   c.save();
   draw.roundRect(x, py, w, h, r);
-  if (isPrimary) {
+  if (isDisabled) {
+    c.fillStyle = onDark
+      ? 'rgba(180,196,194,0.14)'
+      : (theme.disabledFill || 'rgba(120,120,128,0.12)');
+  } else if (isPrimary) {
     c.fillStyle = pressed
       ? (theme.primaryPressed || '#0a5e5d')
       : (theme.primaryFill || theme.gold || '#0e7c7b');
@@ -782,18 +793,22 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   }
   c.fill();
   draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
-    onDark
-      ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
-      : (isPrimary
-        ? (theme.primaryBorder || 'rgba(197,148,54,0.42)')
-        : (isGhost ? (theme.ghostBorder || 'rgba(14,124,123,0.22)') : (theme.secondaryBorder || 'rgba(14,124,123,0.18)'))),
+    isDisabled
+      ? (onDark ? 'rgba(180,196,194,0.34)' : (theme.disabledBorder || 'rgba(60,60,67,0.16)'))
+      : (onDark
+        ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
+        : (isPrimary
+          ? (theme.primaryBorder || 'rgba(197,148,54,0.42)')
+          : (isGhost ? (theme.ghostBorder || 'rgba(14,124,123,0.22)') : (theme.secondaryBorder || 'rgba(14,124,123,0.18)')))),
     isPrimary ? 1.2 : 1);
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
-    size: isPrimary ? 13 : 12.5,
-    weight: isPrimary || onDark ? '600' : '500',
-    color: isPrimary
-      ? (theme.primaryText || '#ffffff')
-      : (onDark ? '#0f262a' : (isGhost ? (theme.ghostText || theme.muted) : theme.body)),
+    size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
+    weight: isDisabled ? '500' : (isPrimary || onDark ? '600' : '500'),
+    color: isDisabled
+      ? (onDark ? 'rgba(214,226,224,0.72)' : (theme.disabledText || '#5c5c63'))
+      : (isPrimary
+        ? (theme.primaryText || '#ffffff')
+        : (onDark ? '#0f262a' : (isGhost ? (theme.ghostText || theme.muted) : theme.body))),
     align: 'center',
   });
   // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
@@ -929,12 +944,13 @@ function render(vp,state,opts) {
   var quota = showTaskArea && state && state.quota ? state.quota : null;
   var showResume = Boolean(quota && quota.remaining > 0);
   var showAd = Boolean(quota && quota.adGrants < quota.adMax && (quota.base || 1) + quota.adGrants < (quota.cap || 3));
+  var adExhausted = Boolean(quota && !showAd);
   var quotaExhausted = Boolean(quota && !showResume && !showAd);
   var hasQuotaBar = showResume || showAd || quotaExhausted;
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskDateNow = (activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
   var holTag = (showTaskArea && quota && typeof layout.holidayBonusLabel === 'function')
-    ? layout.holidayBonusLabel(taskDateNow || (state && state.date), quota)
+    ? layout.holidayBonusLabel(taskDateNow || (state && state.date), quota, state && state.drawsToday)
     : '';
   var taskDoneNow = typeof options.taskDone === 'boolean' ? options.taskDone : isTaskDone(taskDateNow, role.id);
   var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW, taskDoneNow) : null;
@@ -950,7 +966,9 @@ function render(vp,state,opts) {
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
-  var barH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 28 : 0));
+  var adNoteH = adExhausted ? 16 : 0;
+  var pillRowH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 30 : 0));
+  var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue || holTag)) {
@@ -992,6 +1010,25 @@ function render(vp,state,opts) {
   var pYaw=yaw+(holoEnabled?holo.tiltY*PI/180:0),pPitch=pitch+(holoEnabled?holo.tiltX*PI/180:0);
   var midX=r.x+r.w/2,midY=r.y+r.h/2;
   var c=draw.getCtx();
+  // #78 三段色带融合：先在裁切区外的顶/底邻接带铺极柔过渡雾，让明亮顶栏与底栏自然衔接到深青舞台，消除硬切接缝
+  if (onDarkStage && typeof c.createLinearGradient === 'function' && typeof draw.gradient === 'function') {
+    var topBridgeY0 = Math.max((vp && vp.safeTop ? vp.safeTop + 52 : 52), contentTop - 36);
+    var topBridgeH = Math.max(0, contentTop - topBridgeY0);
+    if (topBridgeH > 2) {
+      c.save();
+      c.fillStyle = draw.gradient(0, topBridgeY0, 0, contentTop, STAGE_TOP_BRIDGE_STOPS);
+      c.fillRect(0, topBridgeY0, layout.W, topBridgeH);
+      c.restore();
+    }
+    var botBridgeY1 = Math.min((vp && vp.height) || (contentBottom + 36), contentBottom + 36);
+    var botBridgeH = Math.max(0, botBridgeY1 - contentBottom);
+    if (botBridgeH > 2) {
+      c.save();
+      c.fillStyle = draw.gradient(0, contentBottom, 0, botBridgeY1, STAGE_BOT_BRIDGE_STOPS);
+      c.fillRect(0, contentBottom, layout.W, botBridgeH);
+      c.restore();
+    }
+  }
   var clipped=Boolean(onDarkStage || (showTaskArea && maxScroll>0));
   if (clipped) draw.clipRect(0, contentTop, layout.W, viewH);
   // #73 深舞台延续今日不降级：揭晓深青舞台进入今日页后延续深青底 + 聚光 + 一致金青 motif，其余屏仍保持明亮主题
@@ -1004,6 +1041,19 @@ function render(vp,state,opts) {
     } else {
       c.fillStyle = stageMidCol;
       c.fillRect(0, contentTop, layout.W, viewH);
+    }
+    // #78 深舞台顶/底 52px 羽化融合带 + 居中微金光丝（两端淡出到 0），彻底消融生硬三段割裂感
+    if (typeof c.createLinearGradient === 'function' && typeof draw.gradient === 'function') {
+      var featherH = Math.min(54, Math.max(24, Math.round(viewH * 0.1)));
+      c.save();
+      c.fillStyle = draw.gradient(0, contentTop, 0, contentTop + featherH, STAGE_TOP_FEATHER_STOPS);
+      c.fillRect(0, contentTop, layout.W, featherH);
+      c.fillStyle = draw.gradient(0, contentBottom - featherH, 0, contentBottom, STAGE_BOT_FEATHER_STOPS);
+      c.fillRect(0, contentBottom - featherH, layout.W, featherH);
+      c.fillStyle = draw.gradient(0, contentTop, layout.W, contentTop, STAGE_SEAM_SHEEN_STOPS);
+      c.fillRect(0, contentTop, layout.W, 1);
+      c.fillRect(0, contentBottom - 1, layout.W, 1);
+      c.restore();
     }
     if (typeof c.createRadialGradient === 'function' && typeof draw.radialGradient === 'function') {
       var spotR = Math.max(r.w, r.h) * 0.82;
@@ -1285,44 +1335,67 @@ function render(vp,state,opts) {
           cursorY = holY + holBadgeH;
         }
         if (hasQuotaBar && showMiddle) {
-          // #39/#55 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）恒为 ghost，主标签不随状态改字
+          // #39/#55/#77 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）恒为 ghost；
+          // 视频次数用完时按钮灰置（不挂 watch-ad zone）并明确解释「今日视频次数已用完」。
           var by = cursorY + barGap;
           var adText = state.adBusy ? '视频加载中…' : '看视频再翻';
           var resumeVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary';
           var adVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost';
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
-          var bHitBot = Math.min(contentBottom, by + barH);
+          var bHitBot = Math.min(contentBottom, by + pillRowH);
+          var noteColor = onDarkStage ? 'rgba(210,228,224,0.88)' : (theme.disabledText || '#5c5c63');
           if (by + barH <= panelY - 6) {
             c.save();
             c.globalAlpha *= middleAlpha;
             if (showResume && showAd) {
               var bgap = 12, rw = 148, aw = 148;
               var bx0 = (layout.W - rw - aw - bgap) / 2;
-              paintTodayPill(c, bx0, by, rw, barH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bx0 + rw + bgap, by, aw, barH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
+              paintTodayPill(c, bx0, by, rw, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
+              paintTodayPill(c, bx0 + rw + bgap, by, aw, pillRowH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: barH / 2 });
-                extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: barH / 2 });
+                extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
+                extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
+              }
+            } else if (showResume && adExhausted) {
+              var bgapDis = 12, rwDis = 148, awDis = 148;
+              var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
+              paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
+              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
+              draw.text('今日视频次数已用完', bxDis + rwDis + bgapDis + awDis / 2, by + pillRowH + 13, {
+                size: 11,
+                weight: '500',
+                color: noteColor,
+                align: 'center',
+              });
+              if (bHitBot > bHitTop && middleAlpha > 0.25) {
+                extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
             } else if (showResume) {
               var rwOnly = 184;
               var rxOnly = (layout.W - rwOnly) / 2;
-              paintTodayPill(c, rxOnly, by, rwOnly, barH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
+              paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
+                extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
             } else if (showAd) {
               var awOnly = 184;
               var axOnly = (layout.W - awOnly) / 2;
-              paintTodayPill(c, axOnly, by, awOnly, barH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
+              paintTodayPill(c, axOnly, by, awOnly, pillRowH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
+                extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
             } else if (quotaExhausted) {
-              var exW = 210;
-              var exX = (layout.W - exW) / 2;
-              paintTodayMutedPill(c, exX, by, exW, barH, '今日次数已用完，明天再来', onDarkStage);
+              var exGap = 10, exW = 186, exAdW = 126;
+              var exStart = (layout.W - exW - exAdW - exGap) / 2;
+              paintTodayMutedPill(c, exStart, by, exW, pillRowH, '今日次数已用完，明天再来', onDarkStage);
+              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
+              draw.text('今日视频次数已用完', exStart + exW + exGap + exAdW / 2, by + pillRowH + 13, {
+                size: 11,
+                weight: '500',
+                color: noteColor,
+                align: 'center',
+              });
             }
             c.restore();
           }

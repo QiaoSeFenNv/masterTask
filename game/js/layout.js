@@ -43,9 +43,32 @@ function monthDay(dateStr) {
   return (p[1] || "") + " / " + (p[2] || "");
 }
 
-/** #70 节假日 +1 展示标签：12-25 显示「圣诞 +1」，其余节假日显示「节日 +1」，非节日返回空串 */
-function holidayBonusLabel(dateStr, quota) {
+/** #76 判断节日赠送 +1 次数是否已经用完（消耗顺序 base -> ad -> holiday；用完后不再展示可领/误导徽标） */
+function isHolidayBonusUsed(quota, drawsToday) {
+  if (!quota || !(Number(quota.holiday) > 0)) return false;
+  var holiday = Number(quota.holiday) || 0;
+  if (Array.isArray(drawsToday) && drawsToday.length) {
+    var usedHoliday = 0;
+    for (var i = 0; i < drawsToday.length; i++) {
+      if (drawsToday[i] && drawsToday[i].source === "holiday") usedHoliday++;
+    }
+    if (usedHoliday >= holiday) return true;
+  }
+  if (typeof quota.remaining === "number" && quota.remaining <= 0) return true;
+  if (typeof quota.used === "number") {
+    var base = typeof quota.base === "number" ? quota.base : 1;
+    var adGrants = Number(quota.adGrants) || 0;
+    var cap = typeof quota.cap === "number" ? quota.cap : 3;
+    var total = Math.min(cap, base + adGrants) + holiday;
+    if (quota.used >= total) return true;
+  }
+  return false;
+}
+
+/** #70/#76 节假日 +1 展示标签：12-25 显示「圣诞 +1」，其余节假日显示「节日 +1」；非节日或节日 +1 已用完返回空串 */
+function holidayBonusLabel(dateStr, quota, drawsToday) {
   if (!quota || !(Number(quota.holiday) > 0)) return "";
+  if (isHolidayBonusUsed(quota, drawsToday)) return "";
   var d = String(dateStr || "").trim();
   if (/^\d{4}-12-25$/.test(d)) return "圣诞 +1";
   return "节日 +1";
@@ -230,6 +253,7 @@ module.exports = {
   innerW: innerW,
   weekdayZh: weekdayZh,
   monthDay: monthDay,
+  isHolidayBonusUsed: isHolidayBonusUsed,
   holidayBonusLabel: holidayBonusLabel,
   normalizeDraw: normalizeDraw,
   idlePackRect: idlePackRect,

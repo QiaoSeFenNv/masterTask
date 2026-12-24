@@ -170,15 +170,6 @@ function syncRolePreload(st) {
   if (typeof assets.cancelPreloadRoles === "function") assets.cancelPreloadRoles();
 }
 
-function countOwned(state) {
-  var n = 0;
-  var cards = state.collection.cards || [];
-  for (var i = 0; i < cards.length; i++) {
-    if (cards[i].owned) n++;
-  }
-  return n;
-}
-
 /** 页面入场使用同一个时钟；详情弹层打开时底层直接落位，避免切换页签入场缩放与透明造成残影。 */
 function sampleEntry(vp, state, kind, time) {
   var key = state.tab;
@@ -282,7 +273,8 @@ function paint() {
   else backdrop.unpin();
   backdrop.paint(v);
 
-  if (!packStage || packStage === "reveal") {
+  var viewerFullscreen = Boolean(st.selected && view.cardViewer && view.cardViewer.isOpen());
+  if (!viewerFullscreen && (!packStage || packStage === "reveal")) {
     var sub = "";
     if (st.tab === "today") {
       sub = st.draw ? layout.monthDay(st.draw.date) : "";
@@ -300,7 +292,9 @@ function paint() {
     time >= (anim.at || 0) + pack.REVEAL_MS - 180
   );
   var result;
-  if (packStage === "reveal" && !revealLeavingToToday) {
+  if (viewerFullscreen) {
+    result = { zones: [], contentH: layout.contentH(v) };
+  } else if (packStage === "reveal" && !revealLeavingToToday) {
     result = { zones: [], contentH: layout.contentH(v) };
   } else if (revealLeavingToToday) {
     view.renderToday(v, st);

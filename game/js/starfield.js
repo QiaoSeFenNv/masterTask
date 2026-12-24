@@ -17,12 +17,20 @@ var animation = require("./animation.js");
 var DESIGN_W = env.DESIGN_WIDTH;
 var FADE_MS = 1200;
 
-/* ---------------- 浅色金青仪式光云点缀 ---------------- */
+/* ---------------- 浅色金青仪式光云点缀（#82 丝绸象牙瓷白+香槟金玉雾质感，明亮不暗黑、不抢卡面） ---------------- */
 
 var LIGHT_CLOUDS = [
-  { xr: 0.18, yr: 0.10, r: 0.64, stops: [[0, "rgba(224,178,72,0.17)"], [0.52, "rgba(235,198,108,0.06)"], [1, "rgba(224,178,72,0)"]] },
-  { xr: 0.88, yr: 0.56, r: 0.68, stops: [[0, "rgba(14,124,123,0.13)"], [0.52, "rgba(32,162,158,0.05)"], [1, "rgba(14,124,123,0)"]] },
-  { xr: 0.24, yr: 0.90, r: 0.58, stops: [[0, "rgba(197,148,54,0.11)"], [0.58, "rgba(14,124,123,0.04)"], [1, "rgba(197,148,54,0)"]] },
+  { xr: 0.16, yr: 0.08, r: 0.66, stops: [[0, "rgba(228,184,78,0.20)"], [0.48, "rgba(238,202,116,0.075)"], [1, "rgba(228,184,78,0)"]] },
+  { xr: 0.90, yr: 0.54, r: 0.70, stops: [[0, "rgba(14,124,123,0.145)"], [0.50, "rgba(32,162,158,0.055)"], [1, "rgba(14,124,123,0)"]] },
+  { xr: 0.20, yr: 0.92, r: 0.60, stops: [[0, "rgba(197,148,54,0.13)"], [0.55, "rgba(14,124,123,0.045)"], [1, "rgba(197,148,54,0)"]] },
+  // 中心画廊柔光底座：提亮主卡区象牙光泽，使前景主体更立体通透
+  { xr: 0.50, yr: 0.44, r: 0.56, stops: [[0, "rgba(255,253,246,0.44)"], [0.62, "rgba(255,253,246,0.16)"], [1, "rgba(255,253,246,0)"]] },
+];
+
+var LIGHT_EDGE_FRAME_STOPS = [
+  [0, "rgba(14,76,78,0)"],
+  [0.72, "rgba(14,76,78,0)"],
+  [1, "rgba(14,76,78,0.055)"],
 ];
 
 /** #58/#66 锐利金青矢量 motif（各屏一致的希腊仪式双角框、同心金青弧与菱星；零 shadowBlur，不糊不抢卡面） */
@@ -102,6 +110,21 @@ function paintMotif(ctx, w, h, opts) {
     ctx.stroke();
   }
 
+  // 顶/底外缘居中金青仪式细线与星点（仅驻留外缘安全带，不干扰中央卡面主体）
+  if (w > 220 && h > 160) {
+    var topBarY = m;
+    var botBarY = h - m;
+    var segHalf = Math.min(34, w * 0.1);
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - segHalf, topBarY); ctx.lineTo(w / 2 - 7, topBarY);
+    ctx.moveTo(w / 2 + 7, topBarY); ctx.lineTo(w / 2 + segHalf, topBarY);
+    ctx.moveTo(w / 2 - segHalf, botBarY); ctx.lineTo(w / 2 - 7, botBarY);
+    ctx.moveTo(w / 2 + 7, botBarY); ctx.lineTo(w / 2 + segHalf, botBarY);
+    ctx.stroke();
+  }
+
   var stars = [
     [m + 6, m + 6, 3.0, goldAccent],
     [w - m - 6, m + 6, 3.0, goldAccent],
@@ -112,6 +135,9 @@ function paintMotif(ctx, w, h, opts) {
     [w * 0.88, h * 0.82, 3.6, goldAccent],
     [w * 0.12, h * 0.78, 3.2, tealLine],
   ];
+  if (w > 220 && h > 160) {
+    stars.push([w / 2, m, 2.5, goldAccent], [w / 2, h - m, 2.5, goldAccent]);
+  }
   for (var i = 0; i < stars.length; i++) {
     var st = stars[i];
     var sx = st[0], sy = st[1], sr = st[2];
@@ -151,6 +177,14 @@ function paintLight(ctx, w, h) {
   draw.fillRect(0, 0, w, h, theme.bg);
   draw.fillGradientRect(0, 0, w, h, [theme.bgTop, theme.bgMid, theme.bgBottom], 90, 0);
   cloudsOf(ctx, LIGHT_CLOUDS, w, h);
+  // #82 极克制外缘青玉微框晕（保持明亮洁净不暗黑，提升整屏纸纹与层次质感）
+  if (typeof ctx.createRadialGradient === "function") {
+    var rad = Math.max(w, h) * 0.78;
+    ctx.save();
+    ctx.fillStyle = draw.radialGradient(w * 0.5, h * 0.46, Math.min(w, h) * 0.24, w * 0.5, h * 0.46, rad, LIGHT_EDGE_FRAME_STOPS);
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
 }
 
 

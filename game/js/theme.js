@@ -9,9 +9,9 @@
 var LIGHT = {
   name: "明亮",
   bg: "#ffffff",
-  bgTop: "#ffefc7",
-  bgMid: "#e3f2ee",
-  bgBottom: "#c0dcd5",
+  bgTop: "#fdf4dd",
+  bgMid: "#e6f2ef",
+  bgBottom: "#c6dfd9",
 
   text: "#182226",
   body: "#344247",
@@ -85,9 +85,15 @@ var LIGHT = {
   idleBtn: "rgba(14,124,123,0.09)",
   closeFill: "rgba(14,42,46,0.06)",
 
-  glassTint: "rgba(255,255,255,0.76)",
+  glassTint: "rgba(255,253,249,0.82)",
   glassTintSheet: "rgba(255,255,255,0.88)",
-  glassHairline: "rgba(14,124,123,0.09)",
+  glassHairline: "rgba(197,148,54,0.28)",
+  headerGlazeTop: "rgba(255,253,246,0.68)",
+  headerGlazeBot: "rgba(255,253,246,0)",
+  chromePillFill: "rgba(255,252,244,0.78)",
+  chromePillBorder: "rgba(197,148,54,0.36)",
+  tabActiveFill: "rgba(14,124,123,0.085)",
+  tabActiveBorder: "rgba(197,148,54,0.30)",
 };
 
 /**

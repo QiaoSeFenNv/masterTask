@@ -506,10 +506,16 @@ function renderSharePoster(canvas, content, portraitImg) {
     var enGap = enLines.length ? 12 : 0;
 
     var peTaskStr = String(content.taskText || "").trim();
-    var peTaskFont = '600 24px "PingFang SC", sans-serif';
-    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW, peTaskFont).slice(0, 2) : [];
-    var peTaskLineH = 34;
-    var peTaskBlockH = peTaskLines.length ? (20 + 34 + 10 + peTaskLines.length * peTaskLineH) : 0;
+    var peTaskSize = 28;
+    var peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
+    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW, peTaskFont) : [];
+    if (peTaskLines.length > 2) {
+      peTaskSize = 25;
+      peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
+      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW, peTaskFont);
+    }
+    var peTaskLineH = peTaskSize >= 28 ? 38 : 34;
+    var peTaskBlockH = peTaskLines.length ? (18 + 34 + 10 + peTaskLines.length * peTaskLineH) : 0;
 
     var mottoBlockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + peTaskBlockH;
     var mottoTop = zoneTop + Math.max(0, Math.round((zoneBot - zoneTop - mottoBlockH) / 2));

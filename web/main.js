@@ -67,7 +67,7 @@ function updateHint() {
     });
   } else {
     const holTag = typeof layoutMod.holidayBonusLabel === 'function'
-      ? layoutMod.holidayBonusLabel(state.date || (state.draw && state.draw.date), state.quota)
+      ? layoutMod.holidayBonusLabel(state.date || (state.draw && state.draw.date), state.quota, state.drawsToday)
       : '';
     const remSuffix = rem > 0 ? ('（还可翻 ' + rem + ' 次' + (holTag ? ' · ' + holTag : '') + '）') : (holTag ? ('（' + holTag + '）') : '');
     const hints = {pack: '点一下拿起来，看看今天轮到谁' + remSuffix, opening: '卡包就位，准备撕开',

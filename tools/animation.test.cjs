@@ -459,7 +459,7 @@ test("env.js prefers wx.getWindowInfo and falls back to wx.getSystemInfoSync", (
   let m = envMod.refreshMetrics();
   assert.equal(winCalls, 1);
   assert.equal(sysCalls, 0);
-  assert.deepEqual({ ...m }, { width: 400, height: 800, pixelRatio: 3, safeTop: 48, safeBottom: 34 });
+  assert.deepEqual({ ...m }, { width: 400, height: 800, pixelRatio: 3, safeTop: 48, safeBottom: 34, safeRight: 0 });
 
   // Missing getWindowInfo falls back to getSystemInfoSync.
   envMod.setWx({
@@ -467,7 +467,7 @@ test("env.js prefers wx.getWindowInfo and falls back to wx.getSystemInfoSync", (
   });
   m = envMod.refreshMetrics();
   assert.equal(sysCalls, 1);
-  assert.deepEqual({ ...m }, { width: 320, height: 568, pixelRatio: 2, safeTop: 20, safeBottom: 0 });
+  assert.deepEqual({ ...m }, { width: 320, height: 568, pixelRatio: 2, safeTop: 20, safeBottom: 0, safeRight: 0 });
 
   // Throwing getWindowInfo falls back to getSystemInfoSync.
   envMod.setWx({
@@ -476,7 +476,7 @@ test("env.js prefers wx.getWindowInfo and falls back to wx.getSystemInfoSync", (
   });
   m = envMod.refreshMetrics();
   assert.equal(sysCalls, 2);
-  assert.deepEqual({ ...m }, { width: 360, height: 640, pixelRatio: 2, safeTop: 24, safeBottom: 0 });
+  assert.deepEqual({ ...m }, { width: 360, height: 640, pixelRatio: 2, safeTop: 24, safeBottom: 0, safeRight: 0 });
 });
 
 test("layout.sheetRect clamps ultra-short viewports without altering normal screens", () => {

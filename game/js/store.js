@@ -1129,7 +1129,7 @@ function nextTodayDraw() {
 function watchAdForQuota(opts) {
   if (state.adBusy) return Promise.resolve({ ok: false, reason: "busy" });
   if (state.quota && !canWatchAd(state.quota)) {
-    toast("今天看视频次数已经领完啦");
+    toast("今日视频次数已用完");
     return Promise.resolve({ ok: false, reason: "limit" });
   }
   var ad = require("./ad.js");

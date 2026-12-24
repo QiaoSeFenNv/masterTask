@@ -84,8 +84,20 @@ function gradientFill(rect, colors, angle, radius) {
   draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h, colors, angle, radius || 0);
 }
 
-/** 顶部状态栏 + 标题，返回标题基线 y */
+/** 顶部状态栏 + 标题，返回标题基线 y（#82 象牙瓷白顶栏微釉 + 香槟金日期徽章，提升 chrome 质感而不抢卡面） */
 function header(vp, title, sub) {
+  var c = draw.getCtx();
+  var glazeH = vp.safeTop + 62;
+  if (c && typeof c.createLinearGradient === "function" && typeof draw.gradient === "function") {
+    c.save();
+    c.fillStyle = draw.gradient(0, 0, 0, glazeH, [
+      [0, theme.headerGlazeTop || "rgba(255,253,246,0.68)"],
+      [0.62, "rgba(255,253,246,0.28)"],
+      [1, theme.headerGlazeBot || "rgba(255,253,246,0)"],
+    ]);
+    c.fillRect(0, 0, vp.width || W, glazeH);
+    c.restore();
+  }
   draw.text(title, PAD, vp.safeTop + 40, {
     size: 26,
     weight: "600",
@@ -93,34 +105,43 @@ function header(vp, title, sub) {
     color: theme.text,
   });
   if (title) {
-    // #43/#66 金青仪式眉饰（锐利渐变短条 + 双金青菱形，与全站 motif 一致）
+    // #43/#66/#82 金青仪式眉饰（锐利渐变短条 + 双金青菱形，与全站 motif 一致）
     gradientFill(
-      { x: PAD, y: vp.safeTop + 48, w: 32, h: 2.6 },
+      { x: PAD, y: vp.safeTop + 48, w: 34, h: 2.6 },
       [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b"],
       0,
       1.3
     );
-    paintGoldDiamond(draw.getCtx(), PAD + 39, vp.safeTop + 49.3, 2.9, theme.ritualGold || "#c59436");
-    paintGoldDiamond(draw.getCtx(), PAD + 47, vp.safeTop + 49.3, 2.0, theme.gold || "#0e7c7b");
+    paintGoldDiamond(c, PAD + 41, vp.safeTop + 49.3, 2.9, theme.ritualGold || "#c59436");
+    paintGoldDiamond(c, PAD + 49, vp.safeTop + 49.3, 2.0, theme.gold || "#0e7c7b");
   }
   if (sub) {
-    // 只有一个主题，没有「换背景」按钮，副标题直接贴右沿
-    var rightEdge = vp.width - PAD;
-    draw.text(sub, rightEdge, vp.safeTop + 40, {
-      size: 12.5,
-      weight: "500",
-      color: theme.ritualGoldDeep || theme.muted,
-      align: "right",
+    // 只有一个主题，没有「换背景」按钮，副标题以克制香槟金瓷白微章贴安全右沿
+    var safeRight = Math.max(0, (vp && vp.safeRight) || 0);
+    var rightEdge = (vp.width || W) - Math.max(PAD, safeRight + 16);
+    var subW = typeof draw.measure === "function" ? draw.measure(sub, 12, "600", false) : (sub.length * 8);
+    var chipW = Math.max(60, Math.ceil(subW + 18));
+    var chipH = 22;
+    var chipX = rightEdge - chipW;
+    var chipY = vp.safeTop + 23;
+    fill({ x: chipX, y: chipY, w: chipW, h: chipH }, theme.chromePillFill || "rgba(255,252,244,0.78)", chipH / 2);
+    stroke({ x: chipX + 0.5, y: chipY + 0.5, w: chipW - 1, h: chipH - 1 }, theme.chromePillBorder || "rgba(197,148,54,0.36)", chipH / 2 - 0.5, 0.9);
+    draw.text(sub, chipX + chipW / 2, chipY + 15, {
+      size: 12,
+      weight: "600",
+      color: theme.ritualGoldInk || theme.ritualGoldDeep || theme.muted,
+      align: "center",
     });
   }
 }
 
-/** #38 今日页右上角克制分享按钮（避开微信胶囊与内容区卡面，恒为 ghost 次按钮不抢主行动） */
+/** #38/#82 今日页右上角克制分享按钮（避开微信胶囊与内容区卡面，恒为 ghost 次按钮不抢主行动） */
 function renderTodayShareButton(vp, state) {
   if (!state || !state.draw || !state.draw.role) return null;
+  var safeRight = Math.max(0, (vp && vp.safeRight) || 0);
   var w = 78;
   var h = 26;
-  var x = W - PAD - w;
+  var x = W - Math.max(PAD, safeRight + 16) - w;
   var y = vp.safeTop + 54;
   var pressed = state.pressedZoneId === "share-card";
   var py = pressed ? y + 1 : y;
@@ -130,7 +151,7 @@ function renderTodayShareButton(vp, state) {
   draw.roundRect(x, py, w, h, r);
   c.fillStyle = pressed
     ? (theme.ghostPressed || "rgba(14,124,123,0.12)")
-    : (theme.ghostFill || "rgba(255,255,255,0.56)");
+    : (theme.chromePillFill || "rgba(255,252,244,0.82)");
   c.fill();
   draw.strokeRoundRect(
     x + 0.5,
@@ -143,7 +164,7 @@ function renderTodayShareButton(vp, state) {
   );
   draw.text("分享卡图", x + w / 2, py + h / 2 + 4, {
     size: 11.5,
-    weight: "500",
+    weight: "600",
     color: theme.ghostText || theme.body,
     align: "center",
   });
@@ -178,23 +199,37 @@ function renderTabbar(vp, active) {
   var rects = tabbarRects(vp);
   var top = rects[0].y;
   var barH = vp.safeBottom + layout.tabbarH();
-  // Liquid glass: frosted starfield + dark tint + rim shine + hairline.
+  // Liquid glass: frosted starfield + warm porcelain tint + champagne rim shine + hairline.
   // Falls back to the flat fill when glass is unavailable (tests, no canvas).
-  if (!glass.paint(0, top, W, barH, 0, { tint: theme.glassTint, hairline: theme.glassHairline, shadowH: 10, shadowAlpha: 0.18 })) {
+  if (!glass.paint(0, top, W, barH, 0, { tint: theme.glassTint, hairline: theme.glassHairline, shadowH: 10, shadowAlpha: 0.14 })) {
     draw.fillRect(0, top, W, barH, theme.tabbarFill);
-    draw.fillRect(0, top, W, 1, theme.line);
+    draw.fillRect(0, top, W, 1, theme.glassHairline || theme.line);
   }
+  // #82 顶边双层精致高光线（外香槟金细线 + 内瓷白微光，零 shadowBlur）
+  draw.fillRect(0, top + 1, W, 1, "rgba(255,255,255,0.78)");
 
   rects.forEach(function (r) {
     var on = r.id === active;
-    draw.text(r.label, r.x + r.w / 2, top + 30, {
+    if (on) {
+      var pillW = 84, pillH = 34;
+      var pillX = r.x + (r.w - pillW) / 2;
+      var pillY = top + 10;
+      fill({ x: pillX, y: pillY, w: pillW, h: pillH }, theme.tabActiveFill || "rgba(14,124,123,0.085)", pillH / 2);
+      stroke({ x: pillX + 0.5, y: pillY + 0.5, w: pillW - 1, h: pillH - 1 }, theme.tabActiveBorder || "rgba(197,148,54,0.30)", pillH / 2 - 0.5, 0.9);
+    }
+    draw.text(r.label, r.x + r.w / 2, top + 31.5, {
       size: 14,
       color: on ? theme.gold : theme.muted,
       align: "center",
       weight: on ? "600" : "400",
     });
     if (on) {
-      fill({ x: r.x + r.w / 2 - 11, y: top + 44, w: 22, h: 2.5 }, theme.ritualGold || theme.gold, 1.25);
+      gradientFill(
+        { x: r.x + r.w / 2 - 12, y: top + 46, w: 24, h: 2.5 },
+        [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b"],
+        0,
+        1.25
+      );
     }
   });
   return rects;
@@ -340,7 +375,7 @@ function stageHintText(state, opts) {
         : (st.draw ? "" : ((st.anim && st.anim.kind) || "pack"))));
   var rem = st.quota ? st.quota.remaining : 0;
   var holTag = typeof layout.holidayBonusLabel === "function"
-    ? layout.holidayBonusLabel(st.date || (st.draw && st.draw.date), st.quota)
+    ? layout.holidayBonusLabel(st.date || (st.draw && st.draw.date), st.quota, st.drawsToday)
     : "";
   var remSuffix = rem > 0
     ? ("（还可翻 " + rem + " 次" + (holTag ? " · " + holTag : "") + "）")
@@ -1134,11 +1169,13 @@ var cardViewerController = {
     var st = state || viewerLastState;
     var sel = (st && st.selected) || null;
     if (sel && isViewerCardLocked(sel)) return false;
-    if (sheetLocked || !sheetRoleKey) return false;
+    var effId = sel ? sheetEffRoleIdOf(sel) : sheetRoleKey;
+    var locked = sel ? isViewerCardLocked(sel) : sheetLocked;
+    if (locked || !effId) return false;
     if (viewerOpen) return true;
     var items = ownedViewerCards(st, sel);
     if (!items.length && sel && !isViewerCardLocked(sel)) items = [sel];
-    var targetId = (sel && sel.id) || sheetRoleKey;
+    var targetId = (sel && sel.id) || effId;
     var idx = 0;
     for (var i = 0; i < items.length; i++) {
       if (items[i] && items[i].id === targetId) {
@@ -1146,6 +1183,12 @@ var cardViewerController = {
         break;
       }
     }
+    if (sel) {
+      sheetRoleKey = effId;
+      sheetSelKey = sheetSelKeyOf(sel);
+      sheetLocked = false;
+    }
+    viewerLastState = st || viewerLastState;
     viewerItems = items;
     viewerIndex = idx;
     viewerOriginId = (items[idx] && items[idx].id) || targetId || "";
@@ -3112,7 +3155,7 @@ function renderSharePreview(vp, state) {
     return wrapStoryText(text, maxW, size, weight, serif);
   }
   c.save(); c.globalAlpha = 0.48; c.fillStyle = theme.scrim; c.fillRect(0, 0, W, vp.height); c.restore();
-  var sheetH = Math.min(592, vp.height - 56);
+  var sheetH = Math.min(612, vp.height - 44);
   var sheetY = vp.height - sheetH;
   fill({ x: 0, y: sheetY, w: W, h: sheetH + 24, r: 22 }, theme.sheetFill, 22);
   // #74 分享预览 sheet 同步绘制全站一致的金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
@@ -3129,15 +3172,16 @@ function renderSharePreview(vp, state) {
     c.restore();
   }
   stroke({ x: 0.5, y: sheetY + 0.5, w: W - 1, h: sheetH + 24 }, theme.ritualGoldBorder || "rgba(197,148,54,0.48)", 22, 1.2);
-  draw.text("分享今日卡", W / 2, sheetY + 28, { size: 16.5, weight: "600", serif: true, color: theme.text, align: "center" });
-  draw.text(content.dateDisplay, W / 2, sheetY + 49, { size: 13.5, weight: "700", color: theme.ritualGoldInk || "#4a2d02", align: "center" });
+  // #80 标题与底部动作按钮彻底去重：顶标题「卡图预览」，底主按钮「保存并分享」，次按钮「关闭」
+  draw.text("卡图预览", W / 2, sheetY + 28, { size: 16.5, weight: "600", serif: true, color: theme.text, align: "center" });
+  draw.text(content.dateDisplay, W / 2, sheetY + 48, { size: 13.5, weight: "700", color: theme.ritualGoldInk || "#4a2d02", align: "center" });
 
-  var btnH = 44, btnY = vp.height - 62, gap = 10;
-  var cardY = sheetY + 58;
+  var btnH = 44, btnY = vp.height - 60, gap = 10;
+  var cardY = sheetY + 56;
   var hasMottoAndTask = Boolean(content.hasMotto && content.taskText);
   var cardH = hasMottoAndTask
-    ? Math.min(234, Math.max(158, sheetH - 348))
-    : Math.min(264, Math.max(176, sheetH - 314));
+    ? Math.min(216, Math.max(150, sheetH - 376))
+    : Math.min(256, Math.max(174, sheetH - 324));
   var cardW = Math.round(cardH * 2 / 3);
   var cardX = (W - cardW) / 2;
   cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: theme.ritualGold, borderWidth: 1.8 });
@@ -3145,7 +3189,8 @@ function renderSharePreview(vp, state) {
   var nameY = cardY + cardH + 24;
   draw.text(content.roleName, W / 2, nameY, { size: 20, weight: "600", serif: true, color: "#10191c", align: "center" });
 
-  var textMaxW = W - PAD * 2 - 20;
+  // #80 放宽任务正文版心宽度并抬高字号与行距，完整断行不截断，确保各角色今日任务清晰可读
+  var textMaxW = W - PAD * 2 - 8;
   var textZoneTop = nameY + 10;
   var footerY = btnY - 14;
   var textZoneBot = footerY - 16;
@@ -3153,21 +3198,25 @@ function renderSharePreview(vp, state) {
   if (content.hasMotto) {
     var zhText = content.mottoZh || content.bodyText;
     var enText = content.mottoEn || "";
-    var zhSize = hasMottoAndTask ? 19 : 20;
+    var zhSize = hasMottoAndTask ? 18.5 : 20;
     var zhLines = wrapPreview(zhText, textMaxW, zhSize, "600", true).slice(0, 2);
     var zhLineH = hasMottoAndTask ? 24 : 27;
-    var enSize = 12;
+    var enSize = 11.5;
     var enLines = enText ? wrapPreview(enText, textMaxW, enSize, "500", true).slice(0, 2) : [];
-    var enLineH = 16;
-    var enGap = enLines.length ? 6 : 0;
+    var enLineH = 15;
+    var enGap = enLines.length ? 5 : 0;
     var peTaskStr = String(content.taskText || "").trim();
-    var peTaskSize = 13;
-    var peTaskLines = peTaskStr ? wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false).slice(0, 2) : [];
-    var peTaskLineH = 18;
-    var peTaskBlockH = peTaskLines.length ? (8 + 20 + 6 + peTaskLines.length * peTaskLineH) : 0;
+    var peTaskSize = 14.5;
+    var peTaskLines = peTaskStr ? wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false) : [];
+    if (peTaskLines.length > 3) {
+      peTaskSize = 13.5;
+      peTaskLines = wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false);
+    }
+    var peTaskLineH = peTaskSize >= 14 ? 21 : 19;
+    var peTaskBlockH = peTaskLines.length ? (10 + 21 + 8 + peTaskLines.length * peTaskLineH) : 0;
 
     var blockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + peTaskBlockH;
-    var startY = textZoneTop + Math.max(2, Math.round((textZoneBot - textZoneTop - blockH) / 2)) + zhSize;
+    var startY = textZoneTop + Math.max(0, Math.round((textZoneBot - textZoneTop - blockH) / 2)) + zhSize;
     for (var zi = 0; zi < zhLines.length; zi++) {
       draw.text(zhLines[zi], W / 2, startY + zi * zhLineH, { size: zhSize, weight: "600", serif: true, color: "#10191c", align: "center" });
     }
@@ -3180,22 +3229,22 @@ function renderSharePreview(vp, state) {
       afterPreviewMottoY = enY + (enLines.length - 1) * enLineH;
     }
     if (peTaskLines.length) {
-      var tpW = 64, tpH = 20;
-      var tpX = (W - tpW) / 2, tpY = afterPreviewMottoY + 8;
+      var tpW = 68, tpH = 21;
+      var tpX = (W - tpW) / 2, tpY = afterPreviewMottoY + 9;
       fill({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.14)", tpH / 2);
       stroke({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.34)", tpH / 2, 1);
-      draw.text("今日任务", W / 2, tpY + 13.5, { size: 10.5, weight: "700", color: "#095e5d", align: "center" });
-      var peTaskY = tpY + tpH + 16;
+      draw.text("今日任务", W / 2, tpY + 14.5, { size: 11, weight: "700", color: "#095e5d", align: "center" });
+      var peTaskY = tpY + tpH + 17;
       for (var pti = 0; pti < peTaskLines.length; pti++) {
-        draw.text(peTaskLines[pti], W / 2, peTaskY + pti * peTaskLineH, { size: peTaskSize, weight: "600", color: "#18282c", align: "center" });
+        draw.text(peTaskLines[pti], W / 2, peTaskY + pti * peTaskLineH, { size: peTaskSize, weight: "600", color: "#122126", align: "center" });
       }
     }
   } else {
-    var pillW = 74, pillH = 23;
+    var pillW = 76, pillH = 24;
     var pillX = (W - pillW) / 2, pillY = textZoneTop + 2;
     fill({ x: pillX, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.14)", pillH / 2);
     stroke({ x: pillX, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.34)", pillH / 2, 1);
-    draw.text(content.sectionLabel, W / 2, pillY + 15.5, { size: 11.5, weight: "700", color: "#095e5d", align: "center" });
+    draw.text(content.sectionLabel, W / 2, pillY + 16, { size: 11.5, weight: "700", color: "#095e5d", align: "center" });
 
     var taskSize = 16.5;
     var taskLines = wrapPreview(content.bodyText, textMaxW, taskSize, "600", false);
@@ -3203,9 +3252,8 @@ function renderSharePreview(vp, state) {
       taskSize = 15;
       taskLines = wrapPreview(content.bodyText, textMaxW, taskSize, "600", false);
     }
-    taskLines = taskLines.slice(0, 3);
-    var taskLineH = taskSize >= 16 ? 24 : 21;
-    var taskZoneTop = pillY + pillH + 8;
+    var taskLineH = taskSize >= 16 ? 25 : 22;
+    var taskZoneTop = pillY + pillH + 10;
     var taskBlockH = taskLines.length * taskLineH;
     var taskStartY = taskZoneTop + Math.max(0, Math.round((textZoneBot - taskZoneTop - taskBlockH) / 2)) + taskSize;
     for (var ti = 0; ti < taskLines.length; ti++) {
@@ -3225,7 +3273,7 @@ function renderSharePreview(vp, state) {
   var pressed = state.pressedZoneId;
   var pri = { x: PAD, y: btnY, w: priW, h: btnH, r: 22 };
   fill(pri, pressed === "share-save" ? theme.primaryPressed : theme.primaryFill, 22);
-  draw.text("保存 / 分享卡图", pri.x + priW / 2, btnY + 28, { size: 14, weight: "600", color: "#ffffff", align: "center" });
+  draw.text("保存并分享", pri.x + priW / 2, btnY + 28, { size: 14, weight: "600", color: "#ffffff", align: "center" });
   var sec = { x: PAD + priW + gap, y: btnY, w: secW, h: btnH, r: 22 };
   fill(sec, pressed === "share-close" ? theme.ghostPressed : theme.ghostFill, 22);
   stroke(sec, theme.ghostBorder, 22, 1);

@@ -49,10 +49,12 @@ function detectMetrics(w) {
   var dpr = typeof info.pixelRatio === "number" && isFinite(info.pixelRatio) && info.pixelRatio > 0 ? info.pixelRatio : 2;
   var safeTop = 44;
   var safeBottom = 34;
+  var safeRight = 0;
   var safe = info.safeArea;
   if (safe) {
     safeTop = typeof safe.top === "number" && isFinite(safe.top) ? Math.max(0, safe.top) : 0;
     safeBottom = typeof safe.bottom === "number" && isFinite(safe.bottom) ? Math.max(0, height - safe.bottom) : 0;
+    safeRight = typeof safe.right === "number" && isFinite(safe.right) ? Math.max(0, width - safe.right) : 0;
   }
   return {
     width: width,
@@ -60,6 +62,7 @@ function detectMetrics(w) {
     pixelRatio: dpr,
     safeTop: safeTop,
     safeBottom: safeBottom,
+    safeRight: safeRight,
   };
 }
 
@@ -164,6 +167,7 @@ function viewport() {
     height: metrics.height / k,
     safeTop: metrics.safeTop / k,
     safeBottom: metrics.safeBottom / k,
+    safeRight: (metrics.safeRight || 0) / k,
   };
 }
 
