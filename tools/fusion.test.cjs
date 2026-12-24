@@ -2463,28 +2463,40 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
   assert.equal(getShadowBlurWrites(), 0, "#55-#60: zero shadowBlur writes across all new UI/effects");
 });
 
-test("Feedback #61 (P1): 06:00 Asia/Shanghai day rollover auto-refreshes open page & onShow with Christmas 2026-12-25 holiday +1 quota", async () => {
+test("Feedback #61/#69 (P0): Asia/Shanghai natural day 00:00 reset across store/preview/server + 12-25 simulated timestamps & auto-refresh", async () => {
   const preview = await import("../web/preview-api.js");
+  const serverDay = await import("../server/src/lib/day.ts");
+  const serverConfig = await import("../server/src/config.ts");
   const { vp, canvas } = makeCanvasSetup();
   freshModules(["config", "api", "fusion", "store", "packview", "today-card", "render", "app"]);
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
 
-  // 1. Exact 06:00 Asia/Shanghai rollover boundary preserved identically in preview-api.js & store.js
-  const beforeRoll = Date.parse("2026-12-24T21:59:59Z"); // 2026-12-25 05:59:59 CST
-  const atRoll = Date.parse("2026-12-24T22:00:00Z"); // 2026-12-25 06:00:00 CST
-  assert.equal(preview.defaultToday(beforeRoll), "2026-12-24", "#61: 05:59:59 CST stays 2026-12-24");
-  assert.equal(preview.defaultToday(atRoll), "2026-12-25", "#61: 06:00:00 CST rolls to 2026-12-25");
-  assert.equal(store.logicalDate(beforeRoll), "2026-12-24", "#61: store.logicalDate matches 05:59:59 CST");
-  assert.equal(store.logicalDate(atRoll), "2026-12-25", "#61: store.logicalDate matches 06:00:00 CST");
+  // 1. Exact Asia/Shanghai 00:00 natural-day boundary consistent across store.js, web/preview-api.js, and server/src/lib/day.ts
+  assert.equal(serverConfig.config.dayRolloverHour, 0, "#69: server config default dayRolloverHour is 0 (natural day)");
+  const t24_2359 = Date.parse("2026-12-24T23:59:00+08:00");
+  const t25_0001 = Date.parse("2026-12-25T00:01:00+08:00");
+  const t25_0243 = Date.parse("2026-12-25T02:43:00+08:00");
+  assert.equal(preview.defaultToday(t24_2359), "2026-12-24", "#69: 2026-12-24T23:59+08 stays 2026-12-24");
+  assert.equal(preview.defaultToday(t25_0001), "2026-12-25", "#69: 2026-12-25T00:01+08 rolls to 2026-12-25");
+  assert.equal(preview.defaultToday(t25_0243), "2026-12-25", "#69: 2026-12-25T02:43+08 is 2026-12-25");
+  assert.equal(store.logicalDate(t24_2359), "2026-12-24", "#69: store.logicalDate matches 23:59+08");
+  assert.equal(store.logicalDate(t25_0001), "2026-12-25", "#69: store.logicalDate matches 00:01+08");
+  assert.equal(store.logicalDate(t25_0243), "2026-12-25", "#69: store.logicalDate matches 02:43+08");
+  assert.equal(serverDay.logicalDate(new Date(t24_2359)), "2026-12-24", "#69: server logicalDate matches 23:59+08");
+  assert.equal(serverDay.logicalDate(new Date(t25_0001)), "2026-12-25", "#69: server logicalDate matches 00:01+08");
+  assert.equal(serverDay.logicalDate(new Date(t25_0243)), "2026-12-25", "#69: server logicalDate matches 02:43+08");
   assert.equal(preview.isHoliday("2026-12-24"), false);
-  assert.equal(preview.isHoliday("2026-12-25"), true, "#61: 2026-12-25 Christmas is holiday");
-  assert.deepEqual(preview.computeQuota("2026-12-25", 0, 0), {
+  assert.equal(preview.isHoliday("2026-12-25"), true, "#69: 2026-12-25 Christmas is holiday");
+  assert.deepEqual(preview.computeQuota(preview.defaultToday(t25_0001), 0, 0), {
     base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2,
-  }, "#61: Christmas 2026-12-25 grants holiday +1 (remaining=2 free, max 4 with 2 ads)");
+  }, "#69: 2026-12-25T00:01+08 grants holiday=1, remaining=2");
+  assert.deepEqual(preview.computeQuota(preview.defaultToday(t25_0243), 0, 0), {
+    base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2,
+  }, "#69: 2026-12-25T02:43+08 grants holiday=1, remaining=2");
 
-  // 2. Wire mock wx runtime backed by real preview API with movable clock
-  let currentNowMs = Date.parse("2026-12-24T15:00:00Z"); // 2026-12-24 23:00 CST
+  // 2. Wire mock wx runtime backed by real preview API with movable clock starting at 2026-12-24T23:59+08
+  let currentNowMs = t24_2359;
   const memStore = new Map();
   const mockStorage = {
     getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
@@ -2512,12 +2524,11 @@ test("Feedback #61 (P1): 06:00 Asia/Shanghai day rollover auto-refreshes open pa
     onHide: (cb) => { onHideCb = cb; },
   });
 
-  // Boot on 2026-12-24 and exhaust all 3 draws (1 base + 2 ad)
+  // Boot at 2026-12-24 23:59+08 and exhaust all 3 draws (1 base + 2 ad)
   app.start();
   await new Promise((r) => setTimeout(r, 25));
-  assert.equal(store.state.date, "2026-12-24", "#61: initial load lands on 2026-12-24");
+  assert.equal(store.state.date, "2026-12-24", "#69: 23:59+08 initial load lands on 2026-12-24");
   assert.equal(store.state.quota.remaining, 1);
-  // Exhaust 12-24 via API directly + reload
   previewApi.request("POST", "/api/draw", { roleId: "athena" });
   previewApi.request("POST", "/api/draw/ad-grant", {});
   previewApi.request("POST", "/api/draw", { roleId: "psycheeros" });
@@ -2525,42 +2536,50 @@ test("Feedback #61 (P1): 06:00 Asia/Shanghai day rollover auto-refreshes open pa
   previewApi.request("POST", "/api/draw", { roleId: "athena" });
   await store.loadToday({ nowMs: currentNowMs });
   assert.equal(store.state.date, "2026-12-24");
-  assert.equal(store.state.quota.remaining, 0, "#61: 2026-12-24 quota exhausted");
+  assert.equal(store.state.quota.remaining, 0, "#69: 2026-12-24 quota exhausted at 23:59+08");
   assert.equal(store.state.drawsToday.length, 3);
 
   // Same-day onShow must NOT wipe active state or reload unnecessarily
   store.openSharePreview(roles[0], "2026-12-24");
   const sameDayChanged = await store.refreshIfDayRolled({ forceFetch: true, nowMs: currentNowMs });
-  assert.equal(sameDayChanged, false, "#61: same-day sync keeps state intact");
-  assert.ok(store.state.sharePreview, "#61: same-day sync does not close active sheet");
+  assert.equal(sameDayChanged, false, "#61/#69: same-day sync keeps state intact");
+  assert.ok(store.state.sharePreview, "#61/#69: same-day sync does not close active sheet");
 
-  // 3. Page stays open past 2026-12-25 06:00 CST -> refreshIfDayRolled automatically reloads to 2026-12-25 with Christmas +1 quota
-  currentNowMs = Date.parse("2026-12-24T22:01:00Z"); // 2026-12-25 06:01 CST
+  // 3. Roll clock past midnight to 2026-12-25T00:01+08 -> preview API & open page both reset to 2026-12-25 with Christmas +1
+  currentNowMs = t25_0001;
+  const apiRes0001 = previewApi.request("GET", "/api/draw/today");
+  assert.equal(apiRes0001.data.data.date, "2026-12-25", "#69 preview API: 00:01+08 rolls to 2026-12-25");
+  assert.equal(apiRes0001.data.data.quota.remaining, 2, "#69 preview API: 00:01+08 resets quota remaining=2");
+  assert.equal(apiRes0001.data.data.quota.holiday, 1, "#69 preview API: 00:01+08 grants holiday=1");
+  assert.equal(apiRes0001.data.data.drawsToday.length, 0, "#69 preview API: 00:01+08 clears yesterday draws");
+
+  // Also test exact repro timestamp 2026-12-25T02:43+08 on open page rollover
+  currentNowMs = t25_0243;
   const rolledOpen = await store.refreshIfDayRolled({ nowMs: currentNowMs });
-  assert.equal(rolledOpen, true, "#61: open page detects 06:00 rollover and reloads");
-  assert.equal(store.state.date, "2026-12-25", "#61: date rolled to 2026-12-25");
-  assert.equal(store.state.drawsToday.length, 0, "#61: yesterday draws cleared from today list");
-  assert.equal(store.state.draw, null, "#61: active draw reset for new day");
-  assert.equal(store.state.quota.holiday, 1, "#61: Christmas holiday +1 active");
-  assert.equal(store.state.quota.remaining, 2, "#61: Christmas starts with 2 free draws (1 base + 1 holiday)");
-  assert.equal(store.state.offer.length, 9, "#61: fresh 9-card offer ready");
-  assert.equal(store.state.inPackFlow, true, "#61: enters fresh pack flow on new day");
-  assert.equal(store.state.sharePreview, null, "#61: stale overlay from yesterday closed");
+  assert.equal(rolledOpen, true, "#69: open page detects 00:00 rollover at 02:43+08 and reloads");
+  assert.equal(store.state.date, "2026-12-25", "#69: date rolled to 2026-12-25 at 02:43+08");
+  assert.equal(store.state.drawsToday.length, 0, "#69: yesterday draws cleared from today list");
+  assert.equal(store.state.draw, null, "#69: active draw reset for new day");
+  assert.equal(store.state.quota.holiday, 1, "#69: Christmas holiday +1 active at 02:43+08");
+  assert.equal(store.state.quota.remaining, 2, "#69: Christmas starts with 2 free draws (1 base + 1 holiday)");
+  assert.equal(store.state.offer.length, 9, "#69: fresh 9-card offer ready");
+  assert.equal(store.state.inPackFlow, true, "#69: enters fresh pack flow on new day");
+  assert.equal(store.state.sharePreview, null, "#69: stale overlay from yesterday closed");
 
-  // 4. Exhaust 2026-12-25, then background & foreground (onShow) on 2026-12-26 -> onShow auto-refreshes to 2026-12-26
+  // 4. Exhaust 2026-12-25, then background & foreground (onShow) on 2026-12-26T00:05+08 -> onShow auto-refreshes to 2026-12-26
   previewApi.request("POST", "/api/draw", { roleId: "athena" });
   previewApi.request("POST", "/api/draw", { roleId: "psycheeros" });
   await store.loadToday({ nowMs: currentNowMs });
   assert.equal(store.state.date, "2026-12-25");
   assert.equal(store.state.quota.remaining, 0);
   if (onHideCb) onHideCb();
-  currentNowMs = Date.parse("2026-12-25T23:00:00Z"); // 2026-12-26 07:00 CST
+  currentNowMs = Date.parse("2026-12-26T00:05:00+08:00");
   assert.equal(typeof onShowCb, "function", "#61: app registers wx.onShow listener");
   onShowCb();
   await new Promise((r) => setTimeout(r, 35));
-  assert.equal(store.state.date, "2026-12-26", "#61: onShow auto-refreshes to 2026-12-26");
-  assert.equal(store.state.quota.holiday, 0, "#61: 2026-12-26 is non-holiday");
-  assert.equal(store.state.quota.remaining, 1, "#61: 2026-12-26 resets to base 1 draw");
+  assert.equal(store.state.date, "2026-12-26", "#69: onShow auto-refreshes to 2026-12-26 at 00:05+08");
+  assert.equal(store.state.quota.holiday, 0, "#69: 2026-12-26 is non-holiday");
+  assert.equal(store.state.quota.remaining, 1, "#69: 2026-12-26 resets to base 1 draw");
   if (onHideCb) onHideCb();
 
   // Verify web/wx-bridge.js hooks focus & pageshow in addition to visibilitychange
@@ -2638,13 +2657,15 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     });
     // Mid-reveal frame (t = 20500)
     animation.withTime(20500, () => app.render(20500));
-    // Leaving frame inside final 180ms (t = 20000 + REVEAL_MS - 60 = 22340): stage gradient alpha < 1 AND today card already painted underneath
+    // Leaving frame inside final 180ms (t = 20000 + REVEAL_MS - 60 = 22340): Today's deep stage paints underneath (alpha=1) while reveal stage cross-fades (alpha < 0.95) WITHOUT painting flip hint
     gradCalls.length = 0;
     ops.length = 0;
     animation.withTime(20000 + pack.REVEAL_MS - 60, () => app.render(20000 + pack.REVEAL_MS - 60));
-    const leavingStage = gradCalls.find((g) => g.colors.includes(theme.stageDeepMid));
-    assert.ok(leavingStage && leavingStage.alpha > 0 && leavingStage.alpha < 0.95, `#63: leaving reveal cross-fades stage backdrop (alpha=${leavingStage && leavingStage.alpha})`);
-    assert.ok(ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#63: today card already painted underneath during final 180ms cross-fade");
+    const deepStages = gradCalls.filter((g) => g.colors.includes(theme.stageDeepMid));
+    const leavingStage = deepStages.find((g) => g.alpha > 0 && g.alpha < 0.95);
+    assert.ok(deepStages.some((g) => g.alpha >= 0.99), "#63/#73: today deep stage already painted underneath during final 180ms cross-fade");
+    assert.ok(leavingStage, `#63: leaving reveal cross-fades stage backdrop (alphas=${deepStages.map((g) => g.alpha).join(",")})`);
+    assert.ok(!ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#75: flip hint NEVER coexists with 开始今天 during reveal cross-fade");
 
     // First frame right after reveal auto-finishes (t = 20000 + REVEAL_MS + 10): Today card enters at full opacity=1 (no fade-from-0 white flash)
     const todayTextAlphas = [];
@@ -2772,7 +2793,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   const posterFooter = atPoster.drawn.find((d) => d.text.includes(shareCard.BRAND_FOOTER));
   assert.ok(posterDate && posterDate.size >= 24 && posterDate.color === "#4a2d02", `#68 poster date enlarged & darkened (${posterDate && posterDate.size}px ${posterDate && posterDate.color})`);
   assert.ok(posterTask && posterTask.size >= 34 && posterTask.color === "#10191c", `#68 poster task enlarged & darkened (${posterTask && posterTask.size}px ${posterTask && posterTask.color})`);
-  assert.ok(posterFooter && posterFooter.size >= 22 && posterFooter.color === "#1f3035" && posterFooter.text.includes("2026 · 12 · 25"), `#68 poster bottom colophon enlarged & darkened (${posterFooter && posterFooter.size}px ${posterFooter && posterFooter.color})`);
+  assert.ok(posterFooter && posterFooter.size >= 22 && posterFooter.color === "#1f3035" && !posterFooter.text.includes("2026 · 12 · 25"), `#68/#72 poster bottom colophon enlarged & darkened without duplicating date (${posterFooter && posterFooter.size}px ${posterFooter && posterFooter.color})`);
 
   const pePoster = makePosterProbe();
   shareCard.renderSharePoster(pePoster, shareCard.shareContentOf(psyche, "2026-12-25"), null);
@@ -2800,4 +2821,308 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   assert.ok(pvFooter && pvFooter.size >= 12 && pvFooter.color === "#243438", `#68 preview footer enlarged & darkened`);
 
   assert.equal(getShadowBlurWrites(), 0, "#62-#68: zero shadowBlur writes");
+});
+
+test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button rect & no-flip tap, share card date dedup & task restore, dark today stage & crisp border, consistent detail/share motif, and zero start/flip copy conflict", () => {
+  const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const pack = require("../game/js/pack.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const shareCard = require("../game/js/share-card.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roleLines = require("../game/js/role-lines.js");
+  app.setCanvas(canvas);
+
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const drawAt25 = { date: "2026-12-25", seed: "s70-at", role: athena, tasks: [], times: 1 };
+  const drawAt24 = { date: "2026-12-24", seed: "s70-at24", role: athena, tasks: [], times: 1 };
+
+  // === #70: Christmas +1 / Holiday +1 badge shown on pack, ring, and today on 12-25, absent on non-holiday 12-24 ===
+  assert.equal(layout.holidayBonusLabel("2026-12-25", { holiday: 1 }), "圣诞 +1");
+  assert.equal(layout.holidayBonusLabel("2027-05-01", { holiday: 1 }), "节日 +1");
+  assert.equal(layout.holidayBonusLabel("2026-12-24", { holiday: 0 }), "");
+
+  const xmasQuota = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2 };
+  const xmasUsedQuota = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 1, remaining: 1 };
+  const normalQuota = { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 };
+
+  // Pack select on 12-25 vs 12-24
+  ops.length = 0;
+  animation.withTime(1000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", offer: offer9, inPackFlow: true,
+    quota: xmasQuota, anim: { kind: "pack", at: 900, series: "joy" },
+  }));
+  const packXmasTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(packXmasTexts.some((t) => t.includes("圣诞 +1")), "#70: pack select displays 圣诞 +1 on 2026-12-25");
+
+  ops.length = 0;
+  animation.withTime(1000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+    quota: normalQuota, anim: { kind: "pack", at: 900, series: "joy" },
+  }));
+  const packNormTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(!packNormTexts.some((t) => t.includes("圣诞 +1") || t.includes("节日 +1")), "#70: pack select hides holiday badge on non-holiday 12-24");
+
+  // Ring screen on 12-25 vs 12-24
+  ops.length = 0;
+  animation.withTime(2000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", offer: offer9, inPackFlow: true,
+    quota: xmasQuota, anim: { kind: "ring", at: 1800, series: "joy" },
+  }));
+  const ringXmasTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(ringXmasTexts.some((t) => t.includes("圣诞 +1")), "#70: ring screen displays 圣诞 +1 on 2026-12-25");
+
+  ops.length = 0;
+  animation.withTime(2000, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+    quota: normalQuota, anim: { kind: "ring", at: 1800, series: "joy" },
+  }));
+  const ringNormTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(!ringNormTexts.some((t) => t.includes("圣诞 +1") || t.includes("节日 +1")), "#70: ring screen hides holiday badge on non-holiday 12-24");
+
+  // Today screen on 12-25 vs 12-24
+  ops.length = 0;
+  animation.withTime(3000, () => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-25", draw: drawAt25, drawsToday: [drawAt25], activeDrawIndex: 0,
+    quota: xmasUsedQuota, anim: { kind: "" }, scroll: 0,
+  }));
+  const todayXmasTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(todayXmasTexts.some((t) => t.includes("圣诞 +1")), "#70: today quota area displays 圣诞 +1 on 2026-12-25");
+
+  ops.length = 0;
+  animation.withTime(3100, () => todayCard.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24", draw: drawAt24, drawsToday: [drawAt24], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, anim: { kind: "" }, scroll: 0,
+  }));
+  const todayNormTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(!todayNormTexts.some((t) => t.includes("圣诞 +1") || t.includes("节日 +1")), "#70: today quota area hides holiday badge on non-holiday 12-24");
+
+  // === #71: Reveal start button painted rect strictly equals hit zone rect; tapping center (even early) enters Today without flipping ===
+  const roundRectCalls = [];
+  const origRoundRect = draw.roundRect;
+  draw.roundRect = function (x, y, w, h, r) {
+    roundRectCalls.push({ x, y, w, h, r });
+    return origRoundRect.call(this, x, y, w, h, r);
+  };
+  let rev71;
+  try {
+    Object.assign(store.state, {
+      tab: "today", status: "ready", date: "2026-12-25",
+      draw: drawAt25, drawsToday: [drawAt25], activeDrawIndex: 0, inPackFlow: false,
+      quota: { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 },
+      anim: { kind: "reveal", at: 50000, series: "joy", moreLeft: false },
+      selected: null, fusionCelebration: null, sharePreview: null, confirmModal: null,
+    });
+    rev71 = animation.withTime(50120, () => packview.render(vp, store.state));
+  } finally {
+    draw.roundRect = origRoundRect;
+  }
+  const startZone71 = rev71.zones.find((z) => z.id === "reveal-continue");
+  assert.ok(startZone71, "#71: reveal exposes reveal-continue zone");
+  const matchedPaintRect = roundRectCalls.find((r) =>
+    r.x === startZone71.rect.x && r.y === startZone71.rect.y && r.w === startZone71.rect.w && r.h === startZone71.rect.h
+  );
+  assert.ok(matchedPaintRect, `#71: reveal-continue hit rect (${JSON.stringify(startZone71.rect)}) strictly equals painted pill rect`);
+
+  // Flip todayCard to back beforehand to prove reveal->today transition forces front face
+  todayCard.flip();
+  animation.withTime(50120, () => app.render(50120));
+  const sx71 = startZone71.rect.x + startZone71.rect.w / 2;
+  const sy71 = startZone71.rect.y + startZone71.rect.h / 2;
+  // Early tap at +130ms (< REVEAL_FOCUS_MS) on the explicit Start button MUST NOT be swallowed and MUST NOT flip card
+  animation.withTime(50130, () => {
+    app.onTouchStart({ touches: [{ identifier: 11, clientX: sx71, clientY: sy71 }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 11, clientX: sx71, clientY: sy71 }] });
+  });
+  animation.withTime(50150, () => app.render(50150));
+  assert.equal(store.stage(), "", "#71: tapping center of 开始今天 immediately enters today (not swallowed by focus guard)");
+  assert.equal(todayCard.snapshot().back, false, "#71: tapping 开始今天 lands on front face and NEVER flips card to back");
+
+  // === #72: Share card date appears strictly ONCE; today task restored for BOTH Athena & Psyche; Psyche motto unchanged ===
+  function makePosterProbe72() {
+    const drawn = [];
+    const strokes = [];
+    const ctx = new Proxy({
+      fillStyle: "#000", strokeStyle: "#000", font: "400 16px sans-serif",
+      textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1,
+      measureText(s) {
+        const m = String(this.font || "").match(/(\d+(?:\.\d+)?)px/);
+        const px = m ? parseFloat(m[1]) : 16;
+        let w = 0;
+        for (const ch of Array.from(String(s || ""))) w += ch.charCodeAt(0) <= 127 ? px * 0.56 : px;
+        return { width: w };
+      },
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      stroke() { strokes.push(this.strokeStyle); },
+      fillText(t, x, y) {
+        const m = String(this.font || "").match(/(\d+(?:\.\d+)?)px/);
+        drawn.push({ text: String(t), x, y, size: m ? parseFloat(m[1]) : 16, color: this.fillStyle });
+      },
+    }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+    return { width: 0, height: 0, drawn, strokes, getContext: () => ctx };
+  }
+
+  for (const roleObj of [athena, psyche]) {
+    // Poster without portrait image (fallback artwork path)
+    const pNoImg = makePosterProbe72();
+    shareCard.renderSharePoster(pNoImg, shareCard.shareContentOf(roleObj, "2026-12-25"), null);
+    const dateHitsNoImg = pNoImg.drawn.filter((d) => d.text.includes("2026 · 12 · 25"));
+    assert.equal(dateHitsNoImg.length, 1, `#72 poster (${roleObj.id}, no-img): date appears strictly ONCE (got ${dateHitsNoImg.length})`);
+    const joinedNoImg = pNoImg.drawn.map((d) => d.text).join("");
+    assert.ok(joinedNoImg.includes(roleLines.taskOf(roleObj.id)), `#72 poster (${roleObj.id}): today task copy restored & visible`);
+    if (roleObj.id === "psycheeros") {
+      assert.ok(pNoImg.drawn.some((d) => d.text === "心有所向，行有所往。"), "#72 poster (psycheeros): Chinese motto verbatim intact");
+      assert.ok(pNoImg.drawn.some((d) => d.text === "For the one who doesn't know."), "#72 poster (psycheeros): English motto verbatim intact");
+    }
+    // #74: Share poster paints consistent gold & teal motif
+    assert.ok(
+      pNoImg.strokes.includes(theme.goldMotifLine) && pNoImg.strokes.includes(theme.tealMotifLine),
+      `#74 poster (${roleObj.id}): consistent gold-teal motif strokes rendered`
+    );
+
+    // In-app share preview sheet
+    const pvTexts = [];
+    const pvStrokes = [];
+    const origFillText72 = draw.getCtx().fillText;
+    const origStroke72 = draw.getCtx().stroke;
+    draw.getCtx().fillText = function (t, x, y) { pvTexts.push(String(t)); return origFillText72.call(this, t, x, y); };
+    draw.getCtx().stroke = function () { pvStrokes.push(this.strokeStyle); return origStroke72.call(this); };
+    try {
+      store.openSharePreview(roleObj, "2026-12-25");
+      render.renderSharePreview(vp, store.state);
+    } finally {
+      draw.getCtx().fillText = origFillText72;
+      draw.getCtx().stroke = origStroke72;
+      store.closeSharePreview();
+    }
+    const pvDateHits = pvTexts.filter((t) => t.includes("2026 · 12 · 25"));
+    assert.equal(pvDateHits.length, 1, `#72 preview (${roleObj.id}): date appears strictly ONCE (got ${pvDateHits.length})`);
+    assert.ok(pvTexts.join("").includes(roleLines.taskOf(roleObj.id)), `#72 preview (${roleObj.id}): today task copy visible`);
+    if (roleObj.id === "psycheeros") {
+      assert.ok(pvTexts.includes("心有所向，行有所往。"), "#72 preview (psycheeros): Chinese motto verbatim intact");
+      assert.ok(pvTexts.includes("For the one who doesn't know."), "#72 preview (psycheeros): English motto verbatim intact");
+    }
+    assert.ok(
+      pvStrokes.includes(theme.goldMotifLine) && pvStrokes.includes(theme.tealMotifLine),
+      `#74 preview (${roleObj.id}): consistent gold-teal motif strokes rendered`
+    );
+  }
+
+  // === #73: Today page maintains deep teal stage atmosphere + crisp card border while overall theme stays bright ===
+  assert.equal(theme.phase, "light", "#73: overall theme stays bright light");
+  assert.equal(theme.bg, "#ffffff", "#73: overall bright theme bg unchanged");
+  const todayGrads = [];
+  const todayStrokes = [];
+  const origFillGrad73 = draw.fillGradientRect;
+  const origStroke73 = draw.getCtx().stroke;
+  draw.fillGradientRect = function (x, y, w, h, colors, angle, radius) {
+    todayGrads.push({ x, y, w, h, colors: Array.isArray(colors) ? colors.slice() : [] });
+    return origFillGrad73.call(this, x, y, w, h, colors, angle, radius);
+  };
+  draw.getCtx().stroke = function () {
+    todayStrokes.push({ style: this.strokeStyle, width: this.lineWidth });
+    return origStroke73.call(this);
+  };
+  try {
+    animation.withTime(60000, () => render.renderToday(vp, {
+      tab: "today", status: "ready", date: "2026-12-25",
+      draw: drawAt25, drawsToday: [drawAt25], activeDrawIndex: 0, inPackFlow: false,
+      quota: xmasUsedQuota, anim: { kind: "" }, scroll: 0, selected: null,
+    }));
+  } finally {
+    draw.fillGradientRect = origFillGrad73;
+    draw.getCtx().stroke = origStroke73;
+  }
+  assert.ok(
+    todayGrads.some((g) => g.colors.includes(theme.stageDeepTop) && g.colors.includes(theme.stageDeepMid)),
+    "#73: today card stage paints deep teal stage gradient (does not downgrade to pale white)"
+  );
+  assert.ok(
+    todayStrokes.some((s) => s.style === theme.ritualGoldBright && s.width >= 1.5),
+    "#73: today card renders crisp bright gold border against deep teal stage"
+  );
+  assert.ok(
+    todayStrokes.some((s) => s.style === theme.stageMotifGold) && todayStrokes.some((s) => s.style === theme.stageMotifTeal),
+    "#73/#74: today dark stage renders consistent gold-teal motif"
+  );
+
+  // === #74: Detail sheet AND fullscreen card viewer render consistent gold-teal motif ===
+  const sheetStrokes = [];
+  const viewerStrokes = [];
+  const origStroke74 = draw.getCtx().stroke;
+  const detailState = {
+    tab: "collection", status: "ready", date: "2026-12-25",
+    collection: { cards: [{ ...psyche, owned: true, days: 1, times: 2, tier: 1, level: 1 }], loading: false, error: "" },
+    selected: { ...psyche, owned: true, days: 1, times: 2, tier: 1, level: 1 },
+    fusion: { version: 1, roles: { psycheeros: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } },
+    sheetScroll: 0, sheetScrollMax: 0, anim: { kind: "" },
+  };
+  draw.getCtx().stroke = function () { sheetStrokes.push(this.strokeStyle); return origStroke74.call(this); };
+  try {
+    render.renderSheet(vp, detailState);
+  } finally {
+    draw.getCtx().stroke = origStroke74;
+  }
+  assert.ok(
+    sheetStrokes.includes(theme.goldMotifLine) && sheetStrokes.includes(theme.tealMotifLine),
+    "#74: detail sheet renders consistent gold-teal motif"
+  );
+
+  render.cardViewer.open(detailState);
+  draw.getCtx().stroke = function () { viewerStrokes.push(this.strokeStyle); return origStroke74.call(this); };
+  try {
+    render.renderSheet(vp, detailState);
+  } finally {
+    draw.getCtx().stroke = origStroke74;
+    render.cardViewer.close();
+    render.renderSheet(vp, { ...detailState, selected: null });
+  }
+  assert.ok(
+    viewerStrokes.includes(theme.goldMotifLine) && viewerStrokes.includes(theme.tealMotifLine),
+    "#74: fullscreen detail card viewer renders consistent gold-teal motif"
+  );
+
+  // === #75: Zero screen ever shows both 开始今天 and 点一下翻面 (canvas + web/main.js outer hint aligned) ===
+  Object.assign(store.state, {
+    tab: "today", status: "ready", date: "2026-12-25",
+    draw: drawAt25, drawsToday: [drawAt25], activeDrawIndex: 0, inPackFlow: false,
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 },
+    anim: { kind: "reveal", at: 70000, series: "joy", moreLeft: false },
+    selected: null, fusionCelebration: null, sharePreview: null, confirmModal: null,
+  });
+  for (const t of [70500, 70000 + pack.REVEAL_MS - 60]) {
+    ops.length = 0;
+    animation.withTime(t, () => app.render(t));
+    const frameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+    assert.ok(frameTexts.some((s) => s.includes("开始今天")), `#75 reveal (t=${t}): shows 开始今天`);
+    assert.ok(!frameTexts.some((s) => s.includes("翻面")), `#75 reveal (t=${t}): NEVER shows 翻面 on same screen`);
+  }
+  const revealOuterHint = render.stageHintText(store.state, { stage: store.stage() });
+  assert.ok(revealOuterHint.includes("开始今天") && !revealOuterHint.includes("翻面"), `#75 outer hint on reveal: "${revealOuterHint}"`);
+
+  // Transition to Today screen -> only flip hint, NEVER 开始今天
+  store.finishReveal();
+  ops.length = 0;
+  animation.withTime(75000, () => app.render(75000));
+  const todayFrameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
+  assert.ok(todayFrameTexts.some((s) => s.includes("点一下翻面")), "#75 today: shows 点一下翻面");
+  assert.ok(!todayFrameTexts.some((s) => s.includes("开始今天")), "#75 today: NEVER shows 开始今天");
+  const todayOuterHint = render.stageHintText(store.state, { stage: store.stage() });
+  assert.ok(todayOuterHint.includes("点一下翻面") && !todayOuterHint.includes("开始今天"), `#75 outer hint on today: "${todayOuterHint}"`);
+
+  // Verify web/main.js routes outer status hint via store.stage() + stageHintText and gates flip aria-label on !stage
+  const webMainSrc = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
+  assert.match(webMainSrc, /game\.store\.stage\(\)/, "#75: web/main.js reads store.stage() so outer hint matches canvas");
+  assert.match(webMainSrc, /stageHintText/, "#75: web/main.js delegates status text to render.stageHintText");
+  assert.match(webMainSrc, /state\.draw && state\.tab === 'today' && !stage/, "#75: web/main.js gates flip aria-label on !stage");
+
+  assert.equal(getShadowBlurWrites(), 0, "#70-#75: zero shadowBlur writes");
 });

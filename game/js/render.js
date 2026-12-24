@@ -295,9 +295,71 @@ function renderIdle(vp, state) {
 
 /** 已抽卡：以可旋转的双面角色卡作为今日页主体。 */
 function renderDrawn(vp, state) {
-  return todayCard.render(vp, state, {holoEnabled:state.tab==='today' &&
-    state.status==='ready' && !(state.anim && state.anim.kind) && !state.selected && !roleVideo.isActive(),
-    videoHint:!roleVideo.isActive()});
+  var inReveal = Boolean(state && state.anim && state.anim.kind === "reveal");
+  return todayCard.render(vp, state, {holoEnabled: state.tab === "today" &&
+    state.status === "ready" && !inReveal && !(state.anim && state.anim.kind) && !state.selected && !roleVideo.isActive(),
+    suppressHints: inReveal,
+    videoHint: !inReveal && !roleVideo.isActive()});
+}
+
+/** #75 外层状态提示与画布同源：揭晓屏只留开始/继续语义，今日屏只留翻面提示，绝不同屏打架 */
+function stageHintText(state, opts) {
+  var o = opts || {};
+  var st = state || {};
+  if (st.confirmModal) return "请确认是否清空当前记录（点确认清空，或点取消返回）";
+  if (st.sharePreview) return "分享预览：保存或分享今日卡图";
+  if (st.fusionCelebration) return "合成成功！点收下新卡返回图鉴详情";
+  if (st.status !== "ready") return "等一下，翻翻今天的包…";
+  if (st.tab === "collection") {
+    var viewerOpenNow = typeof o.viewerOpen === "boolean"
+      ? o.viewerOpen
+      : Boolean(cardViewerController && cardViewerController.isOpen());
+    if (viewerOpenNow) {
+      var vc = typeof o.viewerCount === "number"
+        ? o.viewerCount
+        : (cardViewerController ? (cardViewerController.snapshot().count || 1) : 1);
+      return (vc > 1 ? "左右滑切卡 · " : "") + "划着看反光 · 点一下翻面";
+    }
+    if (st.selected && st.selected.id) {
+      if (st.selected.owned === false) {
+        return st.sheetScrollMax > 0 ? "未拥有 · 向下滑查看详情与章节" : "未拥有 · 抽到后解锁立绘与详情";
+      }
+      var sheetVid = Boolean(o.sheetVideo);
+      return "自由拖动倾斜翻面 · 点一下大图欣赏" +
+        (st.sheetScrollMax > 0 ? " · 往下划可以合成与读故事" : "") +
+        (sheetVid ? " · 长按3秒看角色动起来" : "");
+    }
+    return collectionHintText(Boolean(o.colScrollable));
+  }
+  var stage = typeof o.stage === "string"
+    ? o.stage
+    : (st.draw && st.anim && st.anim.kind === "reveal"
+      ? "reveal"
+      : (st.inPackFlow && st.offer && st.offer.length
+        ? ((st.anim && st.anim.kind) || "pack")
+        : (st.draw ? "" : ((st.anim && st.anim.kind) || "pack"))));
+  var rem = st.quota ? st.quota.remaining : 0;
+  var holTag = typeof layout.holidayBonusLabel === "function"
+    ? layout.holidayBonusLabel(st.date || (st.draw && st.draw.date), st.quota)
+    : "";
+  var remSuffix = rem > 0
+    ? ("（还可翻 " + rem + " 次" + (holTag ? " · " + holTag : "") + "）")
+    : (holTag ? ("（" + holTag + "）") : "");
+  var hints = {
+    pack: "点一下拿起来，看看今天轮到谁" + remSuffix,
+    opening: "卡包就位，准备撕开",
+    tear: "划一下，把包撕开",
+    tearFinish: "开了，卡牌正在出来",
+    ring: "左右拨一拨，看中哪张点哪张" + remSuffix,
+    top: "就这张了",
+    reveal: rem > 0 ? "点继续抽再翻一张，或看今日" : "点一下，开始今天",
+  };
+  if (stage && Object.prototype.hasOwnProperty.call(hints, stage)) {
+    return hints[stage];
+  }
+  var multiToday = Boolean(o.multiToday);
+  var todayVid = Boolean(o.todayVideo);
+  return (multiToday ? "左右滑切卡 · " : "") + "按住划划看反光 · 点一下翻面" + (todayVid ? " · 长按3秒看角色动起来" : "");
 }
 
 /* ==================== 图鉴 ==================== */
@@ -2337,8 +2399,16 @@ function paintSheetBackdrop(vp, state, metrics) {
     theme.sheetFill || "#ffffff",
     0
   );
-  // #66 详情弹层顶部一致金青仪式细边与双菱角标
+  // #66/#74 详情弹层一致金青仪式顶边 + 锐利金青矢量 motif（与全站各屏统一明显，零 shadowBlur）
   gradientFill({ x: 0, y: sheet.y, w: W, h: 1.8 }, [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b", theme.ritualGold || "#c59436"], 0, 0);
+  if (effects && typeof effects.paintMotif === "function") {
+    effects.paintMotif(c, W, Math.max(0, vp.height - sheet.y), {
+      offsetY: sheet.y,
+      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
+      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
+      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
+    });
+  }
   paintGoldDiamond(c, PAD - 4, sheet.y + 10, 2.4, theme.goldMotifAccent || "#b58426");
   paintGoldDiamond(c, W - PAD + 4, sheet.y + 10, 2.4, theme.goldMotifAccent || "#b58426");
   c.restore();
@@ -2819,10 +2889,17 @@ function paintCardViewer(vp, sel, metrics, state) {
   };
 
   var c = draw.getCtx();
-  // 全屏明亮背景，沿用旧日历详情的纯净大图欣赏观感（零 shadowBlur）
+  // 全屏明亮背景 + #74 一致金青 motif（零 shadowBlur）
   c.save();
   c.fillStyle = theme.sheetFill;
   c.fillRect(0, 0, W, vp.height);
+  if (effects && typeof effects.paintMotif === "function") {
+    effects.paintMotif(c, W, vp.height, {
+      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
+      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
+      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
+    });
+  }
   c.restore();
 
   // 顶部标题与第 N / M 张（仅此一处、单行自适应字号，避免挤压关闭键或底部重复计数）
@@ -3023,6 +3100,7 @@ function renderSharePreview(vp, state) {
         hasMotto: Boolean(m),
         sectionLabel: m ? "专属金句" : "今日任务",
         bodyText: m || roleLines.taskOf(prev.role.id) || roleLines.lineOf(prev.role.id) || "",
+        taskText: roleLines.taskOf(prev.role.id) || "",
         mottoEn: "",
         mottoZh: m,
       };
@@ -3037,44 +3115,79 @@ function renderSharePreview(vp, state) {
   var sheetH = Math.min(592, vp.height - 56);
   var sheetY = vp.height - sheetH;
   fill({ x: 0, y: sheetY, w: W, h: sheetH + 24, r: 22 }, theme.sheetFill, 22);
+  // #74 分享预览 sheet 同步绘制全站一致的金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
+  if (effects && typeof effects.paintMotif === "function") {
+    c.save();
+    draw.roundRect(0, sheetY, W, sheetH + 24, 22);
+    if (typeof c.clip === "function") c.clip();
+    effects.paintMotif(c, W, sheetH, {
+      offsetY: sheetY,
+      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
+      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
+      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
+    });
+    c.restore();
+  }
   stroke({ x: 0.5, y: sheetY + 0.5, w: W - 1, h: sheetH + 24 }, theme.ritualGoldBorder || "rgba(197,148,54,0.48)", 22, 1.2);
   draw.text("分享今日卡", W / 2, sheetY + 28, { size: 16.5, weight: "600", serif: true, color: theme.text, align: "center" });
   draw.text(content.dateDisplay, W / 2, sheetY + 49, { size: 13.5, weight: "700", color: theme.ritualGoldInk || "#4a2d02", align: "center" });
 
   var btnH = 44, btnY = vp.height - 62, gap = 10;
-  var cardY = sheetY + 60;
-  var cardH = Math.min(274, Math.max(184, sheetH - 304));
+  var cardY = sheetY + 58;
+  var hasMottoAndTask = Boolean(content.hasMotto && content.taskText);
+  var cardH = hasMottoAndTask
+    ? Math.min(234, Math.max(158, sheetH - 348))
+    : Math.min(264, Math.max(176, sheetH - 314));
   var cardW = Math.round(cardH * 2 / 3);
   var cardX = (W - cardW) / 2;
   cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: theme.ritualGold, borderWidth: 1.8 });
 
-  var nameY = cardY + cardH + 26;
+  var nameY = cardY + cardH + 24;
   draw.text(content.roleName, W / 2, nameY, { size: 20, weight: "600", serif: true, color: "#10191c", align: "center" });
 
   var textMaxW = W - PAD * 2 - 20;
-  var textZoneTop = nameY + 12;
+  var textZoneTop = nameY + 10;
   var footerY = btnY - 14;
-  var textZoneBot = footerY - 18;
+  var textZoneBot = footerY - 16;
 
   if (content.hasMotto) {
     var zhText = content.mottoZh || content.bodyText;
     var enText = content.mottoEn || "";
-    var zhSize = 20;
+    var zhSize = hasMottoAndTask ? 19 : 20;
     var zhLines = wrapPreview(zhText, textMaxW, zhSize, "600", true).slice(0, 2);
-    var zhLineH = 27;
+    var zhLineH = hasMottoAndTask ? 24 : 27;
     var enSize = 12;
     var enLines = enText ? wrapPreview(enText, textMaxW, enSize, "500", true).slice(0, 2) : [];
-    var enLineH = 17;
-    var enGap = enLines.length ? 8 : 0;
-    var blockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH;
+    var enLineH = 16;
+    var enGap = enLines.length ? 6 : 0;
+    var peTaskStr = String(content.taskText || "").trim();
+    var peTaskSize = 13;
+    var peTaskLines = peTaskStr ? wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false).slice(0, 2) : [];
+    var peTaskLineH = 18;
+    var peTaskBlockH = peTaskLines.length ? (8 + 20 + 6 + peTaskLines.length * peTaskLineH) : 0;
+
+    var blockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + peTaskBlockH;
     var startY = textZoneTop + Math.max(2, Math.round((textZoneBot - textZoneTop - blockH) / 2)) + zhSize;
     for (var zi = 0; zi < zhLines.length; zi++) {
       draw.text(zhLines[zi], W / 2, startY + zi * zhLineH, { size: zhSize, weight: "600", serif: true, color: "#10191c", align: "center" });
     }
+    var afterPreviewMottoY = startY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enY = startY + (zhLines.length - 1) * zhLineH + enGap + 15;
+      var enY = afterPreviewMottoY + enGap + 14;
       for (var ei = 0; ei < enLines.length; ei++) {
         draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "500", serif: true, color: "#4a3f2c", align: "center" });
+      }
+      afterPreviewMottoY = enY + (enLines.length - 1) * enLineH;
+    }
+    if (peTaskLines.length) {
+      var tpW = 64, tpH = 20;
+      var tpX = (W - tpW) / 2, tpY = afterPreviewMottoY + 8;
+      fill({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.14)", tpH / 2);
+      stroke({ x: tpX, y: tpY, w: tpW, h: tpH }, "rgba(14,124,123,0.34)", tpH / 2, 1);
+      draw.text("今日任务", W / 2, tpY + 13.5, { size: 10.5, weight: "700", color: "#095e5d", align: "center" });
+      var peTaskY = tpY + tpH + 16;
+      for (var pti = 0; pti < peTaskLines.length; pti++) {
+        draw.text(peTaskLines[pti], W / 2, peTaskY + pti * peTaskLineH, { size: peTaskSize, weight: "600", color: "#18282c", align: "center" });
       }
     }
   } else {
@@ -3099,8 +3212,8 @@ function renderSharePreview(vp, state) {
       draw.text(taskLines[ti], W / 2, taskStartY + ti * taskLineH, { size: taskSize, weight: "600", color: "#10191c", align: "center" });
     }
   }
-  // #68 预览底部清晰落款 + 日期（加深加大）
-  var previewFooter = "✦  " + (content.brandFooter || "每日角色 · 希腊神话") + " · " + content.dateDisplay + "  ✦";
+  // #68/#72 预览底部清晰落款（日期仅顶部保留一处，不再重复）
+  var previewFooter = "✦  " + (content.brandFooter || "每日角色 · 希腊神话") + "  ✦";
   draw.text(previewFooter, W / 2, footerY, {
     size: 12.5,
     weight: "600",
@@ -3389,6 +3502,7 @@ module.exports = {
   renderCollection: renderCollection,
   resolvePreferredRoleId: resolvePreferredRoleId,
   collectionHintText: collectionHintText,
+  stageHintText: stageHintText,
   renderSheet: renderSheet,
   renderFusionCelebration: renderFusionCelebration,
   renderConfirmModal: renderConfirmModal,

@@ -1,5 +1,5 @@
 /**
- * 节假日赠送 +1 配置表（按逻辑日 YYYY-MM-DD 判断，沿用 06:00 滚动）。
+ * 节假日赠送 +1 配置表（按 Asia/Shanghai 自然日 YYYY-MM-DD 判断，00:00 重置）。
  * 可直接增删单日字符串或 { start, end } 闭区间。
  * 注意：与 Web 预览端 web/preview-api.js 中的 HOLIDAY_RULES 保持一致。
  */

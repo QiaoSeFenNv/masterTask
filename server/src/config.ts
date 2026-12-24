@@ -39,8 +39,8 @@ export const config = {
   jwtExpiresDays: num("JWT_EXPIRES_DAYS", 30),
   dbPath: process.env.DB_PATH ?? "./data/roles.db",
   appTz: process.env.APP_TZ ?? "Asia/Shanghai",
-  /** 0–6 点算前一天的切割时点 */
-  dayRolloverHour: num("DAY_ROLLOVER_HOUR", 6),
+  /** 每日自然日切割时点（Asia/Shanghai 默认 0 点重置） */
+  dayRolloverHour: num("DAY_ROLLOVER_HOUR", 0),
   /**
    * 测试开关：是否放出「重新抽卡」。
    * 这是临时功能 —— 一天一次的仪式和连续天数统计都建立在「当天不可改」上，

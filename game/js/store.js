@@ -307,10 +307,10 @@ var collectionDirty = false;
 var lastLoadedLogicalDate = "";
 var daySyncPromise = null;
 
-/** Asia/Shanghai 06:00 滚动逻辑日（与服务端及 web/preview-api.js 严格一致，不改滚动时刻） */
+/** Asia/Shanghai 自然日 00:00 重置（UTC+8，与服务端及 web/preview-api.js 严格一致） */
 function logicalDate(nowMs) {
   var ts = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now();
-  return new Date(ts + 2 * 3600000).toISOString().slice(0, 10);
+  return new Date(ts + 8 * 3600000).toISOString().slice(0, 10);
 }
 
 function subscribe(fn) {
@@ -443,9 +443,9 @@ function loadToday(opts) {
 }
 
 /**
- * 跨逻辑日（06:00 Asia/Shanghai）自动刷新：
- * - 页面保持打开跨日：对比上次加载时的逻辑日，若已跨日则自动重新拉取今日并重置配额与状态；
- * - 切回前台（forceFetch: true）：静默请求 /api/draw/today，仅当服务端/预览端日期变化时才重置到新逻辑日，同日不打断当前画面。
+ * 跨自然日（00:00 Asia/Shanghai）自动刷新：
+ * - 页面保持打开跨日：对比上次加载时的自然日，若已跨日则自动重新拉取今日并重置配额与状态；
+ * - 切回前台（forceFetch: true）：静默请求 /api/draw/today，仅当服务端/预览端日期变化时才重置到新自然日，同日不打断当前画面。
  */
 function refreshIfDayRolled(opts) {
   var o = opts || {};

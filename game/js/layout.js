@@ -43,6 +43,14 @@ function monthDay(dateStr) {
   return (p[1] || "") + " / " + (p[2] || "");
 }
 
+/** #70 节假日 +1 展示标签：12-25 显示「圣诞 +1」，其余节假日显示「节日 +1」，非节日返回空串 */
+function holidayBonusLabel(dateStr, quota) {
+  if (!quota || !(Number(quota.holiday) > 0)) return "";
+  var d = String(dateStr || "").trim();
+  if (/^\d{4}-12-25$/.test(d)) return "圣诞 +1";
+  return "节日 +1";
+}
+
 /* ---------------- 视图归一 ---------------- */
 
 function normalizeDraw(draw) {
@@ -222,6 +230,7 @@ module.exports = {
   innerW: innerW,
   weekdayZh: weekdayZh,
   monthDay: monthDay,
+  holidayBonusLabel: holidayBonusLabel,
   normalizeDraw: normalizeDraw,
   idlePackRect: idlePackRect,
   idleButtonRect: idleButtonRect,

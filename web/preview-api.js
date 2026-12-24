@@ -5,7 +5,7 @@ const AD_MAX = 2;
 const BASE_AD_CAP = 3;
 
 /**
- * 节假日赠送 +1 配置表（按逻辑日 YYYY-MM-DD 判断，06:00 滚动）。
+ * 节假日赠送 +1 配置表（按 Asia/Shanghai 自然日 YYYY-MM-DD 判断，00:00 重置）。
  * 注意：与服务端 server/src/lib/holidays.ts 中的 HOLIDAY_RULES 保持一致。
  */
 export const HOLIDAY_RULES = [
@@ -120,10 +120,10 @@ function shuffled(items, rand) {
   }
   return result;
 }
-// Asia/Shanghai, with the same 06:00 daily rollover as the game server.
+// Asia/Shanghai natural day (UTC+8, resets at 00:00), matching the game server and store.js.
 export const defaultToday = (nowMs = Date.now()) => {
   const ts = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
-  return new Date(ts + 2 * 3600000).toISOString().slice(0, 10);
+  return new Date(ts + 8 * 3600000).toISOString().slice(0, 10);
 };
 function previous(date) {
   return new Date(Date.parse(date + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);

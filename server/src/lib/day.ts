@@ -1,8 +1,8 @@
 import { config } from "../config.ts";
 
 /**
- * 逻辑日期：0 点切割，但 DAY_ROLLOVER_HOUR（默认 6）点之前算前一天。
- * 例：凌晨 3 点 → 仍算昨天的卡；早上 6:01 → 新的一天。
+ * 自然日期（Asia/Shanghai 00:00 重置；DAY_ROLLOVER_HOUR 默认 0）。
+ * 例：23:59 → 当天；00:01 → 新的一天。
  */
 export function logicalDate(now: Date = new Date()): string {
   const shifted = new Date(now.getTime() - config.dayRolloverHour * 3600_000);

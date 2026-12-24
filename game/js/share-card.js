@@ -15,6 +15,12 @@ var env = require("./env.js");
 var config = require("./config.js");
 var roleLines = require("./role-lines.js");
 var theme = require("./theme.js");
+var effects;
+try {
+  effects = require("./effects.js");
+} catch (_) {
+  effects = null;
+}
 
 var CARD_W = 750;
 var CARD_H = 1180;
@@ -80,6 +86,7 @@ function shareContentOf(role, dateStr) {
     hasMotto: hasMotto,
     sectionLabel: hasMotto ? "专属金句" : "今日任务",
     bodyText: bodyText,
+    taskText: task,
     mottoEn: mottoParts.subEn,
     mottoZh: mottoParts.mainZh,
     brandFooter: BRAND_FOOTER,
@@ -336,10 +343,6 @@ function paintFallbackArtwork(c, box, content) {
   c.textBaseline = "middle";
   c.font = '600 42px "PingFang SC", "STSong", serif';
   c.fillText(content.roleName, cx, cy);
-
-  c.fillStyle = "#fbeab8";
-  c.font = '600 24px "PingFang SC", sans-serif';
-  c.fillText(content.dateDisplay, cx, cy + 56);
   c.restore();
 }
 
@@ -385,7 +388,7 @@ function renderSharePoster(canvas, content, portraitImg) {
     c.fillRect(0, 0, CARD_W, CARD_H);
   }
 
-  // 2. 外层仪式金青双细框 + 四角一致金青 motif 折角与菱星（#66）
+  // 2. 外层仪式金青双细框 + 与全站一致的金青矢量 motif（同心弧 + 双角框 + 菱星，#66/#74）
   var pad = 34;
   roundRectPath(c, pad, pad, CARD_W - pad * 2, CARD_H - pad * 2, 28);
   c.strokeStyle = "rgba(181,132,38,0.58)";
@@ -395,12 +398,24 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.strokeStyle = "rgba(14,124,123,0.28)";
   c.lineWidth = 1.4;
   c.stroke();
+  if (effects && typeof effects.paintMotif === "function") {
+    c.save();
+    if (typeof c.scale === "function") c.scale(2, 2);
+    effects.paintMotif(c, (CARD_W - pad * 2) / 2, (CARD_H - pad * 2) / 2, {
+      offsetX: pad / 2,
+      offsetY: pad / 2,
+      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
+      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
+      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
+    });
+    c.restore();
+  }
   paintDiamond(c, pad + 22, pad + 22, 6.5, "#b58426");
   paintDiamond(c, CARD_W - pad - 22, pad + 22, 6.5, "#b58426");
   paintDiamond(c, pad + 22, CARD_H - pad - 22, 6.5, "#b58426");
   paintDiamond(c, CARD_W - pad - 22, CARD_H - pad - 22, 6.5, "#b58426");
 
-  // 3. 顶部日期与「今日角色」标记（#68 加大加深可读）
+  // 3. 顶部日期与「今日角色」标记（#68 加大加深可读；#72 全卡仅顶部保留唯一一处日期）
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   c.fillStyle = "#095e5d";
@@ -417,9 +432,9 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.fillRect(pad + 34, pad + 76, CARD_W - (pad + 34) * 2, 1.8);
 
   // 4. 中央 2:3 角色卡图（跨域图片失败或未加载则自动绘制金青无图版）
-  var artW = 380;
-  var artH = 570;
-  var artBox = { x: (CARD_W - artW) / 2, y: pad + 96, w: artW, h: artH, r: 24 };
+  var artW = 360;
+  var artH = 540;
+  var artBox = { x: (CARD_W - artW) / 2, y: pad + 92, w: artW, h: artH, r: 24 };
 
   if (portraitImg && portraitImg.width > 0 && portraitImg.height > 0) {
     try {
@@ -451,22 +466,22 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.stroke();
 
   // 5. 角色名（金色/深墨大字时刻）+ 金色菱形分隔
-  var nameY = artBox.y + artBox.h + 62;
+  var nameY = artBox.y + artBox.h + 56;
   c.textAlign = "center";
   c.fillStyle = "#182226";
   c.font = '600 42px "PingFang SC", "STSong", serif';
   c.fillText(content.roleName, CARD_W / 2, nameY);
 
-  var divY = nameY + 26;
+  var divY = nameY + 24;
   c.fillStyle = "rgba(197,148,54,0.42)";
   c.fillRect(CARD_W / 2 - 86, divY, 64, 1.5);
   c.fillRect(CARD_W / 2 + 22, divY, 64, 1.5);
   paintDiamond(c, CARD_W / 2, divY + 0.75, 6, "#c59436");
 
-  // 6. 金句（仅普绪克：中文大字为主，英文原文弱化排版不改文字）或今日任务（其他角色大字均衡断行，绝不编造金句）
-  // #68 分享卡底部文字（日期/任务/落款）加大加深，高对比可读
+  // 6. 金句（仅普绪克定稿原文不改 + 同步展示今日任务）或其他角色今日任务（绝不编造金句）
+  // #68/#72 底部文字加大加深可读，今日任务完整可见不被挤掉
   var textMaxW = CARD_W - pad * 2 - 76;
-  var zoneTop = divY + 22;
+  var zoneTop = divY + 18;
   var footerRuleY = CARD_H - pad - 76;
   var zoneBot = footerRuleY - 14;
   if (content.hasMotto) {
@@ -482,15 +497,21 @@ function renderSharePoster(canvas, content, portraitImg) {
       zhFont = '700 ' + zhSize + 'px "PingFang SC", "STSong", serif';
       zhLines = wrapPosterText(c, zhText, textMaxW, zhFont);
     }
-    zhLines = zhLines.slice(0, 3);
-    var zhLineH = zhSize >= 40 ? 56 : 50;
+    zhLines = zhLines.slice(0, 2);
+    var zhLineH = zhSize >= 40 ? 52 : 46;
 
     var enFont = 'italic 500 24px "Georgia", "Times New Roman", "PingFang SC", serif';
     var enLines = enText ? wrapPosterText(c, enText, textMaxW, enFont).slice(0, 2) : [];
-    var enLineH = 34;
-    var enGap = enLines.length ? 16 : 0;
+    var enLineH = 32;
+    var enGap = enLines.length ? 12 : 0;
 
-    var mottoBlockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH;
+    var peTaskStr = String(content.taskText || "").trim();
+    var peTaskFont = '600 24px "PingFang SC", sans-serif';
+    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW, peTaskFont).slice(0, 2) : [];
+    var peTaskLineH = 34;
+    var peTaskBlockH = peTaskLines.length ? (20 + 34 + 10 + peTaskLines.length * peTaskLineH) : 0;
+
+    var mottoBlockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + peTaskBlockH;
     var mottoTop = zoneTop + Math.max(0, Math.round((zoneBot - zoneTop - mottoBlockH) / 2));
     var zhBaseY = mottoTop + zhSize;
 
@@ -500,12 +521,36 @@ function renderSharePoster(canvas, content, portraitImg) {
       c.fillText(zhLines[zi], CARD_W / 2, zhBaseY + zi * zhLineH);
     }
 
+    var afterMottoY = zhBaseY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enBaseY = zhBaseY + (zhLines.length - 1) * zhLineH + enGap + 24;
+      var enBaseY = afterMottoY + enGap + 24;
       c.font = enFont;
       c.fillStyle = "#4a3f2c";
       for (var ei = 0; ei < enLines.length; ei++) {
         c.fillText(enLines[ei], CARD_W / 2, enBaseY + ei * enLineH);
+      }
+      afterMottoY = enBaseY + (enLines.length - 1) * enLineH;
+    }
+
+    if (peTaskLines.length) {
+      var tpW = 136, tpH = 34;
+      var tpX = (CARD_W - tpW) / 2;
+      var tpY = afterMottoY + 18;
+      roundRectPath(c, tpX, tpY, tpW, tpH, tpH / 2);
+      c.fillStyle = "rgba(14,124,123,0.14)";
+      c.fill();
+      c.strokeStyle = "rgba(14,124,123,0.36)";
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.fillStyle = "#095e5d";
+      c.font = '700 20px "PingFang SC", sans-serif';
+      c.fillText("今日任务", CARD_W / 2, tpY + 24);
+
+      var peTaskStartY = tpY + tpH + 30;
+      c.font = peTaskFont;
+      c.fillStyle = "#18282c";
+      for (var pti = 0; pti < peTaskLines.length; pti++) {
+        c.fillText(peTaskLines[pti], CARD_W / 2, peTaskStartY + pti * peTaskLineH);
       }
     }
   } else {
@@ -547,12 +592,12 @@ function renderSharePoster(canvas, content, portraitImg) {
     }
   }
 
-  // 7. #68 底部清晰分割线 + 加大加深落款与日期
+  // 7. #68/#72 底部清晰分割线 + 加大加深品牌落款（日期仅顶部出现一处，不再重复）
   c.fillStyle = "rgba(181,132,38,0.36)";
   c.fillRect(pad + 56, footerRuleY, CARD_W - (pad + 56) * 2, 1.5);
   c.fillStyle = "#1f3035";
   c.font = '600 24px "PingFang SC", sans-serif';
-  c.fillText("✦  " + content.brandFooter + " · " + content.dateDisplay + "  ✦", CARD_W / 2, CARD_H - pad - 34);
+  c.fillText("✦  " + content.brandFooter + "  ✦", CARD_W / 2, CARD_H - pad - 34);
 
   c.restore();
   return { usedImage: usedImage };

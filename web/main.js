@@ -36,10 +36,8 @@ const game = app.start();
 globalThis.rolesPreview = {game, requireGame};
 function updateHint() {
   const state = game.store.state;
+  const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');
   const rem = state.quota ? state.quota.remaining : 0;
-  const hints = {pack: '点一下拿起来，看看今天轮到谁' + (rem > 0 ? '（还可翻 ' + rem + ' 次）' : ''), opening: '卡包就位，准备撕开',
-    tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张' + (rem > 0 ? '（还可翻 ' + rem + ' 次）' : ''),
-    top: '就这张了', reveal: rem > 0 ? '点一下，继续翻下一张' : '点一下，开始今天'};
   const canVideo = role => { try { return requireGame('js/role-video.js').canPlay(role); } catch (_) { return false; } };
   const sheetVideo = state.selected && canVideo(state.selected);
   const todayVideo = state.draw && canVideo(state.draw.role);
@@ -57,33 +55,56 @@ function updateHint() {
     state.scrollMax > 0 ||
     (colCards.length > 0 && typeof layoutMod.isCollectionScrollable === 'function' && layoutMod.isCollectionScrollable(colCards.length, env.viewport()))
   );
-  const collectionListHint = typeof renderView.collectionHintText === 'function'
-    ? renderView.collectionHintText(colScrollable)
-    : (colScrollable ? '向上滑看图鉴，点开角色查看卡背与故事' : '点开角色查看卡背、故事与合成');
-  const sheetHint = viewerOpen
-    ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
-    : (state.selected && state.selected.id
-      ? (state.selected.owned === false
-        ? (state.sheetScrollMax > 0 ? '未拥有 · 向下滑查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
-        : '自由拖动倾斜翻面 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 往下划可以合成与读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
-      : collectionListHint);
-  const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
-  status.textContent = state.confirmModal
-    ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
-    : (state.fusionCelebration
-      ? '合成成功！点确认收下返回图鉴详情'
-      : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
-      (state.tab === 'collection'
-        ? sheetHint
-        : hints[state.anim.kind] || todayHint)));
+  if (typeof renderView.stageHintText === 'function') {
+    status.textContent = renderView.stageHintText(state, {
+      stage,
+      viewerOpen,
+      viewerCount,
+      colScrollable,
+      sheetVideo,
+      todayVideo,
+      multiToday,
+    });
+  } else {
+    const holTag = typeof layoutMod.holidayBonusLabel === 'function'
+      ? layoutMod.holidayBonusLabel(state.date || (state.draw && state.draw.date), state.quota)
+      : '';
+    const remSuffix = rem > 0 ? ('（还可翻 ' + rem + ' 次' + (holTag ? ' · ' + holTag : '') + '）') : (holTag ? ('（' + holTag + '）') : '');
+    const hints = {pack: '点一下拿起来，看看今天轮到谁' + remSuffix, opening: '卡包就位，准备撕开',
+      tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张' + remSuffix,
+      top: '就这张了', reveal: rem > 0 ? '点继续抽再翻一张，或看今日' : '点一下，开始今天'};
+    const collectionListHint = typeof renderView.collectionHintText === 'function'
+      ? renderView.collectionHintText(colScrollable)
+      : (colScrollable ? '向上滑看图鉴，点开角色查看卡背与故事' : '点开角色查看卡背、故事与合成');
+    const sheetHint = viewerOpen
+      ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
+      : (state.selected && state.selected.id
+        ? (state.selected.owned === false
+          ? (state.sheetScrollMax > 0 ? '未拥有 · 向下滑查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
+          : '自由拖动倾斜翻面 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 往下划可以合成与读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
+        : collectionListHint);
+    const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
+    status.textContent = state.confirmModal
+      ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
+      : (state.sharePreview
+        ? '分享预览：保存或分享今日卡图'
+        : (state.fusionCelebration
+          ? '合成成功！点收下新卡返回图鉴详情'
+          : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
+          (state.tab === 'collection'
+            ? sheetHint
+            : (stage ? hints[stage] : '') || todayHint))));
+  }
   const endSentence = text => {
     const s = String(text || '').trim().replace(/。+$/, '。');
     if (!s) return '';
     return /[。！？!?…]$/.test(s) ? s : s + '。';
   };
-  canvas.setAttribute('aria-label', state.draw && state.tab === 'today'
+  canvas.setAttribute('aria-label', state.draw && state.tab === 'today' && !stage
     ? '今日角色卡牌：' + endSentence(state.draw.role.name) + endSentence(state.draw.role.intro) + '移动鼠标或按住晃动看全息反光，点击或按空格翻面' + (todayVideo ? '，长按3秒播放角色小传视频。' : '。')
-    : '每日角色互动卡包，按屏幕提示选择和拖动');
+    : (state.draw && state.tab === 'today' && stage === 'reveal'
+      ? '今日角色揭晓：' + endSentence(state.draw.role.name) + (rem > 0 ? '点继续抽或看今日。' : '点开始今天进入今日页。')
+      : '每日角色互动卡包，按屏幕提示选择和拖动'));
 }
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {

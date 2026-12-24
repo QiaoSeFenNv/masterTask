@@ -145,6 +145,35 @@ function fillRound(x, y, w, h, r, color) {
   c.fill();
 }
 
+/** #70 节假日 +1 暖金徽标（仅节日显示，零 shadowBlur） */
+function paintHolidayPill(cx, y, label, alpha) {
+  if (!label) return;
+  var c = draw.getCtx();
+  var text = "✦ " + label;
+  var h = 21;
+  var tw = typeof draw.measure === "function" ? draw.measure(text, 11.5, "700", false) : (text.length * 11.5);
+  var w = Math.max(76, Math.ceil(tw + 20));
+  var x = Math.round(cx - w / 2);
+  var r = h / 2;
+  c.save();
+  if (alpha != null) c.globalAlpha *= alpha;
+  if (typeof draw.roundRect === "function") {
+    draw.roundRect(x, y, w, h, r);
+    c.fillStyle = "rgba(255,244,210,0.96)";
+    if (typeof c.fill === "function") c.fill();
+  }
+  if (typeof draw.strokeRoundRect === "function") {
+    draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5), theme.ritualGold || "#c59436", 1.1);
+  }
+  draw.text(text, cx, y + h / 2 + 4, {
+    size: 11.5,
+    weight: "700",
+    color: theme.ritualGoldInk || "#4a2d02",
+    align: "center",
+  });
+  c.restore();
+}
+
 /** 取出翻开的那张角色（优先按精确槽位索引，兼容只传 roleId 的旧调用） */
 function pickedRolesOf(state) {
   var out = [];
@@ -367,9 +396,14 @@ function renderSeriesPick(vp, state, options) {
     c.restore();
   }
   var q = state && state.quota;
+  var holDate = (state && (state.date || (state.draw && state.draw.date))) || "";
+  var holTag = typeof layout.holidayBonusLabel === "function" ? layout.holidayBonusLabel(holDate, q) : (q && q.holiday ? "节日 +1" : "");
+  if (holTag) {
+    paintHolidayPill(W / 2, Math.max(vp.safeTop + 46, top - 28), holTag, opacity);
+  }
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
-      ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (q.holiday ? "（节日 +1）" : ""))
+      ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (holTag ? "（" + holTag + "）" : ""))
       : "今日免费次数已用完")
     : "点一下拆包，看看今天轮到谁";
   pack.SERIES.forEach(function(s,i) {
@@ -2739,11 +2773,16 @@ function renderRing(vp, state, anim) {
   var q = state && state.quota;
   var flippedSlots = (state && state.flippedSlots) || null;
   var drawnCount = state && Array.isArray(state.drawsToday) ? state.drawsToday.length : (state && state.draw ? 1 : 0);
+  var ringHolDate = (state && (state.date || (state.draw && state.draw.date))) || "";
+  var ringHolTag = typeof layout.holidayBonusLabel === "function" ? layout.holidayBonusLabel(ringHolDate, q) : (q && q.holiday ? "节日 +1" : "");
+  if (ringHolTag) {
+    paintHolidayPill(W / 2, Math.max(vp.safeTop + 46, top - 28), ringHolTag, 1);
+  }
 
   var ringHint = "左右拨动，点一张翻开";
   if (q && typeof q.remaining === "number") {
     if (q.remaining > 0) {
-      ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (q.holiday ? "（节日+1）" : "");
+      ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (ringHolTag ? "（" + ringHolTag + "）" : "");
     } else {
       ringHint = "免费次数已用完 · 看视频可再翻";
     }
@@ -3259,17 +3298,17 @@ function renderReveal(vp, state, anim) {
     zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
     zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
   } else {
-    // #64 独立高优先级「点一下，开始今天」按钮与命中区（排在底部远离卡面，点开始只进今日不误翻卡背）
+    // #64/#71 独立高优先级「点一下，开始今天」按钮：命中区与绘制 rect 100% 严格一致，排在底部远离卡面，点开始只进今日不误翻卡背
     var startBtnH = 38;
     var startBtnW = 196;
     var startBtnX = Math.round((W - startBtnW) / 2);
     var startBtnY = Math.min(top + available - startBtnH - 8, Math.max(quoteBottom + 14, top + available - startBtnH - 12));
-    var startAlpha = animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
+    var startAlpha = animation.tween(0, 1, anim.at + 60, 140);
     var startPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
     zones.push({
       id: "reveal-continue",
-      rect: { x: startBtnX - 8, y: startBtnY - 4, w: startBtnW + 16, h: startBtnH + 8 },
+      rect: { x: startBtnX, y: startBtnY, w: startBtnW, h: startBtnH },
       radius: startBtnH / 2,
     });
   }

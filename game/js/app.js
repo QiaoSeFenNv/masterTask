@@ -42,8 +42,13 @@ var longPressTimer = null;
 var longPressBurstTimer = null;
 var longPressSeq = 0;
 var lastPackTapAt = 0; // 上一次点卡包的时间（毫秒），用来认双击
-var lastAutoRevealEndAt = 0; // #64 揭晓自动结束时刻，防止刚抬手/慢半拍点「点一下，开始今天」误触今日卡翻背
+var lastAutoRevealEndAt = 0; // #64/#71 揭晓自动结束时刻，防止刚抬手/慢半拍点「点一下，开始今天」误触今日卡翻背或底层按钮
+var lastRevealContinueRect = null;
 var AUTO_REVEAL_TAP_GUARD_MS = 320;
+function resetTodayCardFront() {
+  if (typeof todayCard.faceFront === "function") todayCard.faceFront();
+  else todayCard.cancel();
+}
 var rolloverTimer = null;
 var ROLLOVER_CHECK_MS = 30000;
 var TAB_TITLES = { today: "今日角色", collection: "角色图鉴" };
@@ -253,7 +258,7 @@ function paint() {
   } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
     lastAutoRevealEndAt = time;
     store.finishReveal();
-    todayCard.cancel();
+    resetTodayCardFront();
   }
   // 旧状态若出现已移除的 calendar tab，安全回落 today 不崩溃
   if (st.tab !== "today" && st.tab !== "collection") {
@@ -340,7 +345,17 @@ function paint() {
     var packRes = packview.render(v, st);
     if (enteringPack) draw.restore();
     zones = (enteringPack ? entryZones(packRes.zones || []) : packRes.zones || []).concat(tabZones);
-    if (packStage === "reveal") st.scrollMax = 0;
+    if (packStage === "reveal") {
+      st.scrollMax = 0;
+      var revCont = null;
+      for (var rzi = 0; rzi < (packRes.zones || []).length; rzi++) {
+        if (packRes.zones[rzi] && packRes.zones[rzi].id === "reveal-continue") {
+          revCont = packRes.zones[rzi].rect;
+          break;
+        }
+      }
+      lastRevealContinueRect = revCont;
+    }
   }
   // #44 合成结果全屏庆祝屏（绘于详情弹层之上、确认弹窗之下，关闭后回图鉴/详情）
   if (st.fusionCelebration && typeof view.renderFusionCelebration === "function") {
@@ -781,15 +796,22 @@ function onTouchStart(e) {
   } else {
     setPressedZone("");
   }
-  // #64 若揭晓刚自动结束的极短窗口内落点在今日卡上（玩家正欲点「点一下，开始今天」），绝不误触发翻卡背
+  // #64/#71 若揭晓刚自动结束的极短窗口内落点在今日卡或原「点一下，开始今天」按钮位置，绝不误触发翻卡背或底层按钮
+  var hitPrevRevealStart = Boolean(
+    lastRevealContinueRect &&
+    p.x >= lastRevealContinueRect.x && p.x <= lastRevealContinueRect.x + lastRevealContinueRect.w &&
+    p.y >= lastRevealContinueRect.y && p.y <= lastRevealContinueRect.y + lastRevealContinueRect.h
+  );
   var inAutoRevealGuard = Boolean(
-    zone && zone.id === "today-card" &&
+    !store.stage() &&
+    ((zone && zone.id === "today-card") || hitPrevRevealStart) &&
     lastAutoRevealEndAt > 0 &&
     animation.now() - lastAutoRevealEndAt >= 0 &&
     animation.now() - lastAutoRevealEndAt < AUTO_REVEAL_TAP_GUARD_MS
   );
   if (inAutoRevealGuard) {
     drag.suppressAutoRevealTap = true;
+    setPressedZone("");
     return;
   }
   var controller=cardController(store.state);
@@ -1412,8 +1434,10 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "finish-draw") {
+    lastAutoRevealEndAt = 0;
+    lastRevealContinueRect = null;
     store.finishDrawing();
-    todayCard.cancel();
+    resetTodayCardFront();
     requestFrame();
     return;
   }
@@ -1439,17 +1463,20 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "reveal-continue") {
-    if (animation.now() - st.anim.at >= Math.round(pack.REVEAL_FOCUS_MS * 0.65)) {
-      store.finishReveal();
-      todayCard.cancel();
-      requestFrame();
-    }
+    // #71 显式点击「点一下，开始今天 / 继续抽」按钮立即响应，不吞点、不翻卡背
+    lastAutoRevealEndAt = 0;
+    lastRevealContinueRect = null;
+    store.finishReveal();
+    resetTodayCardFront();
+    requestFrame();
     return;
   }
   if (z.id === "reveal") {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) {
+      lastAutoRevealEndAt = 0;
+      lastRevealContinueRect = null;
       store.finishReveal();
-      todayCard.cancel();
+      resetTodayCardFront();
       requestFrame();
     }
     return;
@@ -1621,7 +1648,7 @@ function start() {
       if (drag && drag.viewer) drag = null;
     }
     if (prevS === "reveal" && !curStage) {
-      todayCard.cancel();
+      resetTodayCardFront();
       if (st.tab === "today" && st.draw && st.draw.role) {
         var unlockHint = roleVideo.consumeFirstUnlockHint(st.draw.role);
         if (unlockHint) store.toast(unlockHint);
