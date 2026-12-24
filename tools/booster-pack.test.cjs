@@ -206,7 +206,8 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   assert.ok(ops.some(op=>op[0]==='arc'));
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(texts.includes('每日角色'));
-  assert.ok(texts.includes('今天先不当自己了'));
+  assert.ok(!texts.includes('今天先不当自己了'));
+  assert.ok(texts.includes('希腊神话角色卡包'));
   assert.ok(texts.includes('希腊神话'));
   assert.ok(texts.includes('九张盲抽 · 翻一张'));
   assert.ok(texts.includes('每日一抽'));

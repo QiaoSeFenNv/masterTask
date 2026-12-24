@@ -3,25 +3,25 @@ var draw = require("./draw.js");
 var animation = require("./animation.js");
 var MAX_PARTICLES = 24;
 var TAU = Math.PI * 2;
-var SWEEP_STOPS = [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.52)"], [1, "rgba(255,255,255,0)"]];
+var SWEEP_STOPS = [[0, "rgba(255,250,236,0)"], [0.5, "rgba(255,250,236,0.52)"], [1, "rgba(255,250,236,0)"]];
 var TEAR_TIP_STOPS = [
-  [0, "rgba(232,238,246,0.40)"],
-  [0.34, "rgba(182,208,234,0.24)"],
-  [0.68, "rgba(92,162,224,0.10)"],
-  [1, "rgba(0,122,255,0)"],
+  [0, "rgba(255,246,220,0.44)"],
+  [0.34, "rgba(218,186,112,0.24)"],
+  [0.68, "rgba(28,163,158,0.12)"],
+  [1, "rgba(14,124,123,0)"],
 ];
 var TEAR_FLASH_FLARE_STOPS = [
-  [0, "rgba(255,255,255,0.72)"],
-  [0.28, "rgba(220,230,242,0.40)"],
-  [0.58, "rgba(104,168,224,0.14)"],
-  [1, "rgba(0,122,255,0)"],
+  [0, "rgba(255,252,240,0.74)"],
+  [0.28, "rgba(240,214,148,0.42)"],
+  [0.58, "rgba(42,168,162,0.16)"],
+  [1, "rgba(14,124,123,0)"],
 ];
 var TEAR_FLASH_HALO_STOPS = [
-  [0, "rgba(242,245,250,0.44)"],
-  [0.28, "rgba(166,204,236,0.22)"],
-  [0.58, "rgba(64,142,216,0.08)"],
-  [0.82, "rgba(0,112,235,0.02)"],
-  [1, "rgba(0,102,255,0)"],
+  [0, "rgba(252,246,230,0.44)"],
+  [0.28, "rgba(186,222,218,0.24)"],
+  [0.58, "rgba(24,148,144,0.09)"],
+  [0.82, "rgba(14,124,123,0.025)"],
+  [1, "rgba(14,124,123,0)"],
 ];
 // 沿撕口归一化的非均匀不规则撕裂折线（[u, dy]，与 packet-surface / packview 撕裂锯齿同步，零每帧分配）。
 var TEAR_LINE_JAG = [
@@ -383,32 +383,32 @@ function tearLine(seam, p, direction, options) {
     var coreLeft = dir > 0 ? left + coreInset : left;
     var coreRight = dir > 0 ? right : right - coreInset;
 
-    // 1. 极克制微蓝大气外晕（退居次要辅助光，不抢银箔主体）
+    // 1. 极克制黛青大气外晕（退居次要辅助光，不抢银箔主体）
     if (!reduced) {
       c.globalAlpha = Math.min(1, baseAlpha * (0.04 + 0.025 * progress));
-      c.strokeStyle = featheredLineStyle(outerLeft, outerRight, "#0066FF", "0,102,255");
+      c.strokeStyle = featheredLineStyle(outerLeft, outerRight, "#0A5F5E", "10,95,94");
       c.lineWidth = (3.8 + 1.2 * progress) * s;
       traceTearPath(c, seam.x, seam.w, outerLeft, outerRight, y, jagAmp * 0.55);
       c.stroke();
 
-      // 2. 次外层极淡冷蓝边光
+      // 2. 次外层克制青光边线
       c.globalAlpha = Math.min(1, baseAlpha * (0.08 + 0.04 * progress));
-      c.strokeStyle = featheredLineStyle(midLeft, midRight, "#007AFF", "0,122,255");
+      c.strokeStyle = featheredLineStyle(midLeft, midRight, "#0E7C7B", "14,124,123");
       c.lineWidth = (2.2 + 0.8 * progress) * s;
       traceTearPath(c, seam.x, seam.w, midLeft, midRight, y, jagAmp * 0.78);
       c.stroke();
     }
-    // 3. 中层冷银微蓝细线
+    // 3. 中层青金微光细线
     c.globalAlpha = Math.min(1, baseAlpha * (reduced ? 0.22 : 0.16 + 0.07 * progress));
     c.strokeStyle = reduced
-      ? featheredLineStyle(subLeft, subRight, "#007AFF", "0,122,255")
-      : featheredLineStyle(subLeft, subRight, "#78B2DC", "120,178,220");
+      ? featheredLineStyle(subLeft, subRight, "#0E7C7B", "14,124,123")
+      : featheredLineStyle(subLeft, subRight, "#5BB5B0", "91,181,176");
     c.lineWidth = (1.35 + 0.45 * progress) * s;
     traceTearPath(c, seam.x, seam.w, subLeft, subRight, y, jagAmp * 0.92);
     c.stroke();
-    // 4. 银灰金属反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
-    c.globalAlpha = Math.min(1, baseAlpha * (0.11 + 0.05 * progress));
-    c.strokeStyle = featheredLineStyle(silverLeft, silverRight, "#AEB6C0", "174,182,192");
+    // 4. 暖金箔反光内丝（紧贴齿位，杜绝撕口形成发白空隙带）
+    c.globalAlpha = Math.min(1, baseAlpha * (0.12 + 0.05 * progress));
+    c.strokeStyle = featheredLineStyle(silverLeft, silverRight, "#D9B870", "217,184,112");
     c.lineWidth = (0.58 + 0.14 * progress) * s;
     traceTearPath(c, seam.x, seam.w, silverLeft, silverRight, y, jagAmp);
     c.stroke();
@@ -420,17 +420,17 @@ function tearLine(seam, p, direction, options) {
     c.stroke();
   }
 
-  // 6. 划动前沿克制冷银微光与细碎微粒（无亮白大缺口光斑，不遮盖咬合撕边）
+  // 6. 划动前沿克制金青微光与细碎微粒（无亮白大缺口光斑，不遮盖咬合撕边）
   if (showTip && !reduced) {
     var tipY = y + tearJagAt((tearX - seam.x) / seam.w) * jagAmp;
-    c.globalAlpha = baseAlpha * 0.42;
+    c.globalAlpha = baseAlpha * 0.44;
     fillRadialUnit(c, tearX, tipY, (5.5 + 2.5 * progress) * s, (4.0 + 1.8 * progress) * s, TEAR_TIP_STOPS, 1);
     var tipR = (2.2 + 1.1 * progress) * s;
-    c.globalAlpha = Math.min(1, baseAlpha * 0.28);
-    c.fillStyle = "#9AC8E8";
+    c.globalAlpha = Math.min(1, baseAlpha * 0.30);
+    c.fillStyle = "#5BC0B8";
     paintStar4(c, tearX, tipY, tipR * 1.25, tipR * 0.85, Math.max(0.5, tipR * 0.22));
-    c.globalAlpha = Math.min(1, baseAlpha * 0.36);
-    c.fillStyle = "#DCE6F0";
+    c.globalAlpha = Math.min(1, baseAlpha * 0.40);
+    c.fillStyle = "#F5DF9C";
     paintStar4(c, tearX, tipY, tipR * 0.82, tipR * 0.60, Math.max(0.4, tipR * 0.18));
     for (var ti = 0; ti < TEAR_TIP_SPARKS.length; ti++) {
       var tsp = TEAR_TIP_SPARKS[ti];
@@ -439,8 +439,8 @@ function tearLine(seam, p, direction, options) {
       if (sx < freeEdgeL || sx > freeEdgeR) continue;
       var sy = tipY + (tsp[1] + Math.cos(progress * 22 + ti * 1.7) * 2.5) * s;
       var sr = tsp[2] * (0.48 + 0.18 * progress) * s;
-      c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.44 : 0.32));
-      c.fillStyle = tsp[3] === 0 ? "#E6ECF2" : "#B6CCE0";
+      c.globalAlpha = Math.min(1, baseAlpha * (tsp[3] === 0 ? 0.46 : 0.34));
+      c.fillStyle = tsp[3] === 0 ? "#F7E6B4" : "#8ED0CA";
       c.beginPath();
       c.arc(sx, sy, sr, 0, TAU);
       c.fill();
@@ -492,32 +492,32 @@ function tearFlash(seam, p, options) {
   // 2. 沿封口裂开的克制水平银白光带
   fillRadialUnit(c, cx, cy, w * (0.44 + 0.16 * expand), (8 + 5 * env) * (1 - 0.35 * p) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.56));
 
-  // 3. 撕口裂开的细银冷光 + 锐利白芒（严格收敛在包宽之内）
+  // 3. 撕口裂开的青金微光 + 锐利白芒（严格收敛在包宽之内）
   var lineHalf = w * (0.44 + 0.055 * expand);
   c.lineCap = "round";
-  c.globalAlpha = baseAlpha * env * 0.36;
-  c.strokeStyle = "#8EC0E4";
+  c.globalAlpha = baseAlpha * env * 0.38;
+  c.strokeStyle = "#48B5AE";
   c.lineWidth = (3.6 * env + 1.0) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);
   c.lineTo(cx + lineHalf, cy);
   c.stroke();
 
-  c.globalAlpha = baseAlpha * env * 0.72;
-  c.strokeStyle = "#FFFFFF";
+  c.globalAlpha = baseAlpha * env * 0.74;
+  c.strokeStyle = "#FFF9E8";
   c.lineWidth = (1.9 * env + 0.6) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);
   c.lineTo(cx + lineHalf, cy);
   c.stroke();
 
-  // 4. 双层轻盈扩散光环（前 72% 与前 54% 收完）
+  // 4. 双层轻盈扩散金青光环（前 72% 与前 54% 收完）
   if (p < 0.72) {
     var rp = p / 0.72;
     var rExpand = animation.easing.outCubic(rp);
     var ringR = w * (0.10 + 0.32 * rExpand);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.34;
-    c.strokeStyle = "#9AC4E2";
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * 0.36;
+    c.strokeStyle = "#3BA8A2";
     c.lineWidth = (1.8 * (1 - rp * 0.55)) * s;
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
@@ -527,32 +527,32 @@ function tearFlash(seam, p, options) {
     var rp2 = p / 0.54;
     var rExpand2 = animation.easing.outCubic(rp2);
     var ringR2 = w * (0.05 + 0.20 * rExpand2);
-    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.44;
-    c.strokeStyle = "#EAEEF2";
+    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.46;
+    c.strokeStyle = "#ECCB76";
     c.lineWidth = (1.3 * (1 - rp2 * 0.5)) * s;
     c.beginPath();
     c.arc(cx, cy, ringR2, 0, TAU);
     c.stroke();
   }
 
-  // 5. 克制金属银白中心星芒与放射斜芒
+  // 5. 克制金青中心星芒与放射斜芒
   var starRx = w * (0.28 + 0.20 * expand);
   var starRy = (18 + 16 * expand) * s;
   c.globalAlpha = baseAlpha * env * 0.34;
-  c.fillStyle = "#78AED8";
+  c.fillStyle = "#3FA6A0";
   paintStar4(c, cx, cy, starRx, starRy, (3.0 * env + 0.8) * s);
 
-  c.globalAlpha = baseAlpha * env * 0.52;
-  c.fillStyle = "#D6E2EC";
+  c.globalAlpha = baseAlpha * env * 0.54;
+  c.fillStyle = "#F0D388";
   paintStar4(c, cx, cy, starRx * 0.80, starRy * 0.78, (2.0 * env + 0.5) * s);
 
-  c.globalAlpha = baseAlpha * env * 0.76;
+  c.globalAlpha = baseAlpha * env * 0.78;
   c.fillStyle = "#FFFFFF";
   paintStar4(c, cx, cy, starRx * 0.58, starRy * 0.56, (1.3 * env + 0.35) * s);
 
   var diag = (16 + 16 * expand) * s * 0.7071;
-  c.globalAlpha = baseAlpha * env * 0.44;
-  c.strokeStyle = "#E4EAF0";
+  c.globalAlpha = baseAlpha * env * 0.46;
+  c.strokeStyle = "#F5E2AC";
   c.lineWidth = (1.4 * env + 0.4) * s;
   c.beginPath();
   c.moveTo(cx - diag, cy - diag);
@@ -567,11 +567,11 @@ function tearFlash(seam, p, options) {
   var subOff = w * 0.28;
   var subWaist = (1.1 * env + 0.28) * s;
   c.globalAlpha = baseAlpha * env * 0.56;
-  c.fillStyle = "#EDF1F5";
+  c.fillStyle = "#F7E7BC";
   paintStar4(c, cx - subOff, cy, subRx, subRy, subWaist);
   paintStar4(c, cx + subOff, cy, subRx, subRy, subWaist);
 
-  // 7. 10 道飞散银白碎光（沿速度方向拉伸，后半段迅速收窄淡出）
+  // 7. 10 道飞散金青碎光（沿速度方向拉伸，后半段迅速收窄淡出）
   var shardScale = (1 - 0.50 * p) * s;
   var shardFade = (1 - p) * Math.min(1, p * 9);
   if (shardFade > 0.01) {
@@ -584,8 +584,8 @@ function tearFlash(seam, p, options) {
       var ux = sh[1] / vLen;
       var uy = sh[2] / vLen;
       var segLen = sh[3] * 0.82 * shardScale;
-      c.globalAlpha = baseAlpha * shardFade * (sh[5] === 0 ? 0.64 : sh[5] === 1 ? 0.48 : 0.46);
-      c.strokeStyle = sh[5] === 0 ? "#F2F4F7" : sh[5] === 1 ? "#B0CBE0" : "#FFF4D2";
+      c.globalAlpha = baseAlpha * shardFade * (sh[5] === 0 ? 0.64 : sh[5] === 1 ? 0.48 : 0.52);
+      c.strokeStyle = sh[5] === 0 ? "#FFF8E4" : sh[5] === 1 ? "#6CC4BE" : "#E8C46A";
       c.lineWidth = Math.max(0.5, sh[4] * 0.78 * shardScale);
       c.beginPath();
       c.moveTo(sx - ux * segLen, sy - uy * segLen);
@@ -594,7 +594,7 @@ function tearFlash(seam, p, options) {
     }
   }
 
-  // 8. 16 颗银白/淡金细光粒向撕口四周飞散（零分配）
+  // 8. 16 颗暖金/青玉细光粒向撕口四周飞散（零分配）
   var sparkSizeScale = (1 - 0.45 * p) * s;
   var sparkAlpha = (1 - p * p) * Math.min(1, env * 0.82);
   for (var i = 0; i < TEAR_FLASH_SPARKS.length; i++) {
@@ -604,8 +604,8 @@ function tearFlash(seam, p, options) {
     var mr = sp[3] * 0.80 * sparkSizeScale;
     if (!(mr > 0.1)) continue;
     var ck = sp[4];
-    c.globalAlpha = baseAlpha * sparkAlpha * (ck === 0 ? 0.72 : ck === 3 ? 0.64 : 0.50);
-    c.fillStyle = ck === 0 ? "#FFFFFF" : ck === 1 ? "#CFDDE8" : ck === 2 ? "#8CBAD8" : "#FFF4D2";
+    c.globalAlpha = baseAlpha * sparkAlpha * (ck === 0 ? 0.72 : ck === 3 ? 0.68 : 0.52);
+    c.fillStyle = ck === 0 ? "#FFFFFF" : ck === 1 ? "#E9CB7D" : ck === 2 ? "#5ABAB4" : "#FFF1C4";
     if (i % 4 === 0) {
       paintStar4(c, mx, my, mr * 1.9, mr * 1.9, Math.max(0.45, mr * 0.45));
     } else {
@@ -1095,8 +1095,8 @@ function rainbowDissipate(rect, fromP, p, options) {
 var REVEAL_RAY_ANGLES = [0, 0.785, 1.571, 2.356, 3.142, 3.927, 4.712, 5.498];
 
 /**
- * 揭晓时刻庆祝光效（绘在卡面后方，零 shadowBlur）：
- * 扩张双环光晕 + 柔和放射光束，节制有仪式感且不抢浅色主题卡面。
+ * 揭晓时刻庆祝光效（绘在卡面后方，与卡面共用统一变换，零 shadowBlur）：
+ * 金作仪式高光、青作主色——克制暖金放射光束 + 双层青金扩张光环，节制有仪式感且不抢浅色主题卡面。
  */
 function revealCelebrate(rect, p, color, reduced) {
   if (!(p >= 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
@@ -1104,19 +1104,21 @@ function revealCelebrate(rect, p, color, reduced) {
   var cx = rect.x + rect.w / 2;
   var cy = rect.y + rect.h / 2;
   var baseAlpha = c.globalAlpha;
-  var accent = color || "#e8c468";
+  var ritualGold = "#d8ad4e";
+  var tealAccent = "#0e7c7b";
+  var outerTone = color || tealAccent;
   var expand = animation.easing.outCubic(p);
   var env = p < 0.14 ? (0.38 + 0.62 * (p / 0.14)) : Math.pow(1 - (p - 0.14) / 0.86, 1.55);
   if (!(env > 0.005)) return;
 
   c.save();
-  // 1. 柔和放射光束（8 道缓旋浅金/角色主色光锥，减弱动效时跳过）
+  // 1. 柔和放射光束（8 道缓旋暖金仪式光锥，减弱动效时跳过）
   if (!reduced && typeof c.beginPath === "function") {
-    var rayLen = Math.max(rect.w, rect.h) * (0.62 + 0.30 * expand);
-    var rot = p * 0.22;
-    var spread = 0.075;
-    c.fillStyle = accent;
-    c.globalAlpha = baseAlpha * env * 0.18;
+    var rayLen = Math.max(rect.w, rect.h) * (0.60 + 0.26 * expand);
+    var rot = p * 0.18;
+    var spread = 0.068;
+    c.fillStyle = ritualGold;
+    c.globalAlpha = baseAlpha * env * 0.17;
     for (var i = 0; i < REVEAL_RAY_ANGLES.length; i++) {
       var a = REVEAL_RAY_ANGLES[i] + rot;
       c.beginPath();
@@ -1127,14 +1129,14 @@ function revealCelebrate(rect, p, color, reduced) {
       c.fill();
     }
   }
-  // 2. 扩张庆祝光环（每次揭晓一致触发，先强后轻收光）
+  // 2. 扩张庆祝光环（外环黛青/角色色 + 内环香槟金，与卡面同中心同缩放，零错位拖尾）
   if (p < 0.80 && typeof c.arc === "function") {
     var rp = p / 0.80;
     var rEase = animation.easing.outCubic(rp);
-    var ringR = Math.max(rect.w, rect.h) * (0.32 + 0.44 * rEase);
-    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * (reduced ? 0.26 : 0.46);
-    c.strokeStyle = accent;
-    c.lineWidth = Math.max(1, 2.4 * (1 - rp * 0.6));
+    var ringR = Math.max(rect.w, rect.h) * (0.34 + 0.40 * rEase);
+    c.globalAlpha = baseAlpha * (1 - rp) * (1 - rp) * (reduced ? 0.24 : 0.42);
+    c.strokeStyle = outerTone;
+    c.lineWidth = Math.max(1, 2.2 * (1 - rp * 0.6));
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
@@ -1142,9 +1144,9 @@ function revealCelebrate(rect, p, color, reduced) {
   if (!reduced && p < 0.58 && typeof c.arc === "function") {
     var rp2 = p / 0.58;
     var rEase2 = animation.easing.outCubic(rp2);
-    var ringR2 = Math.max(rect.w, rect.h) * (0.24 + 0.34 * rEase2);
-    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.38;
-    c.strokeStyle = "#f4d98c";
+    var ringR2 = Math.max(rect.w, rect.h) * (0.26 + 0.30 * rEase2);
+    c.globalAlpha = baseAlpha * (1 - rp2) * (1 - rp2) * 0.44;
+    c.strokeStyle = "#e6c36d";
     c.lineWidth = Math.max(0.8, 1.5 * (1 - rp2 * 0.5));
     c.beginPath();
     c.arc(cx, cy, ringR2, 0, TAU);

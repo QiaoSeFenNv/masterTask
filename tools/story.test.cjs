@@ -220,7 +220,7 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   const colLocked = view.renderCollection(vp, { collection: { cards: lockedCards, loading: false }, scroll: 0 });
   assert.equal(requests.length, 1, "only requests unified card-back-greek.jpg");
   assert.equal(requests[0].source, "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
-  assert.equal(colLocked.zones.length, roles.length, "collection grid has strictly roles.length slots (no extra slot)");
+  assert.equal(colLocked.zones.filter((z) => z.id === "card").length, roles.length, "collection grid has strictly roles.length card slots (no extra bonus card slot)");
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(!lockedTexts.some((t) => t.includes("隐藏") || t.includes("集齐章节插画激活")), "no legacy bonus slot text");
 
@@ -234,7 +234,7 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   ops.length = 0;
   const colOwned = view.renderCollection(vp, { collection: { cards: ownedCards, loading: false }, scroll: 0 });
   const ownedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.equal(colOwned.zones.length, roles.length, "owned collection grid still has strictly roles.length slots");
+  assert.equal(colOwned.zones.filter((z) => z.id === "card").length, roles.length, "owned collection grid still has strictly roles.length card slots");
   assert.ok(!ownedTexts.some((t) => t.includes("隐藏") || t.includes("已激活 · 12/12")), "no activated legacy slot text");
   assert.equal(getShadowBlurWrites(), 0, "collection renders with zero shadowBlur");
 
@@ -556,10 +556,10 @@ test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn 
 
   ops.length = 0;
   animation.withTime(1200, () => app.render(1200));
-  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频再翻（可选）");
-  assert.equal(adButtonTexts.length, 1, "ring screen must render optional watch-ad CTA exactly once, not duplicated behind ring");
-  const finishTexts = ops.filter((op) => op[0] === "text" && op[1] === "完成看卡");
-  assert.equal(finishTexts.length, 1, "ring screen renders finish button once");
+  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频再翻");
+  assert.equal(adButtonTexts.length, 1, "ring screen must render watch-ad CTA exactly once without 可选 wording, not duplicated behind ring");
+  const finishTexts = ops.filter((op) => op[0] === "text" && op[1] === "先去看今日");
+  assert.equal(finishTexts.length, 1, "ring screen renders weakened 先去看今日 button once when draws remain");
 });
 
 test("Collection tap opens locked story sheet for unowned psycheeros and supports sheet touch scroll & back-to-top", () => {

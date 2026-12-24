@@ -1398,10 +1398,11 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
 
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, scroll: 0});
-  assert.equal(twoRes.zones.length, 2, '2-card collection keeps strictly 2 card hit zones');
+  assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2-card collection keeps strictly 2 card hit zones');
+  assert.ok(twoRes.zones.some(z => z.id.startsWith('collection-next-')), '2-card collection renders real clickable next-step button zone');
   assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位')), '2-card collection fills lower void with calm guide card');
+  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位')), '2-card collection shows actual 2-card pool total in goal panel');
 
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
     ...roles[i % roles.length],
@@ -1485,7 +1486,7 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
     c0.fillRect = origFillRect;
   }
 
-  // #26: 2/2 collected shows completion state + next-step guidance (fusion/appreciation/tomorrow)
+  // #26 & #31 & #34: 2/2 collected shows goal panel + real clickable next-step button(s)
   const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1}));
   const invCanFuse = {
     version: 1,
@@ -1497,12 +1498,15 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, fusion: invCanFuse, scroll: 0});
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.equal(twoRes.zones.length, 2, '2/2 completed collection preserves 2 card zones');
-  assert.ok(twoTexts.some(t => t.includes('已集齐')), '2/2 completed state shows 已集齐');
-  assert.ok(twoTexts.some(t => t.includes('下一步') && t.includes('合成') && t.includes('欣赏') && t.includes('明日再来')),
-    '2/2 completed state gives concrete next-step guidance (合成/欣赏/明日再来)');
+  assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2/2 completed collection preserves 2 card zones');
+  assert.ok(twoTexts.some(t => t.includes('集齐目标')), '2/2 collection renders 集齐目标 panel');
+  assert.ok(twoTexts.some(t => t.includes('已集齐 2/2')), '2/2 completed state shows 已集齐 2/2 using actual pool size');
+  assert.ok(!twoTexts.some(t => t.includes('18')), '2-card test pool never hardcodes 18');
+  assert.ok(twoRes.zones.some(z => z.id === 'collection-next-fuse' && z.roleId === 'athena'), '2/2 fuseable state exposes real clickable collection-next-fuse button');
+  assert.ok(twoRes.zones.some(z => z.id === 'collection-next-today'), '2/2 completed state exposes real clickable collection-next-today button');
+  assert.ok(twoTexts.some(t => t.includes('下一步：去合成')), '2/2 fuseable state shows 下一步：去合成 real button label');
 
-  // #26: 18/18 collected (future full set) ALSO renders completion state + next-step guidance at bottom without blank dead-end
+  // #26 & #31 & #34: 18/18 collected (future full set) ALSO renders goal panel + real next-step buttons at bottom without blank dead-end
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
     ...roles[i % roles.length],
     id: i < 2 ? roles[i].id : 'role-' + (i + 1),
@@ -1518,14 +1522,111 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   ops.length = 0;
   const col18End = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: max18});
   const end18Texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(col18End.zones.some(z => z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
+  assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
   assert.ok(end18Texts.some(t => t.includes('已集齐本批 18/18')), '18/18 completed state renders 18/18 completion heading at bottom');
-  assert.ok(end18Texts.some(t => t.includes('下一步') && t.includes('合成') && t.includes('欣赏') && t.includes('明日再来')),
-    '18/18 completed state renders next-step guidance instead of blank bottom');
+  assert.ok(col18End.zones.some(z => z.id === 'collection-next-inspect' || z.id === 'collection-next-today'),
+    '18/18 completed state renders real clickable next-step button instead of blank bottom');
 
   // Verify fusion x2 red line untouched
   assert.equal(fusion.COST_HOLO, 2);
   assert.equal(fusion.COST_EFFECT, 2);
+});
+
+test('Feedback #31, #34, #35: Collection goal panel (2-card vs 18-card), real next-step buttons with press feedback & navigation, and single-line non-duplicated detail counts', () => {
+  const {view, ops} = setup(false);
+  const vp = env.viewport();
+  const app = require('../game/js/app.js');
+  const store = require('../game/js/store.js');
+  const animation = require('../game/js/animation.js');
+  const theme = require('../game/js/theme.js');
+
+  app.setCanvas(draw.getCanvas());
+
+  // 1. #34: 2-card test pool partial collection (1/2) shows 集齐目标, 已集齐 1/2, 距离集齐还差 1 张, and NEVER mentions 18
+  const partialTwo = [
+    {...roles[0], owned: true, days: 1, times: 1, tier: 1, level: 1},
+    {...roles[1], owned: false, days: 0, times: 0, tier: 0, level: 0},
+  ];
+  Object.assign(store.state, {
+    tab: 'collection',
+    status: 'ready',
+    collection: {cards: partialTwo, loading: false, error: ''},
+    fusion: {version: 1, roles: {athena: {plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1}}},
+    quota: {base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1},
+    selected: null,
+    scroll: 0,
+    pressedZoneId: '',
+    anim: {kind: ''},
+  });
+  ops.length = 0;
+  animation.withTime(1000, () => app.render(1000));
+  const partTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(partTexts.includes('集齐目标'), 'goal panel renders 集齐目标 title');
+  assert.ok(partTexts.some(t => t.includes('已集齐 1/2')), 'goal panel shows 已集齐 1/2 for 2-card pool');
+  assert.ok(partTexts.some(t => t.includes('距离集齐还差 1 张')), 'goal panel shows exact missing count 1');
+  assert.ok(!partTexts.some(t => t.includes('18')), '2-card pool goal panel never hardcodes 18');
+
+  // 2. #31: Next-step button is a real button with pill visual fill, hitbox, tactile press feedback, and click navigation
+  const colRes0 = view.renderCollection(vp, store.state);
+  const nextDrawZone = colRes0.zones.find(z => z.id === 'collection-next-draw');
+  assert.ok(nextDrawZone && nextDrawZone.rect.h >= 34 && nextDrawZone.rect.w >= 120, 'collection-next-draw has real button dimensions');
+
+  // Press feedback: touchstart sets pressedZoneId and renders pressed fill, touchend clears it and navigates to today tab
+  const bx = nextDrawZone.rect.x + nextDrawZone.rect.w / 2;
+  const by = nextDrawZone.rect.y + nextDrawZone.rect.h / 2;
+  app.onTouchStart({touches: [{clientX: bx, clientY: by, identifier: 1}]});
+  assert.equal(store.state.pressedZoneId, 'collection-next-draw', 'touchstart activates tactile pressed state on next-step button');
+  const pressedFills = [];
+  const origFill = draw.getCtx().fill;
+  draw.getCtx().fill = function () {
+    pressedFills.push(this.fillStyle);
+    return typeof origFill === 'function' ? origFill.call(this) : undefined;
+  };
+  try {
+    view.renderCollection(vp, store.state);
+  } finally {
+    draw.getCtx().fill = origFill;
+  }
+  assert.ok(pressedFills.includes(theme.primaryPressed), 'pressed next-step button paints distinct pressed fill color');
+  app.onTouchEnd({changedTouches: [{clientX: bx, clientY: by, identifier: 1}]});
+  assert.equal(store.state.pressedZoneId, '', 'touchend clears pressed state');
+  assert.equal(store.state.tab, 'today', 'tapping 下一步：去抽卡 navigates to today tab');
+
+  // Also test 下一步：去合成 button navigation directly to fusion detail sheet
+  Object.assign(store.state, {
+    tab: 'collection',
+    collection: {cards: roles.map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1})), loading: false, error: ''},
+    fusion: {version: 1, roles: {athena: {plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1}, psycheeros: {plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1}}},
+    selected: null,
+    scroll: 0,
+  });
+  animation.withTime(1100, () => app.render(1100));
+  const colFuseRes = view.renderCollection(vp, store.state);
+  const fuseBtn = colFuseRes.zones.find(z => z.id === 'collection-next-fuse');
+  assert.ok(fuseBtn && fuseBtn.roleId === 'athena', 'fuseable collection exposes collection-next-fuse button');
+  app.dispatch(fuseBtn.rect.x + fuseBtn.rect.w / 2, fuseBtn.rect.y + fuseBtn.rect.h / 2);
+  assert.equal(store.state.selected && store.state.selected.id, 'athena', 'clicking 下一步：去合成 opens target role detail sheet');
+
+  // 3. #35: Detail sheet (normal & fusion focus) and card viewer keep counts strictly single-place and single-line (zero duplication)
+  store.state.sheetFocus = '';
+  store.state.sheetAutoScrollTo = '';
+  store.state.sheetScroll = 0;
+  ops.length = 0;
+  animation.withTime(1200, () => view.renderSheet(vp, store.state));
+  const detailTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.equal(detailTexts.filter(t => t.includes('抽到') && t.includes('次')).length, 1, 'detail sheet encounter count appears strictly once');
+  assert.equal(detailTexts.filter(t => /第\s*\d+\s*\/\s*\d+\s*张/.test(t)).length, 0, 'scrollable detail sheet does not duplicate N/M count alongside scroll cue');
+
+  // Full-screen card viewer short-circuits sheet backdrop and shows 第 N / M 张 strictly once on a single line
+  view.cardViewer.open(store.state);
+  ops.length = 0;
+  animation.withTime(1250, () => view.renderSheet(vp, store.state));
+  const viewerTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  const nmMatches = viewerTexts.filter(t => /第\s*\d+\s*\/\s*\d+\s*张/.test(t));
+  assert.equal(nmMatches.length, 1, 'card viewer renders 第 N / M 张 count strictly ONCE (no duplication)');
+  assert.equal(viewerTexts.filter(t => t.includes('抽到') && t.includes('次')).length, 0, 'card viewer does not leak sheet encounter count underneath');
+  view.cardViewer.close();
+  view.renderSheet(vp, {selected: null});
 });
 
 

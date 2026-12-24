@@ -344,6 +344,26 @@ function paint() {
 
 /* ---------------- 命中 ---------------- */
 
+var PRESSABLE_ZONES = {
+  "collection-next-draw": true,
+  "collection-next-fuse": true,
+  "collection-next-inspect": true,
+  "collection-next-today": true,
+  "reveal-continue": true,
+  "finish-draw": true,
+  "resume-draw": true,
+  "watch-ad": true,
+  "go-collection-fusion": true,
+};
+
+function setPressedZone(id) {
+  var next = id || "";
+  if (store.state.pressedZoneId !== next) {
+    store.state.pressedZoneId = next;
+    requestFrame();
+  }
+}
+
 function hitZone(zone, x, y) {
   var r = zone.rect;
   if (x < r.x || x > r.x + r.w) return false;
@@ -695,6 +715,12 @@ function onTouchStart(e) {
     store.tiltTear(store.state.anim.tilt || 0);
   }
   var zone = topZoneAt(p.x, p.y);
+  if (!(e && e.scrollOnly) && zone && PRESSABLE_ZONES[zone.id]) {
+    drag.pressedZone = zone;
+    setPressedZone(zone.id);
+  } else {
+    setPressedZone("");
+  }
   var controller=cardController(store.state);
   if(!(e && e.scrollOnly) && controller && zone && (zone.id==='today-card' || zone.id==='sheet-card')) {
     var cardPoint=controller===todayCard?entryPoint(p.x,p.y,''):p;
@@ -869,6 +895,16 @@ function onTouchMove(e) {
       return;
     }
   }
+  if (drag.pressedZone) {
+    var ptNow = firstTouch(e);
+    if (ptNow) {
+      var dpNow = toDesign(ptNow);
+      if (Math.abs(dpNow.x - drag.startX) > 10 || Math.abs(dpNow.y - drag.startY) > 10 || !hitZone(drag.pressedZone, dpNow.x, dpNow.y)) {
+        drag.pressedZone = null;
+        setPressedZone("");
+      }
+    }
+  }
   if (drag.todaySwipe || (todayCanSwipe(store.state) && !(e && e.scrollOnly) && Math.abs(dx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(dx) > Math.abs(dy) * 1.35)) {
     drag.todaySwipe = true;
     drag.moved = true;
@@ -1029,6 +1065,9 @@ function onTouchEnd(e) {
   if (longPressTimer !== null || cSnap.phase === "charging") {
     clearLongPress(true);
   }
+  if (store.state.pressedZoneId) {
+    setPressedZone("");
+  }
   if (e && e.canceled) {
     store.stopRing(); // 取消触摸不视为甩动
     var wasTearing = tearDragging(store.state);
@@ -1178,6 +1217,43 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
+  if (z.id === "collection-next-draw") {
+    if (st.quota && st.quota.remaining > 0 && st.draw) {
+      store.resumeDraw();
+    } else {
+      store.setTab("today");
+    }
+    requestFrame();
+    return;
+  }
+  if (z.id === "collection-next-fuse") {
+    if (z.roleId) {
+      store.openCollectionRole(z.roleId);
+    } else {
+      store.setTab("collection");
+    }
+    requestFrame();
+    return;
+  }
+  if (z.id === "collection-next-inspect") {
+    var inspectCard = z.card || null;
+    if (!inspectCard && z.roleId && st.collection && Array.isArray(st.collection.cards)) {
+      for (var ici = 0; ici < st.collection.cards.length; ici++) {
+        if (st.collection.cards[ici] && st.collection.cards[ici].id === z.roleId) {
+          inspectCard = st.collection.cards[ici];
+          break;
+        }
+      }
+    }
+    if (inspectCard) store.selectCard(inspectCard);
+    requestFrame();
+    return;
+  }
+  if (z.id === "collection-next-today") {
+    store.setTab("today");
+    requestFrame();
+    return;
+  }
   if (z.id === "go-collection-fusion") {
     todayCard.cancel();
     glass.invalidate();
@@ -1221,7 +1297,7 @@ function dispatch(x, y) {
     store.setTab(z.tab);
     return;
   }
-  if (z.id === "reveal") {
+  if (z.id === "reveal" || z.id === "reveal-continue") {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) store.finishReveal();
     return;
   }
@@ -1310,7 +1386,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { setPressedZone(""); clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); });
 
   if (w && typeof w.onTouchStart === "function") {

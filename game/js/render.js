@@ -86,6 +86,9 @@ function header(vp, title, sub) {
     serif: true,
     color: theme.text,
   });
+  if (title) {
+    draw.fillRect(PAD, vp.safeTop + 48, 18, 1.8, theme.ritualGold || "#c59436");
+  }
   if (sub) {
     // 只有一个主题，没有「换背景」按钮，副标题直接贴右沿
     var rightEdge = vp.width - PAD;
@@ -134,7 +137,7 @@ function renderTabbar(vp, active) {
       weight: on ? "600" : "400",
     });
     if (on) {
-      draw.circle(r.x + r.w / 2, top + 46, 2, theme.gold);
+      draw.circle(r.x + r.w / 2, top + 46, 2.2, theme.ritualGold || theme.gold);
     }
   });
   return rects;
@@ -242,6 +245,69 @@ function renderDrawn(vp, state) {
 
 /* ==================== 图鉴 ==================== */
 
+function paintCollectionNextButton(c, x, y, w, h, label, variant, pressed, clipTop, clipBottom) {
+  var isPrimary = variant === "primary";
+  var isGhost = variant === "ghost";
+  var py = pressed ? y + 1 : y;
+  var r = h / 2;
+  c.save();
+  draw.roundRect(x, py, w, h, r);
+  if (isPrimary) {
+    c.fillStyle = pressed
+      ? (theme.primaryPressed || "#0a5e5d")
+      : (theme.primaryFill || theme.gold || "#0e7c7b");
+  } else if (isGhost) {
+    c.fillStyle = pressed
+      ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
+      : (theme.ghostFill || "rgba(255,255,255,0.46)");
+  } else {
+    c.fillStyle = pressed
+      ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
+      : (theme.secondaryFill || "rgba(255,255,255,0.92)");
+  }
+  c.fill();
+  draw.strokeRoundRect(
+    x + 0.5,
+    py + 0.5,
+    w - 1,
+    h - 1,
+    Math.max(0, r - 0.5),
+    isPrimary
+      ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
+      : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.20)")),
+    isPrimary ? 1.1 : 1
+  );
+  draw.text(label, x + w / 2, py + h / 2 + 4.3, {
+    size: isPrimary ? 12.5 : 12,
+    weight: isPrimary ? "600" : "500",
+    color: isPrimary
+      ? (theme.primaryText || "#ffffff")
+      : (isGhost ? (theme.ghostText || theme.muted) : theme.body),
+    align: "center",
+  });
+  c.restore();
+  var hitTop = Math.max(clipTop, y);
+  var hitBottom = Math.min(clipBottom, y + h);
+  if (hitBottom > hitTop) {
+    return { x: x, y: hitTop, w: w, h: hitBottom - hitTop };
+  }
+  return null;
+}
+
+function paintGoldDiamond(c, cx, cy, r, color) {
+  if (!c || typeof c.beginPath !== "function") return;
+  c.save();
+  c.fillStyle = color || theme.ritualGold || "#c59436";
+  c.beginPath();
+  c.moveTo(cx, cy - r);
+  c.lineTo(cx + r * 0.78, cy);
+  c.lineTo(cx, cy + r);
+  c.lineTo(cx - r * 0.78, cy);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
 function renderCollection(vp, state) {
   var zones = [];
   var col = state.collection;
@@ -260,16 +326,28 @@ function renderCollection(vp, state) {
   }
 
   var owned = 0;
+  var firstOwnedCard = null;
   for (var k = 0; k < col.cards.length; k++) {
-    if (col.cards[k].owned) owned++;
+    if (col.cards[k].owned) {
+      owned++;
+      if (!firstOwnedCard) firstOwnedCard = col.cards[k];
+    }
   }
 
   var total = col.cards.length;
+  var missing = Math.max(0, total - owned);
   var allCollected = total > 0 && owned >= total;
   var baseColContentH = layout.collectionContentH(col.cards.length);
   var colScrollable = baseColContentH > layout.contentH(vp);
-  var completePanelH = 92;
-  var colContentH = (allCollected && colScrollable) ? (baseColContentH + completePanelH + 16) : baseColContentH;
+  var goalPanelH = 128;
+  var colContentH = baseColContentH;
+  if (total > 0) {
+    var lastCardForH = layout.collectionCardRect(total - 1);
+    var goalBottomInContent = lastCardForH.y + lastCardForH.h + 16 + goalPanelH + 14;
+    if (colScrollable || goalBottomInContent > layout.contentH(vp)) {
+      colContentH = Math.max(baseColContentH, goalBottomInContent);
+    }
+  }
   var progressText = "已收集 " + owned + "/" + total;
   draw.text(progressText, PAD, top + 16, {
     size: 13.5,
@@ -280,7 +358,7 @@ function renderCollection(vp, state) {
     draw.text("已集齐 ✓", W - PAD, top + 16, {
       size: 12,
       weight: "600",
-      color: theme.gold,
+      color: theme.ritualGold || theme.gold,
       align: "right",
     });
   } else if (colScrollable) {
@@ -289,13 +367,20 @@ function renderCollection(vp, state) {
       color: theme.muted,
       align: "right",
     });
+  } else {
+    draw.text("还差 " + missing + " 张", W - PAD, top + 16, {
+      size: 12,
+      weight: "500",
+      color: theme.gold,
+      align: "right",
+    });
   }
 
   var ratio = col.cards.length ? owned / col.cards.length : 0;
   var bar = { x: PAD, y: top + 27, w: layout.innerW(), h: 4.5, r: 2.25 };
-  fill(bar, "rgba(0,0,0,0.06)", bar.r);
+  fill(bar, "rgba(14,42,46,0.07)", bar.r);
   if (ratio > 0) {
-    fill({ x: bar.x, y: bar.y, w: bar.w * ratio, h: bar.h, r: bar.r }, theme.gold, bar.r);
+    fill({ x: bar.x, y: bar.y, w: bar.w * ratio, h: bar.h, r: bar.r }, allCollected ? (theme.ritualGold || theme.gold) : theme.gold, bar.r);
   }
 
   // Keep the summary fixed while the grid follows the scroll position.
@@ -333,67 +418,109 @@ function renderCollection(vp, state) {
     }
   }
 
-  // 图鉴底部完成态/轻提示卡（零额外命中区）：
-  // - 集齐（2/2 及未来 18/18 均适用）：展示完成态并给出明确下一步引导（合成 / 欣赏 / 明日再来），绝不留空无下文
-  // - 未集齐且一屏容纳时：在卡片下方放安静轻提示收紧留白
-  if (col.cards.length > 0 && (allCollected || !colScrollable)) {
-    var lastCardRect = layout.collectionCardRect(col.cards.length - 1);
+  // 图鉴「集齐目标」面板 + 真「下一步」按钮（按实际卡池总数动态展示，2 卡测试池与未来 18 卡完整池均适用）
+  if (total > 0) {
+    var lastCardRect = layout.collectionCardRect(total - 1);
     var gridBottom = top + lastCardRect.y + lastCardRect.h - scroll;
     var availBelow = listBottom - gridBottom - 12;
-    var panelH = allCollected ? completePanelH : 78;
-    var panelY = colScrollable
+    var panelY = (colScrollable || colContentH > layout.contentH(vp))
       ? (gridBottom + 16)
-      : (gridBottom + Math.max(18, Math.min(34, Math.round((availBelow - panelH) * 0.35))));
-    var inView = colScrollable
-      ? (panelY + panelH > listTop && panelY < listBottom)
-      : (panelY + panelH <= listBottom - 8);
+      : (gridBottom + Math.max(16, Math.min(28, Math.round((availBelow - goalPanelH) * 0.35))));
+    var inView = panelY + goalPanelH > listTop && panelY < listBottom;
     if (inView) {
-      var panelRect = { x: PAD, y: panelY, w: layout.innerW(), h: panelH, r: 14 };
-      fill(panelRect, allCollected ? "rgba(244,249,255,0.92)" : (theme.surfaceCard || "rgba(255,255,255,0.86)"), 14);
-      stroke(panelRect, allCollected ? "rgba(0,122,255,0.16)" : theme.line, 14, 0.9);
-      if (allCollected) {
-        var anyCanFuse = false;
-        var anyCanUpgrade = false;
-        if (state && state.fusion) {
-          for (var ci = 0; ci < col.cards.length; ci++) {
-            var cid = col.cards[ci] && col.cards[ci].id;
-            if (!cid) continue;
-            if (fusion.canFuse(state.fusion, cid, "holo").ok || fusion.canFuse(state.fusion, cid, "effect").ok) {
-              anyCanFuse = true;
-            }
-            if (fusion.tierOf(state.fusion, cid) < fusion.TIER_EFFECT) {
-              anyCanUpgrade = true;
-            }
+      var c = draw.getCtx();
+      var panelRect = { x: PAD, y: panelY, w: layout.innerW(), h: goalPanelH, r: 14 };
+      fill(panelRect, allCollected ? "rgba(252,250,244,0.95)" : (theme.surfaceCard || "rgba(255,255,255,0.92)"), 14);
+      stroke(panelRect, allCollected ? (theme.ritualGoldBorder || "rgba(197,148,54,0.34)") : (theme.softBorder || "rgba(14,124,123,0.14)"), 14, 1);
+
+      // 标题行：集齐目标 + 已集齐 x/总数
+      paintGoldDiamond(c, PAD + 17, panelY + 19.5, 3.6, allCollected ? (theme.ritualGold || "#c59436") : (theme.gold || "#0e7c7b"));
+      draw.text("集齐目标", PAD + 26, panelY + 23.5, {
+        size: 13.5,
+        weight: "600",
+        serif: true,
+        color: theme.text,
+      });
+      var goalRatioLabel = allCollected ? ("已集齐 " + owned + "/" + total + " ✓") : ("已集齐 " + owned + "/" + total);
+      draw.text(goalRatioLabel, W - PAD - 14, panelY + 23.5, {
+        size: 12,
+        weight: "600",
+        color: allCollected ? (theme.ritualGold || "#c59436") : theme.gold,
+        align: "right",
+      });
+
+      // 面板内收集进度条
+      var gBarX = PAD + 14;
+      var gBarW = layout.innerW() - 28;
+      var gBarY = panelY + 34;
+      fill({ x: gBarX, y: gBarY, w: gBarW, h: 5, r: 2.5 }, "rgba(14,42,46,0.07)", 2.5);
+      if (ratio > 0) {
+        fill({ x: gBarX, y: gBarY, w: gBarW * ratio, h: 5, r: 2.5 }, allCollected ? (theme.ritualGold || "#c59436") : theme.gold, 2.5);
+      }
+
+      // 距离集齐还差几张 / 已集齐文案（严禁写死 18，始终使用实际 total）
+      var fuseRoleId = "";
+      if (state && state.fusion) {
+        for (var ci = 0; ci < col.cards.length; ci++) {
+          var cc = col.cards[ci];
+          if (!cc || !cc.id || !cc.owned) continue;
+          if (fusion.canFuse(state.fusion, cc.id, "holo").ok || fusion.canFuse(state.fusion, cc.id, "effect").ok) {
+            fuseRoleId = cc.id;
+            break;
           }
-        } else {
-          anyCanUpgrade = true;
         }
-        var nextGuide = anyCanFuse
-          ? "下一步：点开角色合成彩光/特效，或大图欣赏 · 明日再来"
-          : (anyCanUpgrade
-            ? "下一步：点开角色欣赏大图/看故事，或明日再来攒卡合成"
-            : "下一步：点开角色大图欣赏、重温故事，明日再来开启新一天");
-        draw.text("已集齐本批 " + owned + "/" + total + " 位角色", W / 2, panelY + 28, {
-          size: 13.5, weight: "600", color: theme.text, align: "center",
-        });
-        draw.text(nextGuide, W / 2, panelY + 52, {
-          size: 12, color: theme.gold, align: "center",
-        });
-        draw.text("希腊神话 · 当前收录 " + total + " 位，更多角色陆续加入", W / 2, panelY + 74, {
-          size: 11, color: theme.muted, align: "center",
-        });
+      }
+      var statusCopy = missing > 0
+        ? ("距离集齐还差 " + missing + " 张 · 当前收录 " + total + " 位")
+        : ("已集齐本批 " + owned + "/" + total + " 位 · 当前收录 " + total + " 位");
+      draw.text(statusCopy, PAD + 14, panelY + 58, {
+        size: 12,
+        color: theme.body,
+      });
+
+      // 下一步真按钮区（按钮外观 + 点击热区 + 按下反馈）
+      var btnY = panelY + 76;
+      var btnH = 36;
+      var btnPad = 14;
+      var btnAreaW = layout.innerW() - btnPad * 2;
+      var btnGap = 10;
+      var pressedId = state && state.pressedZoneId;
+      var nextBtns = [];
+      var hasQuotaLeft = Boolean(state && state.quota && state.quota.remaining > 0);
+      if (missing > 0) {
+        if (fuseRoleId) {
+          var priW1 = Math.round(btnAreaW * 0.58);
+          var secW1 = btnAreaW - priW1 - btnGap;
+          nextBtns.push({ id: "collection-next-draw", label: "下一步：去抽卡", variant: "primary", x: PAD + btnPad, w: priW1 });
+          nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: "去合成", variant: "secondary", x: PAD + btnPad + priW1 + btnGap, w: secW1 });
+        } else {
+          nextBtns.push({ id: "collection-next-draw", label: "下一步：去抽卡", variant: "primary", x: PAD + btnPad, w: btnAreaW });
+        }
       } else {
-        draw.text(
-          owned > 0 ? "点开角色，看卡背、故事与合成" : "拆开今日卡包，点亮第一张角色卡",
-          W / 2,
-          panelY + 32,
-          { size: 13.5, weight: "500", color: theme.body, align: "center" }
-        );
-        draw.text("希腊神话 · 当前收录 " + total + " 位，更多角色陆续加入", W / 2, panelY + 56, {
-          size: 12,
-          color: theme.muted,
-          align: "center",
-        });
+        var priW2 = Math.round(btnAreaW * 0.62);
+        var secW2 = btnAreaW - priW2 - btnGap;
+        if (fuseRoleId) {
+          nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: "下一步：去合成", variant: "primary", x: PAD + btnPad, w: priW2 });
+          nextBtns.push({ id: "collection-next-today", label: "看今日", variant: "ghost", x: PAD + btnPad + priW2 + btnGap, w: secW2 });
+        } else if (hasQuotaLeft) {
+          nextBtns.push({ id: "collection-next-draw", label: "下一步：去抽卡攒合成", variant: "primary", x: PAD + btnPad, w: priW2 });
+          nextBtns.push({ id: "collection-next-today", label: "看今日", variant: "ghost", x: PAD + btnPad + priW2 + btnGap, w: secW2 });
+        } else if (firstOwnedCard) {
+          nextBtns.push({ id: "collection-next-inspect", roleId: firstOwnedCard.id, card: firstOwnedCard, label: "下一步：欣赏角色", variant: "primary", x: PAD + btnPad, w: priW2 });
+          nextBtns.push({ id: "collection-next-today", label: "看今日", variant: "ghost", x: PAD + btnPad + priW2 + btnGap, w: secW2 });
+        } else {
+          nextBtns.push({ id: "collection-next-today", label: "下一步：看今日", variant: "primary", x: PAD + btnPad, w: btnAreaW });
+        }
+      }
+      for (var nbi = 0; nbi < nextBtns.length; nbi++) {
+        var nb = nextBtns[nbi];
+        var hitRect = paintCollectionNextButton(c, nb.x, btnY, nb.w, btnH, nb.label, nb.variant, pressedId === nb.id, listTop, listBottom);
+        if (hitRect) {
+          var zObj = { id: nb.id, rect: hitRect, radius: btnH / 2 };
+          if (nb.roleId) zObj.roleId = nb.roleId;
+          if (nb.card) zObj.card = nb.card;
+          zones.push(zObj);
+        }
       }
     }
   }
@@ -1454,6 +1581,17 @@ function resolveSheetFusion(state, sel) {
  * - 已解锁未选中：清晰可点 + 「可切换」
  * - 未解锁：灰显 + 「合成解锁」（点击仍命中以提示不可切换）
  */
+function fitSingleLineSize(text, maxW, baseSize, minSize, weight, serif) {
+  var str = String(text || "");
+  var size = baseSize;
+  var floor = minSize || 10;
+  if (!str || !(maxW > 0) || typeof draw.measure !== "function") return size;
+  while (size > floor && draw.measure(str, size, weight, serif) > maxW) {
+    size = Math.max(floor, Math.round((size - 0.5) * 10) / 10);
+  }
+  return size;
+}
+
 function paintTierSelector(rects, fInfo, opts) {
   var zones = [];
   if (!rects || !rects.length || !fInfo || fInfo.isLocked) return zones;
@@ -1473,16 +1611,18 @@ function paintTierSelector(rects, fInfo, opts) {
     var unlocked = Boolean(fInfo.unlockedTiers && fInfo.unlockedTiers[base.tier]);
     var active = unlocked && fInfo.displayTier === base.tier;
     var bgColor = active
-      ? (base.tier >= 3 ? "rgba(255,244,210,0.96)" : (base.tier === 2 ? "rgba(232,240,255,0.96)" : "rgba(255,255,255,0.96)"))
-      : (unlocked ? "rgba(255,255,255,0.82)" : (theme.disabledFill || "rgba(120,120,128,0.12)"));
+      ? (base.tier >= 3 ? "rgba(255,247,224,0.96)" : (base.tier === 2 ? "rgba(232,247,246,0.96)" : "rgba(255,255,255,0.96)"))
+      : (unlocked ? "rgba(255,255,255,0.86)" : (theme.disabledFill || "rgba(120,120,128,0.12)"));
     var borderColor = active
-      ? theme.gold
-      : (unlocked ? "rgba(60,60,67,0.16)" : (theme.disabledBorder || "rgba(60,60,67,0.16)"));
+      ? (base.tier >= 3 ? (theme.ritualGold || "#c59436") : theme.gold)
+      : (unlocked ? (theme.secondaryBorder || "rgba(14,124,123,0.18)") : (theme.disabledBorder || "rgba(60,60,67,0.16)"));
     var labelColor = active
       ? theme.text
       : (unlocked ? theme.body : (theme.disabledText || "#5c5c63"));
     var subText = active ? "展示中" : (unlocked ? "可切换" : "合成解锁");
-    var subColor = active ? theme.gold : (unlocked ? theme.muted : (theme.disabledText || "#5c5c63"));
+    var subColor = active
+      ? (base.tier >= 3 ? (theme.ritualGold || "#c59436") : theme.gold)
+      : (unlocked ? theme.muted : (theme.disabledText || "#5c5c63"));
 
     fill(r, bgColor, r.r);
     stroke(r, borderColor, r.r, active ? 1.4 : 0.85);
@@ -1530,9 +1670,9 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
   var w = W - PAD * 2;
   if (panelY + panelH < bodyTop - 4 || panelY > bodyBottom + 4) return zones;
 
-  // 面板底框（零 shadowBlur，低对比细框衬托内容）
-  fill({ x: x, y: panelY, w: w, h: panelH, r: 12 }, "rgba(248,248,250,0.94)", 12);
-  stroke({ x: x, y: panelY, w: w, h: panelH }, theme.softBorder || "rgba(0,0,0,0.06)", 12, 0.85);
+  // 面板底框（零 shadowBlur，克制金青细框衬托内容）
+  fill({ x: x, y: panelY, w: w, h: panelH, r: 12 }, "rgba(247,250,249,0.95)", 12);
+  stroke({ x: x, y: panelY, w: w, h: panelH }, theme.softBorder || "rgba(14,124,123,0.12)", 12, 0.85);
 
   // 标题行 + plain 人话说明
   var titleY = panelY + 19;
@@ -1548,7 +1688,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
     draw.text(noteLabel, x + w - 12, titleY - 0.5, {
       size: 11,
       weight: hasEffectTop ? "600" : "400",
-      color: hasEffectTop ? theme.gold : theme.muted,
+      color: hasEffectTop ? (theme.ritualGold || theme.gold) : theme.muted,
       align: "right",
     });
   }
@@ -1570,11 +1710,12 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
       var s = slots[si];
       var sx = x + 12 + si * (colW + colGap);
       var isTop = !fInfo.isLocked && fInfo.maxTier === s.tier;
-      fill({ x: sx, y: colY, w: colW, h: colH, r: 8 }, isTop ? "rgba(236,244,255,0.92)" : "rgba(255,255,255,0.92)", 8);
-      stroke({ x: sx, y: colY, w: colW, h: colH }, isTop ? theme.gold : (theme.softBorder || "rgba(0,0,0,0.06)"), 8, isTop ? 1.1 : 0.7);
+      fill({ x: sx, y: colY, w: colW, h: colH, r: 8 }, isTop ? (s.tier >= 3 ? "rgba(255,247,224,0.95)" : "rgba(232,247,246,0.94)") : "rgba(255,255,255,0.92)", 8);
+      stroke({ x: sx, y: colY, w: colW, h: colH }, isTop ? (s.tier >= 3 ? (theme.ritualGold || "#c59436") : theme.gold) : (theme.softBorder || "rgba(0,0,0,0.06)"), 8, isTop ? 1.1 : 0.7);
       if (colY + 13 >= bodyTop && colY + 13 <= bodyBottom - 2) {
-        draw.text(s.name + " " + s.val, sx + colW / 2, colY + 15, {
-          size: 11.5,
+        var slotCountText = s.name + " " + s.val;
+        draw.text(slotCountText, sx + colW / 2, colY + 15, {
+          size: fitSingleLineSize(slotCountText, colW - 8, 11.5, 9.5, "600", false),
           weight: "600",
           color: isTop ? theme.text : theme.body,
           align: "center",
@@ -1584,7 +1725,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
         draw.text(s.desc, sx + colW / 2, colY + 33.5, {
           size: 10,
           weight: isTop ? "500" : "400",
-          color: isTop ? theme.gold : theme.muted,
+          color: isTop ? (s.tier >= 3 ? (theme.ritualGold || "#c59436") : theme.gold) : theme.muted,
           align: "center",
         });
       }
@@ -1656,11 +1797,11 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom) {
     for (var bi = 0; bi < btns.length; bi++) {
       var b = btns[bi];
       var bgColor = b.enabled
-        ? (b.target === "effect" ? "#c69228" : (theme.primaryFill || "#007aff"))
-        : (b.ownedEffect ? "rgba(198,146,40,0.14)" : (theme.disabledFill || "rgba(120,120,128,0.12)"));
+        ? (b.target === "effect" ? (theme.ritualGold || "#c59436") : (theme.primaryFill || "#0e7c7b"))
+        : (b.ownedEffect ? (theme.ritualGoldSoft || "rgba(197,148,54,0.14)") : (theme.disabledFill || "rgba(120,120,128,0.12)"));
       var borderColor = b.enabled
-        ? (b.target === "effect" ? "rgba(255,244,210,0.75)" : "rgba(0,122,255,0.28)")
-        : (b.ownedEffect ? "rgba(176,132,42,0.45)" : (theme.disabledBorder || "rgba(60,60,67,0.16)"));
+        ? (b.target === "effect" ? "rgba(255,244,210,0.75)" : (theme.primaryBorder || "rgba(197,148,54,0.42)"))
+        : (b.ownedEffect ? (theme.ritualGoldBorder || "rgba(197,148,54,0.42)") : (theme.disabledBorder || "rgba(60,60,67,0.16)"));
       var textColor = b.enabled
         ? "#ffffff"
         : (b.ownedEffect ? "#8a6116" : (theme.disabledText || "#5c5c63"));
@@ -1970,6 +2111,9 @@ function renderSheet(vp, state) {
     });
     sheetCache.key = key;
   }
+  if (sel.id && viewerOpen && !sheetLocked) {
+    return paintCardViewer(vp, sel, metrics, state);
+  }
   try {
     c.save();
     c.globalAlpha = 1;
@@ -1978,9 +2122,6 @@ function renderSheet(vp, state) {
     c.restore();
   }
   catch (e) { clearSheetCache(); return paintSheet(vp, state, metrics); }
-  if (sel.id && viewerOpen && !sheetLocked) {
-    return paintCardViewer(vp, sel, metrics, state);
-  }
   if (sel.id) {
     var cardZone = paintSheetCard(vp, sel, metrics, state);
     return cardZone ? [cardZone].concat(sheetCache.zones) : sheetCache.zones;
@@ -2101,8 +2242,11 @@ function paintSheetBackdrop(vp, state, metrics) {
           });
         }
         if (infoTop + 16 >= bodyTop - 16 && infoTop + 16 <= bodyBottom - 2) {
-          draw.text(formatEncounter(sel), W / 2, infoTop + 16, {
-            size: 11, color: theme.muted, align: "center",
+          var encounterCopy = formatEncounter(sel);
+          draw.text(encounterCopy, W / 2, infoTop + 16, {
+            size: fitSingleLineSize(encounterCopy, W - PAD * 2, 11, 9.5, "400", false),
+            color: theme.muted,
+            align: "center",
           });
         }
         var introStartY = (m.introStart || (infoTop + 32 + scrollY)) - scrollY;
@@ -2141,7 +2285,7 @@ function paintSheetBackdrop(vp, state, metrics) {
               var pillY = actionY - 14;
               if (pillY + pillH >= bodyTop && pillY <= bodyBottom) {
                 fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, theme.idleBtn, 11);
-                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(0,122,255,0.28)", 11, 0.8);
+                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, theme.tealBorder || "rgba(14,124,123,0.26)", 11, 0.8);
                 draw.text(toggleLabel, PAD + pillW / 2, pillY + 14.5, {
                   size: 11.5, weight: "600", color: theme.gold, align: "center",
                 });
@@ -2220,14 +2364,17 @@ function paintSheetBackdrop(vp, state, metrics) {
   }
   draw.restore();
 
-  // 底部固定操作栏：首屏合成区在折下时给出清晰下滑提示（可点击直达），滚动或合成直达后显示状态与「回顶部」
+  // 底部固定操作栏：严格单行、绝不重复计数或换行挤压
+  var footerRightEdge = close.x - 8;
   if (m.fusionFocus) {
     draw.fillRect(0, close.y - 7, W, 1, theme.line);
-    draw.text("卡牌合成", PAD, close.y + 19.5, {
-      size: 12,
+    var topBtnF = { x: close.x - 68, y: close.y, w: 60, h: 30, r: 15 };
+    footerRightEdge = topBtnF.x - 8;
+    var focusLabel = "卡牌合成";
+    draw.text(focusLabel, PAD, close.y + 19.5, {
+      size: fitSingleLineSize(focusLabel, footerRightEdge - PAD, 12, 10, "400", false),
       color: theme.muted,
     });
-    var topBtnF = { x: close.x - 68, y: close.y, w: 60, h: 30, r: 15 };
     fill(topBtnF, theme.closeFill, topBtnF.r);
     draw.text("看简介", topBtnF.x + topBtnF.w / 2, topBtnF.y + 20, {
       size: 12,
@@ -2243,12 +2390,10 @@ function paintSheetBackdrop(vp, state, metrics) {
         ? "章节目录"
         : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%"))
       : "卡牌合成";
-    draw.text(progLabel, PAD, close.y + 19.5, {
-      size: 12,
-      color: theme.muted,
-    });
-    if (scrollY > 180) {
+    var hasTopBtn = scrollY > 180;
+    if (hasTopBtn) {
       var topBtn = { x: close.x - 68, y: close.y, w: 60, h: 30, r: 15 };
+      footerRightEdge = topBtn.x - 8;
       fill(topBtn, theme.closeFill, topBtn.r);
       draw.text("回顶部", topBtn.x + topBtn.w / 2, topBtn.y + 20, {
         size: 12,
@@ -2257,13 +2402,17 @@ function paintSheetBackdrop(vp, state, metrics) {
       });
       zones.push({ id: "sheet-top", rect: topBtn, radius: topBtn.r });
     }
+    draw.text(progLabel, PAD, close.y + 19.5, {
+      size: fitSingleLineSize(progLabel, footerRightEdge - PAD, 12, 10, "400", false),
+      color: theme.muted,
+    });
   } else if (m.maxScroll > 0 && m.fusion && (m.fusionY + m.fusionH > bodyBottom)) {
     draw.fillRect(0, close.y - 7, W, 1, theme.line);
     var fusionCue = m.fusion.isLocked
       ? (m.unlock ? "往下划看合成与章节 ↓" : "往下划看合成说明 ↓")
       : "往下划可以合成 ↓";
     draw.text(fusionCue, PAD, close.y + 19.5, {
-      size: 12.5,
+      size: fitSingleLineSize(fusionCue, footerRightEdge - PAD, 12.5, 10.5, "600", false),
       weight: "600",
       color: theme.gold,
     });
@@ -2273,6 +2422,22 @@ function paintSheetBackdrop(vp, state, metrics) {
       rect: { x: PAD, y: close.y, w: Math.max(120, close.x - PAD - 12), h: close.h },
       radius: 10,
     });
+  } else if (sel.id && state && state.collection && Array.isArray(state.collection.cards) && state.collection.cards.length > 0) {
+    // 不可滚动时底部仅此一处单行展示图鉴位次计数，不重复、不换行
+    var colCardsAll = state.collection.cards;
+    var colIdx = -1;
+    for (var sci = 0; sci < colCardsAll.length; sci++) {
+      if (colCardsAll[sci] && colCardsAll[sci].id === sel.id) { colIdx = sci; break; }
+    }
+    if (colIdx >= 0) {
+      draw.fillRect(0, close.y - 7, W, 1, theme.line);
+      var idxLabel = "第 " + (colIdx + 1) + " / " + colCardsAll.length + " 张";
+      draw.text(idxLabel, PAD, close.y + 19.5, {
+        size: fitSingleLineSize(idxLabel, footerRightEdge - PAD, 12, 10, "500", false),
+        weight: "500",
+        color: theme.muted,
+      });
+    }
   }
 
   fill(close, theme.closeFill, close.r);
@@ -2497,13 +2662,14 @@ function paintCardViewer(vp, sel, metrics, state) {
   c.fillRect(0, 0, W, vp.height);
   c.restore();
 
-  // 顶部标题与第 N / M 张
+  // 顶部标题与第 N / M 张（仅此一处、单行自适应字号，避免挤压关闭键或底部重复计数）
   var titleName = activeSel.name || "";
   var totalCount = Math.max(1, viewerItems.length);
   var curNum = Math.min(totalCount, viewerIndex + 1);
   var headerText = titleName ? (titleName + " · 第 " + curNum + " / " + totalCount + " 张") : ("第 " + curNum + " / " + totalCount + " 张");
+  var headerMaxW = Math.max(140, (vl.close.x - W / 2 - 10) * 2);
   draw.text(headerText, W / 2, vl.headerY, {
-    size: 14,
+    size: fitSingleLineSize(headerText, headerMaxW, 14, 11, "600", false),
     weight: "600",
     color: theme.bodyBright,
     align: "center",
@@ -2591,10 +2757,10 @@ function paintSheet(vp, state, metrics) {
   var sel = state.selected;
   if (!sel) return [];
   var m = metrics || sheetMetricsFor(vp, state);
-  var zones = paintSheetBackdrop(vp, state, m);
   if (sel.id && viewerOpen && !sheetLocked) {
     return paintCardViewer(vp, sel, m, state);
   }
+  var zones = paintSheetBackdrop(vp, state, m);
   if (sel.id) {
     var cardZone = paintSheetCard(vp, sel, m, state);
     return cardZone ? [cardZone].concat(zones) : zones;

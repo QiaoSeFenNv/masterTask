@@ -248,9 +248,9 @@ function paint(c,image,rect,series,options) {
     c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
     c.fillStyle='rgba(248,228,174,.62)';star4(cx,my,2.6);
     c.beginPath();c.moveTo(24,my);c.lineTo(cx-mr*1.2,my);c.moveTo(cx+mr*1.2,my);c.lineTo(width-24,my);c.stroke();
-    // Concise human-voiced Greek blurb.
+    // Concise human-voiced Greek blurb (does not repeat the hero slogan).
     c.font='500 7.8px '+sans;c.fillStyle='rgba(255,250,240,.95)';
-    c.fillText('今天先不当自己了',cx,136);
+    c.fillText('希腊神话角色卡包',cx,136);
     c.font='400 6.2px '+sans;c.fillStyle='rgba(222,242,250,.88)';
     c.fillText('雅典娜 · 普绪克与厄洛斯',cx,151);
     c.font='400 5.8px '+sans;c.fillStyle='rgba(202,232,244,.76)';

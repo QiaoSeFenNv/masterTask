@@ -1356,9 +1356,10 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   const athena = roles.find((r) => r.id === "athena");
   const psyche = roles.find((r) => r.id === "psycheeros");
 
-  // #20 Apple light theme keeps white/blue base while upgrading contrast of muted/faint/disabled tokens
+  // #20 & #36 Apple light theme keeps white bright base with restrained ceremonial gold-teal palette
   assert.equal(theme.bg, "#ffffff");
-  assert.equal(theme.gold, "#007aff");
+  assert.equal(theme.gold, "#0e7c7b");
+  assert.equal(theme.ritualGold, "#c59436");
   assert.equal(theme.muted, "#636366");
   assert.equal(theme.disabledText, "#5c5c63");
 
@@ -1481,7 +1482,7 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
   const athena = roles.find((r) => r.id === "athena");
   const psyche = roles.find((r) => r.id === "psycheeros");
 
-  // #23: Optional wording on today task, remaining draws, and watch-ad entries; quota-exhausted hint preserved
+  // #23 & #29: Today task, remaining draws, and watch-ad entries remain optional in behavior while omitting redundant 「可选」 copy; quota-exhausted hint preserved
   const drawAt = { date: "2026-12-26", seed: "opt-1", role: athena, tasks: [], times: 1 };
   ops.length = 0;
   todayCard.render(vp, {
@@ -1490,8 +1491,8 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
     anim: { kind: "" }, scroll: 0,
   });
   let texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(texts.some((t) => t.includes("看视频") && t.includes("可选")), "watch-ad CTA explicitly marked 可选");
-  assert.ok(texts.some((t) => t.includes("往下划看今日任务") && t.includes("可选")), "today task scroll cue explicitly marked 可选");
+  assert.ok(texts.some((t) => t.includes("看视频") && !t.includes("可选")), "watch-ad CTA removes 可选 wording");
+  assert.ok(texts.some((t) => t.includes("往下划看今日任务") && !t.includes("可选")), "today task scroll cue removes 可选 wording");
 
   ops.length = 0;
   todayCard.render(vp, {
@@ -1518,7 +1519,7 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
   assert.equal(taskZones.length, 1, "wrapped multi-line today task emits strictly ONE unified hit zone");
   const tz = taskZones[0];
   const taskPanelTexts = ops.filter((op) => op[0] === "text" && op[3] >= tz.rect.y && op[3] <= tz.rect.y + tz.rect.h);
-  assert.ok(taskPanelTexts.some((op) => String(op[1]).includes("今日小任务（可选）")), "task panel header clearly marks 可选");
+  assert.ok(taskPanelTexts.some((op) => String(op[1]) === "今日小任务"), "task panel header shows clean 今日小任务 without 可选 suffix");
   assert.ok(taskPanelTexts.length >= 4, "wrapped task text spans multiple drawn lines inside the single hit zone");
   // Every single wrapped line inside the panel falls cleanly inside the unified hitbox rect
   for (const op of taskPanelTexts) {
@@ -1610,5 +1611,169 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
   const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
   assert.ok(!webCss.includes("#15303b") && !webCss.includes("radial-gradient"),
     "web/style.css removes high-contrast dark teal radial gradient so card canvas is visual center");
+});
+
+test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可选, unified reveal scale without ghosting, single slogan, non-cropping today scroll, and gold-teal Apple-light palette", () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["theme", "effects", "pag-reveal", "pack", "packview", "today-card", "render", "store", "app", "packet-surface"]);
+  const theme = require("../game/js/theme.js");
+  const effects = require("../game/js/effects.js");
+  const pack = require("../game/js/pack.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const draw = require("../game/js/draw.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const drawAt = { date: "2026-12-27", seed: "se29-1", role: athena, tasks: [], times: 1 };
+
+  // #29: Reveal with remaining draws renders solid primary 「用剩余次数继续抽」 + ghost secondary 「先去看今日」, zero 「可选」
+  const fillStyles = [];
+  const origFill = draw.getCtx().fill;
+  draw.getCtx().fill = function () {
+    fillStyles.push(this.fillStyle);
+    return typeof origFill === "function" ? origFill.call(this) : undefined;
+  };
+  let revRes;
+  try {
+    ops.length = 0;
+    revRes = animation.withTime(1600, () => packview.render(vp, {
+      tab: "today", status: "ready",
+      draw: drawAt, drawsToday: [drawAt],
+      anim: { kind: "reveal", at: 1000, series: "joy" },
+      inPackFlow: true,
+      quota: { base: 1, adGrants: 1, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 1 },
+    }));
+  } finally {
+    draw.getCtx().fill = origFill;
+  }
+  const revTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(revTexts.some((t) => t.includes("用剩余次数") && !t.includes("可选")), "reveal shows primary 用剩余次数 button without 可选");
+  assert.ok(revTexts.includes("先去看今日"), "reveal shows ghost secondary 先去看今日 button");
+  assert.ok(!revTexts.some((t) => t.includes("可选")), "reveal omits all 可选 copy");
+  assert.ok(revRes.zones.some((z) => z.id === "reveal-continue"), "reveal exposes primary reveal-continue hit zone");
+  assert.ok(revRes.zones.some((z) => z.id === "finish-draw"), "reveal exposes secondary finish-draw hit zone");
+  assert.ok(fillStyles.includes(theme.primaryFill), "reveal primary CTA uses solid primaryFill");
+  assert.ok(fillStyles.includes(theme.ghostFill), "reveal secondary CTA uses weakened ghostFill");
+
+  // Clicking ghost 先去看今日 during reveal goes directly to Today card, preserving remaining quota
+  Object.assign(store.state, {
+    tab: "today", status: "ready", date: "2026-12-27",
+    draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    offer: Array.from({ length: 9 }, (_, i) => roles[i % roles.length]),
+    inPackFlow: true,
+    quota: { base: 1, adGrants: 1, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 1 },
+    anim: { kind: "reveal", at: 1000, series: "joy" },
+    selected: null,
+  });
+  animation.withTime(1600, () => app.render(1600));
+  const finZone = revRes.zones.find((z) => z.id === "finish-draw");
+  animation.withTime(1600, () => app.dispatch(finZone.rect.x + finZone.rect.w / 2, finZone.rect.y + finZone.rect.h / 2));
+  assert.equal(store.stage(), "", "tapping ghost 先去看今日 exits pack flow to Today card");
+  assert.equal(store.state.quota.remaining, 1, "remaining draw quota is preserved");
+
+  // Today page has zero 可选 across quota buttons, scroll cue, and task header
+  ops.length = 0;
+  const today0 = todayCard.render(vp, { ...store.state, scroll: 0 });
+  const todayMaxScroll = Math.max(0, today0.contentH - layout.contentH(vp));
+  todayCard.render(vp, { ...store.state, scroll: todayMaxScroll });
+  const allTodayTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(!allTodayTexts.some((t) => t.includes("可选")), "Today page never prints 可选 label anywhere");
+  assert.ok(allTodayTexts.includes("今日小任务"), "Today task panel itself is preserved");
+
+  // #30: Reveal animation applies ONE unified center translate + monotonic scale to card AND all light effects (zero overshoot/ghosting)
+  const scaleTrace = [];
+  const origScale = draw.getCtx().scale;
+  const origCelebrate = effects.revealCelebrate;
+  const origSweep = effects.sweep;
+  const origBurst = effects.burst;
+  const effectRects = [];
+  draw.getCtx().scale = function (sx, sy) {
+    scaleTrace.push({ sx, sy });
+    return typeof origScale === "function" ? origScale.call(this, sx, sy) : undefined;
+  };
+  effects.revealCelebrate = function (r, ...rest) { effectRects.push({ fn: "celebrate", ...r }); return origCelebrate.call(this, r, ...rest); };
+  effects.sweep = function (r, ...rest) { effectRects.push({ fn: "sweep", ...r }); return origSweep.call(this, r, ...rest); };
+  effects.burst = function (r, ...rest) { effectRects.push({ fn: "burst", ...r }); return origBurst.call(this, r, ...rest); };
+  try {
+    let prevScale = 0;
+    for (const dt of [0, 80, 160, 260, pack.REVEAL_FOCUS_MS, pack.REVEAL_FOCUS_MS + 100]) {
+      scaleTrace.length = 0;
+      effectRects.length = 0;
+      animation.withTime(2000 + dt, () => packview.render(vp, {
+        tab: "today", status: "ready",
+        draw: drawAt,
+        anim: { kind: "reveal", at: 2000, series: "joy" },
+        inPackFlow: true,
+        quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+      }));
+      assert.ok(scaleTrace.length >= 1, `reveal frame dt=${dt} applies card scale`);
+      const s = scaleTrace[0].sx;
+      assert.ok(s >= prevScale - 1e-6 && s <= 1 + 1e-6, `reveal scale is monotonic without overshoot (prev=${prevScale}, cur=${s})`);
+      prevScale = s;
+      // All light effects receive the exact same local centered rect inside the unified card transform
+      assert.equal(effectRects.length, 3, "celebrate, sweep, burst all execute inside reveal");
+      for (const er of effectRects) {
+        assert.ok(Math.abs(er.x + er.w / 2) < 0.01 && Math.abs(er.y + er.h / 2) < 0.01, `${er.fn} uses centered local rect inside unified transform`);
+        assert.equal(er.r, 16, `${er.fn} shares exact unscaled card corner radius inside unified scale transform`);
+      }
+    }
+  } finally {
+    draw.getCtx().scale = origScale;
+    effects.revealCelebrate = origCelebrate;
+    effects.sweep = origSweep;
+    effects.burst = origBurst;
+  }
+
+  // #32: Slogan 今天先不当自己了 appears ONLY ONCE across web/index.html, packet-surface.js, and packview.js
+  const webHtml = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
+  const packetSrc = fs.readFileSync(path.join(ROOT, "game/js/packet-surface.js"), "utf8");
+  const packviewSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
+  const countSlogan = (str) => (str.match(/今天先不当自己了/g) || []).length;
+  assert.equal(countSlogan(webHtml), 0, "web/index.html does not repeat 今天先不当自己了");
+  assert.equal(countSlogan(packetSrc), 0, "packet-surface.js does not repeat 今天先不当自己了");
+  assert.equal(countSlogan(packviewSrc), 1, "packview.js renders 今天先不当自己了 in strictly ONE place");
+
+  // #33: Scrolling down Today page keeps card head completely uncropped inside [contentTop, contentBottom] across normal & short viewports
+  for (const vh of [812, 667, 568]) {
+    const testVp = { width: 375, height: vh, safeTop: vh >= 800 ? 44 : 0, safeBottom: vh >= 800 ? 34 : 0 };
+    const cTop = layout.contentTop(testVp);
+    const cBot = layout.contentBottom(testVp);
+    const stBase = {
+      tab: "today", status: "ready", date: "2026-12-27",
+      draw: { date: "2026-12-27", seed: "sc-" + vh, role: psyche, tasks: [], times: 1 },
+      drawsToday: [{ date: "2026-12-27", seed: "sc-" + vh, role: psyche, tasks: [], times: 1 }],
+      activeDrawIndex: 0,
+      quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+      anim: { kind: "" }, scroll: 0,
+    };
+    const r0 = todayCard.render(testVp, stBase);
+    const mScroll = Math.max(0, r0.contentH - layout.contentH(testVp));
+    assert.ok(mScroll > 0, `today page scrollable at h=${vh}`);
+    for (const frac of [0.25, 0.5, 0.75, 1]) {
+      const rMid = todayCard.render(testVp, { ...stBase, scroll: Math.round(mScroll * frac) });
+      const cZone = rMid.zones.find((z) => z.id === "today-card");
+      assert.ok(cZone && cZone.rect.h >= 100, `card stays visible at h=${vh} frac=${frac}`);
+      // Card top (minus 10px hit inflation) stays strictly inside contentTop (zero head crop!)
+      assert.ok(cZone.rect.y >= cTop, `card head never clipped above contentTop=${cTop} at h=${vh} frac=${frac}, got y=${cZone.rect.y}`);
+      if (frac === 1) {
+        const tZone = rMid.zones.find((z) => z.id === "today-task");
+        assert.ok(tZone && tZone.rect.y >= cTop && tZone.rect.y + tZone.rect.h <= cBot, `task panel fully visible at h=${vh}`);
+      }
+    }
+  }
+
+  // #36: Gold-teal Apple-light palette tokens & web CSS check + red-line invariants
+  assert.equal(theme.bg, "#ffffff", "keeps Apple-style bright white background");
+  assert.equal(theme.primaryFill, "#0e7c7b", "primary CTA uses ceremonial teal");
+  assert.equal(theme.ritualGold, "#c59436", "ritual highlight uses restrained warm gold");
+  const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  assert.ok(webCss.includes("#0e7c7b") && webCss.includes("#c59436"), "web/style.css uses gold-teal accents on light base");
+  assert.ok(!webCss.includes("#15303b") && !webCss.includes("radial-gradient"), "web/style.css stays Apple-light without dark gradients");
+  assert.equal(pack.TEAR_SWIPE, 150, "red line: TEAR_SWIPE untouched");
+  assert.equal(pack.FLIP_MS, 420, "red line: FLIP_MS untouched");
 });
 

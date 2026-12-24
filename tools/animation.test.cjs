@@ -681,10 +681,10 @@ test("tearLine and tearFlash draw system-blue seam energy, cache gradients, and 
   assert.equal(strokes.length, 0);
   assert.equal(ctx.globalAlpha, 0.85);
 
-  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with restrained 5-layer metallic/subtle-blue glow (not overpowering neon), rounded/tapered left end, organic tear jag, and no shadowBlur.
+  // Left-to-right swipe at p = 0.5 stays strictly inside [seam.x, seam.x + seam.w] with restrained 5-layer gold-teal glow (not overpowering neon), rounded/tapered left end, organic tear jag, and no shadowBlur.
   effects.tearLine(seam, 0.5, 1, { showTip: true });
   assert.ok(strokes.length >= 5, "tearLine draws 5 layered glow strokes");
-  assert.ok(strokes.some((s) => s.style === "#007AFF"));
+  assert.ok(strokes.some((s) => s.style === "#0E7C7B"));
   assert.ok(strokes.some((s) => s.style === "#FFFFFF"));
   const maxLw = Math.max(...strokes.map((s) => s.lw));
   assert.ok(maxLw >= 5 && maxLw <= 10, "outer glow stays slim and restrained so foil interior reads clearly, got " + maxLw);
@@ -1449,7 +1449,8 @@ test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art with
   assert.ok(back.ops.some((op) => op[0] === "arc"));
   const backTexts = back.ops.filter((op) => op[0] === "fillText").map((op) => op[1]);
   assert.ok(backTexts.includes("每日角色"));
-  assert.ok(backTexts.includes("今天先不当自己了"));
+  assert.ok(!backTexts.includes("今天先不当自己了"), "packet back must not duplicate hero slogan 今天先不当自己了");
+  assert.ok(backTexts.includes("希腊神话角色卡包"));
   assert.ok(backTexts.includes("雅典娜 · 普绪克与厄洛斯"));
   assert.ok(backTexts.includes("希腊神话"));
   assert.ok(backTexts.includes("九张盲抽 · 翻一张"));
