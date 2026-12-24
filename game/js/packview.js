@@ -60,7 +60,7 @@ function canWatchAd(quota) {
   return adGrants < adMax && base + adGrants < cap;
 }
 
-function paintActionPill(x, y, w, h, label, variant, opacity, pressed) {
+function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge) {
   var c = draw.getCtx();
   var mode = variant === true ? "primary" : (variant === false || !variant ? "secondary" : variant);
   var isPrimary = mode === "primary";
@@ -110,6 +110,29 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed) {
       : (isGhost ? (theme.ghostText || theme.muted) : theme.body),
     align: "center",
   });
+  // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
+  if (badge !== undefined && badge !== null && badge !== "") {
+    var bText = String(badge);
+    var bH = 16;
+    var bMeas = typeof draw.measure === "function" ? draw.measure(bText, 9.5, "700", false) : (bText.length * 9);
+    var bW = Math.max(24, Math.min(54, Math.ceil(bMeas + 10)));
+    var bX = Math.min(W - 4 - bW, x + w - bW + 4);
+    var bY = py - 7;
+    if (typeof draw.roundRect === "function") {
+      draw.roundRect(bX, bY, bW, bH, bH / 2);
+      c.fillStyle = theme.ritualGold || "#c59436";
+      if (typeof c.fill === "function") c.fill();
+    }
+    if (typeof draw.strokeRoundRect === "function") {
+      draw.strokeRoundRect(bX + 0.5, bY + 0.5, bW - 1, bH - 1, bH / 2 - 0.5, "rgba(255,253,245,0.92)", 1.1);
+    }
+    draw.text(bText, bX + bW / 2, bY + bH / 2 + 3.2, {
+      size: 9.5,
+      weight: "700",
+      color: "#ffffff",
+      align: "center",
+    });
+  }
   c.restore();
 }
 
@@ -355,13 +378,13 @@ function renderSeriesPick(vp, state, options) {
     zones.push({id:"series",seriesId:s.id,rect:{x:rect.x,y:rect.y,w:rect.w,h:rect.h+48}});
   });
   if (q && canWatchAd(q) && !options.skip) {
-    // #39 按钮主次稳定：看视频再翻（watch-ad）在所有状态下恒为次按钮 ghost，绝不随配额状态翻转为主按钮
+    // #39/#55 按钮主次与标签稳定：看视频再翻（watch-ad）全状态恒为 ghost 且主标签与尺寸不随配额状态改字抖动
     var freeUsedUp = q.remaining <= 0;
-    var btnW = freeUsedUp ? 228 : 200;
-    var btnH = freeUsedUp ? 38 : 32;
+    var btnW = 184;
+    var btnH = 36;
     var btnX = (W - btnW) / 2;
     var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
-    var label = state.adBusy ? "视频加载中…" : "看视频再翻一张";
+    var label = state.adBusy ? "视频加载中…" : "看视频再翻";
     var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
     paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
     zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
@@ -2874,16 +2897,14 @@ function renderRing(vp, state, anim) {
   c.restore();
 
   if (hasActionBar) {
-    // #46 主次恒定不倒置：实心 primary 永远是继续路径（继续翻/看视频再翻），ghost 永远是离开（先去看今日）。
-    // 点视频 +1 后 remaining>0，自动回到「继续翻 primary + 先去看今日 ghost」，不翻转。
+    // #46/#55 主次恒定不倒置 + 稳定主标签 + 计数 badge 角标：主按钮「继续翻」/「看视频再翻」，离开恒为「看今日」不随状态改字
     var hasRemainingRing = Boolean(q && q.remaining > 0);
     var pressedId = state && state.pressedZoneId;
-    var gap = 10;
-    var priW = 188, secW = 128;
+    var gap = 12;
+    var priW = 160, secW = 116;
     var startX = (W - priW - secW - gap) / 2;
     if (hasRemainingRing) {
-      var contLabel = "继续翻（剩" + q.remaining + "次）";
-      paintActionPill(startX, actionBtnY, priW, actionBtnH, contLabel, theme.buttonVariant("ring-continue"), 1, pressedId === "ring-continue");
+      paintActionPill(startX, actionBtnY, priW, actionBtnH, "继续翻", theme.buttonVariant("ring-continue"), 1, pressedId === "ring-continue", "剩" + q.remaining);
       zones.push({ id: "ring-continue", roleId: frontRole ? frontRole.id : "", index: front ? front.i : -1, rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
       if (showAdBtn) {
         var adW2 = 104, adH2 = 26, adX2 = W - 18 - adW2, adY2 = top + 30;
@@ -2891,7 +2912,7 @@ function renderRing(vp, state, anim) {
         zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
       }
       if (showFinishBtn) {
-        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "先去看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
+        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
         zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
       }
     } else if (showAdBtn) {
@@ -2899,12 +2920,12 @@ function renderRing(vp, state, anim) {
       paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, theme.buttonVariant("ring-watch-ad"), 1, pressedId === "watch-ad");
       zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
       if (showFinishBtn) {
-        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "去看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
+        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
         zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
       }
     } else if (showFinishBtn) {
-      var fw = 200, fx = (W - fw) / 2;
-      paintActionPill(fx, actionBtnY, fw, actionBtnH, "完成，去看今日卡", theme.buttonVariant("ring-continue"), 1, pressedId === "finish-draw");
+      var fw = 160, fx = (W - fw) / 2;
+      paintActionPill(fx, actionBtnY, fw, actionBtnH, "看今日", theme.buttonVariant("ring-continue"), 1, pressedId === "finish-draw");
       zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
     }
   }
@@ -3143,7 +3164,7 @@ function renderReveal(vp, state, anim) {
   var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
   if (!pagPainted) {
     paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.ritualGold || "#c59436", borderWidth: 1.5,
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.ritualGoldBright || "#e5be67", borderWidth: 1.8,
       tier: fusion.TIER_PLAIN,
     }, "reveal");
   }
@@ -3198,18 +3219,17 @@ function renderReveal(vp, state, anim) {
   paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, fade * titleIn * 0.92, pressedId === "share-card");
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   if (moreRemaining > 0) {
-    // #39 按钮层级恒定：主按钮「用剩余次数」实心突出；次按钮「先去看今日」ghost 描边弱化，不标「可选」
+    // #39/#55 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」ghost 描边弱化
     var btnH = 38;
     var btnY = Math.min(top + available - btnH - 8, Math.max(quoteBottom + 14, top + available - btnH - 12));
-    var btnGap = 10;
-    var priW = 196;
-    var secW = 114;
+    var btnGap = 12;
+    var priW = 152;
+    var secW = 116;
     var startX = (W - priW - secW - btnGap) / 2;
-    var priLabel = "用剩余次数继续抽（剩" + moreRemaining + "）";
     var revPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     var revSecVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-finish") : "ghost";
-    paintActionPill(startX, btnY, priW, btnH, priLabel, revPriVar, actionAlpha, pressedId === "reveal-continue");
-    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "先去看今日", revSecVar, actionAlpha, pressedId === "finish-draw");
+    paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining);
+    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw");
     zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
     zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
   } else {

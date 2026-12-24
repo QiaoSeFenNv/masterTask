@@ -1104,10 +1104,17 @@ var REVEAL_RAY_ANGLES = [
   0, 0.5236, 1.0472, 1.5708, 2.0944, 2.618,
   3.1416, 3.6652, 4.1888, 4.7124, 5.236, 5.7596,
 ];
+// #56 局部深青绒舞台底光（严格局限在卡图背后，外围保留明亮主题不推翻，让舞台光线与卡图强对比 pop 出来）
+var REVEAL_STAGE_DEEP_STOPS = [
+  [0, "rgba(11,31,42,0.88)"],
+  [0.46, "rgba(15,46,58,0.72)"],
+  [0.74, "rgba(14,92,96,0.24)"],
+  [1, "rgba(14,92,96,0)"],
+];
 var REVEAL_BLOOM_PINK_STOPS = [
-  [0, "rgba(232,126,158,0.44)"],
-  [0.36, "rgba(232,148,168,0.26)"],
-  [0.68, "rgba(218,172,76,0.12)"],
+  [0, "rgba(232,126,158,0.48)"],
+  [0.36, "rgba(232,148,168,0.28)"],
+  [0.68, "rgba(218,172,76,0.14)"],
   [1, "rgba(232,148,168,0)"],
 ];
 var REVEAL_BLOOM_GOLD_STOPS = [
@@ -1157,9 +1164,37 @@ function revealCelebrate(rect, p, color, reduced) {
   var maxDim = Math.max(rect.w, rect.h);
   c.save();
 
-  // 1. 柔粉 + 暖金双层庆祝光晕（在浅色背景上提供明确视觉 payoff，无残影）
-  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.24 * expand), maxDim * (0.68 + 0.22 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.66 : 0.96));
-  fillRadialUnit(c, cx, cy, maxDim * (0.50 + 0.18 * expand), maxDim * (0.48 + 0.16 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.72 : 1));
+  // 0. #56 局部深背景舞台绒光（严格收束在卡周局部，外围明亮底色不推翻）+ 顶部舞台斜向聚光束
+  fillRadialUnit(c, cx, cy, maxDim * (0.64 + 0.08 * expand), maxDim * (0.58 + 0.08 * expand), REVEAL_STAGE_DEEP_STOPS, env * (reduced ? 0.86 : 0.96));
+  if (!reduced && typeof c.beginPath === "function") {
+    var beamTopY = cy - maxDim * 0.76;
+    var beamBotY = cy + maxDim * 0.44;
+    var beamSpread = maxDim * (0.34 + 0.08 * expand);
+    // 左上暖金主舞台光束 + 右上柔粉补光束（零 shadowBlur）
+    c.fillStyle = "#ffe8a6";
+    c.globalAlpha = baseAlpha * env * 0.20;
+    c.beginPath();
+    c.moveTo(cx - maxDim * 0.30, beamTopY);
+    c.lineTo(cx - maxDim * 0.12, beamTopY);
+    c.lineTo(cx + beamSpread * 0.85, beamBotY);
+    c.lineTo(cx - beamSpread * 0.45, beamBotY);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = "#f4b0c7";
+    c.globalAlpha = baseAlpha * env * 0.16;
+    c.beginPath();
+    c.moveTo(cx + maxDim * 0.12, beamTopY);
+    c.lineTo(cx + maxDim * 0.30, beamTopY);
+    c.lineTo(cx + beamSpread * 0.45, beamBotY);
+    c.lineTo(cx - beamSpread * 0.85, beamBotY);
+    c.closePath();
+    c.fill();
+  }
+
+  // 1. 柔粉 + 暖金双层庆祝光晕（衬于局部深舞台之上，光线与卡图层次鲜明、零残影）
+  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.22 * expand), maxDim * (0.66 + 0.20 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.68 : 0.96));
+  fillRadialUnit(c, cx, cy, maxDim * (0.52 + 0.16 * expand), maxDim * (0.48 + 0.14 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.74 : 1));
 
   // 2. 12 道金/粉交替放射庆祝光线（与卡面同居中变换缩放，减弱动效时保留静态柔和光晕）
   if (!reduced && typeof c.beginPath === "function") {
@@ -1237,6 +1272,21 @@ function revealCelebrate(rect, p, color, reduced) {
         c.arc(sx, sy, sr * 0.85, 0, TAU);
         c.fill();
       }
+    }
+  }
+  // 5. #56 卡图立体 pop 托底（多层柔边暗影与金边贴合卡框，零 shadowBlur，随卡面同步缩放无残影）
+  if (typeof draw.roundRect === "function") {
+    var cr = typeof rect.r === "number" ? rect.r : 16;
+    c.fillStyle = "#06141b";
+    c.globalAlpha = baseAlpha * env * 0.22;
+    draw.roundRect(rect.x - 5, rect.y + 8, rect.w + 10, rect.h + 10, cr + 4);
+    c.fill();
+    c.globalAlpha = baseAlpha * env * 0.34;
+    draw.roundRect(rect.x - 2, rect.y + 4, rect.w + 4, rect.h + 4, cr + 2);
+    c.fill();
+    if (typeof draw.strokeRoundRect === "function") {
+      c.globalAlpha = baseAlpha * env * 0.52;
+      draw.strokeRoundRect(rect.x - 1.5, rect.y - 1.5, rect.w + 3, rect.h + 3, cr + 1.5, "#f4d27e", 1.5);
     }
   }
   c.restore();

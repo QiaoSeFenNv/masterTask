@@ -22,6 +22,12 @@ var fusion = require("./fusion.js");
 var athenaFx = require("./athena-fx.js");
 var effects = require("./effects.js");
 var pack = require("./pack.js");
+var shareCard;
+try {
+  shareCard = require("./share-card.js");
+} catch (_) {
+  shareCard = null;
+}
 var sfx;
 try {
   sfx = require("./sfx.js");
@@ -487,21 +493,39 @@ function renderCollection(vp, state) {
       var c = draw.getCtx();
       var panelRect = { x: PAD, y: panelY, w: layout.innerW(), h: goalPanelH, r: 14 };
       if (allCollected) {
-        gradientFill(panelRect, ["#fffdf5", "#fbf1d8"], 135, 14);
-        stroke(panelRect, theme.ritualGoldBorder || "rgba(197,148,54,0.48)", 14, 1.2);
+        // #59 集齐面板金色完成态：鲜明暖金渐变 + 金框内高光边（零 shadowBlur）
+        gradientFill(panelRect, ["#fff8df", "#fae6b2", "#f3d78e"], 135, 14);
+        stroke(panelRect, theme.ritualGold || "#c59436", 14, 1.5);
+        stroke({ x: panelRect.x + 2, y: panelRect.y + 2, w: panelRect.w - 4, h: panelRect.h - 4 }, "rgba(255,252,238,0.85)", 12, 0.9);
       } else {
         fill(panelRect, theme.surfaceCard || "rgba(255,255,255,0.92)", 14);
         stroke(panelRect, theme.softBorder || "rgba(14,124,123,0.14)", 14, 1);
       }
 
-      // 标题行：集齐目标 + 当前收录 N 位（仅此一处展示总收录数，绝不重复 x/N）
-      paintGoldDiamond(c, PAD + 17, panelY + 19.5, 3.6, allCollected ? (theme.ritualGold || "#c59436") : (theme.gold || "#0e7c7b"));
+      // 标题行：集齐目标 + #59 金色完成态动态徽章（按实际 owned/total 渲染，不写死数字，不重复 x/N）
+      paintGoldDiamond(c, PAD + 17, panelY + 19.5, 3.6, allCollected ? (theme.ritualGoldDeep || "#7d5208") : (theme.gold || "#0e7c7b"));
       draw.text("集齐目标", PAD + 26, panelY + 23.5, {
         size: 13.5,
         weight: "600",
         serif: true,
-        color: theme.text,
+        color: allCollected ? (theme.ritualGoldDeep || "#7d5208") : theme.text,
       });
+      if (allCollected) {
+        var doneBadgeText = "已集齐 " + owned + " 位";
+        var doneBadgeMeas = typeof draw.measure === "function" ? draw.measure(doneBadgeText, 10.5, "700", false) : (doneBadgeText.length * 10);
+        var doneBadgeW = Math.max(66, Math.min(116, Math.ceil(doneBadgeMeas + 16)));
+        var doneBadgeH = 20;
+        var doneBadgeX = PAD + layout.innerW() - 12 - doneBadgeW;
+        var doneBadgeY = panelY + 9.5;
+        fill({ x: doneBadgeX, y: doneBadgeY, w: doneBadgeW, h: doneBadgeH }, theme.ritualGold || "#c59436", 10);
+        stroke({ x: doneBadgeX, y: doneBadgeY, w: doneBadgeW, h: doneBadgeH }, "rgba(255,250,232,0.85)", 10, 0.9);
+        draw.text(doneBadgeText, doneBadgeX + doneBadgeW / 2, doneBadgeY + 13.6, {
+          size: 10.5,
+          weight: "700",
+          color: "#ffffff",
+          align: "center",
+        });
+      }
 
       // #41 优先检查今日/最近角色是否可合成，再遍历其余已拥有角色（不写死雅典娜）
       var fuseRoleId = "";
@@ -530,12 +554,19 @@ function renderCollection(vp, state) {
           color: theme.body,
         });
       } else {
-        // #43 集齐金色大字时刻（无重复 2/2 计数）
+        // #43/#59 集齐金色大字时刻（金色双线衬托，无重复 x/N 计数）
+        if (c && typeof c.fillRect === "function") {
+          c.save();
+          c.fillStyle = "rgba(197,148,54,0.45)";
+          c.fillRect(PAD + 14, panelY + 43, 28, 1);
+          c.fillRect(W - PAD - 42, panelY + 43, 28, 1);
+          c.restore();
+        }
         draw.text("✦ 本批角色全部集齐 ✦", W / 2, panelY + 48, {
-          size: 16,
+          size: 16.5,
           weight: "600",
           serif: true,
-          color: theme.ritualGoldDeep || "#9f6f18",
+          color: theme.ritualGoldDeep || "#7d5208",
           align: "center",
         });
       }
@@ -581,7 +612,7 @@ function renderCollection(vp, state) {
           nextBtns.push({ id: "collection-next-inspect", roleId: targetInspectCard.id, card: targetInspectCard, label: "下一步：欣赏角色", variant: colPriVar, x: PAD + btnPad, w: priW2 });
           nextBtns.push({ id: "collection-next-today", label: "看今日", variant: colSecVar, x: PAD + btnPad + priW2 + btnGap, w: secW2 });
         } else {
-          nextBtns.push({ id: "collection-next-today", label: "下一步：看今日", variant: colPriVar, x: PAD + btnPad, w: btnAreaW });
+          nextBtns.push({ id: "collection-next-today", label: "看今日", variant: colPriVar, x: PAD + btnPad, w: btnAreaW });
         }
       }
       for (var nbi = 0; nbi < nextBtns.length; nbi++) {
@@ -1699,12 +1730,21 @@ function paintTierSelector(rects, fInfo, opts) {
     fill(r, bgColor, r.r);
     stroke(r, borderColor, r.r, active ? 1.4 : 0.85);
 
+    var showCounts = Boolean(o.showCounts && fInfo.counts);
+    var countSuffix = "";
+    if (showCounts) {
+      countSuffix = base.tier === 1
+        ? (" ×" + (fInfo.counts.plain || 0))
+        : (base.tier === 2 ? (" ×" + (fInfo.counts.holo || 0)) : (" " + (fInfo.counts.effect || 0) + "/1"));
+    }
+    var displayLabel = showCounts ? (base.label + countSuffix) : base.label;
+    var labelWeight = active || unlocked ? "600" : "500";
     var labelY = r.y + Math.round(r.h * 0.44);
     var subY = r.y + Math.round(r.h * 0.83);
     if (labelY >= clipTop && labelY <= clipBottom - 2) {
-      draw.text(base.label, r.x + r.w / 2, labelY, {
-        size: 12,
-        weight: active || unlocked ? "600" : "500",
+      draw.text(displayLabel, r.x + r.w / 2, labelY, {
+        size: fitSingleLineSize(displayLabel, r.w - 8, 12, 9.5, labelWeight, false),
+        weight: labelWeight,
         color: labelColor,
         align: "center",
       });
@@ -1851,12 +1891,15 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     }
     btnY = panelY + 111;
   } else {
-    // 常规详情页（上方已有三档选择器）：此处仅展示单行库存摘要 + 合成规则 + 单行升级路径（零重复档位卡片）
-    var invText = "材料库存：普卡 ×" + fInfo.counts.plain + "  ·  彩光 ×" + fInfo.counts.holo + "  ·  特效 " + fInfo.counts.effect + "/1";
+    // #57 常规详情页去重：上方三档选择器已标明各档位名与数量，此处材料库存摘要不再重复列出「普卡/彩光/特效」档位名
+    var totalStock = (fInfo.counts.plain || 0) + (fInfo.counts.holo || 0) + (fInfo.counts.effect || 0);
+    var invText = fInfo.isLocked
+      ? "材料库存：未拥有（抽到后可累计合成）"
+      : ("材料库存：共 " + totalStock + " 张（各档数量见上方选择器）");
     var invY = panelY + 41;
     if (invY >= bodyTop - 10 && invY <= bodyBottom - 2) {
       draw.text(invText, x + w / 2, invY, {
-        size: fitSingleLineSize(invText, w - 20, 12, 10, "600", false),
+        size: fitSingleLineSize(invText, w - 20, 11.5, 10, "600", false),
         weight: "600",
         color: theme.text,
         align: "center",
@@ -2329,6 +2372,7 @@ function paintSheetBackdrop(vp, state, metrics) {
             clipTop: bodyTop,
             clipBottom: bodyBottom,
             offsetY: -scrollY,
+            showCounts: true,
           });
           for (var tzi = 0; tzi < tierZones.length; tzi++) zones.push(tierZones[tzi]);
         }
@@ -2829,9 +2873,9 @@ function paintCardViewer(vp, sel, metrics, state) {
     });
   }
 
-  // 底部档位选择器（点击只切档位，不触发翻面/左右滑/关闭）
+  // #57 底部档位选择器（大图欣赏页唯一一处档位名，不重复显示库存）
   var viewerTierZones = activeFusion
-    ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier" })
+    ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier", showCounts: false })
     : [];
 
   // 底部交互提示文案（单条克制主提示，字号加大、弱化存在感）
@@ -2952,29 +2996,96 @@ function renderConfirmModal(vp, state) {
 }
 
 
-/* ==================== 分享预览 sheet（#45 实际卡图 + 保存/分享，非 toast） ==================== */
+/* ==================== 分享预览 sheet（#45 实际卡图 + 保存/分享，非 toast；#54 平衡断行大字排版） ==================== */
 function renderSharePreview(vp, state) {
   var prev = state && state.sharePreview;
   if (!prev || !prev.role) return [];
   var c = draw.getCtx();
-  var motto = roleLines.mottoOf(prev.role.id) || "";
-  var content = { roleName: prev.role.name || "今日角色", dateDisplay: String(prev.date || "").replace(/-/g, " · "), bodyText: motto || roleLines.taskOf(prev.role.id) || roleLines.lineOf(prev.role.id) || "" };
+  var content = shareCard && typeof shareCard.shareContentOf === "function"
+    ? shareCard.shareContentOf(prev.role, prev.date)
+    : (function () {
+      var m = roleLines.mottoOf(prev.role.id) || "";
+      return {
+        roleName: prev.role.name || "今日角色",
+        dateDisplay: String(prev.date || "").replace(/-/g, " · "),
+        hasMotto: Boolean(m),
+        sectionLabel: m ? "专属金句" : "今日任务",
+        bodyText: m || roleLines.taskOf(prev.role.id) || roleLines.lineOf(prev.role.id) || "",
+        mottoEn: "",
+        mottoZh: m,
+      };
+    })();
+  function wrapPreview(text, maxW, size, weight, serif) {
+    if (shareCard && typeof shareCard.wrapPosterText === "function") {
+      return shareCard.wrapPosterText(c, text, maxW, draw.font(size, weight, serif));
+    }
+    return wrapStoryText(text, maxW, size, weight, serif);
+  }
   c.save(); c.globalAlpha = 0.48; c.fillStyle = theme.scrim; c.fillRect(0, 0, W, vp.height); c.restore();
-  var sheetH = Math.min(560, vp.height - 70);
+  var sheetH = Math.min(592, vp.height - 56);
   var sheetY = vp.height - sheetH;
   fill({ x: 0, y: sheetY, w: W, h: sheetH + 24, r: 22 }, theme.sheetFill, 22);
-  draw.text("分享今日卡", W / 2, sheetY + 30, { size: 16, weight: "600", serif: true, color: theme.text, align: "center" });
-  draw.text(content.dateDisplay, W / 2, sheetY + 52, { size: 12, weight: "600", color: theme.ritualGoldDeep, align: "center" });
-  var cardH = Math.min(300, sheetH - 210), cardW = Math.round(cardH * 2 / 3);
-  var cardX = (W - cardW) / 2, cardY = sheetY + 64;
+  draw.text("分享今日卡", W / 2, sheetY + 28, { size: 16, weight: "600", serif: true, color: theme.text, align: "center" });
+  draw.text(content.dateDisplay, W / 2, sheetY + 48, { size: 12, weight: "600", color: theme.ritualGoldDeep, align: "center" });
+
+  var btnH = 44, btnY = vp.height - 62, gap = 10;
+  var cardY = sheetY + 60;
+  var cardH = Math.min(284, Math.max(190, sheetH - 292));
+  var cardW = Math.round(cardH * 2 / 3);
+  var cardX = (W - cardW) / 2;
   cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: theme.ritualGold, borderWidth: 1.6 });
+
   var nameY = cardY + cardH + 28;
-  draw.text(content.roleName, W / 2, nameY, { size: 19, weight: "600", serif: true, color: theme.text, align: "center" });
-  var lines = wrapStoryText(content.bodyText, W - PAD * 2 - 24, 13, "400", false).slice(0, 2);
-  for (var i = 0; i < lines.length; i++) {
-    draw.text(lines[i], W / 2, nameY + 24 + i * 19, { size: 13, color: theme.body, align: "center" });
+  draw.text(content.roleName, W / 2, nameY, { size: 20, weight: "600", serif: true, color: theme.text, align: "center" });
+
+  var textMaxW = W - PAD * 2 - 20;
+  var textZoneTop = nameY + 14;
+  var textZoneBot = btnY - 16;
+
+  if (content.hasMotto) {
+    var zhText = content.mottoZh || content.bodyText;
+    var enText = content.mottoEn || "";
+    var zhSize = 19;
+    var zhLines = wrapPreview(zhText, textMaxW, zhSize, "600", true).slice(0, 2);
+    var zhLineH = 26;
+    var enSize = 11.5;
+    var enLines = enText ? wrapPreview(enText, textMaxW, enSize, "400", true).slice(0, 2) : [];
+    var enLineH = 16;
+    var enGap = enLines.length ? 8 : 0;
+    var blockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH;
+    var startY = textZoneTop + Math.max(4, Math.round((textZoneBot - textZoneTop - blockH) / 2)) + zhSize;
+    for (var zi = 0; zi < zhLines.length; zi++) {
+      draw.text(zhLines[zi], W / 2, startY + zi * zhLineH, { size: zhSize, weight: "600", serif: true, color: theme.text, align: "center" });
+    }
+    if (enLines.length) {
+      var enY = startY + (zhLines.length - 1) * zhLineH + enGap + 15;
+      for (var ei = 0; ei < enLines.length; ei++) {
+        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "400", serif: true, color: theme.muted, alpha: 0.78, align: "center" });
+      }
+    }
+  } else {
+    var pillW = 68, pillH = 22;
+    var pillX = (W - pillW) / 2, pillY = textZoneTop + 2;
+    fill({ x: pillX, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.12)", pillH / 2);
+    stroke({ x: pillX, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.28)", pillH / 2, 1);
+    draw.text(content.sectionLabel, W / 2, pillY + 15, { size: 11, weight: "600", color: theme.teal || "#0e7c7b", align: "center" });
+
+    var taskSize = 16;
+    var taskLines = wrapPreview(content.bodyText, textMaxW, taskSize, "500", false);
+    if (taskLines.length > 3) {
+      taskSize = 14.5;
+      taskLines = wrapPreview(content.bodyText, textMaxW, taskSize, "500", false);
+    }
+    taskLines = taskLines.slice(0, 3);
+    var taskLineH = taskSize >= 16 ? 24 : 21;
+    var taskZoneTop = pillY + pillH + 10;
+    var taskBlockH = taskLines.length * taskLineH;
+    var taskStartY = taskZoneTop + Math.max(0, Math.round((textZoneBot - taskZoneTop - taskBlockH) / 2)) + taskSize;
+    for (var ti = 0; ti < taskLines.length; ti++) {
+      draw.text(taskLines[ti], W / 2, taskStartY + ti * taskLineH, { size: taskSize, weight: "500", color: theme.text, align: "center" });
+    }
   }
-  var btnH = 44, btnY = vp.height - 64, gap = 10;
+
   var priW = Math.round((W - PAD * 2 - gap) * 0.58), secW = W - PAD * 2 - gap - priW;
   var pressed = state.pressedZoneId;
   var pri = { x: PAD, y: btnY, w: priW, h: btnH, r: 22 };
@@ -3059,15 +3170,15 @@ function renderFusionCelebration(vp, state) {
   var localRect = { x: -cardW / 2, y: -cardH / 2, w: cardW, h: cardH, r: cardR };
   var accent = isEffect ? (theme.ritualGold || "#c59436") : (theme.gold || "#0e7c7b");
 
-  // 2. 金色大字时刻（#43 + #44）
-  draw.text("✦ 合成达成 ✦", W / 2, kickerY, {
+  // 2. 金色大字时刻（#43 + #44 + #60 说人话庆祝文案）
+  draw.text(isEffect ? "✦ 终于合出来啦 ✦" : "✦ 升级成功啦 ✦", W / 2, kickerY, {
     size: 12,
     weight: "600",
     color: theme.ritualGoldDeep || "#9f6f18",
     align: "center",
     alpha: fadeIn,
   });
-  var bigTitle = isEffect ? "特效卡觉醒成功" : "彩光卡合成成功";
+  var bigTitle = isEffect ? "特效卡合好啦！" : "彩光卡合好啦！";
   draw.text(bigTitle, W / 2, headlineY, {
     size: 25,
     weight: "600",
@@ -3126,8 +3237,8 @@ function renderFusionCelebration(vp, state) {
   }
   c.restore();
 
-  // 4. 角色与档位说明
-  var tierLabel = isEffect ? "特效卡 · 专属动态已解锁" : "彩光卡 · 晃动泛彩";
+  // 4. #60 角色与档位说明（自然用户人话，不用系统提示口吻）
+  var tierLabel = isEffect ? "专属动态特效卡" : "晃动泛彩的彩光卡";
   var roleLine = role && role.name ? (role.name + " · " + tierLabel) : tierLabel;
   draw.text(roleLine, W / 2, roleNameY, {
     size: fitSingleLineSize(roleLine, W - PAD * 2, 15, 12, "600", true),
@@ -3137,8 +3248,11 @@ function renderFusionCelebration(vp, state) {
     align: "center",
     alpha: fadeIn,
   });
-  draw.text("已自动切换为" + (isEffect ? "特效" : "彩光") + "展示，关闭后返回图鉴详情", W / 2, subCopyY, {
-    size: 12,
+  var subCopy = isEffect
+    ? "已经帮你换上这张特效卡，点开就能看专属动态"
+    : "已经帮你换上这张彩光卡，晃一晃就能看流光";
+  draw.text(subCopy, W / 2, subCopyY, {
+    size: fitSingleLineSize(subCopy, W - PAD * 2, 12, 10, "400", false),
     color: theme.muted,
     align: "center",
     alpha: fadeIn,
@@ -3161,7 +3275,7 @@ function renderFusionCelebration(vp, state) {
     isEffect ? "rgba(255,244,210,0.85)" : (theme.primaryBorder || "rgba(197,148,54,0.52)"),
     1.2
   );
-  draw.text("确认收下", btnX + btnW / 2, py + btnH / 2 + 5, {
+  draw.text("收下新卡", btnX + btnW / 2, py + btnH / 2 + 5, {
     size: 14.5,
     weight: "600",
     color: theme.primaryText || "#ffffff",

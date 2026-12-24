@@ -655,8 +655,8 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(1300, () => app.render(1300));
   const celTexts1 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(celTexts1.includes("彩光卡合成成功"), "#44: celebration screen shows big holo title");
-  assert.ok(celTexts1.includes("确认收下"), "#44: celebration screen shows confirm button");
+  assert.ok(celTexts1.includes("彩光卡合好啦！"), "#44/#60: celebration screen shows human-friendly big holo title");
+  assert.ok(celTexts1.includes("收下新卡"), "#44/#60: celebration screen shows warm human confirm button");
   const celZones1 = render.renderFusionCelebration(vp, store.state);
   const celClose1 = celZones1.find((z) => z.id === "fusion-celebrate-close");
   assert.ok(celClose1, "celebration screen exposes fusion-celebrate-close hit zone");
@@ -709,7 +709,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(1400, () => app.render(1400));
   const celTexts3 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(celTexts3.includes("特效卡觉醒成功"), "#44: effect celebration screen shows big golden effect title");
+  assert.ok(celTexts3.includes("特效卡合好啦！"), "#44/#60: effect celebration screen shows human-friendly big golden effect title");
   assert.equal(render.sheetHolo.snapshot().athenaFx, true, "sheet immediately activates Athena FX after effect fusion");
   assert.equal(render.sheetHolo.snapshot().holoMaterial, true, "sheet enables holo material at tier 3");
   store.closeFusionCelebration();
@@ -1680,8 +1680,8 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
     draw.getCtx().fill = origFill;
   }
   const revTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(revTexts.some((t) => t.includes("用剩余次数") && !t.includes("可选")), "reveal shows primary 用剩余次数 button without 可选");
-  assert.ok(revTexts.includes("先去看今日"), "reveal shows ghost secondary 先去看今日 button");
+  assert.ok(revTexts.includes("继续抽") && revTexts.includes("剩1"), "#29/#55: reveal shows stable primary 继续抽 button with count badge 剩1");
+  assert.ok(revTexts.includes("看今日"), "#29/#55: reveal shows ghost secondary 看今日 button");
   assert.ok(!revTexts.some((t) => t.includes("可选")), "reveal omits all 可选 copy");
   assert.ok(revRes.zones.some((z) => z.id === "reveal-continue"), "reveal exposes primary reveal-continue hit zone");
   assert.ok(revRes.zones.some((z) => z.id === "finish-draw"), "reveal exposes secondary finish-draw hit zone");
@@ -2052,7 +2052,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   ops.length = 0;
   animation.withTime(6000, () => app.render(6000));
   const celTexts44 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(celTexts44.includes("✦ 合成达成 ✦") && celTexts44.includes("彩光卡合成成功"), "#44: full-screen celebration shows golden big title");
+  assert.ok(celTexts44.includes("✦ 升级成功啦 ✦") && celTexts44.includes("彩光卡合好啦！"), "#44/#60: full-screen celebration shows human-friendly golden big title");
   // Tapping outside confirm button does not close or leak click to underlying sheet
   app.dispatch(20, 20);
   assert.ok(store.state.fusionCelebration, "#44: celebration backdrop blocks click-through");
@@ -2082,4 +2082,382 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   assert.equal(store.state.sharePreview, null);
 });
 
+test("Feedback #53-#54: unified share-save toast (no 典藏版) & balanced large share-card typography", async () => {
+  const { vp, canvas } = makeCanvasSetup();
+  freshModules(["theme", "role-lines", "share-card", "render", "store"]);
+  const shareCard = require("../game/js/share-card.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
 
+  // #53: No contradictory 典藏版 copy anywhere in share-card.js
+  const shareCardSrc = fs.readFileSync(path.join(ROOT, "game/js/share-card.js"), "utf8");
+  assert.ok(!shareCardSrc.includes("典藏版"), "#53: share-card.js must not contain 典藏版");
+
+  function fontPxOf(fontSpec) {
+    const m = String(fontSpec || "").match(/(\d+(?:\.\d+)?)px/);
+    return m ? parseFloat(m[1]) : 16;
+  }
+  function makeMetricCanvas(shouldTaint) {
+    const drawn = [];
+    let tainted = false;
+    const pCtx = new Proxy({
+      fillStyle: "#000", strokeStyle: "#000", font: "400 16px sans-serif",
+      textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1,
+      measureText(s) {
+        const px = fontPxOf(this.font);
+        let w = 0;
+        for (const ch of Array.from(String(s || ""))) w += ch.charCodeAt(0) <= 127 ? px * 0.56 : px;
+        return { width: w };
+      },
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage: () => { if (shouldTaint) tainted = true; },
+      fillText(t, x, y) {
+        drawn.push({ text: String(t), x, y, font: this.font, size: fontPxOf(this.font), fillStyle: this.fillStyle, alpha: this.globalAlpha });
+      },
+    }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+    return {
+      width: 0, height: 0, drawn,
+      getContext: () => pCtx,
+      toDataURL: () => {
+        if (tainted) throw new Error("SecurityError: Tainted canvas");
+        return "data:image/png;base64,OK";
+      },
+    };
+  }
+
+  // #53: Web download normal & fallbackNoImage both emit strictly "分享卡图已保存"
+  const origDoc = global.document;
+  for (const mode of ["with-image", "tainted-fallback", "null-fallback"]) {
+    let idx = 0;
+    global.document = {
+      body: { appendChild() {}, removeChild() {} },
+      createElement(tag) {
+        if (tag === "a") return { style: {}, click() {} };
+        const shouldTaint = mode === "tainted-fallback" && idx === 0;
+        idx++;
+        return makeMetricCanvas(shouldTaint);
+      },
+    };
+    let toastMsg = "";
+    try {
+      const res = await shareCard.shareRoleCard({
+        role: psyche,
+        date: "2026-12-24",
+        portraitLoader: () => Promise.resolve(mode === "null-fallback" ? null : { width: 512, height: 768 }),
+        onToast: (m) => { toastMsg = m; },
+      });
+      assert.equal(res.ok, true, `#53 (${mode}): save succeeds`);
+      assert.equal(toastMsg, "分享卡图已保存", `#53 (${mode}): unified toast is 分享卡图已保存`);
+      assert.ok(!toastMsg.includes("典藏版") && !toastMsg.includes("纯文字"), `#53 (${mode}): no 典藏版/纯文字 copy`);
+    } finally {
+      if (origDoc === undefined) delete global.document;
+      else global.document = origDoc;
+    }
+  }
+
+  // #53: WeChat album save success also emits strictly "分享卡图已保存"
+  const prevWx = env.getWx();
+  let wxAlbumToast = "";
+  env.setWx({
+    ...prevWx,
+    createOffscreenCanvas: () => makeMetricCanvas(false),
+    canvasToTempFilePath: (opts) => opts.success({ tempFilePath: "/tmp/share-53.png" }),
+    saveImageToPhotosAlbum: (opts) => opts.success(),
+  });
+  try {
+    const wxRes = await shareCard.shareRoleCard({
+      role: athena,
+      date: "2026-12-24",
+      portraitLoader: () => Promise.resolve(null),
+      onToast: (m) => { wxAlbumToast = m; },
+    });
+    assert.equal(wxRes.ok, true);
+    assert.equal(wxAlbumToast, "分享卡图已保存", "#53: WeChat album save toast unified as 分享卡图已保存");
+  } finally {
+    env.setWx(prevWx);
+  }
+
+  // #54: Psyche poster preserves verbatim motto, enlarges Chinese motto, weakens English typography, zero orphan
+  const peContent = shareCard.shareContentOf(psyche, "2026-12-24");
+  assert.equal(peContent.bodyText, "For the one who doesn't know. 心有所向，行有所往。", "#54: Psyche motto text verbatim unchanged");
+  const peCanvas = makeMetricCanvas(false);
+  shareCard.renderSharePoster(peCanvas, peContent, null);
+  const peZhItem = peCanvas.drawn.find((d) => d.text === "心有所向，行有所往。");
+  const peEnItem = peCanvas.drawn.find((d) => d.text === "For the one who doesn't know.");
+  assert.ok(peZhItem, "#54: Psyche Chinese motto fits cleanly on one line (no orphan)");
+  assert.ok(peEnItem, "#54: Psyche English line rendered verbatim intact");
+  assert.ok(peZhItem.size >= 36, `#54: Psyche Chinese motto enlarged (got ${peZhItem.size}px)`);
+  assert.ok(peEnItem.size <= 24 && peEnItem.size < peZhItem.size, `#54: Psyche English weakened smaller than Chinese (${peEnItem.size}px vs ${peZhItem.size}px)`);
+  assert.ok(peZhItem.y < peEnItem.y, "#54: Chinese hero motto leads, weakened English subtitle follows");
+
+  // #54: Athena poster uses large balanced today-task typography and never invents a motto
+  const atContent = shareCard.shareContentOf(athena, "2026-12-24");
+  assert.equal(atContent.hasMotto, false, "#54: non-Psyche role does not invent motto");
+  assert.equal(atContent.bodyText, roleLines.taskOf("athena"));
+  const atCanvas = makeMetricCanvas(false);
+  shareCard.renderSharePoster(atCanvas, atContent, null);
+  const atTaskItems = atCanvas.drawn.filter((d) => d.text.includes("最近拖着") || d.text.includes("今晚九点"));
+  assert.equal(atTaskItems.length, 2, "#54: Athena task balances into 2 clean lines");
+  assert.equal(atTaskItems[0].text, "把最近拖着没办的一件事写下来，", "#54: balanced break right at comma");
+  assert.equal(atTaskItems[1].text, "今晚九点前先动手做完第一步。", "#54: balanced second line with zero orphan");
+  assert.ok(atTaskItems[0].size >= 32, `#54: Athena today task enlarged (${atTaskItems[0].size}px)`);
+  assert.ok(atTaskItems[1].y - atTaskItems[0].y >= 44, "#54: Athena task lines have generous line height (not cramped)");
+
+  // #54: Balanced wrap prevents orphans on narrow mottos and unpunctuated lines
+  const metricCtx = makeMetricCanvas(false).getContext("2d");
+  const narrowMotto = shareCard.wrapPosterText(metricCtx, "心有所向，行有所往。", 220, '600 32px serif');
+  assert.deepEqual(narrowMotto, ["心有所向，", "行有所往。"], "#54: narrow motto balances evenly at comma");
+  const unpunct = shareCard.wrapPosterText(metricCtx, "一二三四五六七八九十一二三四五六七八九十", 520, '500 32px sans-serif');
+  assert.equal(unpunct.length, 2, "#54: 20-char line wraps into 2 lines");
+  assert.ok(Math.abs(unpunct[0].length - unpunct[1].length) <= 2 && unpunct[1].length >= 8, `#54: balanced lengths without orphan (${unpunct[0].length}/${unpunct[1].length})`);
+
+  // #54: In-app #45 share preview sheet also applies balanced large typography for both Psyche and Athena
+  const previewCtx = draw.getCtx();
+  const origMeasure = previewCtx.measureText;
+  const origFillText = previewCtx.fillText;
+  const previewDrawn = [];
+  previewCtx.measureText = function (s) {
+    const px = fontPxOf(this.font);
+    let w = 0;
+    for (const ch of Array.from(String(s || ""))) w += ch.charCodeAt(0) <= 127 ? px * 0.56 : px;
+    return { width: w };
+  };
+  previewCtx.fillText = function (t, x, y) {
+    previewDrawn.push({ text: String(t), x, y, font: this.font, size: fontPxOf(this.font), alpha: this.globalAlpha });
+    return origFillText.call(this, t, x, y);
+  };
+  try {
+    store.openSharePreview(psyche, "2026-12-24");
+    previewDrawn.length = 0;
+    render.renderSharePreview(vp, store.state);
+    const pvZh = previewDrawn.find((d) => d.text === "心有所向，行有所往。");
+    const pvEn = previewDrawn.find((d) => d.text === "For the one who doesn't know.");
+    assert.ok(pvZh && pvZh.size >= 18, `#54 preview: Psyche Chinese motto enlarged (${pvZh && pvZh.size}px)`);
+    assert.ok(pvEn && pvEn.size <= 12 && pvEn.size < pvZh.size, `#54 preview: Psyche English weakened verbatim (${pvEn && pvEn.size}px)`);
+
+    store.openSharePreview(athena, "2026-12-24");
+    previewDrawn.length = 0;
+    render.renderSharePreview(vp, store.state);
+    const pvTask = previewDrawn.filter((d) => d.text.includes("最近拖着") || d.text.includes("今晚九点"));
+    assert.ok(previewDrawn.some((d) => d.text === "今日任务"), "#54 preview: Athena shows 今日任务 label");
+    assert.equal(pvTask.length, 2, "#54 preview: Athena task wraps into 2 balanced lines");
+    assert.equal(pvTask[0].text, "把最近拖着没办的一件事写下来，");
+    assert.equal(pvTask[1].text, "今晚九点前先动手做完第一步。");
+    assert.ok(pvTask[0].size >= 15, `#54 preview: Athena task enlarged (${pvTask[0].size}px)`);
+  } finally {
+    previewCtx.measureText = origMeasure;
+    previewCtx.fillText = origFillText;
+    store.closeSharePreview();
+  }
+});
+
+test("Feedback #55-#60: stable button labels + count badges, localized deep reveal stage, detail tier dedup, crisp gold-teal motif, golden dynamic collection panel, and human fusion celebration copy", () => {
+  const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["theme", "backdrop", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const backdrop = require("../game/js/backdrop.js");
+  const starfield = require("../game/js/starfield.js");
+  const effects = require("../game/js/effects.js");
+  const pagReveal = require("../game/js/pag-reveal.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  app.setCanvas(canvas);
+
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const drawAt = { date: "2026-12-24", seed: "s55-at", role: athena, tasks: [], times: 1 };
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+
+  // #55: Stable button labels + separate count badge across ring / reveal / today / picker / collection
+  // 1) Ring: remaining=2 -> remaining=1 -> remaining=0 (ad) -> remaining=0 (no ad): finish-draw ALWAYS "看今日"; ring-continue ALWAYS "继续翻" + badge "剩N"
+  for (const cfg of [
+    { remaining: 2, adGrants: 0, expectMain: "继续翻", expectBadge: "剩2" },
+    { remaining: 1, adGrants: 1, expectMain: "继续翻", expectBadge: "剩1" },
+    { remaining: 0, adGrants: 1, expectMain: "看视频再翻", expectBadge: null },
+    { remaining: 0, adGrants: 2, expectMain: null, expectBadge: null },
+  ]) {
+    ops.length = 0;
+    animation.withTime(4000, () => packview.render(vp, {
+      tab: "today", status: "ready", date: "2026-12-24",
+      offer: offer9, draw: drawAt, drawsToday: [drawAt], inPackFlow: true,
+      quota: { base: 1, adGrants: cfg.adGrants, adMax: 2, holiday: cfg.remaining > 1 ? 1 : 0, cap: 4, used: 1, remaining: cfg.remaining },
+      anim: { kind: "ring", at: 3500, series: "joy" },
+    }));
+    const texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+    assert.ok(texts.includes("看今日"), `#55 ring remaining=${cfg.remaining}: finish-draw label is strictly 看今日`);
+    assert.ok(!texts.some((t) => t === "先去看今日" || t === "去看今日" || t === "完成，去看今日卡"), `#55 ring remaining=${cfg.remaining}: no state-mutating leave labels`);
+    if (cfg.expectMain) assert.ok(texts.includes(cfg.expectMain), `#55 ring remaining=${cfg.remaining}: main label is ${cfg.expectMain}`);
+    if (cfg.expectBadge) {
+      assert.ok(texts.includes(cfg.expectBadge), `#55 ring remaining=${cfg.remaining}: renders count badge ${cfg.expectBadge}`);
+      assert.ok(!texts.some((t) => t.startsWith("继续翻（")), `#55 ring remaining=${cfg.remaining}: count not embedded inside 继续翻`);
+    }
+  }
+
+  // 2) Reveal: primary strictly "继续抽" + badge "剩2", secondary strictly "看今日"
+  ops.length = 0;
+  animation.withTime(4200, () => packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24",
+    draw: drawAt, drawsToday: [drawAt], inPackFlow: true,
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 2 },
+    anim: { kind: "reveal", at: 4000, series: "joy" },
+  }));
+  const rev55 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(rev55.includes("继续抽") && rev55.includes("剩2") && rev55.includes("看今日"), "#55 reveal: 继续抽 + 剩2 badge + 看今日");
+  assert.ok(!rev55.some((t) => t.includes("用剩余次数") || t === "先去看今日"), "#55 reveal: no legacy mutating labels");
+
+  // 3) Today: dual (resume+ad), solo (resume), solo (ad): resume-draw ALWAYS "继续抽" + badge "剩N", watch-ad ALWAYS "看视频再翻"
+  for (const cfg of [
+    { remaining: 2, adGrants: 0, expectResume: true, expectAd: true },
+    { remaining: 1, adGrants: 2, expectResume: true, expectAd: false },
+    { remaining: 0, adGrants: 0, expectResume: false, expectAd: true },
+  ]) {
+    ops.length = 0;
+    todayCard.render(vp, {
+      tab: "today", status: "ready", date: "2026-12-24",
+      draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+      quota: { base: 1, adGrants: cfg.adGrants, adMax: 2, holiday: cfg.remaining > 1 ? 1 : 0, cap: 4, used: 1, remaining: cfg.remaining },
+      anim: { kind: "" }, scroll: 0,
+    });
+    const tTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+    if (cfg.expectResume) {
+      assert.ok(tTexts.includes("继续抽") && tTexts.includes("剩" + cfg.remaining), `#55 today rem=${cfg.remaining}: 继续抽 + 剩${cfg.remaining} badge`);
+      assert.ok(!tTexts.some((t) => t.includes("用剩余次数")), `#55 today rem=${cfg.remaining}: no inline-count label`);
+    }
+    if (cfg.expectAd) {
+      assert.ok(tTexts.includes("看视频再翻") && !tTexts.includes("看视频再翻一张"), `#55 today ad: stable 看视频再翻 label`);
+    }
+  }
+
+  // 4) Pack picker watch-ad stays strictly "看视频再翻" regardless of free quota
+  ops.length = 0;
+  packview.render(vp, {
+    tab: "today", status: "ready", date: "2026-12-24",
+    offer: offer9,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+    anim: { kind: "pack", at: 1000 },
+  });
+  const pick55 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(pick55.includes("看视频再翻") && !pick55.includes("看视频再翻一张"), "#55 picker: stable 看视频再翻 label");
+
+  // #56: Reveal localized deep velvet-teal stage + spotlight beams + card-pop rim while keeping bright light theme & consistent celebration
+  const ctx = draw.getCtx();
+  const stageColors = [];
+  const radialStops = [];
+  const origFill = ctx.fill;
+  const origStroke = ctx.stroke;
+  const origRadialGrad = draw.radialGradient;
+  ctx.fill = function () { stageColors.push(this.fillStyle); return origFill.call(this); };
+  ctx.stroke = function () { stageColors.push(this.strokeStyle); return origStroke.call(this); };
+  draw.radialGradient = function (x0, y0, r0, x1, y1, r1, stops) {
+    if (Array.isArray(stops)) stops.forEach((st) => radialStops.push(st[1]));
+    return origRadialGrad.call(this, x0, y0, r0, x1, y1, r1, stops);
+  };
+  const origPag = pagReveal.paint;
+  try {
+    for (const [idx, cfg] of [{ role: athena, pag: false }, { role: psyche, pag: true }].entries()) {
+      stageColors.length = 0;
+      radialStops.length = 0;
+      pagReveal.paint = () => cfg.pag;
+      animation.withTime(5200 + idx * 500, () => packview.render(vp, {
+        tab: "today", status: "ready", date: "2026-12-24",
+        draw: { date: "2026-12-24", seed: "s56-" + idx, role: cfg.role, tasks: [], times: 1 },
+        inPackFlow: true,
+        quota: { base: 1, adGrants: 1, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 1 },
+        anim: { kind: "reveal", at: 5000 + idx * 500, series: "joy" },
+      }));
+      assert.equal(theme.phase, "light", "#56: overall theme stays bright light");
+      assert.ok(radialStops.some((s) => String(s).includes("rgba(11,31,42,0.88)")), `#56 reveal #${idx + 1}: localized deep velvet-teal stage radial rendered`);
+      assert.ok(stageColors.includes("#ffe8a6") && stageColors.includes("#f4b0c7"), `#56 reveal #${idx + 1}: overhead stage light beams rendered`);
+      assert.ok(stageColors.includes("#06141b"), `#56 reveal #${idx + 1}: card-pop elevation shadow rim rendered without shadowBlur`);
+      assert.ok(stageColors.includes("#e67c9a") && stageColors.includes("#d89c2e"), `#56 reveal #${idx + 1}: pink & gold celebration rays consistent across Canvas/PAG`);
+    }
+  } finally {
+    ctx.fill = origFill;
+    ctx.stroke = origStroke;
+    draw.radialGradient = origRadialGrad;
+    pagReveal.paint = origPag;
+  }
+
+  // #57: Detail sheet tier name deduplication across normal detail sheet, fusionFocus, and fullscreen viewer
+  const inv57 = { version: 1, roles: { athena: { plain: 2, holo: 1, effect: 0, seenTimes: 4, displayTier: 2 } } };
+  ops.length = 0;
+  render.renderSheet(vp, {
+    selected: { ...athena, owned: true, times: 4 },
+    fusion: inv57,
+    sheetFocus: "",
+    sheetScroll: 120,
+  });
+  const norm57 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(norm57.includes("普卡 ×2") && norm57.includes("彩光 ×1") && norm57.includes("特效 0/1"), "#57: normal detail tier selector carries counts once");
+  const invLine57 = norm57.find((t) => t.startsWith("材料库存"));
+  assert.ok(invLine57 && !invLine57.includes("普卡") && !invLine57.includes("彩光") && !invLine57.includes("特效"), "#57: 材料库存 summary does not duplicate 普卡/彩光/特效 tier names");
+  assert.equal(norm57.filter((t) => t === "普卡" || t.startsWith("普卡 ")).length, 1, "#57: 普卡 tier label appears strictly once");
+  assert.equal(norm57.filter((t) => t === "彩光" || t.startsWith("彩光 ")).length, 1, "#57: 彩光 tier label appears strictly once");
+  assert.equal(norm57.filter((t) => t === "特效" || t.startsWith("特效 ")).length, 1, "#57: 特效 tier label appears strictly once");
+
+  // #58: Crisp gold-teal motif strengthened without muddying bright backdrop
+  assert.equal(theme.phase, "light", "#58: theme stays bright light");
+  assert.ok(theme.goldMotifLine && theme.goldMotifAccent && theme.tealMotifLine, "#58: crisp gold-teal motif tokens defined");
+  assert.ok(backdrop.ALPHA >= 0.35 && backdrop.ALPHA <= 0.45, "#58: backdrop ALPHA stays crisp inside [0.35, 0.45]");
+  const motifStrokes = [];
+  const origStroke2 = ctx.stroke;
+  ctx.stroke = function () { motifStrokes.push(this.strokeStyle); return origStroke2.call(this); };
+  try {
+    starfield.forcePhase();
+    starfield.compose(vp, { image: null, alpha: 0, key: "light" });
+  } finally {
+    ctx.stroke = origStroke2;
+  }
+  assert.ok(motifStrokes.includes(theme.goldMotifLine) && motifStrokes.includes(theme.tealMotifLine), "#58: starfield paints crisp gold & teal vector motif arcs/corners");
+
+  // #59: Collection goal panel golden completion state uses dynamic non-hardcoded count (2 vs 18)
+  for (const totalN of [2, 18]) {
+    const mockCards = Array.from({ length: totalN }, (_, i) => ({
+      ...(roles[i % roles.length]),
+      id: i < roles.length ? roles[i].id : ("role_" + i),
+      owned: true, days: 1, times: 1, tier: 1, level: 1,
+    }));
+    const layout = require("../game/js/layout.js");
+    const colState59 = {
+      tab: "collection", status: "ready", date: "2026-12-24",
+      draw: drawAt, drawsToday: [drawAt], lastRoleId: "athena",
+      collection: { cards: mockCards, loading: false, error: "" },
+      fusion: { version: 1, roles: { athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } },
+      quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
+      selected: null, fusionCelebration: null, scroll: 0, anim: { kind: "" },
+    };
+    const firstPass59 = render.renderCollection(vp, colState59);
+    colState59.scroll = Math.max(0, firstPass59.contentH - layout.contentH(vp));
+    ops.length = 0;
+    render.renderCollection(vp, colState59);
+    const col59 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+    assert.ok(col59.includes("已收集 " + totalN + "/" + totalN), `#59 (${totalN}): top progress shows dynamic ${totalN}/${totalN}`);
+    assert.equal(col59.filter((t) => t.includes(totalN + "/" + totalN)).length, 1, `#59 (${totalN}): x/N not duplicated`);
+    assert.ok(col59.includes("已集齐 " + totalN + " 位"), `#59 (${totalN}): golden completion badge dynamically renders 已集齐 ${totalN} 位`);
+    assert.ok(col59.includes("✦ 本批角色全部集齐 ✦"), `#59 (${totalN}): golden completion headline shown`);
+    assert.ok(!col59.some((t) => t.includes("当前收录")), `#59 (${totalN}): no legacy 当前收录 text`);
+  }
+
+  // #60: Fusion celebration screen speaks warm natural human Chinese (holo & effect)
+  for (const target of ["holo", "effect"]) {
+    ops.length = 0;
+    render.renderFusionCelebration(vp, {
+      fusionCelebration: { roleId: "psycheeros", target, tier: target === "effect" ? 3 : 2, at: 7000 },
+      collection: { cards: [{ ...psyche, owned: true, times: 4 }] },
+    });
+    const cel60 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+    const joined = cel60.join(" | ");
+    assert.ok(!/觉醒成功|合成达成|已自动切换为|关闭后返回图鉴详情|确认收下/.test(joined), `#60 (${target}): removes stiff/system jargon`);
+    assert.ok(cel60.includes(target === "effect" ? "特效卡合好啦！" : "彩光卡合好啦！"), `#60 (${target}): warm human celebration title`);
+    assert.ok(cel60.includes("收下新卡"), `#60 (${target}): warm human confirm CTA`);
+  }
+
+  assert.equal(getShadowBlurWrites(), 0, "#55-#60: zero shadowBlur writes across all new UI/effects");
+});

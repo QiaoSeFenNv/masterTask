@@ -6,7 +6,7 @@
  * - 其余角色不编造定稿金句，统一展示「角色名 + 日期 + 今日任务」。
  *
  * 导出与降级：
- * - 跨域图片加载显式设置 crossOrigin = "anonymous"；加载失败或导出触发安全污染时，自动降级为无图金青底纯文字版分享卡，绝不白屏或报错。
+ * - 跨域图片加载显式设置 crossOrigin = "anonymous"；加载失败或导出触发安全污染时，自动降级为无图金青底分享卡，绝不白屏或报错。
  * - Web 预览触发 PNG 下载（a[download]，受限时新开图片）。
  * - 微信小游戏使用 wx.canvasToTempFilePath + wx.saveImageToPhotosAlbum，失败时降级 wx.showShareImageMenu / wx.previewImage 并给 toast 提示。
  */
@@ -19,7 +19,13 @@ var theme = require("./theme.js");
 var CARD_W = 750;
 var CARD_H = 1180;
 var BRAND_FOOTER = "每日角色 · 希腊神话";
+var SAVE_SUCCESS_TOAST = "分享卡图已保存";
 var CORS_TIMEOUT_MS = 3200;
+
+var CLOSING_PUNCT_RE = /[，。、；：！？）》】」』”.,!?;:]/;
+var OPENING_PUNCT_RE = /[（《【「『“]/;
+var ASCII_WORD_RE = /[A-Za-z0-9'’-]/;
+var NON_VISIBLE_RE = /[，。、；：！？）》】」』”.,!?;:\s]/g;
 
 function formatDateDisplay(dateStr) {
   var raw = String(dateStr || "").trim();
@@ -43,6 +49,16 @@ function rawDateSlug(dateStr) {
   return y + "-" + (m < 10 ? "0" + m : m) + "-" + (day < 10 ? "0" + day : day);
 }
 
+function splitBilingualMotto(text) {
+  var str = String(text || "").trim();
+  if (!str) return { subEn: "", mainZh: "" };
+  var biMatch = str.match(/^([A-Za-z0-9 ,.'’"!?-]+[.!?])\s+([一-鿿　-〿＀-￯“「『《（].+)$/);
+  if (biMatch) {
+    return { subEn: biMatch[1].trim(), mainZh: biMatch[2].trim() };
+  }
+  return { subEn: "", mainZh: str };
+}
+
 /** 纯函数：根据角色与日期生成分享卡文案（仅普绪克使用定稿金句，其余角色用今日任务）。 */
 function shareContentOf(role, dateStr) {
   var r = role || {};
@@ -53,6 +69,7 @@ function shareContentOf(role, dateStr) {
   var line = id ? String(roleLines.lineOf(id) || "").trim() : "";
   var hasMotto = Boolean(motto);
   var bodyText = hasMotto ? motto : (task || line || String(r.tagline || "").trim() || "今天，换一种视角度过这一天。");
+  var mottoParts = hasMotto ? splitBilingualMotto(motto) : { subEn: "", mainZh: "" };
   return {
     roleId: id,
     roleName: name,
@@ -63,6 +80,8 @@ function shareContentOf(role, dateStr) {
     hasMotto: hasMotto,
     sectionLabel: hasMotto ? "专属金句" : "今日任务",
     bodyText: bodyText,
+    mottoEn: mottoParts.subEn,
+    mottoZh: mottoParts.mainZh,
     brandFooter: BRAND_FOOTER,
   };
 }
@@ -101,51 +120,176 @@ function paintDiamond(c, cx, cy, r, color) {
   c.restore();
 }
 
+function visibleCharCount(s) {
+  return Array.from(String(s || "").replace(NON_VISIBLE_RE, "")).length;
+}
+
+function greedyWrapParagraph(para, maxW, measure) {
+  var glyphs = Array.from(para);
+  var out = [];
+  var line = "";
+  for (var i = 0; i < glyphs.length; i++) {
+    var ch = glyphs[i];
+    if (line && measure(line + ch) > maxW) {
+      if (CLOSING_PUNCT_RE.test(ch)) {
+        var chars = Array.from(line);
+        if (chars.length > 1) {
+          var last = chars.pop();
+          out.push(chars.join("").trim());
+          line = last + ch;
+        } else {
+          out.push(line.trim());
+          line = ch;
+        }
+      } else {
+        out.push(line.trim());
+        line = ch === " " ? "" : ch;
+      }
+    } else {
+      line += ch;
+    }
+  }
+  if (line.trim()) out.push(line.trim());
+  return out;
+}
+
+/** 平衡断行：避免孤字/孤行，优先在标点处均衡分行。 */
+function balanceParagraph(para, maxW, measure) {
+  var trimmed = String(para || "").trim();
+  if (!trimmed) return [];
+  var totalW = measure(trimmed);
+  if (totalW <= maxW) return [trimmed];
+
+  var glyphs = Array.from(trimmed);
+  var n = glyphs.length;
+  if (n > 160) return greedyWrapParagraph(trimmed, maxW, measure);
+
+  var breaks = [0];
+  for (var i = 1; i < n; i++) {
+    var prev = glyphs[i - 1];
+    var curr = glyphs[i];
+    if (CLOSING_PUNCT_RE.test(curr)) continue;
+    if (OPENING_PUNCT_RE.test(prev)) continue;
+    if (curr === " ") continue;
+    if (ASCII_WORD_RE.test(prev) && ASCII_WORD_RE.test(curr)) continue;
+    breaks.push(i);
+  }
+  breaks.push(n);
+
+  var m = breaks.length;
+  var minCnt = new Array(m);
+  for (var a = 0; a < m; a++) minCnt[a] = Infinity;
+  minCnt[0] = 0;
+
+  for (var u = 0; u < m - 1; u++) {
+    if (minCnt[u] === Infinity) continue;
+    for (var v = u + 1; v < m; v++) {
+      var seg = glyphs.slice(breaks[u], breaks[v]).join("").trim();
+      if (!seg) continue;
+      if (measure(seg) > maxW) break;
+      if (minCnt[u] + 1 < minCnt[v]) minCnt[v] = minCnt[u] + 1;
+    }
+  }
+
+  var targetLines = minCnt[m - 1];
+  if (!isFinite(targetLines) || targetLines <= 1) {
+    return greedyWrapParagraph(trimmed, maxW, measure);
+  }
+
+  var idealW = totalW / targetLines;
+  var totalVis = visibleCharCount(trimmed);
+  var dp = [];
+  var back = [];
+  for (var k = 0; k <= targetLines; k++) {
+    dp[k] = new Array(m);
+    back[k] = new Array(m);
+    for (var j = 0; j < m; j++) {
+      dp[k][j] = Infinity;
+      back[k][j] = -1;
+    }
+  }
+  dp[0][0] = 0;
+
+  for (var lineIdx = 1; lineIdx <= targetLines; lineIdx++) {
+    for (var sIdx = 0; sIdx < m - 1; sIdx++) {
+      var baseCost = dp[lineIdx - 1][sIdx];
+      if (!isFinite(baseCost)) continue;
+      for (var eIdx = sIdx + 1; eIdx < m; eIdx++) {
+        var piece = glyphs.slice(breaks[sIdx], breaks[eIdx]).join("").trim();
+        if (!piece) continue;
+        var w = measure(piece);
+        if (w > maxW) break;
+        var diff = (w - idealW) / maxW;
+        var cost = 2.0 * diff * diff;
+        var vis = visibleCharCount(piece);
+        if (vis <= 2) cost += 6.0;
+        else if (vis === 3 && totalVis >= 10) cost += 1.5;
+        if (eIdx < m - 1) {
+          if (/[，。；：！？、]$/.test(piece)) cost -= 0.22;
+          else if (/[,.!?;:]$/.test(piece)) cost -= 0.18;
+          else if (breaks[eIdx] > 0 && glyphs[breaks[eIdx] - 1] === " ") cost -= 0.06;
+        }
+        var cand = baseCost + cost;
+        if (cand < dp[lineIdx][eIdx]) {
+          dp[lineIdx][eIdx] = cand;
+          back[lineIdx][eIdx] = sIdx;
+        }
+      }
+    }
+  }
+
+  if (!isFinite(dp[targetLines][m - 1])) {
+    return greedyWrapParagraph(trimmed, maxW, measure);
+  }
+
+  var lines = [];
+  var cur = m - 1;
+  for (var step = targetLines; step >= 1; step--) {
+    var prevIdx = back[step][cur];
+    if (prevIdx < 0) return greedyWrapParagraph(trimmed, maxW, measure);
+    var lineText = glyphs.slice(breaks[prevIdx], breaks[cur]).join("").trim();
+    lines.unshift(lineText);
+    cur = prevIdx;
+  }
+  return lines;
+}
+
+function estimateFallbackMeasure(fontSpec) {
+  var sizeMatch = String(fontSpec || "").match(/(\d+(?:\.\d+)?)px/);
+  var px = sizeMatch ? parseFloat(sizeMatch[1]) : 24;
+  return function (s) {
+    var chars = Array.from(String(s || ""));
+    var sum = 0;
+    for (var i = 0; i < chars.length; i++) {
+      sum += chars[i].charCodeAt(0) <= 127 ? px * 0.56 : px;
+    }
+    return sum;
+  };
+}
+
 function wrapPosterText(c, text, maxW, fontSpec) {
   var str = String(text || "").trim();
   if (!str) return [];
-  c.save();
-  c.font = fontSpec;
-  var measure = typeof c.measureText === "function"
+  var hasCtx = Boolean(c && typeof c.measureText === "function");
+  if (hasCtx && typeof c.save === "function") c.save();
+  if (hasCtx && fontSpec) c.font = fontSpec;
+  var measure = hasCtx
     ? function (s) { return c.measureText(s).width; }
-    : function (s) { return Array.from(s).length * 20; };
+    : estimateFallbackMeasure(fontSpec);
   var paragraphs = str.split(/\n+/);
   var out = [];
   for (var p = 0; p < paragraphs.length; p++) {
     var para = paragraphs[p].trim();
     if (!para) continue;
-    // 英中双语定稿金句按句号自然分行，版式更舒展
-    var biMatch = para.match(/^([A-Za-z0-9 ,.'’"!?-]+[.!?])\s+([一-鿿].+)$/);
-    if (biMatch) {
-      paragraphs.splice(p, 1, biMatch[1], biMatch[2]);
-      para = biMatch[1];
+    var bi = splitBilingualMotto(para);
+    if (bi.subEn && bi.mainZh) {
+      out = out.concat(balanceParagraph(bi.subEn, maxW, measure));
+      out = out.concat(balanceParagraph(bi.mainZh, maxW, measure));
+    } else {
+      out = out.concat(balanceParagraph(para, maxW, measure));
     }
-    var glyphs = Array.from(para);
-    var line = "";
-    for (var i = 0; i < glyphs.length; i++) {
-      var ch = glyphs[i];
-      if (line && measure(line + ch) > maxW) {
-        if (/[，。、；：！？）》】」』”]/.test(ch)) {
-          var chars = Array.from(line);
-          if (chars.length > 1) {
-            var last = chars.pop();
-            out.push(chars.join(""));
-            line = last + ch;
-          } else {
-            out.push(line);
-            line = ch;
-          }
-        } else {
-          out.push(line);
-          line = ch;
-        }
-      } else {
-        line += ch;
-      }
-    }
-    if (line) out.push(line);
   }
-  c.restore();
+  if (hasCtx && typeof c.restore === "function") c.restore();
   return out;
 }
 
@@ -265,9 +409,9 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.fillRect(pad + 32, pad + 74, CARD_W - (pad + 32) * 2, 1.5);
 
   // 4. 中央 2:3 角色卡图（跨域图片失败或未加载则自动绘制金青无图版）
-  var artW = 410;
-  var artH = 615;
-  var artBox = { x: (CARD_W - artW) / 2, y: pad + 104, w: artW, h: artH, r: 24 };
+  var artW = 380;
+  var artH = 570;
+  var artBox = { x: (CARD_W - artW) / 2, y: pad + 96, w: artW, h: artH, r: 24 };
 
   if (portraitImg && portraitImg.width > 0 && portraitImg.height > 0) {
     try {
@@ -299,35 +443,67 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.stroke();
 
   // 5. 角色名（金色/深墨大字时刻）+ 金色菱形分隔
-  var nameY = artBox.y + artBox.h + 68;
+  var nameY = artBox.y + artBox.h + 62;
   c.textAlign = "center";
   c.fillStyle = "#182226";
-  c.font = '600 40px "PingFang SC", "STSong", serif';
+  c.font = '600 42px "PingFang SC", "STSong", serif';
   c.fillText(content.roleName, CARD_W / 2, nameY);
 
-  var divY = nameY + 24;
+  var divY = nameY + 26;
   c.fillStyle = "rgba(197,148,54,0.42)";
   c.fillRect(CARD_W / 2 - 86, divY, 64, 1.5);
   c.fillRect(CARD_W / 2 + 22, divY, 64, 1.5);
   paintDiamond(c, CARD_W / 2, divY + 0.75, 6, "#c59436");
 
-  // 6. 金句（仅普绪克）或今日任务（其他角色）
-  var textTopY = divY + 46;
-  var textMaxW = CARD_W - pad * 2 - 96;
+  // 6. 金句（仅普绪克：中文大字为主，英文原文弱化排版不改文字）或今日任务（其他角色大字均衡断行，绝不编造金句）
+  var textMaxW = CARD_W - pad * 2 - 76;
+  var zoneTop = divY + 26;
+  var zoneBot = CARD_H - pad - 66;
   if (content.hasMotto) {
-    var mottoFont = '600 28px "PingFang SC", "STSong", serif';
-    var mottoLines = wrapPosterText(c, content.bodyText, textMaxW, mottoFont);
-    c.font = mottoFont;
-    for (var mi = 0; mi < Math.min(mottoLines.length, 4); mi++) {
-      c.fillStyle = mi === 0 ? "#9f6f18" : "#182226";
-      c.fillText(mottoLines[mi], CARD_W / 2, textTopY + mi * 44);
+    var mottoParts = splitBilingualMotto(content.bodyText);
+    var zhText = mottoParts.mainZh || content.bodyText;
+    var enText = mottoParts.subEn || "";
+
+    var zhSize = 40;
+    var zhFont = '600 ' + zhSize + 'px "PingFang SC", "STSong", serif';
+    var zhLines = wrapPosterText(c, zhText, textMaxW, zhFont);
+    if (zhLines.length > 2) {
+      zhSize = 36;
+      zhFont = '600 ' + zhSize + 'px "PingFang SC", "STSong", serif';
+      zhLines = wrapPosterText(c, zhText, textMaxW, zhFont);
+    }
+    zhLines = zhLines.slice(0, 3);
+    var zhLineH = zhSize >= 40 ? 56 : 50;
+
+    var enFont = 'italic 400 21px "Georgia", "Times New Roman", "PingFang SC", serif';
+    var enLines = enText ? wrapPosterText(c, enText, textMaxW, enFont).slice(0, 2) : [];
+    var enLineH = 30;
+    var enGap = enLines.length ? 18 : 0;
+
+    var mottoBlockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH;
+    var mottoTop = zoneTop + Math.max(0, Math.round((zoneBot - zoneTop - mottoBlockH) / 2));
+    var zhBaseY = mottoTop + zhSize;
+
+    c.font = zhFont;
+    c.fillStyle = "#182226";
+    for (var zi = 0; zi < zhLines.length; zi++) {
+      c.fillText(zhLines[zi], CARD_W / 2, zhBaseY + zi * zhLineH);
+    }
+
+    if (enLines.length) {
+      var enBaseY = zhBaseY + (zhLines.length - 1) * zhLineH + enGap + 24;
+      c.font = enFont;
+      c.fillStyle = "rgba(125,114,92,0.78)";
+      for (var ei = 0; ei < enLines.length; ei++) {
+        c.fillText(enLines[ei], CARD_W / 2, enBaseY + ei * enLineH);
+      }
     }
   } else {
-    // 非普绪克角色：克制标签 + 今日任务正文（绝不编造定稿金句）
-    var pillW = 136;
-    var pillH = 34;
+    // 非普绪克角色：克制标签 + 大字今日任务正文（均衡断行、不小挤，绝不编造定稿金句）
+    var pillW = 148;
+    var pillH = 38;
     var pillX = (CARD_W - pillW) / 2;
-    var pillY = divY + 22;
+    var pillY = divY + 24;
     roundRectPath(c, pillX, pillY, pillW, pillH, pillH / 2);
     c.fillStyle = "rgba(14,124,123,0.12)";
     c.fill();
@@ -335,16 +511,29 @@ function renderSharePoster(canvas, content, portraitImg) {
     c.lineWidth = 1.2;
     c.stroke();
     c.fillStyle = "#0e7c7b";
-    c.font = '600 18px "PingFang SC", sans-serif';
-    c.fillText(content.sectionLabel, CARD_W / 2, pillY + 23);
+    c.font = '600 20px "PingFang SC", sans-serif';
+    c.fillText(content.sectionLabel, CARD_W / 2, pillY + 26);
 
-    var taskFont = '500 24px "PingFang SC", sans-serif';
+    var taskSize = 34;
+    var taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
     var taskLines = wrapPosterText(c, content.bodyText, textMaxW, taskFont);
+    if (taskLines.length > 3) {
+      taskSize = 30;
+      taskFont = '500 ' + taskSize + 'px "PingFang SC", sans-serif';
+      taskLines = wrapPosterText(c, content.bodyText, textMaxW, taskFont);
+    }
+    taskLines = taskLines.slice(0, 4);
+    var taskLineH = taskSize >= 34 ? 52 : 44;
+
+    var taskZoneTop = pillY + pillH + 18;
+    var taskBlockH = taskLines.length * taskLineH;
+    var taskTop = taskZoneTop + Math.max(0, Math.round((zoneBot - taskZoneTop - taskBlockH) / 2));
+    var taskStartY = taskTop + taskSize;
+
     c.font = taskFont;
-    c.fillStyle = "#344247";
-    var taskStartY = pillY + pillH + 38;
-    for (var ti = 0; ti < Math.min(taskLines.length, 4); ti++) {
-      c.fillText(taskLines[ti], CARD_W / 2, taskStartY + ti * 38);
+    c.fillStyle = "#182226";
+    for (var ti = 0; ti < taskLines.length; ti++) {
+      c.fillText(taskLines[ti], CARD_W / 2, taskStartY + ti * taskLineH);
     }
   }
 
@@ -470,7 +659,7 @@ function exportWechatCanvas(canvas, w) {
             w.saveImageToPhotosAlbum({
               filePath: path,
               success: function () {
-                resolve({ ok: true, mode: "wx-album", path: path, message: "分享卡已保存到相册" });
+                resolve({ ok: true, mode: "wx-album", path: path, message: SAVE_SUCCESS_TOAST });
               },
               fail: function () {
                 if (typeof w.showShareImageMenu === "function") {
@@ -573,10 +762,11 @@ function shareRoleCard(opts) {
         var filename = "每日角色-" + safeName + "-" + content.dateRaw + ".png";
         var downloaded = triggerWebDownload(dataUrl, filename);
         if (downloaded) {
-          notify(fallbackNoImage ? "分享卡已保存（纯文字典藏版）" : "分享卡已生成，开始保存");
+          notify(SAVE_SUCCESS_TOAST);
           return {
             ok: true,
             mode: "web-download",
+            message: SAVE_SUCCESS_TOAST,
             fallbackNoImage: fallbackNoImage,
             filename: filename,
             dataUrl: dataUrl,
@@ -596,7 +786,7 @@ function shareRoleCard(opts) {
 
       if (w && typeof w.canvasToTempFilePath === "function") {
         return exportWechatCanvas(canvas, w).then(function (wxRes) {
-          notify(wxRes.message || (wxRes.ok ? "分享卡已保存" : "保存失败，请稍后重试"));
+          notify(wxRes.message || (wxRes.ok ? SAVE_SUCCESS_TOAST : "保存失败，请稍后重试"));
           return Object.assign({}, wxRes, { fallbackNoImage: fallbackNoImage, content: content });
         });
       }
@@ -614,6 +804,9 @@ module.exports = {
   CARD_W: CARD_W,
   CARD_H: CARD_H,
   BRAND_FOOTER: BRAND_FOOTER,
+  SAVE_SUCCESS_TOAST: SAVE_SUCCESS_TOAST,
+  splitBilingualMotto: splitBilingualMotto,
+  wrapPosterText: wrapPosterText,
   shareContentOf: shareContentOf,
   renderSharePoster: renderSharePoster,
   loadCorsPortrait: loadCorsPortrait,

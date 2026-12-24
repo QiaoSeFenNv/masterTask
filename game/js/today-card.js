@@ -750,7 +750,7 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
     }
   }
 }
-function paintTodayPill(c, x, y, w, h, label, variant, pressed) {
+function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge) {
   var mode = variant === true ? 'primary' : (variant === false || !variant ? 'secondary' : variant);
   var isPrimary = mode === 'primary';
   var isGhost = mode === 'ghost';
@@ -783,6 +783,25 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed) {
     color: isPrimary ? (theme.primaryText || '#ffffff') : (isGhost ? (theme.ghostText || theme.muted) : theme.body),
     align: 'center',
   });
+  // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
+  if (badge !== undefined && badge !== null && badge !== '') {
+    var bText = String(badge);
+    var bH = 16;
+    var bMeas = typeof draw.measure === 'function' ? draw.measure(bText, 9.5, '700', false) : (bText.length * 9);
+    var bW = Math.max(24, Math.min(54, Math.ceil(bMeas + 10)));
+    var bX = Math.min(layout.W - 4 - bW, x + w - bW + 4);
+    var bY = py - 7;
+    draw.roundRect(bX, bY, bW, bH, bH / 2);
+    c.fillStyle = theme.ritualGold || '#c59436';
+    c.fill();
+    draw.strokeRoundRect(bX + 0.5, bY + 0.5, bW - 1, bH - 1, bH / 2 - 0.5, 'rgba(255,253,245,0.92)', 1.1);
+    draw.text(bText, bX + bW / 2, bY + bH / 2 + 3.2, {
+      size: 9.5,
+      weight: '700',
+      color: '#ffffff',
+      align: 'center',
+    });
+  }
   c.restore();
 }
 function paintTodayMutedPill(c, x, y, w, h, label) {
@@ -1159,35 +1178,35 @@ function render(vp,state,opts) {
           cursorY = ty + th;
         }
         if (hasQuotaBar && showMiddle) {
-          // #39 今日页按钮主次恒定：用剩余次数继续抽（resume-draw）恒为实心 primary，看视频再翻（watch-ad）恒为 ghost
+          // #39/#55 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）恒为 ghost，主标签不随状态改字
           var by = cursorY + barGap;
-          var adText = state.adBusy ? '视频加载中…' : (showResume ? '看视频再翻' : '看视频再翻一张');
+          var adText = state.adBusy ? '视频加载中…' : '看视频再翻';
           var resumeVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary';
           var adVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost';
+          var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + barH);
           if (by + barH <= panelY - 6) {
             c.save();
             c.globalAlpha *= middleAlpha;
             if (showResume && showAd) {
-              var bgap = 8, rw = 180, aw = 136;
+              var bgap = 12, rw = 148, aw = 148;
               var bx0 = (layout.W - rw - aw - bgap) / 2;
-              paintTodayPill(c, bx0, by, rw, barH, '用剩余次数继续抽(' + quota.remaining + ')', resumeVar, pressedId === 'resume-draw');
+              paintTodayPill(c, bx0, by, rw, barH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge);
               paintTodayPill(c, bx0 + rw + bgap, by, aw, barH, adText, adVar, pressedId === 'watch-ad');
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: barH / 2 });
                 extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: barH / 2 });
               }
             } else if (showResume) {
-              var rLabel = '用剩余次数继续抽（剩 ' + quota.remaining + ' 次' + (quota.holiday ? ' · 节日+1' : '') + '）';
-              var rwOnly = Math.min(layout.innerW(), 268);
+              var rwOnly = 184;
               var rxOnly = (layout.W - rwOnly) / 2;
-              paintTodayPill(c, rxOnly, by, rwOnly, barH, rLabel, resumeVar, pressedId === 'resume-draw');
+              paintTodayPill(c, rxOnly, by, rwOnly, barH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
               }
             } else if (showAd) {
-              var awOnly = 228;
+              var awOnly = 184;
               var axOnly = (layout.W - awOnly) / 2;
               paintTodayPill(c, axOnly, by, awOnly, barH, adText, adVar, pressedId === 'watch-ad');
               if (bHitBot > bHitTop && middleAlpha > 0.25) {

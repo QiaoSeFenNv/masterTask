@@ -20,10 +20,74 @@ var FADE_MS = 1200;
 /* ---------------- 浅色金青仪式光云点缀 ---------------- */
 
 var LIGHT_CLOUDS = [
-  { xr: 0.18, yr: 0.12, r: 0.68, stops: [[0, "rgba(218,172,76,0.14)"], [0.55, "rgba(229,190,103,0.05)"], [1, "rgba(218,172,76,0)"]] },
-  { xr: 0.86, yr: 0.54, r: 0.72, stops: [[0, "rgba(14,124,123,0.11)"], [0.55, "rgba(38,164,158,0.04)"], [1, "rgba(14,124,123,0)"]] },
-  { xr: 0.34, yr: 0.92, r: 0.62, stops: [[0, "rgba(197,148,54,0.10)"], [0.6, "rgba(14,124,123,0.04)"], [1, "rgba(197,148,54,0)"]] },
+  { xr: 0.18, yr: 0.10, r: 0.64, stops: [[0, "rgba(224,178,72,0.17)"], [0.52, "rgba(235,198,108,0.06)"], [1, "rgba(224,178,72,0)"]] },
+  { xr: 0.88, yr: 0.56, r: 0.68, stops: [[0, "rgba(14,124,123,0.13)"], [0.52, "rgba(32,162,158,0.05)"], [1, "rgba(14,124,123,0)"]] },
+  { xr: 0.24, yr: 0.90, r: 0.58, stops: [[0, "rgba(197,148,54,0.11)"], [0.58, "rgba(14,124,123,0.04)"], [1, "rgba(197,148,54,0)"]] },
 ];
+
+/** #58 锐利金青矢量 motif（画在离屏缓存水彩纹理之上，零 shadowBlur、零每帧开销，加强金青仪式感且不糊不抢卡面） */
+function paintGoldTealMotif(ctx, w, h) {
+  if (!ctx || typeof ctx.beginPath !== "function") return;
+  var goldLine = theme.goldMotifLine || "rgba(197,148,54,0.22)";
+  var goldAccent = theme.goldMotifAccent || "rgba(197,148,54,0.38)";
+  var tealLine = theme.tealMotifLine || "rgba(14,124,123,0.17)";
+  ctx.save();
+  // 1. 右上/左下极细同心金青仪式圆弧（退在边角留白带，不干扰中央卡面）
+  if (typeof ctx.arc === "function") {
+    ctx.strokeStyle = goldLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w * 0.94, h * 0.08, Math.min(w, h) * 0.34, Math.PI * 0.52, Math.PI * 1.06);
+    ctx.stroke();
+
+    ctx.strokeStyle = tealLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w * 0.94, h * 0.08, Math.min(w, h) * 0.42, Math.PI * 0.56, Math.PI * 1.04);
+    ctx.stroke();
+
+    ctx.strokeStyle = tealLine;
+    ctx.beginPath();
+    ctx.arc(w * 0.06, h * 0.92, Math.min(w, h) * 0.36, -Math.PI * 0.48, Math.PI * 0.04);
+    ctx.stroke();
+
+    ctx.strokeStyle = goldLine;
+    ctx.beginPath();
+    ctx.arc(w * 0.06, h * 0.92, Math.min(w, h) * 0.28, -Math.PI * 0.46, Math.PI * 0.02);
+    ctx.stroke();
+  }
+  // 2. 四角克制细金折线纹 + 锐利四角金菱星（不模糊、不堆叠）
+  var m = 10;
+  var arm = 18;
+  ctx.strokeStyle = goldLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
+  ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
+  ctx.moveTo(m, h - m - arm); ctx.lineTo(m, h - m); ctx.lineTo(m + arm, h - m);
+  ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
+  ctx.stroke();
+
+  var stars = [
+    [w * 0.11, h * 0.13, 3.2, goldAccent],
+    [w * 0.89, h * 0.19, 2.8, tealLine],
+    [w * 0.88, h * 0.82, 3.2, goldAccent],
+    [w * 0.12, h * 0.78, 2.6, tealLine],
+  ];
+  for (var i = 0; i < stars.length; i++) {
+    var st = stars[i];
+    var sx = st[0], sy = st[1], sr = st[2];
+    ctx.fillStyle = st[3];
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - sr);
+    ctx.lineTo(sx + sr * 0.62, sy);
+    ctx.lineTo(sx, sy + sr);
+    ctx.lineTo(sx - sr * 0.62, sy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 /* ---------------- 画法 ---------------- */
 
@@ -139,6 +203,7 @@ function compose(vp, layer) {
     // Old runtimes without offscreen canvases retain the complete, uncached background.
     paintLight(c, w, h);
     if (image && alpha > 0) draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+    paintGoldTealMotif(c, w, h);
     paintFade(c, w, h);
     return Boolean(image);
   }
@@ -160,6 +225,7 @@ function compose(vp, layer) {
       offCtx.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.width / DESIGN_W, 0, 0);
       offCtx.drawImage(base.img, 0, 0, w, h);
       if (image && alpha > 0) draw.image(image, 0, 0, w, h, 0, alpha, "stretch");
+      paintGoldTealMotif(offCtx, w, h);
       paintFade(offCtx, w, h);
     });
     scene.base = base.img; scene.image = image; scene.alpha = alpha;
