@@ -1459,8 +1459,8 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
     assert.equal(glassPaintCalls, 0, 'detail sheet must not invoke translucent glass.paint()');
     const sheetR = layout.sheetRect(vp);
     assert.ok(
-      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.w === layout.W && f.h >= vp.height - sheetR.y && f.fillStyle === theme.sheetFill && f.alpha === 1 && f.comp === 'source-over'),
-      'detail sheet fills its surface with 100% opaque theme.sheetFill'
+      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.w === layout.W && f.h >= vp.height - sheetR.y && f.fillStyle === theme.stageDeepTop && f.alpha === 1 && f.comp === 'source-over'),
+      'detail sheet fills its surface with 100% opaque deep-teal stage base (no glass bleed or white board)'
     );
 
     // Switch role and scroll: still zero glass bleed and clean redraw of new role copy
@@ -1479,7 +1479,7 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
     view.renderSheet(vp, peState);
     assert.equal(glassPaintCalls, 0, 'scrolling detail sheet never invokes glass.paint()');
     assert.ok(
-      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.fillStyle === theme.sheetFill && f.alpha === 1),
+      sheetFills.some(f => f.x === 0 && f.y === sheetR.y && f.fillStyle === theme.stageDeepTop && f.alpha === 1),
       'scrolled detail sheet stays opaque without ghosting'
     );
     view.renderSheet(vp, {selected: null});

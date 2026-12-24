@@ -11,7 +11,7 @@ var NAME_OPTS = {
   // The cached dark caption gradient supplies contrast without a text blur.
 };
 var TIMES_OPTS = {
-  size: 10, color: "rgba(255,255,255,0.85)", align: "center",
+  size: 10.5, weight: "500", color: "rgba(255,255,255,0.95)", align: "center",
 };
 
 /**

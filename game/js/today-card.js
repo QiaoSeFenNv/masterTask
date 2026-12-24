@@ -843,7 +843,36 @@ function paintTodayMutedPill(c, x, y, w, h, label, onDark) {
   draw.text(label, x + w / 2, y + h / 2 + 4, {
     size: 12,
     weight: '500',
-    color: onDark ? '#eef6f4' : (theme.disabledText || '#5c5c63'),
+    color: onDark ? '#eef6f4' : (theme.disabledText || '#3f4d52'),
+    align: 'center',
+  });
+  c.restore();
+}
+/** #89/#94 灰色视频按钮下方的清晰高对比说明标签（字号恒 >= 11，自带微衬底防舞台渐变洗白，零 shadowBlur） */
+function paintTodayAdExhaustedNote(c, anchorX, baselineY, onDark) {
+  var text = '今日视频次数已用完';
+  var fontSize = 11.5;
+  var padX = 7;
+  var pillH = 17;
+  var tw = typeof draw.measure === 'function' ? draw.measure(text, fontSize, '600', false) : (text.length * fontSize);
+  var pillW = Math.ceil(tw + padX * 2);
+  var cx = anchorX;
+  var minCx = 8 + pillW / 2;
+  var maxCx = layout.W - 8 - pillW / 2;
+  if (cx < minCx) cx = minCx;
+  if (cx > maxCx) cx = maxCx;
+  var px = Math.round(cx - pillW / 2);
+  var py = Math.round(baselineY - 12.5);
+  c.save();
+  draw.roundRect(px, py, pillW, pillH, pillH / 2);
+  c.fillStyle = onDark ? 'rgba(5,20,27,0.80)' : 'rgba(255,253,248,0.88)';
+  c.fill();
+  draw.strokeRoundRect(px + 0.5, py + 0.5, pillW - 1, pillH - 1, pillH / 2 - 0.5,
+    onDark ? 'rgba(238,200,112,0.44)' : 'rgba(48,66,72,0.22)', 0.85);
+  draw.text(text, cx, baselineY, {
+    size: fontSize,
+    weight: '600',
+    color: onDark ? (theme.disabledDarkNote || '#ffe69e') : (theme.disabledNote || '#2c3e44'),
     align: 'center',
   });
   c.restore();
@@ -970,17 +999,19 @@ function render(vp,state,opts) {
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
-  var adNoteH = adExhausted ? 16 : 0;
+  var adNoteH = adExhausted ? 20 : 0;
   var pillRowH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 30 : 0));
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
+  var cueReserve = (showScrollCue && viewH >= 390) ? (cueGap + cueH) : 0;
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue || holTag)) {
-    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueGap + cueH + 6;
-    var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 16));
+    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
+    var minCardFloor = Math.min(150, Math.max(84, viewH - belowCardH - 8));
+    var maxCardH = Math.max(minCardFloor, Math.min(baseRect.h, viewH - belowCardH - 12));
     var adjW = maxCardH * TW / TH;
     var blockH = maxCardH + belowCardH - 6;
-    var startY = contentTop + Math.max(10, (viewH - blockH) / 2);
+    var startY = contentTop + Math.max(4, Math.min(14, (viewH - blockH) / 2));
     baseRect = { x: (layout.W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
   }
   var panelGap=16, panelBottomPad=18;
@@ -1046,10 +1077,10 @@ function render(vp,state,opts) {
       c.fillStyle = stageMidCol;
       c.fillRect(0, contentTop, layout.W, viewH);
     }
-    // #78/#86 深舞台顶/底羽化融合带 + 居中微金光丝（两端淡出到 0），底部柔雾海瓷衔接底栏彻底消除突兀白条边界
+    // #78/#86/#89 深舞台顶/底羽化融合带 + 居中微金光丝（两端淡出到 0），底部柔雾收紧在最底 14-20px，丝滑衔接底栏且绝不洗白上方按钮与「今日视频次数已用完」
     if (typeof c.createLinearGradient === 'function' && typeof draw.gradient === 'function') {
-      var topFeatherH = Math.min(56, Math.max(26, Math.round(viewH * 0.10)));
-      var botFeatherH = Math.min(62, Math.max(30, Math.round(viewH * 0.115)));
+      var topFeatherH = Math.min(48, Math.max(22, Math.round(viewH * 0.088)));
+      var botFeatherH = Math.min(20, Math.max(14, Math.round(viewH * 0.036)));
       c.save();
       c.fillStyle = draw.gradient(0, contentTop, 0, contentTop + topFeatherH, STAGE_TOP_FEATHER_STOPS);
       c.fillRect(0, contentTop, layout.W, topFeatherH);
@@ -1263,8 +1294,8 @@ function render(vp,state,opts) {
             if (cursorY <= panelY - 8) {
               draw.text(fusionHint.text, layout.W / 2, cursorY, {
                 size: 12,
-                weight: '400',
-                color: onDarkStage ? 'rgba(235,244,242,0.84)' : theme.muted,
+                weight: '500',
+                color: onDarkStage ? (theme.stageMutedText || '#cde2e0') : theme.muted,
                 align: 'center',
                 alpha: middleAlpha,
               });
@@ -1349,7 +1380,6 @@ function render(vp,state,opts) {
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + pillRowH);
-          var noteColor = onDarkStage ? (theme.disabledDarkNote || 'rgba(216,232,230,0.90)') : (theme.disabledText || '#5c5c63');
           if (by + barH <= panelY - 6) {
             c.save();
             c.globalAlpha *= middleAlpha;
@@ -1367,12 +1397,7 @@ function render(vp,state,opts) {
               var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
               paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
               paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
-              draw.text('今日视频次数已用完', bxDis + rwDis + bgapDis + awDis / 2, by + pillRowH + 13, {
-                size: 11,
-                weight: '500',
-                color: noteColor,
-                align: 'center',
-              });
+              paintTodayAdExhaustedNote(c, bxDis + rwDis + bgapDis + awDis / 2, by + pillRowH + 15, onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
@@ -1395,12 +1420,7 @@ function render(vp,state,opts) {
               var exStart = (layout.W - exW - exAdW - exGap) / 2;
               paintTodayMutedPill(c, exStart, by, exW, pillRowH, '今日次数已用完，明天再来', onDarkStage);
               paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
-              draw.text('今日视频次数已用完', exStart + exW + exGap + exAdW / 2, by + pillRowH + 13, {
-                size: 11,
-                weight: '500',
-                color: noteColor,
-                align: 'center',
-              });
+              paintTodayAdExhaustedNote(c, exStart + exW + exGap + exAdW / 2, by + pillRowH + 15, onDarkStage);
             }
             c.restore();
           }
@@ -1409,15 +1429,36 @@ function render(vp,state,opts) {
         if (showScrollCue && maxScroll > 0) {
           var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
           if (cueAlpha > 0.02) {
-            var cueY = Math.min(contentBottom - 9, cursorY + cueGap + 12);
-            if (cueY > contentTop && cueY <= contentBottom - 4) {
-              draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
-                size: 12.5,
-                weight: onDarkStage ? '600' : '400',
-                color: onDarkStage ? '#fff2c4' : theme.muted,
-                align: 'center',
-                alpha: cueAlpha * (onDarkStage ? 0.94 : 0.78),
-              });
+            var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
+            if (cueY > contentTop && cueY >= cursorY + 15 && cueY <= contentBottom - 4) {
+              if (onDarkStage) {
+                var cueText = '往下划看今日任务 ↓';
+                var cueTw = typeof draw.measure === 'function' ? draw.measure(cueText, 12, '600', false) : 112;
+                var cuePw = Math.ceil(cueTw + 16), cuePh = 18;
+                var cuePx = Math.round((layout.W - cuePw) / 2);
+                var cuePy = Math.round(cueY - 13);
+                c.save();
+                c.globalAlpha *= cueAlpha;
+                draw.roundRect(cuePx, cuePy, cuePw, cuePh, cuePh / 2);
+                c.fillStyle = 'rgba(5,20,27,0.68)';
+                c.fill();
+                draw.strokeRoundRect(cuePx + 0.5, cuePy + 0.5, cuePw - 1, cuePh - 1, cuePh / 2 - 0.5, 'rgba(238,200,112,0.34)', 0.8);
+                draw.text(cueText, layout.W / 2, cueY, {
+                  size: 12,
+                  weight: '600',
+                  color: '#ffe8a3',
+                  align: 'center',
+                });
+                c.restore();
+              } else {
+                draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
+                  size: 12.5,
+                  weight: '500',
+                  color: theme.muted,
+                  align: 'center',
+                  alpha: cueAlpha * 0.90,
+                });
+              }
             }
           }
         }

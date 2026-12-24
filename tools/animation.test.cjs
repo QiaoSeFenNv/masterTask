@@ -588,10 +588,10 @@ test("renderSheet caches static opaque backdrop across card drag and flip frames
   const sheetR = layout.sheetRect(vp);
   assert.ok(
     offFillRects.some(([op, a]) =>
-      (op === "fillRect" && a[0] === 0 && a[1] === sheetR.y && a[2] === layout.W && a[4] === theme.sheetFill && a[5] === 1 && a[6] === "source-over") ||
-      (op === "fill" && a[0] === theme.sheetFill && a[1] === 1 && a[2] === "source-over")
+      (op === "fillRect" && a[0] === 0 && a[1] === sheetR.y && a[2] === layout.W && a[4] === theme.stageDeepTop && a[5] === 1 && a[6] === "source-over") ||
+      (op === "fill" && a[0] === theme.stageDeepTop && a[1] === 1 && a[2] === "source-over")
     ),
-    "detail sheet fills body with 100% opaque theme.sheetFill"
+    "detail sheet fills body with 100% opaque deep-teal stage base"
   );
   const initialBackdropTexts = backdropTexts;
   assert.ok(initialBackdropTexts > 0);
