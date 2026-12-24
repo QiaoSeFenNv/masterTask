@@ -787,50 +787,72 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   var r = h / 2;
   c.save();
   var hasGradTodayPill = Boolean(typeof draw.fillGradientRect === 'function' && c && typeof c.createLinearGradient === 'function');
-  if (!onDark && !isDisabled && !pressed) {
-    draw.roundRect(x, py + 1.4, w, h, r);
-    c.fillStyle = isPrimary ? 'rgba(10,74,74,0.14)' : (theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)');
-    c.fill();
-  }
-  draw.roundRect(x, py, w, h, r);
-  if (isDisabled) {
-    c.fillStyle = onDark
-      ? (theme.disabledDarkFill || 'rgba(164,174,178,0.18)')
-      : (theme.disabledFill || 'rgba(120,120,128,0.14)');
-  } else if (isPrimary) {
-    c.fillStyle = pressed
-      ? (theme.primaryPressed || '#0a5e5d')
-      : (theme.primaryFill || theme.gold || '#0e7c7b');
-  } else if (isGhost) {
-    c.fillStyle = pressed
-      ? (theme.ghostPressed || 'rgba(14,124,123,0.10)')
-      : (theme.ghostFill || 'rgba(255,255,255,0.56)');
+  var useLightSurface = Boolean(!onDark && !isPrimary && !pressed && typeof draw.paintLightSurface === 'function');
+  if (useLightSurface) {
+    // #110/#120 今日页浅色按钮与灰置胶囊统一走 draw.paintLightSurface
+    draw.paintLightSurface(x, py, w, h, r, {
+      baseFill: isDisabled
+        ? (theme.disabledFill || 'rgba(116,128,132,0.16)')
+        : (isGhost ? (theme.ghostFill || 'rgba(255,255,255,0.62)') : (theme.secondaryFill || 'rgba(255,255,255,0.92)')),
+      colors: isDisabled
+        ? [theme.pillDisabledTop || 'rgba(232,238,238,0.80)', theme.pillDisabledBot || 'rgba(220,228,229,0.74)']
+        : [theme.pillLightTop || 'rgba(255,254,249,0.96)', theme.pillLightBot || 'rgba(241,249,247,0.92)'],
+      angle: 180,
+      borderColor: isDisabled
+        ? (theme.disabledBorder || 'rgba(48,66,72,0.22)')
+        : (isGhost ? (theme.surfaceBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || 'rgba(14,124,123,0.22)')),
+      borderWidth: 1,
+      innerGlow: isDisabled ? 'rgba(255,255,255,0.52)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'),
+      shadowSoft: theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)',
+      shadowAmbient: theme.surfaceShadowAmbient || 'rgba(14,52,58,0.028)',
+      shadow: !isDisabled,
+    });
   } else {
-    c.fillStyle = pressed
-      ? (theme.secondaryPressed || 'rgba(14,124,123,0.10)')
-      : (theme.secondaryFill || 'rgba(255,255,255,0.90)');
+    if (!onDark && !isDisabled && !pressed) {
+      draw.roundRect(x, py + 1.4, w, h, r);
+      c.fillStyle = isPrimary ? 'rgba(10,74,74,0.14)' : (theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)');
+      c.fill();
+    }
+    draw.roundRect(x, py, w, h, r);
+    if (isDisabled) {
+      c.fillStyle = onDark
+        ? (theme.disabledDarkFill || 'rgba(164,174,178,0.18)')
+        : (theme.disabledFill || 'rgba(120,120,128,0.14)');
+    } else if (isPrimary) {
+      c.fillStyle = pressed
+        ? (theme.primaryPressed || '#0a5e5d')
+        : (theme.primaryFill || theme.gold || '#0e7c7b');
+    } else if (isGhost) {
+      c.fillStyle = pressed
+        ? (theme.ghostPressed || 'rgba(14,124,123,0.10)')
+        : (theme.ghostFill || 'rgba(255,255,255,0.56)');
+    } else {
+      c.fillStyle = pressed
+        ? (theme.secondaryPressed || 'rgba(14,124,123,0.10)')
+        : (theme.secondaryFill || 'rgba(255,255,255,0.90)');
+    }
+    c.fill();
+    if (!onDark && !pressed && !isDisabled && hasGradTodayPill) {
+      draw.fillGradientRect(x, py, w, h,
+        isPrimary
+          ? ['rgba(255,254,248,0.14)', 'rgba(0,0,0,0.06)']
+          : ['rgba(255,254,248,0.28)', 'rgba(232,245,242,0.12)'],
+        180, r);
+    }
+    if (!onDark && !isDisabled && w >= 20 && h >= 18) {
+      draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
+        isPrimary ? 'rgba(255,250,234,0.22)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'), 0.85);
+    }
+    draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
+      isDisabled
+        ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(60,60,67,0.18)'))
+        : (onDark
+          ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
+          : (isPrimary
+            ? (theme.primaryBorder || 'rgba(197,148,54,0.52)')
+            : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || theme.secondaryBorder || 'rgba(14,124,123,0.22)')))),
+      isPrimary ? 1.2 : 1);
   }
-  c.fill();
-  if (!onDark && !pressed && !isDisabled && hasGradTodayPill) {
-    draw.fillGradientRect(x, py, w, h,
-      isPrimary
-        ? ['rgba(255,254,248,0.14)', 'rgba(0,0,0,0.06)']
-        : ['rgba(255,254,248,0.28)', 'rgba(232,245,242,0.12)'],
-      180, r);
-  }
-  if (!onDark && !isDisabled && w >= 20 && h >= 18) {
-    draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
-      isPrimary ? 'rgba(255,250,234,0.22)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'), 0.85);
-  }
-  draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
-    isDisabled
-      ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(60,60,67,0.18)'))
-      : (onDark
-        ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
-        : (isPrimary
-          ? (theme.primaryBorder || 'rgba(197,148,54,0.52)')
-          : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || theme.secondaryBorder || 'rgba(14,124,123,0.22)')))),
-    isPrimary ? 1.2 : 1);
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
     weight: isDisabled ? '600' : (isPrimary || onDark ? '600' : '500'),
@@ -865,11 +887,22 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
 function paintTodayMutedPill(c, x, y, w, h, label, onDark) {
   var r = h / 2;
   c.save();
-  draw.roundRect(x, y, w, h, r);
-  c.fillStyle = onDark ? 'rgba(255,255,255,0.14)' : (theme.disabledFill || 'rgba(120,120,128,0.12)');
-  c.fill();
-  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
-    onDark ? 'rgba(244,210,126,0.42)' : (theme.disabledBorder || 'rgba(60,60,67,0.16)'), 0.95);
+  if (!onDark && typeof draw.paintLightSurface === 'function') {
+    draw.paintLightSurface(x, y, w, h, r, {
+      colors: [theme.pillDisabledTop || 'rgba(232,238,238,0.80)', theme.pillDisabledBot || 'rgba(220,228,229,0.74)'],
+      angle: 180,
+      borderColor: theme.disabledBorder || 'rgba(48,66,72,0.22)',
+      borderWidth: 1,
+      innerGlow: 'rgba(255,255,255,0.52)',
+      shadow: false,
+    });
+  } else {
+    draw.roundRect(x, y, w, h, r);
+    c.fillStyle = onDark ? 'rgba(255,255,255,0.14)' : (theme.disabledFill || 'rgba(120,120,128,0.12)');
+    c.fill();
+    draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
+      onDark ? 'rgba(244,210,126,0.42)' : (theme.disabledBorder || 'rgba(60,60,67,0.16)'), 0.95);
+  }
   draw.text(label, x + w / 2, y + h / 2 + 4, {
     size: 12,
     weight: '500',
@@ -1005,11 +1038,13 @@ function render(vp,state,opts) {
     ? layout.normalizeQuota(rawQuota, state && state.drawsToday)
     : rawQuota;
   var showResume = Boolean(quota && Number(quota.remaining) > 0);
-  var showAd = Boolean(rawQuota && (typeof layout.canWatchAd === 'function'
+  var adExhaustedFlag = Boolean(rawQuota && typeof layout.isAdExhausted === 'function'
+    && layout.isAdExhausted(rawQuota, state && state.drawsToday));
+  var showAd = Boolean(rawQuota && !adExhaustedFlag && (typeof layout.canWatchAd === 'function'
     ? layout.canWatchAd(rawQuota, state && state.drawsToday)
     : ((Number(quota.adGrants) || 0) < (Number(quota.adMax) || 2) && (Number(quota.base) || 1) + (Number(quota.adGrants) || 0) < (Number(quota.cap) || 3))));
-  var adExhausted = Boolean(quota && !showAd);
-  var quotaExhausted = Boolean(quota && !showResume && !showAd);
+  var adExhausted = Boolean(quota && (adExhaustedFlag || !showAd));
+  var quotaExhausted = Boolean(quota && !showResume && (adExhausted || !showAd));
   var hasQuotaBar = showResume || showAd || quotaExhausted;
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskDateNow = (activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
@@ -1425,7 +1460,15 @@ function render(vp,state,opts) {
           if (by + barH <= panelY - 6 || (scroll <= 0 && adExhausted)) {
             c.save();
             c.globalAlpha *= middleAlpha;
-            if (showResume && showAd) {
+            if (showResume && adExhausted) {
+              var bgapDis = 12, rwDis = 148, awDis = 148;
+              var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
+              paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
+              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
+              if (bHitBot > bHitTop && middleAlpha > 0.25) {
+                extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
+              }
+            } else if (showResume && showAd) {
               var bgap = 12, rw = 148, aw = 148;
               var bx0 = (layout.W - rw - aw - bgap) / 2;
               paintTodayPill(c, bx0, by, rw, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
@@ -1434,14 +1477,6 @@ function render(vp,state,opts) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
                 extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
-            } else if (showResume && adExhausted) {
-              var bgapDis = 12, rwDis = 148, awDis = 148;
-              var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
-              paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-              }
             } else if (showResume) {
               var rwOnly = 184;
               var rxOnly = (layout.W - rwOnly) / 2;
@@ -1449,6 +1484,11 @@ function render(vp,state,opts) {
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
+            } else if (quotaExhausted || adExhausted) {
+              var exGap = 8, exW = 186, exAdW = 136;
+              var exStart = (layout.W - exW - exAdW - exGap) / 2;
+              paintTodayMutedPill(c, exStart, by, exW, pillRowH, '明天再来遇见新的自己', onDarkStage);
+              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
             } else if (showAd) {
               var awOnly = 184;
               var axOnly = (layout.W - awOnly) / 2;
@@ -1456,11 +1496,6 @@ function render(vp,state,opts) {
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
-            } else if (quotaExhausted) {
-              var exGap = 8, exW = 186, exAdW = 136;
-              var exStart = (layout.W - exW - exAdW - exGap) / 2;
-              paintTodayMutedPill(c, exStart, by, exW, pillRowH, '明天再来遇见新的自己', onDarkStage);
-              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
             }
             c.restore();
           }

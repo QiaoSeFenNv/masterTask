@@ -124,8 +124,21 @@ function header(vp, title, sub) {
     var chipH = 22;
     var chipX = rightEdge - chipW;
     var chipY = vp.safeTop + 23;
-    fill({ x: chipX, y: chipY, w: chipW, h: chipH }, theme.chromePillFill || "rgba(255,252,244,0.78)", chipH / 2);
-    stroke({ x: chipX + 0.5, y: chipY + 0.5, w: chipW - 1, h: chipH - 1 }, theme.chromePillBorder || "rgba(197,148,54,0.36)", chipH / 2 - 0.5, 0.9);
+    if (typeof draw.paintLightSurface === "function") {
+      draw.paintLightSurface(chipX, chipY, chipW, chipH, chipH / 2, {
+        colors: [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
+        angle: 180,
+        borderColor: theme.surfaceBorder || theme.chromePillBorder || "rgba(197,148,54,0.34)",
+        borderWidth: 1,
+        innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
+        shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
+        shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+        shadow: true,
+      });
+    } else {
+      fill({ x: chipX, y: chipY, w: chipW, h: chipH }, theme.chromePillFill || "rgba(255,252,244,0.78)", chipH / 2);
+      stroke({ x: chipX + 0.5, y: chipY + 0.5, w: chipW - 1, h: chipH - 1 }, theme.chromePillBorder || "rgba(197,148,54,0.36)", chipH / 2 - 0.5, 0.9);
+    }
     draw.text(sub, chipX + chipW / 2, chipY + 15, {
       size: 12,
       weight: "600",
@@ -634,52 +647,70 @@ function paintCollectionNextButton(c, x, y, w, h, label, variant, pressed, clipT
   var r = h / 2;
   c.save();
   var hasGradColBtn = Boolean(typeof draw.fillGradientRect === "function" && c && typeof c.createLinearGradient === "function");
-  if (!pressed) {
-    draw.roundRect(x, py + 1.4, w, h, r);
-    c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
-    c.fill();
-  }
-  draw.roundRect(x, py, w, h, r);
-  if (isPrimary) {
-    c.fillStyle = pressed
-      ? (theme.primaryPressed || "#0a5e5d")
-      : (theme.primaryFill || theme.gold || "#0e7c7b");
-  } else if (isGhost) {
-    c.fillStyle = onGoldPanel
-      ? (pressed ? "rgba(255,248,224,0.96)" : "rgba(255,253,246,0.92)")
-      : (pressed
-        ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
-        : (theme.ghostFill || "rgba(255,255,255,0.46)"));
+  if (!isPrimary && !pressed && typeof draw.paintLightSurface === "function") {
+    // #120 图鉴次级按钮统一走 draw.paintLightSurface，色值/金青细边/柔和影语言与全站浅 surface 一致
+    draw.paintLightSurface(x, py, w, h, r, {
+      colors: onGoldPanel
+        ? ["#fffdf7", "#f8f2df"]
+        : [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
+      angle: 180,
+      borderColor: isGhost
+        ? (onGoldPanel ? "rgba(122,82,12,0.46)" : (theme.surfaceBorder || "rgba(197,148,54,0.34)"))
+        : (theme.surfaceBorderTeal || "rgba(14,124,123,0.22)"),
+      borderWidth: 1,
+      innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
+      shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
+      shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+      shadow: true,
+    });
   } else {
-    c.fillStyle = pressed
-      ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
-      : (theme.secondaryFill || "rgba(255,255,255,0.92)");
-  }
-  c.fill();
-  if (!pressed && hasGradColBtn) {
-    draw.fillGradientRect(x, py, w, h,
+    if (!pressed) {
+      draw.roundRect(x, py + 1.4, w, h, r);
+      c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
+      c.fill();
+    }
+    draw.roundRect(x, py, w, h, r);
+    if (isPrimary) {
+      c.fillStyle = pressed
+        ? (theme.primaryPressed || "#0a5e5d")
+        : (theme.primaryFill || theme.gold || "#0e7c7b");
+    } else if (isGhost) {
+      c.fillStyle = onGoldPanel
+        ? (pressed ? "rgba(255,248,224,0.96)" : "rgba(255,253,246,0.92)")
+        : (pressed
+          ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
+          : (theme.ghostFill || "rgba(255,255,255,0.46)"));
+    } else {
+      c.fillStyle = pressed
+        ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
+        : (theme.secondaryFill || "rgba(255,255,255,0.92)");
+    }
+    c.fill();
+    if (!pressed && hasGradColBtn) {
+      draw.fillGradientRect(x, py, w, h,
+        isPrimary
+          ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
+          : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
+        180, r);
+    }
+    if (w >= 20 && h >= 18) {
+      draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
+        isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
+    }
+    draw.strokeRoundRect(
+      x + 0.5,
+      py + 0.5,
+      w - 1,
+      h - 1,
+      Math.max(0, r - 0.5),
       isPrimary
-        ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
-        : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
-      180, r);
+        ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
+        : (isGhost
+          ? (onGoldPanel ? "rgba(122,82,12,0.46)" : (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)"))
+          : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")),
+      isPrimary ? 1.15 : 1
+    );
   }
-  if (w >= 20 && h >= 18) {
-    draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
-      isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
-  }
-  draw.strokeRoundRect(
-    x + 0.5,
-    py + 0.5,
-    w - 1,
-    h - 1,
-    Math.max(0, r - 0.5),
-    isPrimary
-      ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
-      : (isGhost
-        ? (onGoldPanel ? "rgba(122,82,12,0.46)" : (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)"))
-        : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")),
-    isPrimary ? 1.15 : 1
-  );
   draw.text(label, x + w / 2, py + h / 2 + 4.3, {
     size: 12.5,
     weight: "600",
@@ -2587,28 +2618,63 @@ function sheetMetricsFor(vp, state) {
       tierSelectorRects = layout.tierSelectorRects(PAD, tierSelectorY, W - PAD * 2, tierSelectorH);
       var tierSelectorBottom = tierSelectorY + tierSelectorH;
       var canVid = roleVideo.canPlay(sel);
-      if (canVid) {
-        videoHintY = tierSelectorBottom + 12;
-        infoTop = tierSelectorBottom + 26;
+      var belowTier = bodyBottom - tierSelectorBottom;
+      if (!introExpanded && belowTier < 58) {
+        // #118 放大详情卡（232x348）后的首屏紧凑排布：保留档位/相遇统计/展开全文与故事入口严格落在 bodyBottom 内、零裁切零重叠；
+        // 展开态仍完整展示标语+全文+收起药丸+下方合成/故事（#112 不回归）。
+        if (canVid) {
+          videoHintY = tierSelectorBottom + 11;
+          encounterY = videoHintY + 13;
+          infoTop = 0;
+          introStart = 0;
+          introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, false, 1) : null;
+          var showActionRowVid = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
+          introTextBottom = encounterY + 4;
+          actionRowTop = encounterY + 5;
+          actionRowH = 16;
+          actionRowBottom = showActionRowVid ? (actionRowTop + actionRowH) : introTextBottom;
+          fusionY = actionRowBottom + 14;
+        } else {
+          infoTop = 0;
+          encounterY = tierSelectorBottom + 12;
+          introStart = encounterY + 14;
+          introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, false, 1) : null;
+          var showActionRowCompact = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
+          var compactIntroLines = introLayout ? introLayout.lines.length : 0;
+          introTextBottom = compactIntroLines
+            ? (introStart + (compactIntroLines - 1) * introLineH + 3)
+            : (encounterY + 3);
+          actionRowTop = compactIntroLines
+            ? (introTextBottom + 2)
+            : (encounterY + 5);
+          actionRowH = 16;
+          actionRowBottom = showActionRowCompact ? (actionRowTop + actionRowH) : introTextBottom;
+          fusionY = actionRowBottom + 14;
+        }
       } else {
-        infoTop = tierSelectorBottom + 13;
+        if (canVid) {
+          videoHintY = tierSelectorBottom + 12;
+          infoTop = tierSelectorBottom + 26;
+        } else {
+          infoTop = tierSelectorBottom + 13;
+        }
+        encounterY = infoTop + 14;
+        introStart = encounterY + 16;
+        // #112 折叠态按首屏净空自动选 1 或 2 行，确保「展开全文 ▾」在 scroll=0 严格落在 bodyBottom 内不被裁切；
+        // 展开态采用舒展 19px 行高并将「收起 ▴」药丸与下方合成面板严格隔开零重叠。
+        var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
+        introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded, collapsedLimit) : null;
+        var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
+        var introLinesCount = introLayout ? introLayout.lines.length : 0;
+        introTextBottom = introLinesCount
+          ? (introStart + (introLinesCount - 1) * introLineH + 4)
+          : (encounterY + 4);
+        actionRowTop = introLinesCount
+          ? (introTextBottom + (introExpanded ? 8 : 3))
+          : (encounterY + 6);
+        actionRowBottom = showActionRow ? (actionRowTop + actionRowH) : introTextBottom;
+        fusionY = actionRowBottom + 14;
       }
-      encounterY = infoTop + 14;
-      introStart = encounterY + 16;
-      // #112 折叠态按首屏净空自动选 1 或 2 行，确保「展开全文 ▾」在 scroll=0 严格落在 bodyBottom 内不被裁切；
-      // 展开态采用舒展 19px 行高并将「收起 ▴」药丸与下方合成面板严格隔开零重叠。
-      var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
-      introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded, collapsedLimit) : null;
-      var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
-      var introLinesCount = introLayout ? introLayout.lines.length : 0;
-      introTextBottom = introLinesCount
-        ? (introStart + (introLinesCount - 1) * introLineH + 4)
-        : (encounterY + 4);
-      actionRowTop = introLinesCount
-        ? (introTextBottom + (introExpanded ? 8 : 3))
-        : (encounterY + 6);
-      actionRowBottom = showActionRow ? (actionRowTop + actionRowH) : introTextBottom;
-      fusionY = actionRowBottom + 14;
     }
   }
   var storyStartY = bodyBottom + 14;
@@ -2660,7 +2726,7 @@ function sheetMetricsFor(vp, state) {
     focusFusionH = Math.min(158, Math.max(150, Math.floor(bodyH * 0.35)));
     focusFusionY = bodyBottom - focusFusionH - 6;
     var availCardH = Math.max(110, focusFusionY - (bodyTop + 8) - 8);
-    var focusCardH = Math.min(282, availCardH);
+    var focusCardH = Math.min(296, availCardH);
     var focusCardW = Math.round(focusCardH * 2 / 3);
     var focusCardR = Math.max(12, Math.round(18 * (focusCardH / 300)));
     focusCard = {
@@ -2948,8 +3014,9 @@ function paintSheetBackdrop(vp, state, metrics) {
           for (var tzi = 0; tzi < tierZones.length; tzi++) zones.push(tierZones[tzi]);
         }
         var selectorBottom = (m.tierSelectorY + m.tierSelectorH) - scrollY;
-        var infoTop = (m.infoTop || (selectorBottom + 14 + scrollY)) - scrollY;
-        var encounterDrawY = (m.encounterY || (m.infoTop + 15)) - scrollY;
+        var hasInfoTop = m.infoTop > 0;
+        var infoTop = hasInfoTop ? (m.infoTop - scrollY) : 0;
+        var encounterDrawY = (m.encounterY || ((m.infoTop || (selectorBottom + 13 + scrollY)) + 15)) - scrollY;
         if (canVideo) {
           var vY = (m.videoHintY || (m.tierSelectorY + m.tierSelectorH + 13)) - scrollY;
           if (vY >= bodyTop - 16 && vY <= bodyBottom - 2) {
@@ -2958,7 +3025,7 @@ function paintSheetBackdrop(vp, state, metrics) {
             });
           }
         }
-        if (infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
+        if (hasInfoTop && infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
           draw.text(cleanTrailingPeriod(sel.tagline || ""), W / 2, infoTop, {
             size: 12.5, weight: "500", color: sheetBodyText, align: "center",
           });
@@ -2972,9 +3039,10 @@ function paintSheetBackdrop(vp, state, metrics) {
             align: "center",
           });
         }
-        var introStartY = (m.introStart || (m.encounterY + 17)) - scrollY;
+        var hasIntroStart = m.introStart > 0;
+        var introStartY = hasIntroStart ? (m.introStart - scrollY) : 0;
         var introLineH = m.introLineH || 19;
-        var introLines = (m.introLayout && m.introLayout.lines) || [];
+        var introLines = (hasIntroStart && m.introLayout && m.introLayout.lines) || [];
         for (var ili = 0; ili < introLines.length; ili++) {
           var lineY = introStartY + ili * introLineH;
           if (lineY >= bodyTop + 8 && lineY <= bodyBottom - 2) {
@@ -2987,7 +3055,7 @@ function paintSheetBackdrop(vp, state, metrics) {
         var introBotY = (m.introTextBottom || (introStartY + scrollY + Math.max(0, introLines.length - 1) * introLineH + 4)) - scrollY;
         var actTopY = (m.actionRowTop || (m.introTextBottom + (m.introExpanded ? 8 : 3))) - scrollY;
         var actBotY = (m.actionRowBottom || (actTopY + scrollY + (m.actionRowH || 22))) - scrollY;
-        var actionTextY = m.introExpanded ? (actTopY + 15.5) : (actTopY + 12);
+        var actionTextY = m.introExpanded ? (actTopY + 15.5) : (actTopY + (m.actionRowH && m.actionRowH <= 16 ? 10.5 : 12));
         if (needsExpand && introLines.length) {
           // 点击简介正文区域本身也可展开/收起全文，且命中区严格收在文本底线内不与下方操作行重叠
           var textTop = Math.max(bodyTop, introStartY - 12);
@@ -3612,10 +3680,12 @@ function renderConfirmModal(vp, state) {
   if (typeof draw.paintLightSurface === "function") {
     draw.paintLightSurface(cancelRect.x, cancelRect.y, cancelRect.w, cancelRect.h, cancelRect.r, {
       colors: [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
-      borderColor: theme.surfaceBorderTeal || "rgba(14,124,123,0.22)",
+      borderColor: theme.surfaceBorder || "rgba(197,148,54,0.34)",
       borderWidth: 1,
       innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
-      shadow: false,
+      shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
+      shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+      shadow: true,
     });
   } else {
     fill(cancelRect, theme.closeFill, cancelRect.r);
@@ -3696,9 +3766,9 @@ function renderSharePreview(vp, state) {
     zhSize = compactSheet ? 18.5 : (hasMottoAndTask ? 19.5 : 20.5);
     zhLineH = compactSheet ? 21.5 : (hasMottoAndTask ? 23 : 25);
     zhLines = wrapPreview(zhText, textMaxW, zhSize, "700", true).slice(0, 2);
-    enSize = compactSheet ? 10.5 : 11;
-    enLineH = compactSheet ? 13.5 : 14.5;
-    enLines = enText ? wrapPreview(enText, textMaxW, enSize, "500", true).slice(0, 2) : [];
+    enSize = compactSheet ? 9.5 : 10;
+    enLineH = compactSheet ? 12.5 : 13.5;
+    enLines = enText ? wrapPreview(enText, textMaxW, enSize, "400", true).slice(0, 2) : [];
     enGap = enLines.length ? 3 : 0;
     var peTaskStr = String(content.taskText || "").trim();
     peTaskSize = compactSheet ? 14.5 : 15;
@@ -3790,7 +3860,7 @@ function renderSharePreview(vp, state) {
     if (enLines.length) {
       var enY = afterPreviewMottoY + enGap + enSize;
       for (var ei = 0; ei < enLines.length; ei++) {
-        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "500", serif: true, color: "rgba(52, 46, 36, 0.74)", align: "center" });
+        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "400", serif: true, color: "rgba(46, 44, 38, 0.66)", align: "center" });
       }
       afterPreviewMottoY = enY + (enLines.length - 1) * enLineH;
     }

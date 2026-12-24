@@ -379,6 +379,11 @@ function paintLightSurface(x, y, w, h, r, opts) {
     c.fillStyle = o.shadowSoft || "rgba(14,52,58,0.055)";
     if (typeof c.fill === "function") c.fill();
   }
+  if (o.baseFill) {
+    roundRect(x, y, w, h, rad);
+    c.fillStyle = o.baseFill;
+    if (typeof c.fill === "function") c.fill();
+  }
   if (colors.length > 1 && typeof c.createLinearGradient === "function") {
     fillGradientRect(x, y, w, h, colors, angle, rad);
   } else {

@@ -65,13 +65,21 @@ function isExplicitAdExhaustedFlag(quota) {
     quota.adExhausted === true ||
     quota.ad_exhausted === true ||
     quota.videoExhausted === true ||
-    quota.video_exhausted === true
+    quota.video_exhausted === true ||
+    quota.adLimitReached === true ||
+    quota.ad_limit_reached === true ||
+    quota.limitReached === true ||
+    quota.limit_reached === true ||
+    quota.quotaExhausted === true ||
+    quota.quota_exhausted === true ||
+    quota.videoDone === true ||
+    quota.adDone === true
   );
 }
 
 /**
- * #106/#111 统一配额归一：
- * - 兼容字符串数字、snake_case（ad_grants / ad_max / draws_used）与旧字段别名（adUsed / adRemaining / videoGrants / left）；
+ * #106/#111/#116 统一配额归一：
+ * - 兼容字符串数字、snake_case（ad_grants / ad_max / draws_used）与旧字段别名（adUsed / adRemaining / adLeft / videoGrants / left）；
  * - 真实 drawsToday.length 始终参与 used 下界对账（旧 quota.used 滞后时自动纠偏）；
  * - 旧档案残留的乐观布尔（exhausted:false / adExhausted:false / canWatchAd:true）永不压过真实推算，输出洁净标准配额对象。
  */
@@ -88,7 +96,11 @@ function normalizeQuota(quota, drawsToday) {
     "adGranted", "ad_granted",
   ]);
   var explicitGrants = Math.max(0, Math.floor(finiteNumOr(explicitGrantsRaw, 0)));
-  var adRemRaw = firstDefined(quota, ["adRemaining", "ad_remaining", "videoRemaining", "video_remaining"]);
+  var adRemRaw = firstDefined(quota, [
+    "adRemaining", "ad_remaining", "adsRemaining", "ads_remaining",
+    "videoRemaining", "video_remaining", "adLeft", "ad_left",
+    "adsLeft", "ads_left", "videoLeft", "video_left",
+  ]);
   var hasAdRem = adRemRaw !== undefined && adRemRaw !== null && adRemRaw !== "" && isFinite(Number(adRemRaw));
   var grantsFromAdRem = hasAdRem ? Math.max(0, adMax - Math.max(0, Math.floor(Number(adRemRaw)))) : 0;
 
@@ -107,13 +119,18 @@ function normalizeQuota(quota, drawsToday) {
     }
   }
 
+  // #116 已达当日总上限（cap + holiday）时先钳制 remaining=0，防止旧字段残留正值放行
+  if (used >= cap + holiday) {
+    remaining = 0;
+  }
+
   var inferredGrants = 0;
   if (hasUsed || hasRem || (Array.isArray(drawsToday) && drawsToday.length > 0)) {
     var grantedNonHoliday = Math.max(0, used + remaining - holiday);
     inferredGrants = Math.max(0, grantedNonHoliday - base);
   }
   var effectiveGrants = Math.max(explicitGrants, grantsFromAdRem, drawsAdCount, inferredGrants);
-  if (isExplicitAdExhaustedFlag(quota) || (remaining <= 0 && used >= cap + holiday)) {
+  if (isExplicitAdExhaustedFlag(quota) || used >= cap + holiday || (remaining <= 0 && used >= cap + holiday)) {
     effectiveGrants = Math.max(effectiveGrants, adMax, Math.max(0, cap - base));
   }
   var nonHolidayTotal = Math.min(cap, base + Math.min(adMax, effectiveGrants));
@@ -135,23 +152,42 @@ function normalizeQuota(quota, drawsToday) {
 }
 
 /**
- * #106/#111 单一权威判断：是否还能通过看激励视频领取 +1 次抽卡机会（选包 / 环 / 揭晓 / 今日 / store 共用）。
+ * #116 单一权威视频耗尽判定（选包 / 环 / 揭晓 / 今日 / store 共用）：
+ * 只要满足以下任一条件即硬判已用完，严禁旧字段 exhausted:false / canWatchAd:true 放行：
+ *   1) 显式耗尽标记（exhausted:true / adExhausted:true / canWatchAd:false 等）；
+ *   2) norm.adGrants >= norm.adMax 或 norm.base + norm.adGrants >= norm.cap；
+ *   3) norm.used >= norm.cap + norm.holiday（含 remaining==0 且已达总上限）。
+ * 同时严格保留合法态（remaining==0 但 adGrants < adMax 且 base + adGrants < cap 且 used < cap + holiday）。
+ */
+function isAdExhausted(quota, drawsToday) {
+  if (!quota || typeof quota !== "object") return false;
+  if (isExplicitAdExhaustedFlag(quota)) return true;
+  var norm = normalizeQuota(quota, drawsToday);
+  if (!norm) return false;
+  if (norm.adGrants >= norm.adMax) return true;
+  if (norm.base + norm.adGrants >= norm.cap) return true;
+  if (norm.used >= norm.cap + norm.holiday) return true;
+  if (norm.remaining <= 0 && (norm.adGrants >= norm.adMax || norm.used >= norm.cap + norm.holiday)) return true;
+  return false;
+}
+
+/**
+ * #106/#111/#116 单一权威判断：是否还能通过看激励视频领取 +1 次抽卡机会（选包 / 环 / 揭晓 / 今日 / store 共用）。
  * 判定公式：
- *   canWatchAd = !explicitExhaustedFlag
- *     && !(norm.remaining <= 0 && norm.used >= norm.cap + norm.holiday)
+ *   canWatchAd = !isAdExhausted(quota, drawsToday)
  *     && norm.adGrants < norm.adMax
  *     && norm.base + norm.adGrants < norm.cap
+ *     && norm.used < norm.cap + norm.holiday
  * 其中 norm.adGrants = max(explicitGrants, adMax - adRemaining, drawsAdCount, max(0, used + remaining - holiday - base))，
  * 乐观旧字段 exhausted:false / adExhausted:false / canWatchAd:true 永不参与放行，
  * 合法未耗尽态（如圣诞 remaining=0, adGrants=1, used=3, holiday=1 -> used=3 < cap+holiday=4 且 adGrants=1 < 2）保持可点。
  */
 function canWatchAd(quota, drawsToday) {
   if (!quota || typeof quota !== "object") return false;
-  if (isExplicitAdExhaustedFlag(quota)) return false;
+  if (isAdExhausted(quota, drawsToday)) return false;
   var norm = normalizeQuota(quota, drawsToday);
   if (!norm) return false;
-  if (norm.remaining <= 0 && norm.used >= norm.cap + norm.holiday) return false;
-  return norm.adGrants < norm.adMax && norm.base + norm.adGrants < norm.cap;
+  return norm.adGrants < norm.adMax && norm.base + norm.adGrants < norm.cap && norm.used < norm.cap + norm.holiday;
 }
 
 /** #76 判断节日赠送 +1 次数是否已经用完（消耗顺序 base -> ad -> holiday；用完后不再展示可领/误导徽标） */
@@ -324,17 +360,17 @@ function sheetRect(vp) {
   return { x: 0, y: y, w: W, h: h };
 }
 
-/** #108 Large 2:3 appreciation card inside the detail sheet, enlarged to fill sheet stage cleanly without clipping or overlapping tier/close rows. */
+/** #108/#118 Large 2:3 appreciation card inside the detail sheet, enlarged to 232x348 cleanly without clipping or overlapping tier/fusion/story/close rows. */
 function sheetCardRect(vp) {
   var sheet = sheetRect(vp);
   var topPad = 8;
   var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
-  // 留足下方档位行(24+38) + 角色简讯与展开行首屏可见高度，避免压底栏或裁切
-  var maxHBySheet = Math.max(180, bodyBottomOff - topPad - 128);
-  var maxH = Math.min(330, maxHBySheet);
-  var w = Math.min(220, Math.round(maxH * 2 / 3));
+  // 留足下方档位行(24+38) + 首屏简讯与展开/故事入口净空，避免压底栏或裁切
+  var maxHBySheet = Math.max(180, bodyBottomOff - topPad - 110);
+  var maxH = Math.min(348, maxHBySheet);
+  var w = Math.min(232, Math.round(maxH * 2 / 3));
   var h = Math.round(w * 3 / 2);
-  return { x: Math.round((W - w) / 2), y: sheet.y + topPad, w: w, h: h, r: 19 };
+  return { x: Math.round((W - w) / 2), y: sheet.y + topPad, w: w, h: h, r: 20 };
 }
 
 /** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */
@@ -371,6 +407,7 @@ module.exports = {
   weekdayZh: weekdayZh,
   monthDay: monthDay,
   normalizeQuota: normalizeQuota,
+  isAdExhausted: isAdExhausted,
   canWatchAd: canWatchAd,
   isHolidayBonusUsed: isHolidayBonusUsed,
   holidayBonusLabel: holidayBonusLabel,

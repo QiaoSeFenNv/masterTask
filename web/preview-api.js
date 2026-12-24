@@ -165,7 +165,11 @@ function reconcileLegacyQuotaEntry(date, qObj, adGrants, usedFloor) {
     'adCount', 'ad_count', 'videoGrants', 'video_grants', 'videoUsed', 'video_used',
     'adGranted', 'ad_granted',
   ]), 0));
-  const rawAdRem = firstDefinedField(qObj, ['adRemaining', 'ad_remaining', 'videoRemaining', 'video_remaining']);
+  const rawAdRem = firstDefinedField(qObj, [
+    'adRemaining', 'ad_remaining', 'adsRemaining', 'ads_remaining',
+    'videoRemaining', 'video_remaining', 'adLeft', 'ad_left',
+    'adsLeft', 'ads_left', 'videoLeft', 'video_left',
+  ]);
   const qFromAdRem = rawAdRem !== undefined && rawAdRem !== null && rawAdRem !== '' && Number.isFinite(Number(rawAdRem))
     ? Math.max(0, qAdMax - Math.max(0, Math.floor(Number(rawAdRem))))
     : 0;
@@ -182,13 +186,21 @@ function reconcileLegacyQuotaEntry(date, qObj, adGrants, usedFloor) {
     inferred = Math.max(0, nonHolidayGranted - qBase);
   }
   let grants = Math.max(qExplicit, qFromAdRem, inferred);
-  const reachedTotalCap = hasUsed && qUsed >= qCap + qHoliday && (!hasRem || qRem <= 0);
+  const reachedTotalCap = hasUsed && qUsed >= qCap + qHoliday;
   const explicitExhausted = (
     qObj.exhausted === true ||
     qObj.adExhausted === true ||
     qObj.ad_exhausted === true ||
     qObj.videoExhausted === true ||
     qObj.video_exhausted === true ||
+    qObj.adLimitReached === true ||
+    qObj.ad_limit_reached === true ||
+    qObj.limitReached === true ||
+    qObj.limit_reached === true ||
+    qObj.quotaExhausted === true ||
+    qObj.quota_exhausted === true ||
+    qObj.videoDone === true ||
+    qObj.adDone === true ||
     qObj.canWatchAd === false ||
     qObj.can_watch_ad === false
   );

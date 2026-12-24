@@ -500,9 +500,9 @@ function renderSharePoster(canvas, content, portraitImg) {
     zhLines = zhLines.slice(0, 2);
     var zhLineH = zhSize >= 42 ? 50 : 44;
 
-    var enFont = 'italic 500 21px "Georgia", "Times New Roman", "PingFang SC", serif';
+    var enFont = 'italic 400 18px "Georgia", "Times New Roman", "PingFang SC", serif';
     var enLines = enText ? wrapPosterText(c, enText, textMaxW, enFont).slice(0, 2) : [];
-    var enLineH = 28;
+    var enLineH = 24;
     var enGap = enLines.length ? 6 : 0;
 
     var peTaskStr = String(content.taskText || "").trim();
@@ -531,9 +531,9 @@ function renderSharePoster(canvas, content, portraitImg) {
 
     var afterMottoY = zhBaseY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enBaseY = afterMottoY + enGap + 21;
+      var enBaseY = afterMottoY + enGap + 18;
       c.font = enFont;
-      c.fillStyle = "rgba(52, 46, 36, 0.74)";
+      c.fillStyle = "rgba(46, 44, 38, 0.66)";
       for (var ei = 0; ei < enLines.length; ei++) {
         c.fillText(enLines[ei], CARD_W / 2, enBaseY + ei * enLineH);
       }

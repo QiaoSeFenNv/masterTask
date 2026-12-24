@@ -13,6 +13,8 @@ var VIDEO_BASE_URL = 'https://roles-api.keyseek.online/videos/';
 var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 /** 微信激励视频广告位 ID（留空时走模拟完播发奖；上线接入微信流量主后填入真实 adUnitId） */
 var REWARDED_AD_UNIT_ID = '';
+/** 可见构建版本号标记（供 Web 预览确认已加载最新 bundle） */
+var BUILD_TAG = 'v116';
 
 var CARD_FILES = {
   cover: 'greek-psyche-eros.jpg',
@@ -55,6 +57,7 @@ var configExports = {
   CARD_BASE_URL: CARD_BASE_URL,
   REWARDED_AD_UNIT_ID: REWARDED_AD_UNIT_ID,
   adUnitId: REWARDED_AD_UNIT_ID,
+  BUILD_TAG: BUILD_TAG,
   CARD_FILES: CARD_FILES,
   PARALLAX_FILES: PARALLAX_FILES,
 };

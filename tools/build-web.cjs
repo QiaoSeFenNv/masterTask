@@ -56,9 +56,22 @@ export function requireGame(requested, parent = '') {
   const bundle = '// Built from the production game modules.\nconst factories = {\n' +
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
+  const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v116');
+  const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
-  for (const name of ['index.html', 'style.css', 'main.js', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
+  for (const name of ['style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
     await fs.copyFile(path.join(WEB, name), path.join(OUTPUT, name));
+  // #116 给 dist/index.html 与 dist/main.js 的脚本/样式引用附加构建版本 query，避免刷新命中旧 bundle 缓存
+  const indexHtml = (await fs.readFile(path.join(WEB, 'index.html'), 'utf8'))
+    .replace('./style.css', './style.css?v=' + buildVer)
+    .replace('./main.js', './main.js?v=' + buildVer);
+  await fs.writeFile(path.join(OUTPUT, 'index.html'), indexHtml);
+  const mainJs = (await fs.readFile(path.join(WEB, 'main.js'), 'utf8'))
+    .replace('./game.bundle.js', './game.bundle.js?v=' + buildVer)
+    .replace('./preview-api.js', './preview-api.js?v=' + buildVer)
+    .replace('./wx-bridge.js', './wx-bridge.js?v=' + buildVer);
+  await fs.writeFile(path.join(OUTPUT, 'main.js'), mainJs);
   // Copy only local packaged image assets (bg/foil); remote pack cover and role portraits are loaded from CARD_BASE_URL.
   for (const name of Object.values(require('../game/js/assets.js').FILES)) {
     if (/^https?:\/\//i.test(name)) continue;
@@ -76,8 +89,8 @@ export function requireGame(requested, parent = '') {
   for (const name of ['LICENSE.txt', 'NOTICE.txt'])
     await fs.copyFile(path.join(ROOT, 'game/vendor/pag', name), path.join(OUTPUT, 'vendor/pag', name));
   await fs.writeFile(path.join(OUTPUT, 'manifest.json'), JSON.stringify({
-    version: 1, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
-    sdk: 'libpag-miniprogram@4.3.51', bundleSha256: crypto.createHash('sha256').update(bundle).digest('hex'),
+    version: 1, buildTag, buildVer, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
+    sdk: 'libpag-miniprogram@4.3.51', bundleSha256,
     dataMode: 'browser-local-preview',
     pages: {today:'3d-double-sided-card',calendar:'card-grid-3d-viewer',collection:'oil-painted-cards'},
     pack: 'foil-pouch-pag-tear',

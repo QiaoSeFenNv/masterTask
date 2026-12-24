@@ -38,9 +38,14 @@ function createServer() {
         entry = {mtime: stat.mtimeMs, raw, etag: '"' + crypto.createHash('sha256').update(raw).digest('hex').slice(0, 24) + '"'};
         cache.set(file, entry);
       }
+      const isAppShell = extension === '.html' || extension === '.js' || extension === '.css' || extension === '.json';
+      if (isAppShell) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+      }
       res.setHeader('Content-Type', MIME[extension]);
       res.setHeader('ETag', entry.etag);
-      if (req.headers['if-none-match'] === entry.etag) { res.writeHead(304); res.end(); return; }
+      if (!isAppShell && req.headers['if-none-match'] === entry.etag) { res.writeHead(304); res.end(); return; }
       let body = entry.raw;
       if (extension !== '.jpg' && extension !== '.png' && body.length > 1024) {
         const accepted = req.headers['accept-encoding'] || '';

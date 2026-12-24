@@ -31,9 +31,13 @@ const api = createPreviewAPI(requireGame('data/roles.js').roles);
 installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
+const config = requireGame('js/config.js');
+const buildTag = (config && config.BUILD_TAG) || 'v116';
+const buildTagEl = document.querySelector('#build-tag');
+if (buildTagEl) buildTagEl.textContent = buildTag;
 const game = app.start();
 // Also exposes the production modules for repeatable browser integration checks.
-globalThis.rolesPreview = {game, requireGame};
+globalThis.rolesPreview = {game, requireGame, buildTag};
 function updateHint() {
   const state = game.store.state;
   const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');

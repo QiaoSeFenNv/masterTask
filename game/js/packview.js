@@ -51,8 +51,24 @@ function getCardLevel() {
   return cardLevelCache;
 }
 
+function isAdExhausted(quota, drawsToday) {
+  if (!quota) return false;
+  if (typeof layout.isAdExhausted === "function") return layout.isAdExhausted(quota, drawsToday);
+  var base = Number(quota.base);
+  if (!isFinite(base)) base = 1;
+  var cap = Number(quota.cap);
+  if (!isFinite(cap)) cap = 3;
+  var adMax = Number(quota.adMax);
+  if (!isFinite(adMax)) adMax = 2;
+  var holiday = Number(quota.holiday) || 0;
+  var adGrants = Number(quota.adGrants) || 0;
+  var used = Number(quota.used) || 0;
+  return adGrants >= adMax || base + adGrants >= cap || used >= cap + holiday;
+}
+
 function canWatchAd(quota, drawsToday) {
   if (!quota) return false;
+  if (isAdExhausted(quota, drawsToday)) return false;
   if (typeof layout.canWatchAd === "function") return layout.canWatchAd(quota, drawsToday);
   var base = Number(quota.base);
   if (!isFinite(base)) base = 1;
@@ -75,63 +91,85 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
   c.save();
   if (opacity != null) c.globalAlpha *= opacity;
   var hasGradPill = Boolean(typeof draw.fillGradientRect === "function" && c && typeof c.createLinearGradient === "function");
-  if (!onDark && !isDisabled && !pressed && typeof draw.roundRect === "function" && typeof c.fill === "function") {
-    // #110 统一浅色按钮柔和接触投影（零 shadowBlur）
-    draw.roundRect(x, py + 1.4, w, h, r);
-    c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
-    c.fill();
-  }
-  if (typeof draw.roundRect === "function") {
-    draw.roundRect(x, py, w, h, r);
-  } else if (typeof c.beginPath === "function" && typeof c.rect === "function") {
-    c.beginPath();
-    c.rect(x, py, w, h);
-  }
-  if (isDisabled) {
-    c.fillStyle = onDark
-      ? (theme.disabledDarkFill || "rgba(164,174,178,0.18)")
-      : (theme.disabledFill || "rgba(120,120,128,0.14)");
-  } else if (isPrimary) {
-    c.fillStyle = pressed
-      ? (theme.primaryPressed || "#0a5e5d")
-      : (theme.primaryFill || theme.gold || "#0e7c7b");
-  } else if (isGhost) {
-    c.fillStyle = pressed
-      ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
-      : (theme.ghostFill || "rgba(255,255,255,0.56)");
+  var useLightSurface = Boolean(!onDark && !isPrimary && !pressed && typeof draw.paintLightSurface === "function");
+  if (useLightSurface) {
+    // #110/#120 浅色按钮/灰置胶囊统一走 draw.paintLightSurface，色值/边框/内高光/投影语言与面板/托盘完全一致
+    draw.paintLightSurface(x, py, w, h, r, {
+      baseFill: isDisabled
+        ? (theme.disabledFill || "rgba(116,128,132,0.16)")
+        : (isGhost ? (theme.ghostFill || "rgba(255,255,255,0.62)") : (theme.secondaryFill || "rgba(255,255,255,0.92)")),
+      colors: isDisabled
+        ? [theme.pillDisabledTop || "rgba(232,238,238,0.80)", theme.pillDisabledBot || "rgba(220,228,229,0.74)"]
+        : [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
+      angle: 180,
+      borderColor: isDisabled
+        ? (theme.disabledBorder || "rgba(48,66,72,0.22)")
+        : (isGhost ? (theme.surfaceBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || "rgba(14,124,123,0.22)")),
+      borderWidth: 1,
+      innerGlow: isDisabled ? "rgba(255,255,255,0.52)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"),
+      shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
+      shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+      shadow: !isDisabled,
+    });
   } else {
-    c.fillStyle = pressed
-      ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
-      : (theme.secondaryFill || "rgba(255,255,255,0.90)");
-  }
-  if (typeof c.fill === "function") c.fill();
-  if (!onDark && !pressed && !isDisabled && hasGradPill) {
-    draw.fillGradientRect(x, py, w, h,
-      isPrimary
-        ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
-        : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
-      180, r);
-  }
-  if (!onDark && !isDisabled && typeof draw.strokeRoundRect === "function" && w >= 20 && h >= 18) {
-    draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
-      isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
-  }
-  if (typeof draw.strokeRoundRect === "function") {
-    draw.strokeRoundRect(
-      x + 0.5,
-      py + 0.5,
-      w - 1,
-      h - 1,
-      Math.max(0, r - 0.5),
-      isDisabled
-        ? (onDark ? (theme.disabledDarkBorder || "rgba(176,188,192,0.38)") : (theme.disabledBorder || "rgba(60,60,67,0.18)"))
-        : (onDark
-          ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
-          : (isPrimary
-            ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
-            : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")))),
-      isPrimary ? 1.2 : 1
-    );
+    if (!onDark && !isDisabled && !pressed && typeof draw.roundRect === "function" && typeof c.fill === "function") {
+      // #110 统一浅色主按钮柔和接触投影（零 shadowBlur）
+      draw.roundRect(x, py + 1.4, w, h, r);
+      c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
+      c.fill();
+    }
+    if (typeof draw.roundRect === "function") {
+      draw.roundRect(x, py, w, h, r);
+    } else if (typeof c.beginPath === "function" && typeof c.rect === "function") {
+      c.beginPath();
+      c.rect(x, py, w, h);
+    }
+    if (isDisabled) {
+      c.fillStyle = onDark
+        ? (theme.disabledDarkFill || "rgba(164,174,178,0.18)")
+        : (theme.disabledFill || "rgba(120,120,128,0.14)");
+    } else if (isPrimary) {
+      c.fillStyle = pressed
+        ? (theme.primaryPressed || "#0a5e5d")
+        : (theme.primaryFill || theme.gold || "#0e7c7b");
+    } else if (isGhost) {
+      c.fillStyle = pressed
+        ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
+        : (theme.ghostFill || "rgba(255,255,255,0.56)");
+    } else {
+      c.fillStyle = pressed
+        ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
+        : (theme.secondaryFill || "rgba(255,255,255,0.90)");
+    }
+    if (typeof c.fill === "function") c.fill();
+    if (!onDark && !pressed && !isDisabled && hasGradPill) {
+      draw.fillGradientRect(x, py, w, h,
+        isPrimary
+          ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
+          : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
+        180, r);
+    }
+    if (!onDark && !isDisabled && typeof draw.strokeRoundRect === "function" && w >= 20 && h >= 18) {
+      draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
+        isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
+    }
+    if (typeof draw.strokeRoundRect === "function") {
+      draw.strokeRoundRect(
+        x + 0.5,
+        py + 0.5,
+        w - 1,
+        h - 1,
+        Math.max(0, r - 0.5),
+        isDisabled
+          ? (onDark ? (theme.disabledDarkBorder || "rgba(176,188,192,0.38)") : (theme.disabledBorder || "rgba(60,60,67,0.18)"))
+          : (onDark
+            ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
+            : (isPrimary
+              ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
+              : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")))),
+        isPrimary ? 1.2 : 1
+      );
+    }
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? (w < 118 ? 11.5 : 12) : 12.5),
@@ -483,7 +521,8 @@ function renderSeriesPick(vp, state, options) {
   if (holTag) {
     paintHolidayPill(W / 2, Math.max(vp.safeTop + 46, top - 28), holTag, opacity);
   }
-  var canAdNow = Boolean(rawQ && canWatchAd(rawQ, state && state.drawsToday));
+  var adExhaustedNow = Boolean(rawQ && isAdExhausted(rawQ, state && state.drawsToday));
+  var canAdNow = Boolean(rawQ && !adExhaustedNow && canWatchAd(rawQ, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
       ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (holTag ? "（" + holTag + "）" : ""))
@@ -500,7 +539,11 @@ function renderSeriesPick(vp, state, options) {
     var btnW = 184;
     var btnH = 36;
     var btnX = (W - btnW) / 2;
-    if (canAdNow) {
+    if (adExhaustedNow || !canAdNow) {
+      // #101/#116 视频次数用完：硬编码显示灰置「今日视频已用完」、不挂 watch-ad zone，绝不显示「看视频再翻」
+      var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
+      paintActionPill(btnX, disY, btnW, btnH, "今日视频已用完", "disabled", opacity * 0.94, false);
+    } else {
       // #39/#55 按钮主次与标签稳定：看视频再翻（watch-ad）全状态恒为 ghost 且主标签与尺寸不随配额状态改字抖动
       var freeUsedUp = q.remaining <= 0;
       var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
@@ -508,10 +551,6 @@ function renderSeriesPick(vp, state, options) {
       var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
       paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
       zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
-    } else {
-      // #101 视频次数用完：按钮文案直接为「今日视频已用完」，灰置不可点、不挂 watch-ad zone，不再重复第二行解释小字
-      var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
-      paintActionPill(btnX, disY, btnW, btnH, "今日视频已用完", "disabled", opacity * 0.94, false);
     }
   }
   return {zones:zones,contentH:layout.contentH(vp)};
@@ -2993,8 +3032,9 @@ function renderRing(vp, state, anim) {
 
   }
 
-  var showAdBtn = Boolean(rawRingQ && canWatchAd(rawRingQ, state && state.drawsToday));
-  var adExhaustedRing = Boolean(q && !showAdBtn);
+  var adExhaustedRingFlag = Boolean(rawRingQ && isAdExhausted(rawRingQ, state && state.drawsToday));
+  var showAdBtn = Boolean(rawRingQ && !adExhaustedRingFlag && canWatchAd(rawRingQ, state && state.drawsToday));
+  var adExhaustedRing = Boolean(q && (adExhaustedRingFlag || !showAdBtn));
   var showFinishBtn = Boolean(q && drawnCount > 0);
   var hasActionBar = showAdBtn || showFinishBtn || adExhaustedRing;
   var actionBtnH = 34;
@@ -3044,28 +3084,20 @@ function renderRing(vp, state, anim) {
     if (hasRemainingRing) {
       paintActionPill(startX, actionBtnY, priW, actionBtnH, "继续翻", theme.buttonVariant("ring-continue"), 1, pressedId === "ring-continue", "剩" + q.remaining);
       zones.push({ id: "ring-continue", roleId: frontRole ? frontRole.id : "", index: front ? front.i : -1, rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
-      if (showAdBtn) {
+      if (adExhaustedRing) {
+        var adWDis = 122, adHDis = 28, adXDis = W - 18 - adWDis, adYDis = top + 30;
+        paintActionPill(adXDis, adYDis, adWDis, adHDis, "今日视频已用完", "disabled", 0.94, false);
+      } else if (showAdBtn) {
         var adW2 = 104, adH2 = 26, adX2 = W - 18 - adW2, adY2 = top + 30;
         paintActionPill(adX2, adY2, adW2, adH2, state.adBusy ? "视频加载中…" : "看视频再翻", theme.buttonVariant("watch-ad"), 0.95, pressedId === "watch-ad");
         zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
-      } else if (adExhaustedRing) {
-        var adWDis = 122, adHDis = 28, adXDis = W - 18 - adWDis, adYDis = top + 30;
-        paintActionPill(adXDis, adYDis, adWDis, adHDis, "今日视频已用完", "disabled", 0.94, false);
       }
-      if (showFinishBtn) {
-        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
-        zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
-      }
-    } else if (showAdBtn) {
-      var adLabel = state.adBusy ? "视频加载中…" : "看视频再翻";
-      paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, theme.buttonVariant("ring-watch-ad"), 1, pressedId === "watch-ad");
-      zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
       if (showFinishBtn) {
         paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
         zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
       }
     } else if (adExhaustedRing) {
-      // #101 视频次数用完：按钮文案直接为「今日视频已用完」，灰置不可点、不挂 watch-ad zone，不再重复第二行小字
+      // #101/#116 视频次数用完：硬编码显示灰置「今日视频已用完」、不挂 watch-ad zone，绝不显示「看视频再翻」
       if (showFinishBtn) {
         var finPriW = 148, disSecW = 136;
         var disStartX = (W - finPriW - disSecW - gap) / 2;
@@ -3075,6 +3107,14 @@ function renderRing(vp, state, anim) {
       } else {
         var dw = 180, dx = (W - dw) / 2;
         paintActionPill(dx, actionBtnY, dw, actionBtnH, "今日视频已用完", "disabled", 0.94, false);
+      }
+    } else if (showAdBtn) {
+      var adLabel = state.adBusy ? "视频加载中…" : "看视频再翻";
+      paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, theme.buttonVariant("ring-watch-ad"), 1, pressedId === "watch-ad");
+      zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
+      if (showFinishBtn) {
+        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
+        zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
       }
     } else if (showFinishBtn) {
       var fw = 160, fx = (W - fw) / 2;
@@ -3389,8 +3429,9 @@ function renderReveal(vp, state, anim) {
   }
 
   var qRev = state && state.quota;
-  var canAdReveal = Boolean(qRev && canWatchAd(qRev, state && state.drawsToday));
-  var adExhaustedReveal = Boolean(qRev && !canAdReveal);
+  var adExhaustedRevealFlag = Boolean(qRev && isAdExhausted(qRev, state && state.drawsToday));
+  var canAdReveal = Boolean(qRev && !adExhaustedRevealFlag && canWatchAd(qRev, state && state.drawsToday));
+  var adExhaustedReveal = Boolean(qRev && (adExhaustedRevealFlag || !canAdReveal));
   var revBtnH = 38;
   var revBtnBottomMargin = 14;
   var revActionTop = top + available - revBtnH - revBtnBottomMargin;
