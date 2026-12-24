@@ -321,6 +321,9 @@ function paint() {
   } else {
     roleVideo.paintCharge(v, packview.ringMotionReduced());
   }
+  if (st.confirmModal) {
+    zones = view.renderConfirmModal(v, st);
+  }
   return Boolean(
     roleVideo.chargeBusy() ||
     (!roleVideo.isActive() && todayCardActive(st) && todayCard.snapshot().busy) ||
@@ -585,6 +588,20 @@ function findTouchById(list, id) {
 }
 
 function onTouchStart(e) {
+  if (store.state.confirmModal) {
+    var ct = firstTouch(e);
+    if (!ct) return;
+    var cp = toDesign(ct);
+    drag = {
+      confirmModal: true,
+      startX: cp.x,
+      startY: cp.y,
+      lastX: cp.x,
+      lastY: cp.y,
+      moved: false,
+    };
+    return;
+  }
   if (roleVideo.isActive()) {
     // 视频播放中：长按手指尚未抬起时忽略副手指；新的点击准备关闭并销毁视频。
     if (drag && drag.longPressed) return;
@@ -712,7 +729,7 @@ function cardTouch(e, ending) {
   return null;
 }
 function onMouseMove(e) {
-  if(drag || roleVideo.isActive()) return;
+  if(drag || roleVideo.isActive() || store.state.confirmModal) return;
   var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
@@ -739,6 +756,15 @@ function onMouseLeave() {
 }
 function onTouchMove(e) {
   if (!drag || drag.dismissVideo) return;
+  if (drag.confirmModal) {
+    var ct = firstTouch(e);
+    if (!ct) return;
+    var cp = toDesign(ct);
+    drag.lastX = cp.x;
+    drag.lastY = cp.y;
+    if (Math.abs(cp.x - drag.startX) > 10 || Math.abs(cp.y - drag.startY) > 10) drag.moved = true;
+    return;
+  }
   if (drag.longPressed) return;
   if (drag.viewer) {
     if (!isViewerOpen()) {
@@ -928,6 +954,14 @@ function onTouchMove(e) {
 function onTouchEnd(e) {
   if (!drag) return;
   packview.leave();
+  if (drag.confirmModal) {
+    var cWasDrag = drag.moved;
+    var ctEnd = firstTouch(e);
+    var cPoint = ctEnd ? toDesign(ctEnd) : { x: drag.lastX, y: drag.lastY };
+    drag = null;
+    if ((!e || !e.canceled) && !cWasDrag) dispatch(cPoint.x, cPoint.y);
+    return;
+  }
   if (drag.dismissVideo) {
     drag = null;
     if (!e || !e.canceled) roleVideo.close();
@@ -1079,6 +1113,18 @@ function dispatch(x, y) {
   var z = topZoneAt(x, y);
   var st = store.state;
 
+  // Canvas 确认弹窗独占顶层点击，绝不穿透到环/卡面/底层导航
+  if (st.confirmModal) {
+    if (z && z.id === "confirm-ok") {
+      store.resolveConfirm(true);
+      requestFrame();
+    } else if (z && (z.id === "confirm-cancel" || z.id === "confirm-backdrop")) {
+      store.resolveConfirm(false);
+      requestFrame();
+    }
+    return;
+  }
+
   // 环形阶段优先响应底部按钮和导航栏，未命中按钮时再做环形卡片几何命中
   if (st.tab === "today" && st.status === "ready" && store.stage() === "ring") {
     if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab")) {
@@ -1213,7 +1259,7 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
-  if (z.id === "sheet-story-jump") {
+  if (z.id === "sheet-story-jump" || z.id === "sheet-fusion-jump") {
     var maxSheetS = store.state.sheetScrollMax || 0;
     var targetSheetS = typeof z.targetScroll === "number" ? z.targetScroll : 0;
     store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
@@ -1298,6 +1344,7 @@ function start() {
   var prevStage = store.stage();
   var prevSelectedId = store.state.selected && store.state.selected.id || "";
   store.subscribe(function (st) {
+    if (st.confirmModal && roleVideo.isActive()) roleVideo.close();
     syncRoleVideo(st);
     var curStage = store.stage();
     var curSelectedId = st.selected && st.selected.id || "";

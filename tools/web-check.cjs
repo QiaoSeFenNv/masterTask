@@ -382,8 +382,16 @@ async function main() {
     await mobile.page.setViewportSize({width:430,height:920});await waitForResize(mobile.page,430);
     assert.equal(await mobile.page.evaluate(()=>rolesPreview.requireGame('js/env.js').size().width),430);
     assert.ok((await state(mobile.page)).draw);
-    mobile.page.once('dialog', d => d.accept());
-    await mobile.page.getByRole('button',{name:'重新体验',exact:true}).click();await mobile.page.waitForLoadState('networkidle');
+    await mobile.page.getByRole('button',{name:'重新体验',exact:true}).click();
+    await mobile.page.clock.runFor(32);
+    assert.ok(await mobile.page.evaluate(()=>Boolean(rolesPreview.game.store.state.confirmModal)),'restart opens in-canvas confirm modal');
+    const confirmBtn=await mobile.page.evaluate(()=>{
+      const zones=rolesPreview.requireGame('js/render.js').renderConfirmModal(rolesPreview.requireGame('js/env.js').viewport(),rolesPreview.game.store.state);
+      const ok=zones.find(z=>z.id==='confirm-ok');
+      return ok?{x:ok.rect.x+ok.rect.w/2,y:ok.rect.y+ok.rect.h/2}:null;
+    });
+    assert.ok(confirmBtn,'confirm modal exposes confirm-ok button');
+    await tap(mobile.page,await point(mobile.page,confirmBtn.x,confirmBtn.y),mobile.touch);await mobile.page.waitForLoadState('networkidle');
     assert.equal((await state(mobile.page)).stage,'pack');assert.equal((await state(mobile.page)).draw,null);
     assert.deepEqual(mobile.errors,[]);results.push({case:'Mobile touch, resize, independent visitor data and restart work'});await mobile.context.close();
     const small=await open(browser,base,true,false,true);

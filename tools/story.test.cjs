@@ -648,17 +648,31 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.ok(expandBtn, "athena exposes clickable sheet-intro-toggle zone");
   assert.ok(!atZones0.some((z) => z.id === "sheet-story-jump"), "athena has no 12-chapter story jump button");
 
-  // Tap expand -> full Athena intro renders with zero ellipsis & shows "收起 ▴"
+  // Tap expand -> auto-scrolls so full Athena intro AND "收起 ▴" are immediately visible without manual scrolling
   app.dispatch(expandBtn.rect.x + expandBtn.rect.w / 2, expandBtn.rect.y + expandBtn.rect.h / 2);
   assert.equal(store.state.sheetIntroExpanded, true);
-  store.state.sheetScroll = 80;
   ops.length = 0;
   animation.withTime(1040, () => app.render(1040));
+  assert.ok(store.state.sheetScroll > 0, "expanding intro auto-scrolls so full text and collapse button stay in view");
   const atExpandedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   const atJoined = atExpandedTexts.join("");
   assert.ok(atJoined.includes("而不是围着谁的回信转。"), "expanded Athena intro shows full ending without ellipsis");
   assert.ok(!atJoined.includes("而不是围着谁的回信转。。"), "expanded Athena intro has single period (no double 。。)");
-  assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro exposes collapse cue");
+  assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro immediately exposes visible collapse button");
+
+  // Tap "收起 ▴" -> collapses intro ONLY, restores scroll cleanly, and STAYS on Athena detail sheet (never exits to collection list!)
+  const atZonesExpanded = view.renderSheet(vp, store.state);
+  const collapseBtns = atZonesExpanded.filter((z) => z.id === "sheet-intro-toggle");
+  const collapseBtn = collapseBtns[collapseBtns.length - 1];
+  assert.ok(collapseBtn, "expanded intro exposes clickable collapse zone");
+  app.dispatch(collapseBtn.rect.x + collapseBtn.rect.w / 2, collapseBtn.rect.y + collapseBtn.rect.h / 2);
+  assert.equal(store.state.sheetIntroExpanded, false, "tapping 收起 collapses expanded intro");
+  assert.ok(store.state.selected && store.state.selected.id === "athena", "collapsing intro stays on detail sheet and never exits to collection list");
+  assert.equal(store.state.sheetScroll, 0, "collapsing intro restores scroll back to pre-expand position");
+  ops.length = 0;
+  animation.withTime(1080, () => app.render(1080));
+  const atReCollapsedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(atReCollapsedTexts.includes("展开全文 ▾"), "collapsed intro restores 展开全文 ▾ cue while staying on detail sheet");
 
   // 2. Owned Psycheeros: exposes both "展开全文 ▾" and "阅读完整故事 · 12章 ↓" jumping to full story
   const psyche = { ...roles.find((r) => r.id === "psycheeros"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
@@ -715,9 +729,75 @@ test("Feedback #5 & #7: Zero double periods (。。) across all role copy & aria
   assert.doesNotMatch(webMain, /role\.intro\s*\+\s*['"]。/, "web/main.js must not blindly append 。 after role.intro");
   assert.match(webMain, /endSentence\(/, "web/main.js normalizes sentence-ending punctuation");
 
-  // Verify web/main.js #restart prompts confirm() before clearing data
-  assert.match(webMain, /#restart[\s\S]*window\.confirm\([\s\S]*api\.reset\(\)/, "web/main.js #restart requires window.confirm before resetting");
+  // Verify web/main.js #restart uses in-canvas confirm modal (never window.confirm) before clearing data
+  assert.doesNotMatch(webMain, /window\.confirm\s*\(/, "web/main.js must not rely on window.confirm");
+  assert.match(webMain, /#restart[\s\S]*openConfirm\([\s\S]*清空[\s\S]*api\.reset\(\)/, "web/main.js #restart opens in-canvas confirm modal explaining data reset");
   assert.match(webMain, /#restart[\s\S]*clearRoleDates\(\)/, "web/main.js #restart clears local roleDates too");
+
+  // Behavioral test for Canvas confirm modal (works in both mini-game and web preview):
+  // cancel keeps data & original page; confirm executes onConfirm callback and closes modal; zero shadowBlur.
+  const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["store", "assets", "role-art", "cardback", "cardface", "holo-card", "render", "app"]);
+  const store = require("../game/js/store.js");
+  const view = require("../game/js/render.js");
+  const app = require("../game/js/app.js");
+  app.setCanvas(canvas);
+  const athena = { ...roles.find((r) => r.id === "athena"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
+  Object.assign(store.state, {
+    tab: "collection",
+    status: "ready",
+    collection: { cards: [athena], loading: false, error: "" },
+    selected: athena,
+    anim: { kind: "" },
+  });
+
+  let cleared = 0;
+  let canceled = 0;
+  store.openConfirm({
+    title: "重新体验",
+    message: "确定要重新体验吗？这将清空当前的抽卡记录、合成进度与体验数据。",
+    confirmText: "确认清空",
+    cancelText: "取消",
+    danger: true,
+    onConfirm: () => { cleared++; },
+    onCancel: () => { canceled++; },
+  });
+  assert.ok(store.state.confirmModal, "confirmModal state opens");
+  ops.length = 0;
+  animation.withTime(1000, () => app.render(1000));
+  assert.equal(getShadowBlurWrites(), 0, "confirm modal renders with zero shadowBlur");
+  const modalTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(modalTexts.includes("重新体验"), "confirm modal renders title");
+  assert.ok(modalTexts.some((t) => t.includes("清空")), "confirm modal explains data will be cleared");
+  assert.ok(modalTexts.includes("取消") && modalTexts.includes("确认清空"), "confirm modal renders cancel and confirm buttons");
+
+  const modalZones = view.renderConfirmModal(vp, store.state);
+  const cancelBtn = modalZones.find((z) => z.id === "confirm-cancel");
+  const okBtn = modalZones.find((z) => z.id === "confirm-ok");
+  assert.ok(cancelBtn && okBtn, "confirm modal exposes cancel and ok hit zones");
+
+  // Click cancel -> closes modal, does NOT clear data, stays on original detail sheet
+  app.dispatch(cancelBtn.rect.x + cancelBtn.rect.w / 2, cancelBtn.rect.y + cancelBtn.rect.h / 2);
+  assert.equal(store.state.confirmModal, null, "cancel closes confirm modal");
+  assert.equal(cleared, 0, "cancel never clears data");
+  assert.equal(canceled, 1, "cancel invokes onCancel callback");
+  assert.equal(store.state.tab, "collection", "cancel keeps original tab");
+  assert.equal(store.state.selected && store.state.selected.id, "athena", "cancel stays on original page");
+
+  // Re-open and click confirm -> closes modal and invokes onConfirm
+  store.openConfirm({
+    title: "重新体验",
+    message: "确定要重新体验吗？这将清空体验数据。",
+    confirmText: "确认清空",
+    cancelText: "取消",
+    onConfirm: () => { cleared++; },
+  });
+  animation.withTime(1100, () => app.render(1100));
+  const modalZones2 = view.renderConfirmModal(vp, store.state);
+  const okBtn2 = modalZones2.find((z) => z.id === "confirm-ok");
+  app.dispatch(okBtn2.rect.x + okBtn2.rect.w / 2, okBtn2.rect.y + okBtn2.rect.h / 2);
+  assert.equal(store.state.confirmModal, null, "confirm closes confirm modal");
+  assert.equal(cleared, 1, "confirm invokes onConfirm to clear data");
 });
 
 test("Redline constants and production roles remain untouched", () => {

@@ -148,7 +148,7 @@ function collectionCardRect(i) {
   var col = i % 2;
   return {
     x: PAD + col * (w + COL_GAP),
-    y: 56 + row * (w * 1.5 + COL_GAP),
+    y: 46 + row * (w * 1.5 + COL_GAP),
     w: w,
     h: w * 1.5,
     r: 14,
@@ -158,7 +158,12 @@ function collectionCardRect(i) {
 function collectionContentH(count) {
   var w = (innerW() - COL_GAP) / 2;
   var rows = Math.ceil(count / 2);
-  return 56 + rows * (w * 1.5 + COL_GAP) + 20;
+  return 46 + rows * (w * 1.5 + COL_GAP) + 16;
+}
+
+function isCollectionScrollable(count, vp) {
+  if (!count || !vp) return false;
+  return collectionContentH(count) > contentH(vp);
 }
 
 /* ---------------- 详情弹层 ---------------- */
@@ -231,6 +236,7 @@ module.exports = {
   calendarContentH: calendarContentH,
   collectionCardRect: collectionCardRect,
   collectionContentH: collectionContentH,
+  isCollectionScrollable: isCollectionScrollable,
   sheetRect: sheetRect,
   sheetCardRect: sheetCardRect,
   tierSelectorRects: tierSelectorRects,

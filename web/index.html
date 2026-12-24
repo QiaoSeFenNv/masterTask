@@ -19,9 +19,12 @@
     </nav>
   </header>
   <main class="stage">
-    <div id="screen"><canvas id="game" aria-label="每日角色互动卡包，按屏幕提示选择和拖动" tabindex="0"></canvas></div>
+    <div class="phone-frame" id="phone-frame">
+      <div class="hint-bar" aria-live="polite"><p id="status" role="status">等一下，翻翻今天的包…</p></div>
+      <div id="screen"><canvas id="game" aria-label="每日角色互动卡包，按屏幕提示选择和拖动" tabindex="0"></canvas></div>
+    </div>
   </main>
-  <footer class="caption"><p id="status" role="status">等一下，翻翻今天的包…</p><span>今天先不当自己了</span></footer>
+  <footer class="caption"><span>今天先不当自己了</span></footer>
   <dialog id="note-dialog" aria-labelledby="note-title">
     <form id="note-form">
       <h2 id="note-title">今日手记</h2>

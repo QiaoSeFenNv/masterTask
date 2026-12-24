@@ -148,8 +148,10 @@ var state = {
   scrollMax: 0,
   sheetScroll: 0,
   sheetScrollMax: 0,
+  sheetScrollBeforeExpand: 0,
   sheetAutoScrollTo: "",
   sheetIntroExpanded: false,
+  confirmModal: null,
 };
 
 function normalizeTab(tab) {
@@ -1221,8 +1223,10 @@ function setTab(tab) {
   state.tab = nextTab;
   state.selected = null;
   state.scroll = 0;
+  state.scrollMax = 0;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetIntroExpanded = false;
   emit();
@@ -1235,8 +1239,10 @@ function openCollectionRole(roleId) {
   var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
   state.tab = "collection";
   state.scroll = 0;
+  state.scrollMax = 0;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetIntroExpanded = false;
   var findAndSelect = function () {
@@ -1266,6 +1272,7 @@ function selectCard(card) {
   state.selected = card;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetIntroExpanded = false;
   if (card && card.id) {
@@ -1278,15 +1285,62 @@ function closeSelected() {
   state.selected = null;
   state.sheetScroll = 0;
   state.sheetScrollMax = 0;
+  state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
   state.sheetIntroExpanded = false;
   emit();
 }
 
 function toggleSheetIntro(force) {
-  state.sheetIntroExpanded = typeof force === "boolean" ? force : !state.sheetIntroExpanded;
+  var next = typeof force === "boolean" ? force : !state.sheetIntroExpanded;
+  if (next && !state.sheetIntroExpanded) {
+    state.sheetScrollBeforeExpand = typeof state.sheetScroll === "number" ? state.sheetScroll : 0;
+    state.sheetIntroExpanded = true;
+    state.sheetAutoScrollTo = "intro";
+  } else if (!next && state.sheetIntroExpanded) {
+    state.sheetIntroExpanded = false;
+    state.sheetAutoScrollTo = "";
+    var pre = typeof state.sheetScrollBeforeExpand === "number" ? state.sheetScrollBeforeExpand : 0;
+    if (state.sheetScroll > pre && state.sheetScroll <= pre + 140) {
+      state.sheetScroll = pre;
+    }
+  } else {
+    state.sheetIntroExpanded = next;
+  }
   emit();
   return state.sheetIntroExpanded;
+}
+
+function openConfirm(opts) {
+  var o = opts && typeof opts === "object" ? opts : {};
+  state.confirmModal = {
+    title: String(o.title || "确认操作"),
+    message: String(o.message || ""),
+    confirmText: String(o.confirmText || "确认"),
+    cancelText: String(o.cancelText || "取消"),
+    danger: Boolean(o.danger),
+    onConfirm: typeof o.onConfirm === "function" ? o.onConfirm : null,
+    onCancel: typeof o.onCancel === "function" ? o.onCancel : null,
+  };
+  emit();
+  return state.confirmModal;
+}
+
+function resolveConfirm(confirmed) {
+  var modal = state.confirmModal;
+  if (!modal) return false;
+  state.confirmModal = null;
+  emit();
+  if (confirmed) {
+    if (typeof modal.onConfirm === "function") modal.onConfirm();
+  } else {
+    if (typeof modal.onCancel === "function") modal.onCancel();
+  }
+  return true;
+}
+
+function closeConfirm() {
+  return resolveConfirm(false);
 }
 
 module.exports = {
@@ -1343,6 +1397,9 @@ module.exports = {
   selectCard: selectCard,
   closeSelected: closeSelected,
   toggleSheetIntro: toggleSheetIntro,
+  openConfirm: openConfirm,
+  resolveConfirm: resolveConfirm,
+  closeConfirm: closeConfirm,
   recordRoleDate: recordRoleDate,
   resolveRoleDays: resolveRoleDays,
   clearRoleDates: clearRoleDates,

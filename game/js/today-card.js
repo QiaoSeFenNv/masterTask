@@ -836,13 +836,16 @@ function render(vp,state,opts) {
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
   var nameOffset = showNameLabel ? 22 : 0;
   var hintOffset = showNameLabel ? 17 : 20;
-  var videoGap=videoHint ? 14 : 0, fusionHintGap=fusionHint ? 15 : 0;
+  var videoGap=videoHint ? 14 : 0;
+  var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
+  var fusionHintGap = fusionHint ? (fusionActionable ? 8 : 15) : 0;
+  var fusionHintH = fusionActionable ? 28 : 0;
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var barH = (showResume || showAd) ? 34 : (quotaExhausted ? 24 : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 16 : 0;
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue)) {
-    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + cueGap + cueH + 6;
+    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + barGap + barH + cueGap + cueH + 6;
     var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 16));
     var adjW = maxCardH * TW / TH;
     var blockH = maxCardH + belowCardH - 6;
@@ -850,13 +853,11 @@ function render(vp,state,opts) {
     baseRect = { x: (layout.W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
   }
   var panelGap=16, panelBottomPad=18;
-  var fusionCtaH = (showTaskArea && fusionHint && fusionHint.actionable) ? 30 : 0;
-  var fusionCtaGap = fusionCtaH ? 10 : 0;
-  var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + hintOffset + videoGap + fusionHintGap + stripGap + stripH + barGap + barH + cueGap + cueH;
+  var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + barGap + barH + cueGap + cueH;
   var basePanelY=Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
   var totalContentH=viewH;
   if (taskMetrics) {
-    var neededH=basePanelY+fusionCtaH+fusionCtaGap+taskMetrics.h+panelBottomPad-contentTop;
+    var neededH=basePanelY+taskMetrics.h+panelBottomPad-contentTop;
     if (neededH>totalContentH) totalContentH=neededH;
   }
   var maxScroll=Math.max(0, totalContentH-viewH);
@@ -1001,24 +1002,30 @@ function render(vp,state,opts) {
         }
         var cursorY = hintY + videoGap;
         if (fusionHint) {
-          cursorY += fusionHintGap;
-          draw.text(fusionHint.text, layout.W / 2, cursorY, {
-            size: 10.5,
-            weight: fusionHint.actionable ? '600' : '400',
-            color: fusionHint.actionable ? theme.gold : theme.muted,
-            align: 'center',
-          });
-          if (fusionHint.actionable) {
-            var fhTop = Math.max(contentTop, cursorY - 12);
-            var fhBot = Math.min(contentBottom, cursorY + 4);
-            if (fhBot > fhTop) {
-              extraZones.push({
-                id: 'go-collection-fusion',
-                roleId: role.id,
-                rect: { x: panelX, y: fhTop, w: panelW, h: fhBot - fhTop },
-                radius: 8,
-              });
+          if (fusionActionable) {
+            var fBtnY = cursorY + fusionHintGap;
+            if (fBtnY < contentBottom && fBtnY + fusionHintH > contentTop) {
+              paintTodayPill(c, panelX, fBtnY, panelW, fusionHintH, fusionHint.text, false);
+              var fhTop = Math.max(contentTop, fBtnY);
+              var fhBot = Math.min(contentBottom, fBtnY + fusionHintH);
+              if (fhBot > fhTop) {
+                extraZones.push({
+                  id: 'go-collection-fusion',
+                  roleId: role.id,
+                  rect: { x: panelX, y: fhTop, w: panelW, h: fhBot - fhTop },
+                  radius: fusionHintH / 2,
+                });
+              }
             }
+            cursorY = fBtnY + fusionHintH;
+          } else {
+            cursorY += fusionHintGap;
+            draw.text(fusionHint.text, layout.W / 2, cursorY, {
+              size: 10.5,
+              weight: '400',
+              color: theme.muted,
+              align: 'center',
+            });
           }
         }
         if (hasMultiDraws) {
@@ -1110,7 +1117,7 @@ function render(vp,state,opts) {
           }
           cursorY = by + barH;
         }
-        var panelY = basePanelY + fusionCtaH + fusionCtaGap - scroll;
+        var panelY = basePanelY - scroll;
         if (showScrollCue && maxScroll > 0) {
           var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
           if (cueAlpha > 0.02) {
@@ -1123,20 +1130,6 @@ function render(vp,state,opts) {
                 alpha: cueAlpha * 0.85,
               });
             }
-          }
-        }
-        var ctaY = basePanelY - scroll;
-        if (fusionCtaH > 0 && ctaY < contentBottom && ctaY + fusionCtaH > contentTop) {
-          paintTodayPill(c, panelX, ctaY, panelW, fusionCtaH, fusionHint.text + ' →', false);
-          var fHitTop = Math.max(contentTop, ctaY);
-          var fHitBot = Math.min(contentBottom, ctaY + fusionCtaH);
-          if (fHitBot > fHitTop) {
-            extraZones.push({
-              id: 'go-collection-fusion',
-              roleId: role.id,
-              rect: { x: panelX, y: fHitTop, w: panelW, h: fHitBot - fHitTop },
-              radius: fusionCtaH / 2,
-            });
           }
         }
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {

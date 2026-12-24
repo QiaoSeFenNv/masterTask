@@ -49,20 +49,31 @@ function updateHint() {
     : (Array.isArray(state.drawsToday) ? state.drawsToday : []);
   const multiToday = uniqueToday.length > 1;
   const renderView = requireGame('js/render.js');
+  const layoutMod = requireGame('js/layout.js');
   const viewerOpen = Boolean(renderView.cardViewer && renderView.cardViewer.isOpen());
   const viewerCount = viewerOpen ? (renderView.cardViewer.snapshot().count || 1) : 0;
+  const colCards = (state.collection && state.collection.cards) || [];
+  const colScrollable = Boolean(
+    state.scrollMax > 0 ||
+    (colCards.length > 0 && typeof layoutMod.isCollectionScrollable === 'function' && layoutMod.isCollectionScrollable(colCards.length, env.viewport()))
+  );
+  const collectionListHint = typeof renderView.collectionHintText === 'function'
+    ? renderView.collectionHintText(colScrollable)
+    : (colScrollable ? '向上滑看图鉴，点开角色查看卡背与故事' : '点开角色查看卡背、故事与合成');
   const sheetHint = viewerOpen
     ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
     : (state.selected && state.selected.id
       ? (state.selected.owned === false
-        ? '未拥有 · 向下滑查看章节标题'
-        : '自由拖动倾斜翻面 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 向下滑读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
-      : '向上滑看图鉴，点开角色查看卡背与故事');
+        ? (state.sheetScrollMax > 0 ? '未拥有 · 向下滑查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
+        : '自由拖动倾斜翻面 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 往下划可以合成与读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
+      : collectionListHint);
   const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
-  status.textContent = state.status !== 'ready' ? '等一下，翻翻今天的包…' :
-    (state.tab === 'collection'
-      ? sheetHint
-      : hints[state.anim.kind] || todayHint);
+  status.textContent = state.confirmModal
+    ? '请确认是否清空体验数据（点确认清空，或点取消返回）'
+    : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
+      (state.tab === 'collection'
+        ? sheetHint
+        : hints[state.anim.kind] || todayHint));
   const endSentence = text => {
     const s = String(text || '').trim().replace(/。+$/, '。');
     if (!s) return '';
@@ -74,6 +85,11 @@ function updateHint() {
 }
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
+    if (game.store.state.confirmModal) {
+      event.preventDefault();
+      game.store.closeConfirm();
+      return;
+    }
     const roleVideo = requireGame('js/role-video.js');
     if (roleVideo.isActive()) {
       event.preventDefault();
@@ -83,6 +99,7 @@ window.addEventListener('keydown', event => {
 });
 canvas.addEventListener('keydown',event=>{
   const state=game.store.state;
+  if(state.confirmModal) return;
   const renderView=requireGame('js/render.js');
   const viewerOpen=Boolean(renderView.cardViewer && renderView.cardViewer.isOpen());
   if(event.key==='Escape' && viewerOpen) {
@@ -127,15 +144,25 @@ new ResizeObserver(() => {
     resizeTicket = null;
     env.refreshMetrics();
     game.resize();
+    updateHint();
   });
 }).observe(surface);
 
 document.querySelector('#restart').addEventListener('click', () => {
-  if (!window.confirm('确定要重新体验吗？这将清空当前的抽卡记录与合成进度。')) return;
-  api.reset();
-  try { requireGame('js/fusion.js').clearInventory(); } catch (_) {}
-  try { requireGame('js/store.js').clearRoleDates(); } catch (_) {}
-  location.reload();
+  try { requireGame('js/role-video.js').close(); } catch (_) {}
+  game.store.openConfirm({
+    title: '重新体验',
+    message: '确定要重新体验吗？这将清空当前的抽卡记录、合成进度与体验数据。',
+    confirmText: '确认清空',
+    cancelText: '取消',
+    danger: true,
+    onConfirm() {
+      api.reset();
+      try { requireGame('js/fusion.js').clearInventory(); } catch (_) {}
+      try { requireGame('js/store.js').clearRoleDates(); } catch (_) {}
+      location.reload();
+    },
+  });
 });
 document.querySelector('#copy-link').addEventListener('click', async event => {
   const button = event.currentTarget;

@@ -249,7 +249,8 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来').every(op => op[3] < close.rect.y));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < close.rect.x), 'first screen shows left-aligned fusion scroll cue without overlapping close button');
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < close.rect.y));
 
   // Owned psycheeros detail sheet does not display motto (exclusive to today card back) and keeps text above close button.
   ops.length = 0;
@@ -258,7 +259,8 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(peClose);
   assert.ok(!ops.some(op => op[0] === 'text' && (String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
     'collection detail sheet must not display motto');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来').every(op => op[3] < peClose.rect.y));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < peClose.rect.x), 'psycheeros first screen shows left-aligned fusion scroll cue');
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < peClose.rect.y));
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {
@@ -1349,5 +1351,83 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
   view.renderSheet(vp, {selected: crossDayCard});
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天 · 抽到 2 次'));
 });
+
+test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollability hint & 2-vs-18 layout, and in-frame status hint placement', () => {
+  const {view, ops} = setup(false);
+  const store = require('../game/js/store.js');
+  const app = require('../game/js/app.js');
+  const vp = env.viewport();
+  app.setCanvas(draw.getCanvas());
+
+  // 1. Fix #4: Detail sheet first screen shows "往下划可以合成 ↓" and tapping jumps straight to fusion panel
+  const athenaOwned = {...roles.find(r => r.id === 'athena'), owned: true, days: 1, times: 2, tier: 1, level: 1};
+  Object.assign(store.state, {
+    tab: 'collection',
+    status: 'ready',
+    collection: {cards: [athenaOwned], loading: false, error: ''},
+    selected: athenaOwned,
+    scroll: 0,
+    sheetScroll: 0,
+    sheetScrollMax: 0,
+    sheetIntroExpanded: false,
+    anim: {kind: ''},
+  });
+  ops.length = 0;
+  animation.withTime(1000, () => app.render(1000));
+  const firstScreenTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(firstScreenTexts.includes('往下划可以合成 ↓'), 'detail sheet first screen shows human-friendly fusion scroll cue');
+  const sheetZones0 = view.renderSheet(vp, store.state);
+  const fusionJump = sheetZones0.find(z => z.id === 'sheet-fusion-jump');
+  assert.ok(fusionJump && fusionJump.targetScroll > 0, 'detail sheet exposes clickable sheet-fusion-jump zone');
+
+  app.dispatch(fusionJump.rect.x + fusionJump.rect.w / 2, fusionJump.rect.y + fusionJump.rect.h / 2);
+  assert.ok(store.state.sheetScroll > 0, 'tapping fusion cue scrolls down to fusion panel');
+  ops.length = 0;
+  animation.withTime(1040, () => app.render(1040));
+  const scrolledZones = view.renderSheet(vp, store.state);
+  assert.ok(scrolledZones.some(z => z.id === 'fuse-holo'), 'fusion buttons become visible and clickable after jump');
+  assert.ok(!scrolledZones.some(z => z.id === 'sheet-fusion-jump'), 'fusion cue hides once scrolled');
+
+  // 2. Fix #5: 2-card collection is not scrollable -> hides "向上滑" hint and renders compact guide panel with zero extra hit zones;
+  //            18-card collection IS scrollable -> shows "向上滑" hint and scrolls cleanly to the 18th card.
+  store.closeSelected();
+  const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 1, tier: 1, level: 1}));
+  assert.equal(layout.isCollectionScrollable(twoCards.length, vp), false, '2 cards fit in viewport without scrolling');
+  assert.ok(!view.collectionHintText(false).includes('向上滑'), 'non-scrollable collection hides 向上滑 copy');
+  assert.ok(view.collectionHintText(true).includes('向上滑'), 'scrollable collection shows 向上滑 copy');
+
+  ops.length = 0;
+  const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, scroll: 0});
+  assert.equal(twoRes.zones.length, 2, '2-card collection keeps strictly 2 card hit zones');
+  assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
+  const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位角色')), '2-card collection fills lower void with compact guide card');
+
+  const eighteenCards = Array.from({length: 18}, (_, i) => ({
+    ...roles[i % roles.length],
+    id: i < 2 ? roles[i].id : 'role-' + (i + 1),
+    name: '角色' + (i + 1),
+    owned: true,
+    days: 1,
+    times: 1,
+    tier: 1,
+    level: 1,
+  }));
+  assert.equal(layout.isCollectionScrollable(eighteenCards.length, vp), true, '18 cards require scrolling');
+  const col18Top = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: 0});
+  const max18 = Math.max(0, col18Top.contentH - layout.contentH(vp));
+  assert.ok(max18 > 500, '18-card collection has full scroll range');
+  const col18End = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: max18});
+  assert.ok(col18End.zones.some(z => z.card.id === 'role-18'), 'scrolling to bottom reaches the 18th card');
+
+  // 3. Fix #6: Operation hint (#status) lives inside .phone-frame (.hint-bar) above #screen, not in outer .caption footer
+  const rootDir = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'web/index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(rootDir, 'web/style.css'), 'utf8');
+  assert.match(html, /class="phone-frame"[\s\S]*class="hint-bar"[\s\S]*id="status"[\s\S]*id="screen"[\s\S]*<\/div>\s*<\/main>/, 'web/index.html places #status inside .phone-frame above #screen');
+  assert.doesNotMatch(html, /<footer class="caption">[\s\S]*id="status"/, '#status is no longer placed outside the phone frame in footer.caption');
+  assert.match(css, /\.phone-frame\s*\{[^}]*flex-direction:\s*column/, 'web/style.css stacks .hint-bar and #screen inside .phone-frame without overlapping canvas or tabbar');
+});
+
 
 

@@ -319,9 +319,49 @@ function renderCollection(vp, state) {
       zones.push({ id: "card", card: card, rect: { x: r.x, y: hitTop, w: r.w, h: hitBottom - hitTop }, radius: r.r });
     }
   }
+
+  // 卡池较少且当前一屏完整容纳时，在卡片下方给出一张轻提示卡收紧下半屏留白（不增加命中区、不影响多卡滚动）
+  var colContentH = layout.collectionContentH(col.cards.length);
+  var colScrollable = colContentH > layout.contentH(vp);
+  if (col.cards.length > 0 && !colScrollable) {
+    var lastCardRect = layout.collectionCardRect(col.cards.length - 1);
+    var gridBottom = top + lastCardRect.y + lastCardRect.h - scroll;
+    var panelY = gridBottom + 16;
+    var panelH = 82;
+    if (panelY + panelH <= listBottom - 8) {
+      var panelRect = { x: PAD, y: panelY, w: layout.innerW(), h: panelH, r: 12 };
+      fill(panelRect, "rgba(255,255,255,0.68)", 12);
+      stroke(panelRect, "rgba(0,0,0,0.06)", 12, 0.8);
+      draw.text(
+        owned > 0 ? "点开角色卡，看卡背、读故事、合成升档" : "拆开今日卡包后，点开角色可查看立绘与合成",
+        W / 2,
+        panelY + 26,
+        { size: 12, weight: "600", color: theme.text, align: "center" }
+      );
+      var recipeHint = typeof fusion.recipeText === "function" ? fusion.recipeText() : "";
+      if (recipeHint) {
+        draw.text(recipeHint, W / 2, panelY + 47, {
+          size: 10.5,
+          color: theme.muted,
+          align: "center",
+        });
+      }
+      draw.text("当前收录 " + total + " 位角色 · 更多角色陆续加入中", W / 2, panelY + 67, {
+        size: 10,
+        color: theme.faint,
+        align: "center",
+      });
+    }
+  }
   draw.restore();
 
-  return { zones: zones, contentH: layout.collectionContentH(col.cards.length) + 40 };
+  return { zones: zones, contentH: colContentH };
+}
+
+function collectionHintText(scrollable) {
+  return scrollable
+    ? "向上滑看图鉴，点开角色查看卡背与故事"
+    : "点开角色查看卡背、故事与合成";
 }
 
 /* ==================== 详情弹层 ==================== */
@@ -1687,8 +1727,8 @@ function sheetMetricsFor(vp, state) {
       var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
       var introLinesCount = introLayout ? introLayout.lines.length : 0;
       var introHeight = introLinesCount
-        ? (introLinesCount * introLineH + (showActionRow ? 18 : 6))
-        : (hasStoryJump ? 18 : 6);
+        ? (introLinesCount * introLineH + (showActionRow ? 24 : 6))
+        : (hasStoryJump ? 20 : 6);
       fusionY = introStart + introHeight + 8;
     }
   }
@@ -1707,6 +1747,12 @@ function sheetMetricsFor(vp, state) {
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
   if (state && state.sheetAutoScrollTo === "fusion" && fInfo && maxScroll > 0) {
     rawScroll = Math.max(0, Math.ceil(fusionY + fusionH + 12 - bodyBottom));
+    state.sheetAutoScrollTo = "";
+  } else if (state && state.sheetAutoScrollTo === "intro" && introLayout && maxScroll > 0) {
+    var introActionBottom = introStart + introLayout.lines.length * introLineH + 18;
+    if (introActionBottom > bodyBottom + rawScroll) {
+      rawScroll = Math.max(rawScroll, Math.ceil(introActionBottom - bodyBottom));
+    }
     state.sheetAutoScrollTo = "";
   }
   var sheetScroll = Math.max(0, Math.min(rawScroll, maxScroll));
@@ -1954,19 +2000,32 @@ function paintSheetBackdrop(vp, state, metrics) {
             });
           }
         }
-        if ((needsExpand || m.hasStoryJump) && actionY >= bodyTop - 14 && actionY <= bodyBottom - 2) {
-          var actHitTop = Math.max(bodyTop, actionY - 13);
-          var actHitBot = Math.min(bodyBottom, actionY + 6);
+        if ((needsExpand || m.hasStoryJump) && actionY >= bodyTop - 14 && actionY <= bodyBottom + 4) {
+          var actHitTop = Math.max(bodyTop, actionY - 15);
+          var actHitBot = Math.min(bodyBottom, actionY + 8);
           if (needsExpand) {
             var toggleLabel = m.introExpanded ? "收起 ▴" : "展开全文 ▾";
-            draw.text(toggleLabel, PAD, actionY, {
-              size: 11.5, weight: "600", color: theme.gold,
-            });
+            if (m.introExpanded) {
+              var pillW = 68;
+              var pillH = 22;
+              var pillY = actionY - 14;
+              if (pillY + pillH >= bodyTop && pillY <= bodyBottom) {
+                fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, theme.idleBtn, 11);
+                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(0,122,255,0.28)", 11, 0.8);
+                draw.text(toggleLabel, PAD + pillW / 2, pillY + 14.5, {
+                  size: 11.5, weight: "600", color: theme.gold, align: "center",
+                });
+              }
+            } else {
+              draw.text(toggleLabel, PAD, actionY, {
+                size: 11.5, weight: "600", color: theme.gold,
+              });
+            }
             if (actHitBot > actHitTop) {
               zones.push({
                 id: "sheet-intro-toggle",
                 rect: { x: PAD, y: actHitTop, w: m.hasStoryJump ? 120 : (W - PAD * 2), h: actHitBot - actHitTop },
-                radius: 6,
+                radius: 11,
               });
             }
           }
@@ -2031,7 +2090,7 @@ function paintSheetBackdrop(vp, state, metrics) {
   }
   draw.restore();
 
-  // 底部固定操作栏：仅在向下滚动阅读时显示进度与「回顶部」，首屏保持简洁仅留「收起来」
+  // 底部固定操作栏：首屏合成区在折下时给出清晰下滑提示（可点击直达），滚动后显示进度与「回顶部」
   if (m.maxScroll > 0 && scrollY > 0) {
     draw.fillRect(0, close.y - 7, W, 1, theme.line);
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
@@ -2054,6 +2113,22 @@ function paintSheetBackdrop(vp, state, metrics) {
       });
       zones.push({ id: "sheet-top", rect: topBtn, radius: topBtn.r });
     }
+  } else if (m.maxScroll > 0 && m.fusion && (m.fusionY + m.fusionH > bodyBottom)) {
+    draw.fillRect(0, close.y - 7, W, 1, theme.line);
+    var fusionCue = m.fusion.isLocked
+      ? (m.unlock ? "往下划看合成与章节 ↓" : "往下划看合成说明 ↓")
+      : "往下划可以合成 ↓";
+    draw.text(fusionCue, PAD, close.y + 19.5, {
+      size: 11.5,
+      weight: "600",
+      color: theme.gold,
+    });
+    zones.push({
+      id: "sheet-fusion-jump",
+      targetScroll: Math.max(0, Math.ceil(m.fusionY + m.fusionH + 12 - bodyBottom)),
+      rect: { x: PAD, y: close.y, w: Math.max(120, close.x - PAD - 12), h: close.h },
+      radius: 10,
+    });
   }
 
   fill(close, theme.closeFill, close.r);
@@ -2381,6 +2456,81 @@ function paintSheet(vp, state, metrics) {
   return zones;
 }
 
+/* ==================== 确认弹窗（Canvas 层，小游戏与 Web 预览通用） ==================== */
+
+function renderConfirmModal(vp, state) {
+  var modal = state && state.confirmModal;
+  if (!modal) return [];
+  var c = draw.getCtx();
+  var zones = [];
+
+  // 全屏暗幕，阻断底层交互（零 shadowBlur）
+  c.save();
+  c.globalAlpha = 0.48;
+  c.fillStyle = theme.scrim;
+  c.fillRect(0, 0, W, vp.height);
+  c.restore();
+  zones.push({ id: "confirm-backdrop", rect: { x: 0, y: 0, w: W, h: vp.height } });
+
+  var boxW = Math.min(308, W - PAD * 2);
+  var textMaxW = boxW - 40;
+  var msgLines = modal.message ? wrapStoryText(modal.message, textMaxW, 13, "400", false) : [];
+  var lineH = 20;
+  var titleTop = 28;
+  var msgTop = 56;
+  var btnH = 40;
+  var boxH = Math.max(164, msgTop + msgLines.length * lineH + 22 + btnH + 20);
+  var boxX = Math.round((W - boxW) / 2);
+  var boxY = Math.round((vp.height - boxH) / 2);
+
+  fill({ x: boxX, y: boxY, w: boxW, h: boxH, r: 18 }, theme.sheetFill, 18);
+  stroke({ x: boxX, y: boxY, w: boxW, h: boxH }, theme.frame, 18, 1);
+  zones.push({ id: "confirm-card", rect: { x: boxX, y: boxY, w: boxW, h: boxH }, radius: 18 });
+
+  draw.text(modal.title || "确认操作", W / 2, boxY + titleTop, {
+    size: 16.5,
+    weight: "600",
+    serif: true,
+    color: theme.text,
+    align: "center",
+  });
+
+  for (var i = 0; i < msgLines.length; i++) {
+    draw.text(msgLines[i], W / 2, boxY + msgTop + i * lineH, {
+      size: 13,
+      color: theme.body,
+      align: "center",
+    });
+  }
+
+  var btnGap = 12;
+  var btnW = (boxW - 36 - btnGap) / 2;
+  var btnY = boxY + boxH - btnH - 18;
+  var cancelRect = { x: boxX + 18, y: btnY, w: btnW, h: btnH, r: 12 };
+  var okRect = { x: boxX + 18 + btnW + btnGap, y: btnY, w: btnW, h: btnH, r: 12 };
+
+  fill(cancelRect, theme.closeFill, cancelRect.r);
+  stroke(cancelRect, theme.line, cancelRect.r, 0.9);
+  draw.text(modal.cancelText || "取消", cancelRect.x + cancelRect.w / 2, cancelRect.y + 25, {
+    size: 13.5,
+    weight: "600",
+    color: theme.body,
+    align: "center",
+  });
+  zones.push({ id: "confirm-cancel", rect: cancelRect, radius: cancelRect.r });
+
+  fill(okRect, modal.danger ? "#d93025" : theme.gold, okRect.r);
+  draw.text(modal.confirmText || "确认", okRect.x + okRect.w / 2, okRect.y + 25, {
+    size: 13.5,
+    weight: "600",
+    color: "#ffffff",
+    align: "center",
+  });
+  zones.push({ id: "confirm-ok", rect: okRect, radius: okRect.r });
+
+  return zones;
+}
+
 /* ==================== 提示条 ==================== */
 
 function renderToast(vp, state) {
@@ -2421,7 +2571,9 @@ module.exports = {
   renderIdle: renderIdle,
   renderDrawn: renderDrawn,
   renderCollection: renderCollection,
+  collectionHintText: collectionHintText,
   renderSheet: renderSheet,
+  renderConfirmModal: renderConfirmModal,
   sheetHolo: sheetHoloController,
   cardViewer: cardViewerController,
   renderToast: renderToast,

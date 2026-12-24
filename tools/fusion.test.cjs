@@ -895,11 +895,26 @@ test("Today page fusion hint: actionable jump at plain>=COST_HOLO(2) auto-scroll
   animation.withTime(1000, () => app.render(1000));
   ops.length = 0;
   animation.withTime(1300, () => app.render(1300));
+  const appHintMatches = ops.filter((op) => op[0] === "text" && String(op[1]).includes("已可合成彩光卡"));
+  assert.equal(appHintMatches.length, 1, "app.render renders actionable fusion hint exactly ONCE (no duplicate link + button)");
+  ops.length = 0;
   const res = todayCard.render(vp, store.state);
   const hintTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(hintTexts.some((t) => t.includes("已可合成彩光卡")), "today page shows actionable fusion hint when plain>=2");
-  const ctaZone = res.zones.find((z) => z.id === "go-collection-fusion");
-  assert.ok(ctaZone, "first-screen actionable fusion hint exposes go-collection-fusion zone");
+  const actionableMatches = hintTexts.filter((t) => t.includes("已可合成彩光卡"));
+  assert.equal(actionableMatches.length, 1, "todayCard.render renders actionable fusion hint exactly ONCE");
+  const ctaZones = res.zones.filter((z) => z.id === "go-collection-fusion");
+  assert.equal(ctaZones.length, 1, "first-screen actionable fusion hint exposes exactly ONE go-collection-fusion zone");
+  const ctaZone = ctaZones[0];
+
+  // Scrolling down to the task panel must NOT produce a second fusion button/link
+  const maxTodayScroll = Math.max(0, res.contentH - layout.contentH(vp));
+  assert.ok(maxTodayScroll > 0, "today page remains scrollable to task panel");
+  ops.length = 0;
+  const scrolledRes = todayCard.render(vp, { ...store.state, scroll: maxTodayScroll });
+  const scrolledMatches = ops.filter((op) => op[0] === "text" && String(op[1]).includes("已可合成彩光卡"));
+  assert.ok(scrolledMatches.length <= 1, "scrolling down never renders a second duplicate fusion CTA");
+  assert.ok(scrolledRes.zones.filter((z) => z.id === "go-collection-fusion").length <= 1, "scrolled today page has at most one go-collection-fusion zone");
+  assert.ok(scrolledRes.zones.some((z) => z.id === "today-task"), "scrolling still reveals today task panel cleanly");
 
   app.dispatch(ctaZone.rect.x + ctaZone.rect.w / 2, ctaZone.rect.y + ctaZone.rect.h / 2);
   assert.equal(store.state.tab, "collection", "tapping actionable hint jumps to collection tab");
