@@ -51,11 +51,15 @@ function getCardLevel() {
   return cardLevelCache;
 }
 
-function canWatchAd(quota) {
+function canWatchAd(quota, drawsToday) {
   if (!quota) return false;
-  var base = typeof quota.base === "number" ? quota.base : 1;
-  var cap = typeof quota.cap === "number" ? quota.cap : 3;
-  var adMax = typeof quota.adMax === "number" ? quota.adMax : 2;
+  if (typeof layout.canWatchAd === "function") return layout.canWatchAd(quota, drawsToday);
+  var base = Number(quota.base);
+  if (!isFinite(base)) base = 1;
+  var cap = Number(quota.cap);
+  if (!isFinite(cap)) cap = 3;
+  var adMax = Number(quota.adMax);
+  if (!isFinite(adMax)) adMax = 2;
   var adGrants = Number(quota.adGrants) || 0;
   return adGrants < adMax && base + adGrants < cap;
 }
@@ -70,6 +74,13 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
   var r = h / 2;
   c.save();
   if (opacity != null) c.globalAlpha *= opacity;
+  var hasGradPill = Boolean(typeof draw.fillGradientRect === "function" && c && typeof c.createLinearGradient === "function");
+  if (!onDark && !isDisabled && !pressed && typeof draw.roundRect === "function" && typeof c.fill === "function") {
+    // #110 统一浅色按钮柔和接触投影（零 shadowBlur）
+    draw.roundRect(x, py + 1.4, w, h, r);
+    c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
+    c.fill();
+  }
   if (typeof draw.roundRect === "function") {
     draw.roundRect(x, py, w, h, r);
   } else if (typeof c.beginPath === "function" && typeof c.rect === "function") {
@@ -94,6 +105,17 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
       : (theme.secondaryFill || "rgba(255,255,255,0.90)");
   }
   if (typeof c.fill === "function") c.fill();
+  if (!onDark && !pressed && !isDisabled && hasGradPill) {
+    draw.fillGradientRect(x, py, w, h,
+      isPrimary
+        ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
+        : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
+      180, r);
+  }
+  if (!onDark && !isDisabled && typeof draw.strokeRoundRect === "function" && w >= 20 && h >= 18) {
+    draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
+      isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
+  }
   if (typeof draw.strokeRoundRect === "function") {
     draw.strokeRoundRect(
       x + 0.5,
@@ -106,8 +128,8 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
         : (onDark
           ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
           : (isPrimary
-            ? (theme.primaryBorder || "rgba(197,148,54,0.42)")
-            : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.22)") : (theme.secondaryBorder || "rgba(14,124,123,0.18)")))),
+            ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
+            : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")))),
       isPrimary ? 1.2 : 1
     );
   }
@@ -458,7 +480,7 @@ function renderSeriesPick(vp, state, options) {
   if (holTag) {
     paintHolidayPill(W / 2, Math.max(vp.safeTop + 46, top - 28), holTag, opacity);
   }
-  var canAdNow = Boolean(q && canWatchAd(q));
+  var canAdNow = Boolean(q && canWatchAd(q, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
       ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (holTag ? "（" + holTag + "）" : ""))
@@ -2849,7 +2871,7 @@ function renderRing(vp, state, anim) {
   if (q && typeof q.remaining === "number") {
     if (q.remaining > 0) {
       ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (ringHolTag ? "（" + ringHolTag + "）" : "");
-    } else if (canWatchAd(q)) {
+    } else if (canWatchAd(q, state && state.drawsToday)) {
       ringHint = "免费次数已用完 · 看视频可再翻";
     } else {
       ringHint = "明天再来遇见新的自己";
@@ -2965,7 +2987,7 @@ function renderRing(vp, state, anim) {
 
   }
 
-  var showAdBtn = Boolean(q && canWatchAd(q));
+  var showAdBtn = Boolean(q && canWatchAd(q, state && state.drawsToday));
   var adExhaustedRing = Boolean(q && !showAdBtn);
   var showFinishBtn = Boolean(q && drawnCount > 0);
   var hasActionBar = showAdBtn || showFinishBtn || adExhaustedRing;
@@ -3357,7 +3379,7 @@ function renderReveal(vp, state, anim) {
   }
 
   var qRev = state && state.quota;
-  var canAdReveal = Boolean(qRev && canWatchAd(qRev));
+  var canAdReveal = Boolean(qRev && canWatchAd(qRev, state && state.drawsToday));
   var adExhaustedReveal = Boolean(qRev && !canAdReveal);
   var revBtnH = 38;
   var revBtnBottomMargin = 14;

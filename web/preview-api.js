@@ -162,6 +162,18 @@ function migrateProfile(raw) {
       if (n > 0) adGrants[date] = n;
     }
   }
+  // #106 对账旧版/残缺 profile：若当日抽卡记录已消耗广告次数或超过基础+节假日免费额度，补齐真实 adGrants
+  for (const [date, list] of Object.entries(draws)) {
+    if (!Array.isArray(list) || !list.length) continue;
+    let adSourceCount = 0;
+    for (const item of list) {
+      if (item && item.source === 'ad') adSourceCount++;
+    }
+    const freeTotal = BASE_QUOTA + (isHoliday(date) ? 1 : 0);
+    const excessDraws = Math.max(0, list.length - freeTotal);
+    const reconciled = Math.max(adGrants[date] || 0, Math.min(AD_MAX, Math.max(adSourceCount, excessDraws)));
+    if (reconciled > 0) adGrants[date] = reconciled;
+  }
   return {
     version: 2,
     visitor: raw.visitor,
@@ -175,15 +187,33 @@ export function createPreviewAPI(roles, options = {}) {
   const storage = options.storage !== undefined ? options.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
   const today = typeof options.getToday === 'function' ? options.getToday : defaultToday;
   let profile;
-  try {
-    const stored = storage ? storage.getItem(PROFILE_KEY) : null;
-    profile = migrateProfile(JSON.parse(stored || 'null'));
-  } catch (_) {
-    profile = migrateProfile(null);
+  let lastSerialized = null;
+  function loadFromStorage() {
+    try {
+      const stored = storage ? storage.getItem(PROFILE_KEY) : null;
+      profile = migrateProfile(JSON.parse(stored || 'null'));
+    } catch (_) {
+      profile = migrateProfile(null);
+    }
   }
   function save() {
-    try { if (storage) storage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {}
+    try {
+      const serialized = JSON.stringify(profile);
+      lastSerialized = serialized;
+      if (storage) storage.setItem(PROFILE_KEY, serialized);
+    } catch (_) {}
   }
+  function syncFromStorage() {
+    if (!storage || typeof storage.getItem !== 'function') return;
+    try {
+      const stored = storage.getItem(PROFILE_KEY);
+      if (stored && stored !== lastSerialized) {
+        profile = migrateProfile(JSON.parse(stored));
+        lastSerialized = stored;
+      }
+    } catch (_) {}
+  }
+  loadFromStorage();
   save();
 
   function drawsFor(date) {
@@ -307,6 +337,7 @@ export function createPreviewAPI(roles, options = {}) {
   }
 
   function route(method, url, data) {
+    syncFromStorage();
     const date = today();
     const path = url.pathname;
     if (method === 'POST' && path === '/api/auth/login') return {token: 'web-preview-' + profile.visitor};

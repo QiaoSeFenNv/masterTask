@@ -691,12 +691,25 @@ function measureTaskPanel(roleObj, panelW, done) {
   };
 }
 function paintTaskPanel(c, x, y, w, metrics, done) {
-  var h = metrics.h, r = 14;
-  draw.roundRect(x, y, w, h, r);
-  c.fillStyle = done ? 'rgba(236,249,240,0.96)' : 'rgba(255,255,255,0.94)';
-  c.fill();
-  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, r,
-    done ? 'rgba(52,199,89,0.52)' : (theme.softBorder || 'rgba(0,0,0,0.06)'), done ? 1.2 : 1);
+  var h = metrics.h, r = theme.surfaceRadiusPanel || 14;
+  if (typeof draw.paintLightSurface === 'function') {
+    draw.paintLightSurface(x, y, w, h, r, {
+      colors: done
+        ? ['#f3fcf6', '#e6f8ec']
+        : [theme.surfaceTop || '#fffdf7', theme.surfaceMid || '#f6faf9', theme.surfaceBot || '#ebf4f2'],
+      borderColor: done ? 'rgba(52,199,89,0.52)' : (theme.surfaceBorder || 'rgba(197,148,54,0.34)'),
+      borderWidth: done ? 1.2 : 1.05,
+      innerGlow: theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)',
+      shadowSoft: theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)',
+      shadowAmbient: theme.surfaceShadowAmbient || 'rgba(14,52,58,0.028)',
+    });
+  } else {
+    draw.roundRect(x, y, w, h, r);
+    c.fillStyle = done ? 'rgba(236,249,240,0.96)' : 'rgba(255,255,255,0.94)';
+    c.fill();
+    draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, r,
+      done ? 'rgba(52,199,89,0.52)' : (theme.surfaceBorder || theme.softBorder || 'rgba(197,148,54,0.34)'), done ? 1.2 : 1);
+  }
 
   var boxX = x + metrics.padX;
   var boxY = y + metrics.padY;
@@ -773,6 +786,12 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   var py = pressed && !isDisabled ? y + 1 : y;
   var r = h / 2;
   c.save();
+  var hasGradTodayPill = Boolean(typeof draw.fillGradientRect === 'function' && c && typeof c.createLinearGradient === 'function');
+  if (!onDark && !isDisabled && !pressed) {
+    draw.roundRect(x, py + 1.4, w, h, r);
+    c.fillStyle = isPrimary ? 'rgba(10,74,74,0.14)' : (theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)');
+    c.fill();
+  }
   draw.roundRect(x, py, w, h, r);
   if (isDisabled) {
     c.fillStyle = onDark
@@ -792,14 +811,25 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
       : (theme.secondaryFill || 'rgba(255,255,255,0.90)');
   }
   c.fill();
+  if (!onDark && !pressed && !isDisabled && hasGradTodayPill) {
+    draw.fillGradientRect(x, py, w, h,
+      isPrimary
+        ? ['rgba(255,254,248,0.14)', 'rgba(0,0,0,0.06)']
+        : ['rgba(255,254,248,0.28)', 'rgba(232,245,242,0.12)'],
+      180, r);
+  }
+  if (!onDark && !isDisabled && w >= 20 && h >= 18) {
+    draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
+      isPrimary ? 'rgba(255,250,234,0.22)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'), 0.85);
+  }
   draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
     isDisabled
       ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(60,60,67,0.18)'))
       : (onDark
         ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
         : (isPrimary
-          ? (theme.primaryBorder || 'rgba(197,148,54,0.42)')
-          : (isGhost ? (theme.ghostBorder || 'rgba(14,124,123,0.22)') : (theme.secondaryBorder || 'rgba(14,124,123,0.18)')))),
+          ? (theme.primaryBorder || 'rgba(197,148,54,0.52)')
+          : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || theme.secondaryBorder || 'rgba(14,124,123,0.22)')))),
     isPrimary ? 1.2 : 1);
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
@@ -971,12 +1001,10 @@ function render(vp,state,opts) {
     ? roleLines.videoHintOf(role) : '';
   var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
   var quota = showTaskArea && state && state.quota ? state.quota : null;
-  var showResume = Boolean(quota && quota.remaining > 0);
-  var qBase = quota && typeof quota.base === 'number' ? quota.base : 1;
-  var qCap = quota && typeof quota.cap === 'number' ? quota.cap : 3;
-  var qAdMax = quota && typeof quota.adMax === 'number' ? quota.adMax : 2;
-  var qAdGrants = quota ? (Number(quota.adGrants) || 0) : 0;
-  var showAd = Boolean(quota && qAdGrants < qAdMax && qBase + qAdGrants < qCap);
+  var showResume = Boolean(quota && Number(quota.remaining) > 0);
+  var showAd = Boolean(quota && (typeof layout.canWatchAd === 'function'
+    ? layout.canWatchAd(quota, state && state.drawsToday)
+    : ((Number(quota.adGrants) || 0) < (Number(quota.adMax) || 2) && (Number(quota.base) || 1) + (Number(quota.adGrants) || 0) < (Number(quota.cap) || 3))));
   var adExhausted = Boolean(quota && !showAd);
   var quotaExhausted = Boolean(quota && !showResume && !showAd);
   var hasQuotaBar = showResume || showAd || quotaExhausted;

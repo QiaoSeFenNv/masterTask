@@ -280,11 +280,25 @@ function setCardDisplayTier(roleId, tier) {
   return res;
 }
 
-function canWatchAd(quota) {
+function normalizeQuotaState(quota, drawsList) {
+  if (!quota) return null;
+  if (typeof layout.normalizeQuota === "function") {
+    return layout.normalizeQuota(quota, drawsList !== undefined ? drawsList : state.drawsToday);
+  }
+  return quota;
+}
+
+function canWatchAd(quota, drawsList) {
   if (!quota) return false;
-  var base = typeof quota.base === "number" ? quota.base : 1;
-  var cap = typeof quota.cap === "number" ? quota.cap : 3;
-  var adMax = typeof quota.adMax === "number" ? quota.adMax : 2;
+  if (typeof layout.canWatchAd === "function") {
+    return layout.canWatchAd(quota, drawsList);
+  }
+  var base = Number(quota.base);
+  if (!isFinite(base)) base = 1;
+  var cap = Number(quota.cap);
+  if (!isFinite(cap)) cap = 3;
+  var adMax = Number(quota.adMax);
+  if (!isFinite(adMax)) adMax = 2;
   var adGrants = Number(quota.adGrants) || 0;
   return adGrants < adMax && base + adGrants < cap;
 }
@@ -382,7 +396,6 @@ function applyTodayResponse(res, opts) {
   }
   state.date = res.date;
   lastLoadedLogicalDate = typeof o.nowDate === "string" && o.nowDate ? o.nowDate : logicalDate(o.nowMs);
-  state.quota = res.quota || null;
   var rawList = Array.isArray(res.drawsToday)
     ? res.drawsToday
     : (res.drawn && res.draw ? [res.draw] : []);
@@ -397,6 +410,7 @@ function applyTodayResponse(res, opts) {
     }
   }
   state.drawsToday = normalizedList;
+  state.quota = normalizeQuotaState(res.quota || null, normalizedList);
   state.activeDrawIndex = normalizedList.length > 0 ? normalizedList.length - 1 : 0;
   state.draw = normalizedList.length > 0 ? normalizedList[state.activeDrawIndex] : null;
   if (state.draw && state.draw.role && state.draw.role.id) {
@@ -475,6 +489,23 @@ function refreshIfDayRolled(opts) {
         });
       }
       if (nowDate) lastLoadedLogicalDate = nowDate;
+      if (res && res.quota && !state.shifting && !state.adBusy) {
+        var nextQ = normalizeQuotaState(res.quota, Array.isArray(res.drawsToday) ? res.drawsToday : state.drawsToday);
+        var prevQ = state.quota;
+        var quotaChanged = Boolean(
+          nextQ && (!prevQ ||
+            prevQ.adGrants !== nextQ.adGrants ||
+            prevQ.used !== nextQ.used ||
+            prevQ.remaining !== nextQ.remaining ||
+            prevQ.adMax !== nextQ.adMax ||
+            prevQ.cap !== nextQ.cap ||
+            prevQ.holiday !== nextQ.holiday)
+        );
+        if (quotaChanged) {
+          state.quota = nextQ;
+          emit();
+        }
+      }
       return false;
     })
     .catch(function () {
@@ -953,11 +984,11 @@ function confirmPick() {
         state.lastRoleId = norm.role.id;
       }
       if (d.quota) {
-        state.quota = d.quota;
+        state.quota = normalizeQuotaState(d.quota, state.drawsToday);
       } else if (state.quota) {
-        var nextUsed = (state.quota.used || 0) + 1;
-        var nextRem = Math.max(0, (state.quota.remaining || 0) - 1);
-        state.quota = Object.assign({}, state.quota, { used: nextUsed, remaining: nextRem });
+        var nextUsed = (Number(state.quota.used) || 0) + 1;
+        var nextRem = Math.max(0, (Number(state.quota.remaining) || 0) - 1);
+        state.quota = normalizeQuotaState(Object.assign({}, state.quota, { used: nextUsed, remaining: nextRem }), state.drawsToday);
       }
       var moreLeft = Boolean(state.quota && state.quota.remaining > 0);
       if (ringSlotIndex >= 0) {
@@ -1047,7 +1078,7 @@ function resumeDraw() {
   return api
     .get("/api/draw/today")
     .then(function (res) {
-      if (res.quota) state.quota = res.quota;
+      if (res.quota) state.quota = normalizeQuotaState(res.quota, state.drawsToday);
       var rawOffer = res.offer || [];
       state.offer = rawOffer.length > 9 ? rawOffer.slice(0, 9) : rawOffer;
       if (state.quota && state.quota.remaining > 0 && state.offer.length) {
@@ -1128,7 +1159,9 @@ function nextTodayDraw() {
 /** 看激励视频领取 +1 次抽卡机会 */
 function watchAdForQuota(opts) {
   if (state.adBusy) return Promise.resolve({ ok: false, reason: "busy" });
-  if (state.quota && !canWatchAd(state.quota)) {
+  if (state.quota && !canWatchAd(state.quota, state.drawsToday)) {
+    state.quota = normalizeQuotaState(state.quota, state.drawsToday);
+    emit();
     toast("今日视频次数已用完");
     return Promise.resolve({ ok: false, reason: "limit" });
   }
@@ -1147,7 +1180,14 @@ function watchAdForQuota(opts) {
       }
       return api.post("/api/draw/ad-grant", {}).then(function (data) {
         state.adBusy = false;
-        if (data && data.quota) state.quota = data.quota;
+        if (data && data.quota) {
+          state.quota = normalizeQuotaState(data.quota, state.drawsToday);
+        } else if (state.quota) {
+          var curNorm = normalizeQuotaState(state.quota, state.drawsToday);
+          var nextGrants = Math.min(curNorm.adMax, curNorm.adGrants + 1);
+          var nextRem = Math.max(0, curNorm.remaining + 1);
+          state.quota = normalizeQuotaState(Object.assign({}, curNorm, { adGrants: nextGrants, remaining: nextRem }), state.drawsToday);
+        }
         toast("已获得 +1 次翻卡机会");
         emit();
         if (!wasInPack && state.quota && state.quota.remaining > 0) {
@@ -1156,7 +1196,7 @@ function watchAdForQuota(opts) {
               return api.get("/api/draw/today").then(function (tRes) {
                 var raw = (tRes && tRes.offer) || [];
                 state.offer = raw.length > 9 ? raw.slice(0, 9) : raw;
-                if (tRes && tRes.quota) state.quota = tRes.quota;
+                if (tRes && tRes.quota) state.quota = normalizeQuotaState(tRes.quota, state.drawsToday);
                 emit();
                 return { ok: true, quota: state.quota };
               });
@@ -1172,9 +1212,24 @@ function watchAdForQuota(opts) {
     })
     .catch(function (err) {
       state.adBusy = false;
+      var isAdLimit = Boolean(err && err.code === "AD_LIMIT");
+      if (isAdLimit) {
+        // #106 后端/预览端确认 AD_LIMIT 时，立即把客户端 quota 置为已耗尽并触发重绘，随后静默拉取权威配额对账
+        var curQ = normalizeQuotaState(state.quota || { base: 1, adMax: 2, cap: 3, holiday: 0, used: 0, remaining: 0 }, state.drawsToday);
+        var exhaustedGrants = Math.max(curQ.adGrants, curQ.adMax, Math.max(0, curQ.cap - curQ.base));
+        state.quota = normalizeQuotaState(Object.assign({}, curQ, { adGrants: exhaustedGrants }), state.drawsToday);
+      }
       emit();
       toast(msgOf(err));
-      return { ok: false, reason: "error", error: err };
+      if (isAdLimit) {
+        api.get("/api/draw/today").then(function (tRes) {
+          if (tRes && tRes.quota) {
+            state.quota = normalizeQuotaState(tRes.quota, Array.isArray(tRes.drawsToday) ? tRes.drawsToday : state.drawsToday);
+            emit();
+          }
+        }).catch(function () {});
+      }
+      return { ok: false, reason: isAdLimit ? "limit" : "error", error: err };
     });
 }
 

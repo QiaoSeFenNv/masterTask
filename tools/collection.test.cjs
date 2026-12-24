@@ -1012,7 +1012,7 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
     animation.withTime(2516, () => app.render(2516));
     const midOver = view.sheetHolo.snapshot();
     assert.equal(midOver.dragFlipping, true);
-    assert.ok(midOver.flipP > 0.6, 'past halfway flipP > 0.5');
+    assert.ok(midOver.flipP > 0.5, 'past halfway flipP > 0.5');
     assert.ok(Math.abs(midOver.ry) > 90, 'past halfway |ry| > 90°');
     assert.ok(midOver.rx > 8, 'rx tilt stays active while crossing past 90°');
     assert.equal(midOver.back, true, 'past halfway renders card back immediately');

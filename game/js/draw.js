@@ -353,6 +353,48 @@ function wrapText(str, x, y, maxWidth, lineHeight, opts) {
   return lines.length;
 }
 
+/**
+ * #107/#110 统一浅色 surface 绘制器（零 shadowBlur）：
+ * 柔和双层接触阴影 + 暖瓷青渐变底 + 内沿高光细边 + 金青外描边，保证全站浅色面板/卡片/按钮底质感统一。
+ */
+var DEFAULT_LIGHT_SURFACE_COLORS = ["#fffdf7", "#f6faf9", "#ebf4f2"];
+
+function paintLightSurface(x, y, w, h, r, opts) {
+  var c = getCtx();
+  var o = opts || EMPTY_OPTS;
+  var rad = Math.max(0, Math.min(r == null ? 14 : r, w / 2, h / 2));
+  var colors = Array.isArray(o.colors) && o.colors.length ? o.colors : DEFAULT_LIGHT_SURFACE_COLORS;
+  var angle = o.angle == null ? 155 : o.angle;
+  var borderColor = o.borderColor !== undefined ? o.borderColor : "rgba(197,148,54,0.34)";
+  var borderWidth = o.borderWidth || 1;
+  var innerGlow = o.innerGlow !== undefined ? o.innerGlow : "rgba(255,254,248,0.88)";
+  var withShadow = o.shadow !== false;
+
+  c.save();
+  if (withShadow && w > 4 && h > 4) {
+    roundRect(x - 0.5, y + 2.5, w + 1, h, Math.min(rad + 0.5, (w + 1) / 2, h / 2));
+    c.fillStyle = o.shadowAmbient || "rgba(14,52,58,0.028)";
+    if (typeof c.fill === "function") c.fill();
+    roundRect(x, y + 1.2, w, h, rad);
+    c.fillStyle = o.shadowSoft || "rgba(14,52,58,0.055)";
+    if (typeof c.fill === "function") c.fill();
+  }
+  if (colors.length > 1 && typeof c.createLinearGradient === "function") {
+    fillGradientRect(x, y, w, h, colors, angle, rad);
+  } else {
+    roundRect(x, y, w, h, rad);
+    c.fillStyle = colors[0] || "#fffdf7";
+    if (typeof c.fill === "function") c.fill();
+  }
+  if (innerGlow && w >= 16 && h >= 16) {
+    strokeRoundRect(x + 1.5, y + 1.5, w - 3, h - 3, Math.max(0, rad - 1.5), innerGlow, 0.9);
+  }
+  if (borderColor && borderWidth > 0) {
+    strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, rad - 0.5), borderColor, borderWidth);
+  }
+  c.restore();
+}
+
 module.exports = {
   init: init,
   getCtx: getCtx,
@@ -367,6 +409,7 @@ module.exports = {
   fillRect: fillRect,
   fillGradientRect: fillGradientRect,
   strokeRoundRect: strokeRoundRect,
+  paintLightSurface: paintLightSurface,
   clipRoundRect: clipRoundRect,
   clipRect: clipRect,
   restore: restore,

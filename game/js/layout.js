@@ -43,6 +43,72 @@ function monthDay(dateStr) {
   return (p[1] || "") + " / " + (p[2] || "");
 }
 
+function finiteNumOr(v, fallback) {
+  if (v === null || v === undefined || v === "") return fallback;
+  var n = Number(v);
+  return isFinite(n) ? n : fallback;
+}
+
+/**
+ * #106 统一配额归一：兼容字符串数字、snake_case（ad_grants / ad_max）、
+ * 以及缺 adGrants 字段或旧状态滞后时按 used+remaining 与 drawsToday 中的 ad 消耗推算真实已领次数。
+ */
+function normalizeQuota(quota, drawsToday) {
+  if (!quota || typeof quota !== "object") return null;
+  var base = Math.max(0, Math.floor(finiteNumOr(quota.base, 1)));
+  var cap = Math.max(0, Math.floor(finiteNumOr(quota.cap, 3)));
+  var adMaxRaw = quota.adMax !== undefined ? quota.adMax : quota.ad_max;
+  var adMax = Math.max(0, Math.floor(finiteNumOr(adMaxRaw, 2)));
+  var holiday = Math.max(0, Math.floor(finiteNumOr(quota.holiday, 0)));
+  var explicitGrantsRaw = quota.adGrants !== undefined ? quota.adGrants : quota.ad_grants;
+  var explicitGrants = Math.max(0, Math.floor(finiteNumOr(explicitGrantsRaw, 0)));
+  var hasUsed = quota.used !== undefined && quota.used !== null && quota.used !== "";
+  var hasRem = quota.remaining !== undefined && quota.remaining !== null && quota.remaining !== "";
+  var used = hasUsed ? Math.max(0, Math.floor(finiteNumOr(quota.used, 0))) : 0;
+  var remaining = hasRem ? Math.max(0, Math.floor(finiteNumOr(quota.remaining, 0))) : 0;
+
+  var drawsAdCount = 0;
+  if (Array.isArray(drawsToday) && drawsToday.length) {
+    if (!hasUsed && drawsToday.length > used) used = drawsToday.length;
+    for (var i = 0; i < drawsToday.length; i++) {
+      if (drawsToday[i] && drawsToday[i].source === "ad") drawsAdCount++;
+    }
+  }
+
+  var inferredGrants = 0;
+  if (hasUsed || hasRem || (Array.isArray(drawsToday) && drawsToday.length > 0)) {
+    var grantedNonHoliday = Math.max(0, used + remaining - holiday);
+    inferredGrants = Math.max(0, grantedNonHoliday - base);
+  }
+  var effectiveGrants = Math.max(explicitGrants, drawsAdCount, inferredGrants);
+  if (quota.canWatchAd === false || quota.adExhausted === true) {
+    effectiveGrants = Math.max(effectiveGrants, adMax, Math.max(0, cap - base));
+  }
+  var nonHolidayTotal = Math.min(cap, base + Math.min(adMax, effectiveGrants));
+  var total = nonHolidayTotal + holiday;
+  if (!hasRem) {
+    remaining = Math.max(0, total - used);
+  }
+  return {
+    base: base,
+    adGrants: Math.min(Math.max(adMax, explicitGrants), effectiveGrants),
+    adMax: adMax,
+    holiday: holiday,
+    cap: cap,
+    used: used,
+    remaining: remaining,
+  };
+}
+
+/** #106 单一权威判断：是否还能通过看激励视频领取 +1 次抽卡机会（选包 / 环 / 揭晓 / 今日 / store 共用） */
+function canWatchAd(quota, drawsToday) {
+  if (!quota || typeof quota !== "object") return false;
+  if (quota.canWatchAd === false || quota.adExhausted === true) return false;
+  var norm = normalizeQuota(quota, drawsToday);
+  if (!norm) return false;
+  return norm.adGrants < norm.adMax && norm.base + norm.adGrants < norm.cap;
+}
+
 /** #76 判断节日赠送 +1 次数是否已经用完（消耗顺序 base -> ad -> holiday；用完后不再展示可领/误导徽标） */
 function isHolidayBonusUsed(quota, drawsToday) {
   if (!quota || !(Number(quota.holiday) > 0)) return false;
@@ -213,11 +279,17 @@ function sheetRect(vp) {
   return { x: 0, y: y, w: W, h: h };
 }
 
-/** Large 2:3 appreciation card inside the detail sheet, horizontally centered. */
+/** #108 Large 2:3 appreciation card inside the detail sheet, enlarged to fill sheet stage cleanly without clipping or overlapping tier/close rows. */
 function sheetCardRect(vp) {
-  var w = 200, h = 300;
   var sheet = sheetRect(vp);
-  return { x: (W - w) / 2, y: sheet.y + 16, w: w, h: h, r: 18 };
+  var topPad = 8;
+  var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
+  // 留足下方档位行(24+38) + 角色简讯与展开行首屏可见高度，避免压底栏或裁切
+  var maxHBySheet = Math.max(180, bodyBottomOff - topPad - 128);
+  var maxH = Math.min(330, maxHBySheet);
+  var w = Math.min(220, Math.round(maxH * 2 / 3));
+  var h = Math.round(w * 3 / 2);
+  return { x: Math.round((W - w) / 2), y: sheet.y + topPad, w: w, h: h, r: 19 };
 }
 
 /** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */
@@ -253,6 +325,8 @@ module.exports = {
   innerW: innerW,
   weekdayZh: weekdayZh,
   monthDay: monthDay,
+  normalizeQuota: normalizeQuota,
+  canWatchAd: canWatchAd,
   isHolidayBonusUsed: isHolidayBonusUsed,
   holidayBonusLabel: holidayBonusLabel,
   normalizeDraw: normalizeDraw,
@@ -273,4 +347,4 @@ module.exports = {
   sheetRect: sheetRect,
   sheetCardRect: sheetCardRect,
   tierSelectorRects: tierSelectorRects,
-};
+};

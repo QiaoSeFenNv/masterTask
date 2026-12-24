@@ -4771,3 +4771,254 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
 });
 
 
+
+test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated profile / multi-tab / partial & string quota), enlarged detail sheet card, larger share preview bottom dock, and unified premium light surfaces", async () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const draw = require("../game/js/draw.js");
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const animation = require("../game/js/animation.js");
+  const todayCard = require("../game/js/today-card.js");
+  const packview = require("../game/js/packview.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roles = require("../shared/roles.json").roles;
+  const { createPreviewAPI } = await import("../web/preview-api.js");
+
+  let curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
+  const mem = new Map();
+  const sharedStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  let activePreviewApi = createPreviewAPI(roles, { storage: sharedStorage, getToday: () => "2026-12-25" });
+
+  const wxStorage = {};
+  const fakeWx = {
+    getStorageSync: (k) => wxStorage[k] || "",
+    setStorageSync: (k, v) => { wxStorage[k] = String(v); },
+    removeStorageSync: (k) => { delete wxStorage[k]; },
+    login: (o) => o.success({ code: "se106-real" }),
+    request: (o) => o.success(activePreviewApi.request(o.method || "GET", o.url, o.data)),
+    getWindowInfo: () => ({
+      windowWidth: curVp.width, windowHeight: curVp.height,
+      screenWidth: curVp.width, screenHeight: curVp.height,
+      pixelRatio: 2,
+      safeArea: { top: curVp.safeTop, bottom: curVp.height - curVp.safeBottom, right: curVp.width },
+    }),
+    getSystemInfoSync: () => fakeWx.getWindowInfo(),
+    createCanvas: () => null,
+    showToast: () => {},
+    vibrateShort: () => {},
+    onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(fakeWx);
+  env.refreshMetrics();
+
+  function makeProbe(vpObj) {
+    const events = [];
+    const stack = [];
+    const ctx = {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, font: this.font }); },
+      restore() { const s = stack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {},
+      beginPath() {}, closePath() {},
+      moveTo(x, y) { events.push({ op: "moveTo", x, y }); },
+      lineTo(x, y) { events.push({ op: "lineTo", x, y }); },
+      quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, rect() {},
+      clip() {},
+      stroke() { events.push({ op: "stroke", strokeStyle: this.strokeStyle, lineWidth: this.lineWidth }); },
+      fill() { events.push({ op: "fill", fillStyle: this.fillStyle, alpha: this.globalAlpha }); },
+      clearRect() {}, drawImage() {},
+      createLinearGradient(x0, y0, x1, y1) {
+        const stops = [];
+        return { kind: "linear", x0, y0, x1, y1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      createRadialGradient(x0, y0, r0, x1, y1, r1) {
+        const stops = [];
+        return { kind: "radial", x0, y0, r0, x1, y1, r1, stops, addColorStop(o, c) { stops.push([o, c]); } };
+      },
+      measureText(t) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        const px = m ? parseFloat(m[1]) : 12;
+        return { width: String(t).length * px };
+      },
+      fillRect(x, y, w, h) {
+        events.push({ op: "fillRect", x, y, w, h, fillStyle: this.fillStyle, alpha: this.globalAlpha });
+      },
+      fillText(t, x, y) {
+        const m = String(this.font).match(/(\d+(?:\.\d+)?)px/);
+        events.push({ op: "fillText", text: String(t), x, y, size: m ? parseFloat(m[1]) : 12, color: String(this.fillStyle), alpha: this.globalAlpha });
+      },
+    };
+    return { width: vpObj.width * 2, height: vpObj.height * 2, events, reset() { events.length = 0; }, getContext: () => ctx };
+  }
+
+  let probe = makeProbe(curVp);
+  app.setCanvas(probe);
+  const vp = env.viewport();
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const sampleDraw = { date: "2026-12-25", seed: "s106", role: roles[0], tasks: [], times: 1, level: 1, seq: 1, source: "base" };
+
+  function assertAllFourSurfaces(quotaObj, expectCanWatch, label, drawsList) {
+    const drawsToday = (drawsList && drawsList.length) ? drawsList : [sampleDraw];
+    const isHol = Number(quotaObj.holiday) > 0;
+    const dateStr = isHol ? "2026-12-25" : "2026-12-24";
+    const surfaces = [
+      {
+        name: "pack",
+        run: () => animation.withTime(2000, () => packview.render(vp, {
+          tab: "today", status: "ready", date: dateStr, offer: offer9, inPackFlow: true,
+          drawsToday, draw: drawsToday[drawsToday.length - 1], quota: quotaObj, anim: { kind: "pack", at: 1800, series: "joy" },
+        })),
+      },
+      {
+        name: "ring",
+        run: () => animation.withTime(2000, () => packview.render(vp, {
+          tab: "today", status: "ready", date: dateStr, offer: offer9, inPackFlow: true,
+          drawsToday, draw: drawsToday[drawsToday.length - 1], quota: quotaObj, ringSpin: 0, anim: { kind: "ring", at: 1800, series: "joy" },
+        })),
+      },
+      {
+        name: "reveal",
+        run: () => animation.withTime(2600, () => packview.render(vp, {
+          tab: "today", status: "ready", date: dateStr, offer: Number(quotaObj.remaining) > 0 ? offer9 : [],
+          inPackFlow: Number(quotaObj.remaining) > 0, drawsToday, draw: drawsToday[drawsToday.length - 1],
+          quota: quotaObj, anim: { kind: "reveal", at: 2000, series: "joy", moreLeft: Number(quotaObj.remaining) > 0 },
+        })),
+      },
+      {
+        name: "today",
+        run: () => {
+          todayCard.reset();
+          return animation.withTime(3000, () => todayCard.render(vp, {
+            tab: "today", status: "ready", date: dateStr, drawsToday, draw: drawsToday[drawsToday.length - 1],
+            activeDrawIndex: drawsToday.length - 1, quota: quotaObj, anim: { kind: "" }, scroll: 0,
+          }));
+        },
+      },
+    ];
+    for (const s of surfaces) {
+      probe.reset();
+      const res = s.run();
+      const texts = probe.events.filter((e) => e.op === "fillText").map((e) => e.text);
+      const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
+      if (expectCanWatch) {
+        assert.ok(!texts.includes("今日视频已用完"), `#106 ${label} (${s.name}): must not falsely show exhausted`);
+        if (s.name !== "reveal" || Number(quotaObj.remaining) <= 0) {
+          assert.ok(texts.includes("看视频再翻"), `#106 ${label} (${s.name}): shows clickable 看视频再翻`);
+          assert.ok(hasWatchZone, `#106 ${label} (${s.name}): exposes watch-ad zone`);
+        }
+      } else {
+        assert.ok(texts.includes("今日视频已用完"), `#106 ${label} (${s.name}): shows direct grayed 今日视频已用完`);
+        assert.ok(!texts.includes("看视频再翻"), `#106 ${label} (${s.name}): never shows 看视频再翻 when cannot grant`);
+        assert.ok(!hasWatchZone, `#106 ${label} (${s.name}): removes watch-ad zone when cannot grant`);
+      }
+    }
+  }
+
+  // === #106-A: Real preview-api Christmas sequence (base+holiday -> ad1 -> 3rd draw [rem=0, adGrants=1 still grantable!] -> ad2 -> 4th draw [exhausted]) ===
+  await store.loadToday({ nowDate: "2026-12-25" });
+  store.chooseSeries("joy"); store.enterTear(); store.openPack(); store.enterRing();
+  store.flipCard(store.state.offer[0].id, 0); await store.confirmPick(); store.finishReveal();
+  store.flipCard(store.state.offer[1].id, 1); await store.confirmPick(); store.finishReveal();
+  await store.watchAdForQuota({ mockDelayMs: 0 });
+  store.flipCard(store.state.offer[2].id, 2); await store.confirmPick(); store.finishReveal();
+  assert.deepEqual(store.state.quota, { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 0 });
+  assertAllFourSurfaces(store.state.quota, true, "christmas rem=0 adGrants=1 used=3 (1 ad left)", store.state.drawsToday);
+
+  await store.watchAdForQuota({ mockDelayMs: 0 });
+  assert.equal(store.state.quota.adGrants, 2);
+  assertAllFourSurfaces(store.state.quota, false, "christmas after 2nd ad grant (rem=1 adGrants=2)", store.state.drawsToday);
+  store.flipCard(store.state.offer[3].id, 3); await store.confirmPick(); store.finishReveal();
+  assertAllFourSurfaces(store.state.quota, false, "christmas after 4th draw (rem=0 adGrants=2)", store.state.drawsToday);
+
+  // === #106-B: Real AD_LIMIT recovery path (stale client quota hits backend AD_LIMIT -> MUST flip immediately to 今日视频已用完 without watch-ad zone) ===
+  store.state.quota = { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 0 };
+  const limitRes = await store.watchAdForQuota({ mockDelayMs: 0 });
+  assert.equal(limitRes.ok, false, "#106-B: backend AD_LIMIT fails gracefully");
+  assert.equal(store.canWatchAd(store.state.quota), false, "#106-B: AD_LIMIT immediately syncs store.state.quota to exhausted");
+  assertAllFourSurfaces(store.state.quota, false, "after AD_LIMIT recovery", store.state.drawsToday);
+
+  // === #106-C: Migrated / legacy preview-api localStorage profile missing adGrants while 4 holiday draws already exist ===
+  const rawStored = JSON.parse(sharedStorage.getItem("roles.web-preview.v1"));
+  rawStored.adGrants = {}; // simulate old/corrupted profile missing adGrants
+  sharedStorage.setItem("roles.web-preview.v1", JSON.stringify(rawStored));
+  activePreviewApi = createPreviewAPI(roles, { storage: sharedStorage, getToday: () => "2026-12-25" });
+  await store.loadToday({ nowDate: "2026-12-25" });
+  assert.equal(store.state.quota.adGrants, 2, "#106-C: preview-api reconciles missing adGrants from drawsToday");
+  assertAllFourSurfaces(store.state.quota, false, "migrated profile missing adGrants", store.state.drawsToday);
+
+  // === #106-D: Multi-tab localStorage sync + redraw reset ===
+  const secondTabApi = createPreviewAPI(roles, { storage: sharedStorage, getToday: () => "2026-12-25" });
+  assert.equal(secondTabApi.request("POST", "/api/draw/redraw", {}).statusCode, 200);
+  // First tab's activePreviewApi MUST see the storage update from secondTabApi!
+  await store.loadToday({ nowDate: "2026-12-25" });
+  assert.equal(store.state.quota.adGrants, 0, "#106-D: redraw resets adGrants across tabs");
+  assert.equal(store.state.quota.remaining, 2, "#106-D: holiday base+holiday restored");
+  assertAllFourSurfaces(store.state.quota, true, "after redraw reset", []);
+
+  // Watch 2 ads in secondTabApi -> first tab refreshes on foreground show (same day) -> sees exhausted!
+  assert.equal(secondTabApi.request("POST", "/api/draw/ad-grant", {}).statusCode, 200);
+  assert.equal(secondTabApi.request("POST", "/api/draw/ad-grant", {}).statusCode, 200);
+  await store.refreshIfDayRolled({ forceFetch: true, nowDate: "2026-12-25" });
+  assert.equal(store.state.quota.adGrants, 2, "#106-D: foreground refresh syncs same-day ad exhaustion");
+  assertAllFourSurfaces(store.state.quota, false, "after foreground same-day quota sync", []);
+
+  // === #106-E: Non-canonical / partial / string-typed / snake_case quota shapes ===
+  assertAllFourSurfaces({ base: "1", adGrants: "1", adMax: "1", holiday: "0", cap: "2", used: "2", remaining: "0" }, false, "string-typed exhausted (adMax=1 cap=2)");
+  assertAllFourSurfaces({ base: 1, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 }, false, "missing adGrants normal day used=3 rem=0");
+  assertAllFourSurfaces({ base: 1, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 }, false, "missing adGrants holiday used=4 rem=0");
+  assertAllFourSurfaces({ base: 1, adMax: 2, holiday: 1, cap: 3, used: 2, remaining: 2 }, false, "missing adGrants holiday used=2 rem=2");
+  assertAllFourSurfaces({ base: 1, ad_grants: 2, ad_max: 2, holiday: 0, cap: 3, used: 3, remaining: 0 }, false, "snake_case ad_grants=2");
+
+  // === #108: Enlarged detail sheet card without clipping or overlapping tier row / close button (and #104 sheetRect intact) ===
+  for (const vp108 of [
+    { name: "375x812", width: 375, height: 812, safeTop: 44, safeBottom: 34 },
+    { name: "390x844", width: 390, height: 844, safeTop: 16, safeBottom: 12 },
+    { name: "375x667", width: 375, height: 667, safeTop: 20, safeBottom: 0 },
+  ]) {
+    const sh = layout.sheetRect(vp108);
+    const cr = layout.sheetCardRect(vp108);
+    const closeY = sh.y + sh.h - 46;
+    const bodyBottom = closeY - 8;
+    const tierTop = cr.y + cr.h + 24;
+    const tierBottom = tierTop + 38;
+    assert.equal(sh.h, 520, `#108/#104 (${vp108.name}): sheetRect height preserved`);
+    assert.ok(cr.w >= 220 && cr.h >= 330, `#108 (${vp108.name}): sheet card enlarged (${cr.w}x${cr.h} >= 220x330 vs legacy 200x300)`);
+    assert.ok(Math.abs(cr.w / cr.h - 2 / 3) < 0.015, `#108 (${vp108.name}): exact 2:3 ratio`);
+    assert.ok(cr.y >= sh.y + 8, `#108 (${vp108.name}): card top stays inside sheet`);
+    assert.ok(tierBottom <= bodyBottom - 4, `#108 (${vp108.name}): tier selector (${tierBottom}) clears bodyBottom (${bodyBottom}) without overlapping close button`);
+  }
+
+  // === #109: Larger, steadier share preview bottom dock & primary button ===
+  const vpStd109 = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
+  for (const roleObj of [roles[0], roles[1]]) {
+    probe.reset();
+    store.openSharePreview(roleObj, "2026-12-25");
+    const sZones = render.renderSharePreview(vpStd109, store.state);
+    store.closeSharePreview();
+    const saveZ = sZones.find((z) => z.id === "share-save");
+    const closeZ = sZones.find((z) => z.id === "share-close");
+    const saveTxt = probe.events.find((e) => e.op === "fillText" && e.text === "保存并分享");
+    assert.ok(saveZ && saveZ.rect.h >= 46, `#109 (${roleObj.id}): primary share button enlarged (h=${saveZ && saveZ.rect.h} >= 46)`);
+    assert.ok(saveZ && saveZ.rect.w >= 200, `#109 (${roleObj.id}): primary share button wider & steadier (w=${saveZ && saveZ.rect.w} >= 200)`);
+    assert.ok(closeZ && closeZ.rect.h >= 46, `#109 (${roleObj.id}): close button height matches primary`);
+    assert.ok(saveTxt && saveTxt.size >= 14.5, `#109 (${roleObj.id}): larger share CTA font (${saveTxt && saveTxt.size}px >= 14.5px)`);
+    const bottomPad = vpStd109.height - (saveZ.rect.y + saveZ.rect.h);
+    assert.ok(bottomPad >= 18 && bottomPad <= 30, `#109 (${roleObj.id}): balanced safe-area bottom margin (${bottomPad}px)`);
+  }
+
+  // === #107 & #110: Unified premium light surface tokens & helper (zero shadowBlur, consistent across surfaces) ===
+  assert.equal(theme.phase, "light", "#107/#110: bright light theme preserved");
+  assert.equal(typeof draw.paintLightSurface, "function", "#110: shared draw.paintLightSurface helper exists");
+  assert.ok(theme.surfaceTop && theme.surfaceMid && theme.surfaceBot && theme.surfaceBorder && theme.surfaceInnerGlow,
+    "#110: theme exports unified light surface tokens");
+  assert.equal(getShadowBlurWrites(), 0, "#106-#110: zero shadowBlur writes");
+});
