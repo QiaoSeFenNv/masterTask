@@ -109,7 +109,7 @@ function makeCanvasSetup(extraWx = {}) {
 test("Fusion rules: single-source COST_HOLO/COST_EFFECT=2 (2 plain -> 1 holo, 2 holo -> 1 effect), insufficient materials rejected without deduction, and owned effect blocks duplicate effect fusion", () => {
   assert.equal(fusion.COST_HOLO, 2, "test-tier COST_HOLO is 2");
   assert.equal(fusion.COST_EFFECT, 2, "test-tier COST_EFFECT is 2");
-  assert.equal(fusion.recipeText(), "普卡 ×2 → 彩光 ×1   ·   彩光 ×2 → 特效 ×1");
+  assert.equal(fusion.recipeText(), "2 张普卡合 1 张彩光，2 张彩光合 1 张特效");
 
   const baseInv = {
     version: 1,
@@ -584,7 +584,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(950, () => app.render(950));
   const lowTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(lowTexts.some((t) => t.includes("普卡 ×2 → 彩光 ×1") && t.includes("彩光 ×2 → 特效 ×1")), "recipe text generated from COST_HOLO/COST_EFFECT=2");
+  assert.ok(lowTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")), "plain-language recipe text generated from COST_HOLO/COST_EFFECT=2");
   assert.ok(lowTexts.includes("合成彩光（差1张）"), "disabled holo button shows exact missing count (1)");
   assert.ok(lowTexts.includes("合成特效（差2张）"), "disabled effect button shows exact missing count (2)");
   const lowZones = render.renderSheet(vp, store.state);
@@ -654,7 +654,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(1300, () => app.render(1300));
   const textOps = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  const closeIdx = textOps.lastIndexOf("收起来");
+  const closeIdx = textOps.lastIndexOf("关闭");
   const toastIdx = textOps.findIndex((t) => t.includes("合成成功"));
   assert.ok(toastIdx > closeIdx && closeIdx >= 0, "fusion success toast is drawn above the detail sheet");
   assert.ok(textOps.includes("合成特效（差1张）"), "with 1 holo, effect button shows 差1张");
@@ -716,7 +716,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(1650, () => app.render(1650));
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(lockedTexts.some((t) => t.includes("普卡 ×2 → 彩光 ×1")), "locked sheet displays x2 fusion path from constant");
+  assert.ok(lockedTexts.some((t) => t.includes("2 张普卡合 1 张彩光")), "locked sheet displays plain-language x2 fusion rule from constant");
   const lockedZones = render.renderSheet(vp, store.state);
   assert.ok(!lockedZones.some((z) => z.id === "fuse-holo" || z.id === "fuse-effect"), "locked sheet exposes no fusion button zones");
   // Tap over where athena card sits behind the sheet -> must NOT switch selected card to athena
@@ -1241,3 +1241,221 @@ test("Collection grid, detail sheet, and fullscreen viewer follow selected displ
     holoCard.createRenderer = origCreateRenderer;
   }
 });
+
+test("Feedback #13 [P0]: Fusion jump from Today and Collection renders complete unclipped card (helmet visible), visible fusion panel, and zero previous-screen ghosting", () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["store", "today-card", "render", "app"]);
+  const store = require("../game/js/store.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const app = require("../game/js/app.js");
+  const cardface = require("../game/js/cardface.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const drawAt = { date: "2026-12-25", seed: "p0-1", role: athena, tasks: [], times: 2 };
+
+  // Start on Today page with empty/dirty collection (simulating right after drawing 2 cards)
+  Object.assign(store.state, {
+    tab: "today",
+    status: "ready",
+    date: "2026-12-25",
+    draw: drawAt,
+    drawsToday: [drawAt],
+    activeDrawIndex: 0,
+    roleTimes: { athena: 2 },
+    roleDays: { athena: 1 },
+    fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2 } } },
+    collection: { cards: [], loading: true, error: "" },
+    selected: null,
+    scroll: 0,
+    anim: { kind: "" },
+  });
+
+  animation.withTime(1000, () => app.render(1000));
+  const todayRes = todayCard.render(vp, store.state);
+  const ctaZone = todayRes.zones.find((z) => z.id === "go-collection-fusion");
+  assert.ok(ctaZone, "Today page exposes actionable fusion jump button");
+
+  // 1. Tap fusion entry from Today page -> single atomic transition directly to collection detail fusion view (no loading flash)
+  let emitCount = 0;
+  const unsub = store.subscribe(() => { emitCount++; });
+  app.dispatch(ctaZone.rect.x + ctaZone.rect.w / 2, ctaZone.rect.y + ctaZone.rect.h / 2);
+  unsub();
+  assert.equal(emitCount, 1, "Today -> fusion jump settles in one atomic state emit (no multi-frame flash/ghosting)");
+  assert.equal(store.state.tab, "collection");
+  assert.equal(store.state.collection.loading, false, "collection cards resolve immediately without loading screen flash");
+  assert.equal(store.state.selected && store.state.selected.id, "athena");
+  assert.equal(store.state.sheetFocus, "fusion");
+
+  // 2. Very first frame after jump must have ZERO Today-page text remnants, settled entryFrame (not busy), and unclipped card + visible fusion buttons
+  ops.length = 0;
+  const busyOnJump = animation.withTime(1100, () => app.render(1100));
+  const firstFrameTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(!firstFrameTexts.includes("今日角色"), "no Today header remnant after jump");
+  assert.ok(!firstFrameTexts.some((t) => t.includes("往下划看今日任务")), "no Today scroll cue remnant after jump");
+  assert.ok(!firstFrameTexts.some((t) => t.includes("数卡片呢")), "no collection loading screen remnant after jump");
+  assert.equal(busyOnJump, false, "entry transition does not animate behind open detail sheet (no fade/scale ghosting)");
+
+  const sheet = layout.sheetRect(vp);
+  const bodyTop = sheet.y + 4;
+  const bodyBottom = sheet.y + sheet.h - 46 - 8;
+  const cardRect = render.sheetHolo.rect();
+  assert.ok(cardRect && cardRect.w > 120 && cardRect.h > 180, "detail card renders at generous 2:3 size in fusion arrival view");
+  assert.ok(Math.abs((cardRect.h / cardRect.w) - 1.5) < 0.03, "detail card preserves exact 2:3 aspect ratio");
+  assert.ok(cardRect.y >= bodyTop, `card top (${cardRect.y}) must not be clipped above bodyTop (${bodyTop}) so Athena helmet is fully visible`);
+  assert.ok(cardRect.y + cardRect.h <= bodyBottom, "card bottom stays completely inside body viewport");
+  assert.equal(cardface.fitForRole(athena), "cover-top", "Athena portrait uses top-aligned cover-top so helmet is never cropped inside card");
+
+  const jumpZones = render.renderSheet(vp, store.state);
+  const holoBtn = jumpZones.find((z) => z.id === "fuse-holo");
+  const effBtn = jumpZones.find((z) => z.id === "fuse-effect");
+  const cardZone = jumpZones.find((z) => z.id === "sheet-card");
+  assert.ok(holoBtn && holoBtn.enabled === true, "fuse-holo button is visible and enabled immediately on arrival");
+  assert.ok(effBtn && effBtn.rect.h >= 30, "fuse-effect button is visible immediately on arrival");
+  assert.ok(holoBtn.rect.y >= cardRect.y + cardRect.h, "fusion buttons never overlap card artwork");
+  assert.ok(holoBtn.rect.y + holoBtn.rect.h <= bodyBottom, "fusion buttons stay completely inside body viewport");
+  assert.ok(cardZone && cardZone.rect.y === cardRect.y && cardZone.rect.h === cardRect.h, "sheet-card hit zone matches full unclipped card");
+
+  // 3. Also test jumping from Collection detail sheet via "往下划可以合成 ↓"
+  store.selectCard(store.state.collection.cards[0]);
+  assert.equal(store.state.sheetFocus, "");
+  animation.withTime(1200, () => app.render(1200));
+  const detailZones = render.renderSheet(vp, store.state);
+  const fusionCue = detailZones.find((z) => z.id === "sheet-fusion-jump");
+  assert.ok(fusionCue, "collection detail first screen exposes fusion jump cue");
+  app.dispatch(fusionCue.rect.x + fusionCue.rect.w / 2, fusionCue.rect.y + fusionCue.rect.h / 2);
+  assert.equal(store.state.sheetFocus, "fusion");
+  animation.withTime(1220, () => app.render(1220));
+  const cardRect2 = render.sheetHolo.rect();
+  assert.ok(cardRect2 && cardRect2.y >= bodyTop && cardRect2.y + cardRect2.h <= bodyBottom, "collection fusion jump keeps full card unclipped (helmet visible)");
+  const jumpZones2 = render.renderSheet(vp, store.state);
+  assert.ok(jumpZones2.some((z) => z.id === "fuse-holo" && z.rect.y >= cardRect2.y + cardRect2.h), "collection fusion jump shows fusion panel cleanly below card");
+
+  // 4. Tapping "看简介" (sheet-top) returns cleanly to full card + bio at scroll 0
+  const topBtn = jumpZones2.find((z) => z.id === "sheet-top");
+  assert.ok(topBtn, "fusion arrival view exposes sheet-top to return to full bio");
+  app.dispatch(topBtn.rect.x + topBtn.rect.w / 2, topBtn.rect.y + topBtn.rect.h / 2);
+  assert.equal(store.state.sheetFocus, "");
+  assert.equal(store.state.sheetScroll, 0);
+});
+
+test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain copy, non-obstructing toast, prominent ad CTA after free quota, reveal celebration, task reply, and 2/2 count", () => {
+  const { vp, ops, canvas } = makeCanvasSetup();
+  freshModules(["store", "today-card", "render", "packview", "app"]);
+  const store = require("../game/js/store.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const packview = require("../game/js/packview.js");
+  const pack = require("../game/js/pack.js");
+  const theme = require("../game/js/theme.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const app = require("../game/js/app.js");
+
+  app.setCanvas(canvas);
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+
+  // #20 Apple light theme keeps white/blue base while upgrading contrast of muted/faint/disabled tokens
+  assert.equal(theme.bg, "#ffffff");
+  assert.equal(theme.gold, "#007aff");
+  assert.equal(theme.muted, "#636366");
+  assert.equal(theme.disabledText, "#5c5c63");
+
+  // #14 & #15 Web shell hides duplicate .hint-bar visually and removes internal jargon
+  const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
+  const webHtml = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
+  assert.match(webCss, /\.hint-bar\s*\{[^}]*clip:\s*rect\(0,\s*0,\s*0,\s*0\)/, ".hint-bar is sr-only so screens never show duplicate top + canvas hints");
+  assert.ok(!webHtml.includes("体验预览"), "web/index.html removes internal 体验预览 wording");
+  assert.ok(webHtml.includes("扮演他过一天"), "web/index.html explains 今天先不当自己了 in player language");
+
+  // #15 Pack pick screen explains 今天先不当自己了 and removes 测试/随机9张成环 jargon
+  assert.ok(!/测试|stub|随机 9 张成环/.test(pack.SERIES[0].desc), "pack.SERIES desc has no internal/test jargon");
+  ops.length = 0;
+  animation.withTime(2000, () => packview.render(vp, {
+    tab: "today", status: "ready", offer: [athena, psyche], anim: { kind: "pack", at: 2000, series: "joy" },
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 },
+  }));
+  const packTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(packTexts.includes("今天先不当自己了"), "pack screen shows title 今天先不当自己了");
+  assert.ok(packTexts.some((t) => t.includes("抽一张角色卡") && t.includes("扮演他过一天")), "pack screen explains 今天先不当自己了 in plain words");
+  assert.ok(!packTexts.some((t) => /测试|stub|随机 9 张成环/.test(t)), "pack screen contains no internal jargon");
+
+  // #15 Rewarded video CTA elevates visually when free quota is used up (remaining === 0) vs subtle when remaining > 0
+  const drawAt = { date: "2026-12-25", seed: "ad-vis", role: athena, tasks: [], times: 1 };
+  const freeLeftState = {
+    tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 4, used: 1, remaining: 1 },
+    anim: { kind: "" }, scroll: 0,
+  };
+  const freeUsedState = {
+    ...freeLeftState,
+    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+  };
+  const resFreeLeft = todayCard.render(vp, freeLeftState);
+  const adZoneSubtle = resFreeLeft.zones.find((z) => z.id === "watch-ad");
+  const resFreeUsed = todayCard.render(vp, freeUsedState);
+  const adZoneProminent = resFreeUsed.zones.find((z) => z.id === "watch-ad");
+  assert.ok(adZoneSubtle && adZoneProminent, "watch-ad button present in both states");
+  assert.ok(adZoneProminent.rect.h > adZoneSubtle.rect.h && adZoneProminent.rect.w > adZoneSubtle.rect.w,
+    "watch-ad button elevates in size/prominence once free quota is used up");
+
+  // #16 Reveal enlarges card centered without painting Today card underneath (zero double-card ghosting)
+  Object.assign(store.state, {
+    tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+    selected: null, offer: [], inPackFlow: false,
+    anim: { kind: "reveal", at: 3000, series: "joy" },
+  });
+  ops.length = 0;
+  animation.withTime(3400, () => app.render(3400));
+  const revealTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(revealTexts.includes("今天你是" + athena.name), "reveal renders celebration headline");
+  assert.ok(!revealTexts.includes("按住划划看反光 · 点一下翻面"), "Today card does not paint underneath reveal (zero cross-fade ghosting)");
+
+  // #17 Today task is concise, actionable, and shows explicit completion feedback when toggled
+  assert.ok(roleLines.taskOf("athena").length <= 42 && roleLines.taskOf("psycheeros").length <= 42, "today tasks are single concise actionable sentences");
+  todayCard.setTaskDone("2026-12-25", "athena", true);
+  ops.length = 0;
+  const doneRes = todayCard.render(vp, { ...freeUsedState, scroll: 300 });
+  const doneTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(doneTexts.includes("已完成 ✓"), "checked task shows clear 已完成 ✓ badge");
+  assert.ok(doneTexts.some((t) => t.includes(roleLines.doneReplyOf("athena").slice(0, 6))), "checked task shows character-voiced completion reply");
+  todayCard.setTaskDone("2026-12-25", "athena", false);
+  ops.length = 0;
+  todayCard.render(vp, { ...freeUsedState, scroll: 300 });
+  const undoneTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(undoneTexts.includes("点此打勾") && !undoneTexts.includes("已完成 ✓"), "unchecking restores 点此打勾 cleanly");
+  assert.ok(doneRes.zones.some((z) => z.id === "today-task"));
+
+  // #19 Detail sheet: strictly ONE 「收起」 control (close is 关闭), readable disabled text, and toast never overlaps card or fusion buttons
+  const atCard = { ...athena, intro: athena.intro + athena.intro, owned: true, times: 1, days: 1, tier: 1, level: 1 };
+  Object.assign(store.state, {
+    tab: "collection", status: "ready",
+    fusion: { version: 1, roles: { athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1 } } },
+    collection: { cards: [atCard, { ...psyche, owned: true, times: 1, days: 1, tier: 1, level: 1 }], loading: false, error: "" },
+    selected: atCard,
+    sheetScroll: 0, sheetScrollMax: 0, sheetIntroExpanded: false, sheetFocus: "",
+    toast: "普卡不足，还差 1 张", toastAt: 4000,
+    anim: { kind: "" },
+  });
+  store.toggleSheetIntro(true);
+  ops.length = 0;
+  animation.withTime(4050, () => app.render(4050));
+  const sheetTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(!sheetTexts.includes("收起来"), "detail close button no longer uses confusing 收起来 label");
+  assert.ok(sheetTexts.includes("关闭"), "detail close button uses unambiguous 关闭 label");
+  assert.equal(sheetTexts.filter((t) => t.includes("收起")).length, 1, "detail sheet has strictly ONE 收起 control");
+
+  // Toast never overlaps card face, tier selector, fusion buttons, or close button
+  store.state.sheetFocus = "fusion";
+  animation.withTime(4100, () => app.render(4100));
+  const focusZones = render.renderSheet(vp, store.state);
+  const tRect = render.toastRect(vp, store.state);
+  for (const id of ["sheet-card", "fuse-holo", "fuse-effect", "sheet-close"]) {
+    const z = focusZones.find((item) => item.id === id);
+    assert.ok(z, `expected zone ${id}`);
+    const overlapsY = tRect.y < z.rect.y + z.rect.h && tRect.y + tRect.h > z.rect.y;
+    assert.equal(overlapsY, false, `toast (${tRect.y}..${tRect.y + tRect.h}) must not overlap ${id} (${z.rect.y}..${z.rect.y + z.rect.h})`);
+  }
+});
+

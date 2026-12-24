@@ -140,7 +140,7 @@ function calendarContentH(rows) {
 
 /* ---------------- 图鉴 ---------------- */
 
-var COL_GAP = 10;
+var COL_GAP = 12;
 
 function collectionCardRect(i) {
   var w = (innerW() - COL_GAP) / 2;
@@ -148,7 +148,7 @@ function collectionCardRect(i) {
   var col = i % 2;
   return {
     x: PAD + col * (w + COL_GAP),
-    y: 46 + row * (w * 1.5 + COL_GAP),
+    y: 50 + row * (w * 1.5 + COL_GAP),
     w: w,
     h: w * 1.5,
     r: 14,
@@ -158,7 +158,7 @@ function collectionCardRect(i) {
 function collectionContentH(count) {
   var w = (innerW() - COL_GAP) / 2;
   var rows = Math.ceil(count / 2);
-  return 46 + rows * (w * 1.5 + COL_GAP) + 16;
+  return 50 + rows * (w * 1.5 + COL_GAP) + 24;
 }
 
 function isCollectionScrollable(count, vp) {

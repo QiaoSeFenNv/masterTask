@@ -250,7 +250,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < close.rect.x), 'first screen shows left-aligned fusion scroll cue without overlapping close button');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < close.rect.y));
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < close.rect.y));
 
   // Owned psycheeros detail sheet does not display motto (exclusive to today card back) and keeps text above close button.
   ops.length = 0;
@@ -260,7 +260,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(!ops.some(op => op[0] === 'text' && (String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
     'collection detail sheet must not display motto');
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < peClose.rect.x), 'psycheeros first screen shows left-aligned fusion scroll cue');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '收起来' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < peClose.rect.y));
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < peClose.rect.y));
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {
@@ -1253,16 +1253,16 @@ test('Feedback #3: Collection summary renders once (no header duplication) and A
   ops.length = 0;
   animation.withTime(1000, () => app.render(1000));
   const texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  const fullMatches = texts.filter(t => t.includes('位全碰过面了'));
-  assert.equal(fullMatches.length, 1, 'collection full summary appears exactly once (not duplicated in header + body)');
+  const fullMatches = texts.filter(t => t === '已收集 2/2');
+  assert.equal(fullMatches.length, 1, 'collection full summary shows 2/2 exactly once (not duplicated in header + body)');
 
-  // Partial collection also renders summary only once
+  // Partial collection also renders summary only once in X/Y format
   const partialOwned = roles.map((r, i) => ({...r, owned: i === 0, days: i === 0 ? 1 : 0, times: i === 0 ? 1 : 0, tier: i === 0 ? 1 : 0, level: i === 0 ? 1 : 0}));
   store.state.collection.cards = partialOwned;
   ops.length = 0;
   animation.withTime(1050, () => app.render(1050));
   const partialTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.equal(partialTexts.filter(t => t.includes('认识了')).length, 1, 'partial collection progress appears exactly once');
+  assert.equal(partialTexts.filter(t => t === '已收集 1/2').length, 1, 'partial collection progress shows 1/2 exactly once');
 
   // Athena scrolled detail sheet footer displays "卡牌合成" without any scroll percentage (no 100% / 98%)
   const athenaOwned = allOwned.find(c => c.id === 'athena');
@@ -1401,7 +1401,7 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   assert.equal(twoRes.zones.length, 2, '2-card collection keeps strictly 2 card hit zones');
   assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位角色')), '2-card collection fills lower void with compact guide card');
+  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位')), '2-card collection fills lower void with calm guide card');
 
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
     ...roles[i % roles.length],

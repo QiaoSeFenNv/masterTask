@@ -649,34 +649,39 @@ function surface(back, level) {
     return null;
   }
 }
-function measureTaskPanel(roleObj, panelW) {
+function measureTaskPanel(roleObj, panelW, done) {
   var lineText = typeof roleLines.lineOf === 'function' ? roleLines.lineOf(roleObj) : roleLines.todayOf(roleObj);
   var taskText = typeof roleLines.taskOf === 'function' ? roleLines.taskOf(roleObj) : '';
+  var doneReply = typeof roleLines.doneReplyOf === 'function' ? roleLines.doneReplyOf(roleObj) : '';
   if (!lineText && !taskText) return null;
-  var padX = 14, padY = 12, boxSize = 20, boxGap = 10, statusW = 48;
+  var padX = 16, padY = 14, boxSize = 22, boxGap = 10, statusW = 64;
   var headerTextW = Math.max(120, panelW - padX * 2 - boxSize - boxGap - statusW);
   var bodyTextW = Math.max(140, panelW - padX * 2);
-  var lineLines = lineText ? copyLines(lineText, headerTextW, 13) : [];
-  var lineStep = 18;
+  var lineLines = lineText ? copyLines(lineText, headerTextW, 14) : [];
+  var lineStep = 20;
   var headerH = Math.max(boxSize, lineLines.length * lineStep);
-  var taskLines = taskText ? copyLines(taskText, bodyTextW, 12) : [];
-  var taskStep = 17.5;
+  var taskLines = taskText ? copyLines(taskText, bodyTextW, 13) : [];
+  var taskStep = 20;
+  var replyLines = (done && doneReply) ? copyLines(doneReply, bodyTextW, 12.5) : [];
+  var replyStep = 18;
   var h = padY * 2 + headerH;
-  if (taskLines.length) h += 10 + taskLines.length * taskStep;
+  if (taskLines.length) h += 12 + taskLines.length * taskStep;
+  if (replyLines.length) h += 10 + replyLines.length * replyStep;
   return {
     padX: padX, padY: padY, boxSize: boxSize, boxGap: boxGap,
     lineLines: lineLines, lineStep: lineStep, headerH: headerH,
     taskLines: taskLines, taskStep: taskStep,
+    replyLines: replyLines, replyStep: replyStep,
     h: Math.ceil(h),
   };
 }
 function paintTaskPanel(c, x, y, w, metrics, done) {
   var h = metrics.h, r = 14;
   draw.roundRect(x, y, w, h, r);
-  c.fillStyle = done ? 'rgba(243,250,245,0.92)' : 'rgba(255,255,255,0.88)';
+  c.fillStyle = done ? 'rgba(236,249,240,0.96)' : 'rgba(255,255,255,0.92)';
   c.fill();
   draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, r,
-    done ? 'rgba(52,199,89,0.45)' : 'rgba(0,0,0,0.09)', 1);
+    done ? 'rgba(52,199,89,0.58)' : 'rgba(60,60,67,0.12)', done ? 1.25 : 1);
 
   var boxX = x + metrics.padX;
   var boxY = y + metrics.padY + Math.max(0, (metrics.headerH - metrics.boxSize) / 2);
@@ -687,7 +692,7 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
     c.fill();
     c.save();
     c.strokeStyle = '#ffffff';
-    c.lineWidth = 2;
+    c.lineWidth = 2.2;
     c.lineCap = 'round';
     c.lineJoin = 'round';
     c.beginPath();
@@ -699,28 +704,38 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
   } else {
     c.fillStyle = '#ffffff';
     c.fill();
-    draw.strokeRoundRect(boxX + 0.75, boxY + 0.75, bs - 1.5, bs - 1.5, 5.5, 'rgba(0,0,0,0.24)', 1.3);
+    draw.strokeRoundRect(boxX + 0.75, boxY + 0.75, bs - 1.5, bs - 1.5, 5.5, 'rgba(60,60,67,0.28)', 1.35);
   }
 
   var textX = boxX + bs + metrics.boxGap;
-  var lineBaseY = y + metrics.padY + 14;
+  var lineBaseY = y + metrics.padY + 15;
   for (var li = 0; li < metrics.lineLines.length; li++) {
     draw.text(metrics.lineLines[li], textX, lineBaseY + li * metrics.lineStep, {
-      size: 13, weight: '600', color: done ? theme.muted : theme.text,
+      size: 14, weight: '600', color: done ? theme.muted : theme.text,
     });
   }
-  draw.text(done ? '已完成' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 13.5, {
-    size: 11, weight: done ? '600' : '400', color: done ? '#248a3d' : theme.muted, align: 'right',
+  draw.text(done ? '已完成 ✓' : '点此打勾', x + w - metrics.padX, y + metrics.padY + 15, {
+    size: 12, weight: done ? '600' : '500', color: done ? '#1e7e34' : theme.gold, align: 'right',
   });
 
   var curY = y + metrics.padY + metrics.headerH;
   if (metrics.taskLines.length) {
-    draw.fillRect(x + metrics.padX, curY + 5, w - metrics.padX * 2, 1, 'rgba(0,0,0,0.06)');
-    curY += 10;
-    var taskBaseY = curY + 12.5;
+    draw.fillRect(x + metrics.padX, curY + 6, w - metrics.padX * 2, 1, done ? 'rgba(52,199,89,0.22)' : 'rgba(0,0,0,0.06)');
+    curY += 12;
+    var taskBaseY = curY + 14;
     for (var ti = 0; ti < metrics.taskLines.length; ti++) {
       draw.text(metrics.taskLines[ti], x + metrics.padX, taskBaseY + ti * metrics.taskStep, {
-        size: 12, color: done ? theme.muted : theme.body,
+        size: 13, color: done ? theme.muted : theme.body,
+      });
+    }
+    curY += metrics.taskLines.length * metrics.taskStep;
+  }
+  if (done && metrics.replyLines && metrics.replyLines.length) {
+    curY += 10;
+    var replyBaseY = curY + 13;
+    for (var ri = 0; ri < metrics.replyLines.length; ri++) {
+      draw.text(metrics.replyLines[ri], x + metrics.padX, replyBaseY + ri * metrics.replyStep, {
+        size: 12.5, weight: '500', color: '#1e7e34',
       });
     }
   }
@@ -729,14 +744,14 @@ function paintTodayPill(c, x, y, w, h, label, primary) {
   var r = h / 2;
   c.save();
   draw.roundRect(x, y, w, h, r);
-  c.fillStyle = primary ? 'rgba(218,178,92,0.92)' : 'rgba(255,255,255,0.88)';
+  c.fillStyle = primary ? (theme.primaryFill || theme.gold || '#007aff') : (theme.secondaryFill || 'rgba(255,255,255,0.88)');
   c.fill();
   draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
-    primary ? 'rgba(255,244,210,0.8)' : 'rgba(0,0,0,0.12)', 1);
-  draw.text(label, x + w / 2, y + h / 2 + 4.2, {
-    size: 11.5,
-    weight: '600',
-    color: primary ? '#2a1e0a' : theme.text,
+    primary ? 'rgba(0,122,255,0.28)' : (theme.secondaryBorder || 'rgba(60,60,67,0.14)'), 1);
+  draw.text(label, x + w / 2, y + h / 2 + 4.5, {
+    size: primary ? 13 : 12.5,
+    weight: primary ? '600' : '500',
+    color: primary ? (theme.primaryText || '#ffffff') : theme.body,
     align: 'center',
   });
   c.restore();
@@ -745,13 +760,13 @@ function paintTodayMutedPill(c, x, y, w, h, label) {
   var r = h / 2;
   c.save();
   draw.roundRect(x, y, w, h, r);
-  c.fillStyle = 'rgba(0,0,0,0.045)';
+  c.fillStyle = theme.disabledFill || 'rgba(120,120,128,0.12)';
   c.fill();
-  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5), 'rgba(0,0,0,0.08)', 0.85);
-  draw.text(label, x + w / 2, y + h / 2 + 3.8, {
-    size: 11,
-    weight: '400',
-    color: theme.muted,
+  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5), theme.disabledBorder || 'rgba(60,60,67,0.16)', 0.9);
+  draw.text(label, x + w / 2, y + h / 2 + 4, {
+    size: 12,
+    weight: '500',
+    color: theme.disabledText || '#5c5c63',
     align: 'center',
   });
   c.restore();
@@ -830,20 +845,23 @@ function render(vp,state,opts) {
   var quotaExhausted = Boolean(quota && !showResume && !showAd);
   var hasQuotaBar = showResume || showAd || quotaExhausted;
   var panelX=layout.PAD, panelW=layout.innerW();
-  var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW) : null;
+  var taskDateNow = (activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
+  var taskDoneNow = typeof options.taskDone === 'boolean' ? options.taskDone : isTaskDone(taskDateNow, role.id);
+  var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW, taskDoneNow) : null;
   var showNameLabel = Boolean(showTaskArea && taskMetrics && role && role.name);
   var showScrollCue = Boolean(showTaskArea && taskMetrics);
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
   var nameOffset = showNameLabel ? 22 : 0;
-  var hintOffset = showNameLabel ? 17 : 20;
-  var videoGap=videoHint ? 14 : 0;
+  var hintOffset = showNameLabel ? 19 : 22;
+  var videoGap=videoHint ? 15 : 0;
   var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
-  var fusionHintGap = fusionHint ? (fusionActionable ? 8 : 15) : 0;
-  var fusionHintH = fusionActionable ? 28 : 0;
+  var fusionHintGap = fusionHint ? (fusionActionable ? 8 : 16) : 0;
+  var fusionHintH = fusionActionable ? 32 : 0;
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
-  var barH = (showResume || showAd) ? 34 : (quotaExhausted ? 24 : 0);
+  var adPrimaryToday = Boolean(!showResume && showAd);
+  var barH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 28 : 0));
   var barGap = hasQuotaBar ? 8 : 0;
-  var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 16 : 0;
+  var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue)) {
     var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + barGap + barH + cueGap + cueH + 6;
     var maxCardH = Math.max(150, Math.min(baseRect.h, viewH - belowCardH - 16));
@@ -994,11 +1012,11 @@ function render(vp,state,opts) {
         }
         var hintY = (showNameLabel ? nameY : r.y + r.h) + hintOffset;
         var frontHint = hasMultiDraws
-          ? (activeIdx + 1) + '/' + uniqueDraws.length + ' · 左右滑切卡 · 按住看反光 · 点一下翻面'
+          ? '左右滑切卡 · 按住看反光 · 点一下翻面'
           : '按住划划看反光 · 点一下翻面';
-        draw.text(back ? '点一下翻回正面' : frontHint, layout.W/2, hintY, {size:11.5, color:theme.muted, align:'center'});
+        draw.text(back ? '点一下翻回正面' : frontHint, layout.W/2, hintY, {size:13, color:theme.muted, align:'center'});
         if (videoHint) {
-          draw.text(videoHint, layout.W/2, hintY+videoGap, {size:11, color:theme.gold, align:'center'});
+          draw.text(videoHint, layout.W/2, hintY+videoGap, {size:12, color:theme.gold, align:'center'});
         }
         var cursorY = hintY + videoGap;
         if (fusionHint) {
@@ -1021,7 +1039,7 @@ function render(vp,state,opts) {
           } else {
             cursorY += fusionHintGap;
             draw.text(fusionHint.text, layout.W / 2, cursorY, {
-              size: 10.5,
+              size: 12,
               weight: '400',
               color: theme.muted,
               align: 'center',
@@ -1104,14 +1122,15 @@ function render(vp,state,opts) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
             }
           } else if (showAd) {
-            var awOnly = 196;
+            // 免费次数已用完：激励视频入口提升为主视觉层级
+            var awOnly = 216;
             var axOnly = (layout.W - awOnly) / 2;
-            paintTodayPill(c, axOnly, by, awOnly, barH, adText, false);
+            paintTodayPill(c, axOnly, by, awOnly, barH, adText, true);
             if (bHitBot > bHitTop) {
               extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: barH / 2 });
             }
           } else if (quotaExhausted) {
-            var exW = 196;
+            var exW = 210;
             var exX = (layout.W - exW) / 2;
             paintTodayMutedPill(c, exX, by, exW, barH, '今日次数已用完，明天再来');
           }
@@ -1121,37 +1140,35 @@ function render(vp,state,opts) {
         if (showScrollCue && maxScroll > 0) {
           var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
           if (cueAlpha > 0.02) {
-            var cueY = Math.min(contentBottom - 6, cursorY + cueGap + 12);
+            var cueY = Math.min(contentBottom - 6, cursorY + cueGap + 13);
             if (cueY > contentTop && cueY <= contentBottom - 2) {
               draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
-                size: 11,
+                size: 12.5,
                 color: theme.muted,
                 align: 'center',
-                alpha: cueAlpha * 0.85,
+                alpha: cueAlpha * 0.78,
               });
             }
           }
         }
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
-          var taskDate=(activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
-          var done=typeof options.taskDone==='boolean' ? options.taskDone : isTaskDone(taskDate, role.id);
-          paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, done);
+          paintTaskPanel(c, panelX, panelY, panelW, taskMetrics, taskDoneNow);
           var hitTop=Math.max(contentTop, panelY);
           var hitBottom=Math.min(contentBottom, panelY+taskMetrics.h);
           if (hitBottom>hitTop) {
-            taskZone={id:'today-task',date:taskDate,roleId:role.id,
+            taskZone={id:'today-task',date:taskDateNow,roleId:role.id,
               rect:{x:panelX,y:hitTop,w:panelW,h:hitBottom-hitTop},radius:14};
           }
         }
       } else {
         var plainHintY=r.y+r.h+(showTodayLine ? hintOffset : 42);
-        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, plainHintY, {size:12, color:theme.bodyBright, align:'center'});
+        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, plainHintY, {size:13, color:theme.muted, align:'center'});
         if (videoHint) {
-          draw.text(videoHint, layout.W/2, Math.min(contentBottom - 8, plainHintY+(showTodayLine ? videoGap : 18)), {size:11, color:theme.gold, align:'center'});
+          draw.text(videoHint, layout.W/2, Math.min(contentBottom - 8, plainHintY+(showTodayLine ? videoGap : 18)), {size:12, color:theme.gold, align:'center'});
         }
       }
     } else {
-      draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12, color:theme.bodyBright, align:'center'});
+      draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:13, color:theme.muted, align:'center'});
     }
   }
   if (clipped) draw.restore();

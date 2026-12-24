@@ -69,7 +69,7 @@ function updateHint() {
       : collectionListHint);
   const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
   status.textContent = state.confirmModal
-    ? '请确认是否清空体验数据（点确认清空，或点取消返回）'
+    ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
     : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
       (state.tab === 'collection'
         ? sheetHint
@@ -151,8 +151,8 @@ new ResizeObserver(() => {
 document.querySelector('#restart').addEventListener('click', () => {
   try { requireGame('js/role-video.js').close(); } catch (_) {}
   game.store.openConfirm({
-    title: '重新体验',
-    message: '确定要重新体验吗？这将清空当前的抽卡记录、合成进度与体验数据。',
+    title: '重新开始',
+    message: '确定要重新开始吗？这会清空当前的抽卡记录与合成进度。',
     confirmText: '确认清空',
     cancelText: '取消',
     danger: true,

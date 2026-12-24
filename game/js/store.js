@@ -150,6 +150,7 @@ var state = {
   sheetScrollMax: 0,
   sheetScrollBeforeExpand: 0,
   sheetAutoScrollTo: "",
+  sheetFocus: "",
   sheetIntroExpanded: false,
   confirmModal: null,
 };
@@ -1217,6 +1218,42 @@ function loadCollection() {
 
 /* ---------------- 通用 ---------------- */
 
+function buildCollectionCardsFromLocal() {
+  var roles = require("../data/roles.js");
+  var inv = state.fusion || fusion.createEmptyInventory();
+  var timesMap = state.roleTimes || {};
+  var daysMap = state.roleDays || {};
+  return roles.roles.map(function (r) {
+    var counts = fusion.getRoleCounts(inv, r.id);
+    var roleTimes = Math.max(timesMap[r.id] || 0, counts.seenTimes || 0);
+    var owned = roleTimes > 0 || fusion.hasOwned(inv, r.id);
+    var maxTier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
+    var dispTier = fusion.displayTierOf(inv, r.id) || (owned ? 1 : 0);
+    var roleDays = Object.prototype.hasOwnProperty.call(daysMap, r.id)
+      ? daysMap[r.id]
+      : resolveRoleDays(r.id, roleTimes);
+    return {
+      id: r.id,
+      name: r.name,
+      camp: r.camp || "",
+      emoji: r.emoji,
+      tagline: r.tagline,
+      intro: r.intro,
+      gradient: r.gradient,
+      accent: r.accent,
+      taskCount: (r.tasks || []).length,
+      days: roleDays,
+      times: roleTimes,
+      maxTier: maxTier,
+      displayTier: dispTier,
+      tier: dispTier,
+      level: dispTier,
+      fusionCounts: counts,
+      owned: owned,
+    };
+  });
+}
+
 function setTab(tab) {
   var nextTab = normalizeTab(tab);
   if (state.tab === nextTab) return;
@@ -1228,6 +1265,7 @@ function setTab(tab) {
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetFocus = "";
   state.sheetIntroExpanded = false;
   emit();
   if (nextTab === "collection" && (state.collection.cards.length === 0 || state.collection.error || collectionDirty)) {
@@ -1244,28 +1282,49 @@ function openCollectionRole(roleId) {
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetFocus = "";
   state.sheetIntroExpanded = false;
-  var findAndSelect = function () {
+
+  var applyFusionSelection = function () {
     refreshCollectionFusion();
     var cards = (state.collection && state.collection.cards) || [];
     for (var i = 0; i < cards.length; i++) {
       if (cards[i] && cards[i].id === id) {
-        selectCard(cards[i]);
+        state.selected = cards[i];
+        state.sheetScroll = 0;
+        state.sheetScrollMax = 0;
+        state.sheetScrollBeforeExpand = 0;
+        state.sheetIntroExpanded = false;
         state.sheetAutoScrollTo = "fusion";
+        state.sheetFocus = "fusion";
+        refreshCollectionFusion();
         emit();
         return true;
       }
     }
     return false;
   };
-  if (state.collection.cards.length === 0 || state.collection.error || collectionDirty) {
+
+  // 若图鉴未加载或刚抽卡标脏，先用本地实时库存/次数同步填充图鉴卡片，实现单帧干净跳转（避免先闪 loading 再跳滚动导致残影）
+  if (!state.collection.cards || state.collection.cards.length === 0 || state.collection.error || collectionDirty) {
+    var localCards = buildCollectionCardsFromLocal();
+    if (localCards.some(function (c) { return c && c.id === id; })) {
+      state.collection = { loading: false, error: "", cards: localCards };
+      collectionDirty = false;
+      return Promise.resolve(applyFusionSelection());
+    }
+    state.selected = null;
     emit();
     return loadCollection().then(function () {
-      return findAndSelect();
+      return applyFusionSelection();
     });
   }
+  if (applyFusionSelection()) {
+    return Promise.resolve(true);
+  }
+  state.selected = null;
   emit();
-  return Promise.resolve(findAndSelect());
+  return Promise.resolve(false);
 }
 
 function selectCard(card) {
@@ -1274,6 +1333,7 @@ function selectCard(card) {
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetFocus = "";
   state.sheetIntroExpanded = false;
   if (card && card.id) {
     refreshCollectionFusion();
@@ -1287,12 +1347,14 @@ function closeSelected() {
   state.sheetScrollMax = 0;
   state.sheetScrollBeforeExpand = 0;
   state.sheetAutoScrollTo = "";
+  state.sheetFocus = "";
   state.sheetIntroExpanded = false;
   emit();
 }
 
 function toggleSheetIntro(force) {
   var next = typeof force === "boolean" ? force : !state.sheetIntroExpanded;
+  state.sheetFocus = "";
   if (next && !state.sheetIntroExpanded) {
     state.sheetScrollBeforeExpand = typeof state.sheetScroll === "number" ? state.sheetScroll : 0;
     state.sheetIntroExpanded = true;

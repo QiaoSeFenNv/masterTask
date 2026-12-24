@@ -207,12 +207,11 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   const texts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(texts.includes('每日角色'));
   assert.ok(texts.includes('今天先不当自己了'));
-  assert.ok(texts.includes('希腊弹 · 测试 2 张'));
-  assert.ok(texts.includes('随机 9 张成环翻 1'));
-  assert.ok(texts.includes('希腊弹'));
-  assert.ok(texts.includes('测试 2 张'));
-  assert.ok(texts.includes('随机抽 1 张 · 当天有效'));
-  assert.ok(!texts.some(t=>t.includes('SCP')||t.includes('收容')||t.includes('童话弹')||t.includes('18')));
+  assert.ok(texts.includes('希腊神话'));
+  assert.ok(texts.includes('九张盲抽 · 翻一张'));
+  assert.ok(texts.includes('每日一抽'));
+  assert.ok(texts.includes('每天抽一张 · 扮演他过一天'));
+  assert.ok(!texts.some(t=>/测试|stub|SCP|收容|童话弹|18/.test(t)));
 });
 
 test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, and falls back to deep-blue gold-frame gradient without text on 9-slot ring and mid-flip',()=>{

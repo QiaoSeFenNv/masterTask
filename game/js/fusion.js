@@ -509,9 +509,9 @@ function shouldUseAthenaFx(roleOrId, tier, stage) {
   return Number(tier) >= TIER_EFFECT;
 }
 
-/** 从单一配方常量生成图鉴合成路径说明文案，禁止硬编码数量 */
+/** 从单一配方常量生成图鉴合成规则人话说明，禁止硬编码数量 */
 function recipeText() {
-  return "普卡 ×" + COST_HOLO + " → 彩光 ×1   ·   彩光 ×" + COST_EFFECT + " → 特效 ×1";
+  return COST_HOLO + " 张普卡合 1 张彩光，" + COST_EFFECT + " 张彩光合 1 张特效";
 }
 
 /**

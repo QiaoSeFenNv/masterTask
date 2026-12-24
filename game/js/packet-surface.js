@@ -239,7 +239,7 @@ function paint(c,image,rect,series,options) {
     c.textAlign='center';c.textBaseline='middle';
     // Series header inside the back panel.
     c.font='500 5.6px '+sans;c.fillStyle='rgba(245,224,168,.88)';
-    c.fillText('希腊弹 · 测试 2 张',cx,81);
+    c.fillText('希腊神话',cx,81);
     c.font='600 12px '+serif;c.fillStyle='rgba(255,250,240,.96)';
     c.fillText('每日角色',cx,96.5);
     // Compact embossed gold diamond emblem dividing header and concise copy.
@@ -248,24 +248,24 @@ function paint(c,image,rect,series,options) {
     c.beginPath();c.moveTo(cx,my-mr);c.lineTo(cx+mr*.72,my);c.lineTo(cx,my+mr);c.lineTo(cx-mr*.72,my);c.closePath();c.stroke();
     c.fillStyle='rgba(248,228,174,.62)';star4(cx,my,2.6);
     c.beginPath();c.moveTo(24,my);c.lineTo(cx-mr*1.2,my);c.moveTo(cx+mr*1.2,my);c.lineTo(width-24,my);c.stroke();
-    // Concise human-voiced Greek test blurb.
+    // Concise human-voiced Greek blurb.
     c.font='500 7.8px '+sans;c.fillStyle='rgba(255,250,240,.95)';
     c.fillText('今天先不当自己了',cx,136);
     c.font='400 6.2px '+sans;c.fillStyle='rgba(222,242,250,.88)';
     c.fillText('雅典娜 · 普绪克与厄洛斯',cx,151);
     c.font='400 5.8px '+sans;c.fillStyle='rgba(202,232,244,.76)';
-    c.fillText('撕开看看今天轮到谁',cx,164);
+    c.fillText('抽一张角色，扮演他过一天',cx,164);
     // Lower concise specification block.
     c.strokeStyle='rgba(240,214,152,.30)';c.lineWidth=.65;
     c.beginPath();c.moveTo(22,179);c.lineTo(width-22,179);c.stroke();
     c.textAlign='left';c.font='400 5.6px '+sans;c.fillStyle='rgba(206,232,244,.74)';
-    c.fillText('系列',23,192);c.fillText('抽取',23,205);
+    c.fillText('系列',23,192);c.fillText('玩法',23,205);
     c.textAlign='right';c.font='400 5.6px '+sans;c.fillStyle='rgba(255,248,232,.92)';
-    c.fillText('希腊弹 · 测试 2 张',width-23,192);c.fillText('随机 9 张成环翻 1',width-23,205);
+    c.fillText('希腊神话',width-23,192);c.fillText('九张盲抽 · 翻一张',width-23,205);
     c.strokeStyle='rgba(240,214,152,.24)';c.lineWidth=.6;
     c.beginPath();c.moveTo(22,215.5);c.lineTo(width-22,215.5);c.stroke();
     c.textAlign='center';c.font='500 6px '+sans;c.fillStyle='rgba(248,228,176,.94)';
-    c.fillText('随机抽 1 张 · 当天有效',cx,227);
+    c.fillText('每天抽一张 · 扮演他过一天',cx,227);
     c.restore();
     material();
     var bandH=height*.075,bandY=height*.167-bandH/2;
@@ -280,8 +280,8 @@ function paint(c,image,rect,series,options) {
     c.save();
     c.textAlign='center';c.textBaseline='middle';
     c.font='500 5.8px '+sans;c.fillStyle='rgba(255,248,230,.95)';
-    c.fillText('希腊弹',29,notchY+.3);
-    c.fillText('测试 2 张',width-29,notchY+.3);
+    c.fillText('希腊神话',29,notchY+.3);
+    c.fillText('每日一抽',width-29,notchY+.3);
     c.restore();
     // Subtle symmetric easy-tear edge pips at left and right ends of the paper band.
     c.fillStyle='rgba(12,38,60,.36)';

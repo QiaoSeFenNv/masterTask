@@ -169,7 +169,7 @@ function countOwned(state) {
   return n;
 }
 
-/** 页面入场使用同一个时钟；揭晓末段衔接今日卡，不再重新闪一下。 */
+/** 页面入场使用同一个时钟；详情弹层打开时底层直接落位，避免切换页签入场缩放与透明造成残影。 */
 function sampleEntry(vp, state, kind, time) {
   var key = state.tab;
   if (state.tab === "today") {
@@ -178,9 +178,11 @@ function sampleEntry(vp, state, kind, time) {
   }
   if (key !== entryKey) {
     entryKey = key;
-    entryAt = kind === "reveal" ? state.anim.at + pack.REVEAL_MS - ENTRY_MS : time;
+    entryAt = state.selected ? time - ENTRY_MS : time;
   }
-  // 提前点继续时立即入场；已经进入揭晓淡出末段则接着当前进度。
+  if (state.selected && time < entryAt + ENTRY_MS) {
+    entryAt = time - ENTRY_MS;
+  }
   if (entryFrame.kind === "reveal" && kind !== "reveal" && time < entryAt) entryAt = time;
   var p = animation.tween(0, 1, entryAt, ENTRY_MS, "outCubic", time);
   entryFrame.opacity = p;
@@ -275,14 +277,16 @@ function paint() {
     view.header(v, TAB_TITLES[st.tab] || "", sub);
   }
 
-  // 揭晓淡出时露出的今日卡牌仍限制在内容区，不能穿过底部导航。
-  if (packStage === "reveal") draw.clipRect(0, layout.contentTop(v), v.width, layout.contentH(v));
+  // 揭晓阶段全权占屏，不在底层叠加绘制今日页，避免不同尺寸卡面重影。
   var result;
-  beginEntry();
-  if (st.tab === "collection") result = view.renderCollection(v, st);
-  else result = view.renderToday(v, st);
-  draw.restore();
-  if (packStage === "reveal") draw.restore();
+  if (packStage === "reveal") {
+    result = { zones: [], contentH: layout.contentH(v) };
+  } else {
+    beginEntry();
+    if (st.tab === "collection") result = view.renderCollection(v, st);
+    else result = view.renderToday(v, st);
+    draw.restore();
+  }
 
   var list = entryZones((result && result.zones) || []);
   var contentH = (result && result.contentH) || layout.contentH(v);
@@ -432,6 +436,7 @@ function syncViewerSelectionToStore() {
   st.sheetScroll = active.id === originId ? originScroll : 0;
   st.sheetScrollMax = 0;
   st.sheetAutoScrollTo = "";
+  st.sheetFocus = "";
   st.sheetIntroExpanded = false;
   store.emit();
 }
@@ -934,9 +939,15 @@ function onTouchMove(e) {
   if (Math.abs(dy) > 8 || (e && e.scrollOnly && Math.abs(dy) > 0)) drag.moved = true;
   if (store.state.selected) {
     if (drag.moved && store.state.sheetScrollMax > 0) {
+      if (store.state.sheetFocus === "fusion" && Math.abs(dy) > 24) {
+        store.state.sheetFocus = "";
+      }
       var nextSheet = drag.sheetScroll - dy;
       if (nextSheet < 0) nextSheet = 0;
       if (nextSheet > store.state.sheetScrollMax) nextSheet = store.state.sheetScrollMax;
+      if (nextSheet <= 2 && store.state.sheetFocus === "fusion") {
+        store.state.sheetFocus = "";
+      }
       store.state.sheetScroll = nextSheet;
       requestFrame();
     }
@@ -1168,6 +1179,8 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "go-collection-fusion") {
+    todayCard.cancel();
+    glass.invalidate();
     store.openCollectionRole(z.roleId);
     requestFrame();
     return;
@@ -1199,7 +1212,7 @@ function dispatch(x, y) {
     var taskRoleId = z.roleId || (st.draw && st.draw.role && st.draw.role.id) || "";
     if (taskDate && taskRoleId && typeof todayCard.toggleTaskDone === "function") {
       var nextDone = todayCard.toggleTaskDone(taskDate, taskRoleId);
-      store.toast(nextDone ? "今日任务已完成" : "已取消打勾");
+      store.toast(nextDone ? "今日任务完成！" : "已取消打勾，随时可以再打卡");
       requestFrame();
     }
     return;
@@ -1262,11 +1275,14 @@ function dispatch(x, y) {
   if (z.id === "sheet-story-jump" || z.id === "sheet-fusion-jump") {
     var maxSheetS = store.state.sheetScrollMax || 0;
     var targetSheetS = typeof z.targetScroll === "number" ? z.targetScroll : 0;
+    store.state.sheetFocus = z.id === "sheet-fusion-jump" ? "fusion" : "";
+    store.state.sheetAutoScrollTo = "";
     store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
     requestFrame();
     return;
   }
   if (z.id === "sheet-top") {
+    store.state.sheetFocus = "";
     store.state.sheetScroll = 0;
     requestFrame();
     return;

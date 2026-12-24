@@ -1432,11 +1432,11 @@ test("packet-surface paint stays self-contained, cover-crops 9:16 Greek art with
   assert.ok(backTexts.includes("每日角色"));
   assert.ok(backTexts.includes("今天先不当自己了"));
   assert.ok(backTexts.includes("雅典娜 · 普绪克与厄洛斯"));
-  assert.ok(backTexts.includes("希腊弹 · 测试 2 张"));
-  assert.ok(backTexts.includes("随机 9 张成环翻 1"));
-  assert.ok(backTexts.includes("随机抽 1 张 · 当天有效"));
-  assert.ok(backTexts.includes("希腊弹") && backTexts.includes("测试 2 张"));
-  assert.ok(!backTexts.some((t) => t.includes("童话弹") || t.includes("18")));
+  assert.ok(backTexts.includes("希腊神话"));
+  assert.ok(backTexts.includes("九张盲抽 · 翻一张"));
+  assert.ok(backTexts.includes("每天抽一张 · 扮演他过一天"));
+  assert.ok(backTexts.includes("每日一抽"));
+  assert.ok(!backTexts.some((t) => /测试|stub|童话弹|18/.test(t)), "packet back uses pure player copy without internal jargon");
 
   // Directional studio foil lighting: top-left lit -> translucent center -> marine shadow + warm gold bounce, top seal brighter than bottom seal, hover angle-responsive sheen.
   const grads = [];
@@ -1706,13 +1706,13 @@ test("today page task area renders v2 line/task without motto duplication below 
   assert.equal(roleLines.lineOf("psycheeros"), "心里挑个人，今天的事就当做给他看。");
   assert.equal(
     roleLines.taskOf("psycheeros"),
-    "心里选定一个人，暗恋的、前任、讨厌的或者偶像都行。再挑一件一直拖着没办的正事，比如背完30个单词、跑够3公里，或者把放了好久的方案写完。今晚睡前弄完，别发朋友圈，也别让他知道。"
+    "心里选定一个人，今晚睡前默默做完一件拖了很久的正事，别发朋友圈。"
   );
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。");
   assert.equal(roleLines.lineOf("athena"), "别光在脑子里想了，真动手干一件。");
   assert.equal(
     roleLines.taskOf("athena"),
-    "拿张纸中间画条竖线，花5分钟把最近烦心的事分两边列出来。左边写“我自己动手能改的”，右边写“管不了的”。写完把右边撕下来扔进垃圾桶，从左边挑一件以前没试过的，比如直接打电话砍价，或者一个人去吃家没去过的馆子，今晚9点前办完。"
+    "把最近拖着没办的一件事写下来，今晚九点前先动手做完第一步。"
   );
   assert.equal(roleLines.mottoOf("athena"), "");
 
@@ -1849,7 +1849,7 @@ test("today page task area renders v2 line/task without motto duplication below 
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), true);
   textOps.length = 0;
   app.render(BASE + 632);
-  assert.ok(textOps.some((op) => op[0] === "已完成"), "checked status rendered after click");
+  assert.ok(textOps.some((op) => String(op[0]).startsWith("已完成")), "checked status rendered after click");
   app.dispatch(tz.rect.x + tz.rect.w / 2, tz.rect.y + tz.rect.h / 2);
   assert.equal(todayCard.isTaskDone("2026-12-21", "psycheeros"), false);
   textOps.length = 0;

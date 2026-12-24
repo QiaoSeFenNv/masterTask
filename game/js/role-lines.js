@@ -7,7 +7,8 @@ var LINES = {
   athena: {
     pronoun: "她",
     line: "别光在脑子里想了，真动手干一件。",
-    task: "拿张纸中间画条竖线，花5分钟把最近烦心的事分两边列出来。左边写“我自己动手能改的”，右边写“管不了的”。写完把右边撕下来扔进垃圾桶，从左边挑一件以前没试过的，比如直接打电话砍价，或者一个人去吃家没去过的馆子，今晚9点前办完。",
+    task: "把最近拖着没办的一件事写下来，今晚九点前先动手做完第一步。",
+    doneReply: "干得利落，今天替雅典娜记一功。",
     motto: "",
     reveal: "「别光在脑子里想了，真动手干一件。」",
     today: "别光在脑子里想了，真动手干一件。",
@@ -15,7 +16,8 @@ var LINES = {
   psycheeros: {
     pronoun: "他们",
     line: "心里挑个人，今天的事就当做给他看。",
-    task: "心里选定一个人，暗恋的、前任、讨厌的或者偶像都行。再挑一件一直拖着没办的正事，比如背完30个单词、跑够3公里，或者把放了好久的方案写完。今晚睡前弄完，别发朋友圈，也别让他知道。",
+    task: "心里选定一个人，今晚睡前默默做完一件拖了很久的正事，别发朋友圈。",
+    doneReply: "心里那盏灯亮了一点，今天算没白过。",
     motto: "For the one who doesn't know. 心有所向，行有所往。",
     reveal: "「心里挑个人，今天的事就当做给他看。」",
     today: "心里挑个人，今天的事就当做给他看。",
@@ -36,6 +38,11 @@ function lineOf(roleOrId) {
 function taskOf(roleOrId) {
   var item = of(roleOrId);
   return item ? (item.task || "") : "";
+}
+
+function doneReplyOf(roleOrId) {
+  var item = of(roleOrId);
+  return item ? (item.doneReply || "今天这一小步，算数了。") : "今天这一小步，算数了。";
 }
 
 function mottoOf(roleOrId) {
@@ -76,6 +83,7 @@ module.exports = {
   of: of,
   lineOf: lineOf,
   taskOf: taskOf,
+  doneReplyOf: doneReplyOf,
   mottoOf: mottoOf,
   revealOf: revealOf,
   todayOf: todayOf,
