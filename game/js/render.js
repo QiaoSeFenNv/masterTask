@@ -409,7 +409,7 @@ function renderCollection(vp, state) {
   var allCollected = total > 0 && owned >= total;
   var baseColContentH = layout.collectionContentH(col.cards.length);
   var colScrollable = baseColContentH > layout.contentH(vp);
-  var goalPanelH = 114;
+  var goalPanelH = 136;
   var colContentH = baseColContentH;
   if (total > 0) {
     var lastCardForH = layout.collectionCardRect(total - 1);
@@ -425,10 +425,10 @@ function renderCollection(vp, state) {
     weight: "600",
     color: allCollected ? (theme.ritualGoldDeep || theme.ritualGold || theme.text) : theme.text,
   });
-  draw.text(allCollected ? "已集齐 ✓" : (colScrollable ? "向上滑浏览，点开看详情" : "点开角色看卡背与合成"), W - PAD, top + 16, {
+  draw.text(colScrollable ? "向上滑浏览，点开看详情" : "点开角色看卡背与合成", W - PAD, top + 16, {
     size: 12,
-    weight: allCollected ? "600" : "400",
-    color: allCollected ? (theme.ritualGoldDeep || theme.ritualGold || theme.gold) : theme.muted,
+    weight: "400",
+    color: theme.muted,
     align: "right",
   });
 
@@ -502,12 +502,6 @@ function renderCollection(vp, state) {
         serif: true,
         color: theme.text,
       });
-      draw.text("当前收录 " + total + " 位", W - PAD - 14, panelY + 23.5, {
-        size: 11.5,
-        weight: "500",
-        color: allCollected ? (theme.ritualGoldDeep || "#9f6f18") : theme.muted,
-        align: "right",
-      });
 
       // #41 优先检查今日/最近角色是否可合成，再遍历其余已拥有角色（不写死雅典娜）
       var fuseRoleId = "";
@@ -546,8 +540,16 @@ function renderCollection(vp, state) {
         });
       }
 
+      // #52 明日下一目标：给明天回来的理由（实际数据，不写死）
+      var tomorrowText = missing > 0
+        ? "明日目标：回来再抽一张，还差 " + missing + " 张集齐"
+        : (fuseRoleId ? "明日目标：回来抽重复卡，继续合成升级" : "明日目标：回来抽一张，攒重复卡合成特效");
+      draw.text(tomorrowText, PAD + 14, panelY + 70, {
+        size: 12, weight: "600", color: theme.ritualGoldDeep || "#7d5208",
+      });
+
       // #31 & #39 下一步真按钮区：左主行动恒为实心 primary，右次行动恒为 ghost，不翻转主次
-      var btnY = panelY + 64;
+      var btnY = panelY + 88;
       var btnH = 36;
       var btnPad = 14;
       var btnAreaW = layout.innerW() - btnPad * 2;
@@ -1758,7 +1760,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
       color: theme.text,
     });
     var hasEffectTop = fInfo.counts.effect >= 1;
-    var noteLabel = hasEffectTop ? "已拥有特效卡" : "特效卡只能合成获得";
+    var noteLabel = hasEffectTop ? "" : "特效卡只能合成获得";
     draw.text(noteLabel, x + w - 12, titleY - 0.5, {
       size: 11,
       weight: hasEffectTop ? "600" : "400",
@@ -1868,18 +1870,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
         align: "center",
       });
     }
-    var explainY = panelY + 76;
-    if (explainY >= bodyTop - 10 && explainY <= bodyBottom - 2) {
-      var explainCopy = typeof fusion.tierExplainText === "function"
-        ? fusion.tierExplainText()
-        : "普卡静态原画 → 彩光晃动泛彩 → 特效专属动态";
-      draw.text(explainCopy, x + w / 2, explainY, {
-        size: 10.5,
-        color: theme.muted,
-        align: "center",
-      });
-    }
-    btnY = panelY + 87;
+    btnY = panelY + 76;
   }
 
   // 两个合成按钮（可合成高亮可点，禁用态保持清晰可读对比度，锁定态置灰不可合成）
@@ -2960,6 +2951,47 @@ function renderConfirmModal(vp, state) {
   return zones;
 }
 
+
+/* ==================== 分享预览 sheet（#45 实际卡图 + 保存/分享，非 toast） ==================== */
+function renderSharePreview(vp, state) {
+  var prev = state && state.sharePreview;
+  if (!prev || !prev.role) return [];
+  var c = draw.getCtx();
+  var motto = roleLines.mottoOf(prev.role.id) || "";
+  var content = { roleName: prev.role.name || "今日角色", dateDisplay: String(prev.date || "").replace(/-/g, " · "), bodyText: motto || roleLines.taskOf(prev.role.id) || roleLines.lineOf(prev.role.id) || "" };
+  c.save(); c.globalAlpha = 0.48; c.fillStyle = theme.scrim; c.fillRect(0, 0, W, vp.height); c.restore();
+  var sheetH = Math.min(560, vp.height - 70);
+  var sheetY = vp.height - sheetH;
+  fill({ x: 0, y: sheetY, w: W, h: sheetH + 24, r: 22 }, theme.sheetFill, 22);
+  draw.text("分享今日卡", W / 2, sheetY + 30, { size: 16, weight: "600", serif: true, color: theme.text, align: "center" });
+  draw.text(content.dateDisplay, W / 2, sheetY + 52, { size: 12, weight: "600", color: theme.ritualGoldDeep, align: "center" });
+  var cardH = Math.min(300, sheetH - 210), cardW = Math.round(cardH * 2 / 3);
+  var cardX = (W - cardW) / 2, cardY = sheetY + 64;
+  cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: theme.ritualGold, borderWidth: 1.6 });
+  var nameY = cardY + cardH + 28;
+  draw.text(content.roleName, W / 2, nameY, { size: 19, weight: "600", serif: true, color: theme.text, align: "center" });
+  var lines = wrapStoryText(content.bodyText, W - PAD * 2 - 24, 13, "400", false).slice(0, 2);
+  for (var i = 0; i < lines.length; i++) {
+    draw.text(lines[i], W / 2, nameY + 24 + i * 19, { size: 13, color: theme.body, align: "center" });
+  }
+  var btnH = 44, btnY = vp.height - 64, gap = 10;
+  var priW = Math.round((W - PAD * 2 - gap) * 0.58), secW = W - PAD * 2 - gap - priW;
+  var pressed = state.pressedZoneId;
+  var pri = { x: PAD, y: btnY, w: priW, h: btnH, r: 22 };
+  fill(pri, pressed === "share-save" ? theme.primaryPressed : theme.primaryFill, 22);
+  draw.text("保存 / 分享卡图", pri.x + priW / 2, btnY + 28, { size: 14, weight: "600", color: "#ffffff", align: "center" });
+  var sec = { x: PAD + priW + gap, y: btnY, w: secW, h: btnH, r: 22 };
+  fill(sec, pressed === "share-close" ? theme.ghostPressed : theme.ghostFill, 22);
+  stroke(sec, theme.ghostBorder, 22, 1);
+  draw.text("关闭", sec.x + secW / 2, btnY + 28, { size: 14, weight: "600", color: theme.ghostText, align: "center" });
+  return [
+    { id: "share-backdrop", rect: { x: 0, y: 0, w: W, h: sheetY } },
+    { id: "share-sheet", rect: { x: 0, y: sheetY, w: W, h: sheetH } },
+    { id: "share-save", role: prev.role, date: prev.date, rect: pri, radius: 22 },
+    { id: "share-close", rect: sec, radius: 22 },
+  ];
+}
+
 /* ==================== 合成结果庆祝屏（#44 全屏大卡 + 庆祝光效 + 金色大字 + 确认按钮） ==================== */
 
 function resolveCelebrationRole(state, roleId) {
@@ -3019,7 +3051,7 @@ function renderFusionCelebration(vp, state) {
   var availTop = headlineY + 20;
   var availBottom = roleNameY - 24;
   var availH = Math.max(150, availBottom - availTop);
-  var cardH = Math.min(312, availH);
+  var cardH = Math.min(availH, Math.round((W - 56) * 1.5));
   var cardW = Math.round(cardH * 2 / 3);
   var cardR = Math.max(14, Math.round(18 * (cardH / 300)));
   var cx = W / 2;
@@ -3215,6 +3247,7 @@ module.exports = {
   renderSheet: renderSheet,
   renderFusionCelebration: renderFusionCelebration,
   renderConfirmModal: renderConfirmModal,
+  renderSharePreview: renderSharePreview,
   sheetHolo: sheetHoloController,
   cardViewer: cardViewerController,
   toastRect: toastRect,

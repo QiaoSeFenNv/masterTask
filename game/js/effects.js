@@ -1158,8 +1158,8 @@ function revealCelebrate(rect, p, color, reduced) {
   c.save();
 
   // 1. 柔粉 + 暖金双层庆祝光晕（在浅色背景上提供明确视觉 payoff，无残影）
-  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.24 * expand), maxDim * (0.68 + 0.22 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.58 : 0.82));
-  fillRadialUnit(c, cx, cy, maxDim * (0.50 + 0.18 * expand), maxDim * (0.48 + 0.16 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.64 : 0.88));
+  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.24 * expand), maxDim * (0.68 + 0.22 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.66 : 0.96));
+  fillRadialUnit(c, cx, cy, maxDim * (0.50 + 0.18 * expand), maxDim * (0.48 + 0.16 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.72 : 1));
 
   // 2. 12 道金/粉交替放射庆祝光线（与卡面同居中变换缩放，减弱动效时保留静态柔和光晕）
   if (!reduced && typeof c.beginPath === "function") {
@@ -1171,7 +1171,7 @@ function revealCelebrate(rect, p, color, reduced) {
       var spread = isPinkRay ? 0.064 : 0.082;
       var len = isPinkRay ? rayLen * 0.92 : rayLen;
       c.fillStyle = isPinkRay ? celebratePink : ritualGold;
-      c.globalAlpha = baseAlpha * env * (isPinkRay ? 0.26 : 0.30);
+      c.globalAlpha = baseAlpha * env * (isPinkRay ? 0.40 : 0.44);
       c.beginPath();
       c.moveTo(cx, cy);
       c.lineTo(cx + Math.cos(a - spread) * len, cy + Math.sin(a - spread) * len);

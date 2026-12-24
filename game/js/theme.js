@@ -9,14 +9,14 @@
 var LIGHT = {
   name: "明亮",
   bg: "#ffffff",
-  bgTop: "#fffdf7",
-  bgMid: "#f4faf9",
-  bgBottom: "#e8f2f0",
+  bgTop: "#fff3d4",
+  bgMid: "#e2f0ec",
+  bgBottom: "#c9e0d9",
 
   text: "#182226",
   body: "#344247",
   bodyBright: "#0f171a",
-  muted: "#636366",
+  muted: "#45454d",
   faint: "#787880",
 
   gold: "#0e7c7b",
@@ -26,7 +26,7 @@ var LIGHT = {
   tealAtmosphere: "rgba(14,124,123,0.11)",
   accentWarm: "#c59436",
   ritualGold: "#c59436",
-  ritualGoldDeep: "#9f6f18",
+  ritualGoldDeep: "#7d5208",
   ritualGoldBright: "#e5be67",
   ritualGoldSoft: "rgba(197,148,54,0.16)",
   ritualGoldWash: "rgba(218,172,76,0.20)",
@@ -98,7 +98,9 @@ var BUTTON_HIERARCHY = {
   byAction: {
     "reveal-continue": "primary",
     "reveal-finish": "ghost",
-    "ring-finish": "primary",
+    "ring-finish": "ghost",
+    "ring-continue": "primary",
+    "ring-watch-ad": "primary",
     "resume-draw": "primary",
     "watch-ad": "ghost",
     "share-card": "ghost",

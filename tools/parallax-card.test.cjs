@@ -513,7 +513,7 @@ test("Calendar drag-to-flip priority, redline gameplay constants, and wx-bridge 
   assert.equal(pack.TOP_MS, 620);
   assert.equal(pack.FLIP_MS, 420);
   assert.equal(pack.PACK_FLIP_MS, 340);
-  assert.equal(pack.REVEAL_MS, 1000);
+  assert.equal(pack.REVEAL_MS, 2400);
   assert.equal(pack.REVEAL_FOCUS_MS, 380);
   assert.equal(holoCard.MAX_TILT, 12);
   assert.equal(holoCard.RETURN_MS, 420);

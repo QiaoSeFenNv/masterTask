@@ -1171,7 +1171,7 @@ test("redline constants remain untouched and resize updates active video bounds"
   assert.equal(pack.TEAR_FINISH_MS, 480);
   assert.equal(pack.FLIP_MS, 420);
   assert.equal(pack.PACK_FLIP_MS, 340);
-  assert.equal(pack.REVEAL_MS, 1000);
+  assert.equal(pack.REVEAL_MS, 2400);
   assert.equal(holo.MAX_TILT, 12);
   assert.equal(holo.RETURN_MS, 420);
 

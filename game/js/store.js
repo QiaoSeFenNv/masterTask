@@ -155,6 +155,7 @@ var state = {
   sheetFocus: "",
   sheetIntroExpanded: false,
   confirmModal: null,
+  sharePreview: null, // #45 分享预览 sheet { role, date, at }
 };
 
 function normalizeTab(tab) {
@@ -1440,6 +1441,18 @@ function resolveConfirm(confirmed) {
   return true;
 }
 
+function openSharePreview(role, date) {
+  if (!role || !role.id) return false;
+  state.sharePreview = { role: role, date: date || "", at: animation.now() };
+  emit();
+  return true;
+}
+function closeSharePreview() {
+  if (!state.sharePreview) return false;
+  state.sharePreview = null;
+  emit();
+  return true;
+}
 function closeConfirm() {
   return resolveConfirm(false);
 }
@@ -1449,6 +1462,8 @@ module.exports = {
   subscribe: subscribe,
   emit: emit,
   toast: toast,
+  openSharePreview: openSharePreview,
+  closeSharePreview: closeSharePreview,
   resetToast: resetToast,
   loadToday: loadToday,
   loadStats: loadStats,
@@ -1506,4 +1521,4 @@ module.exports = {
   resolveRoleDays: resolveRoleDays,
   clearRoleDates: clearRoleDates,
   buildCells: buildCells,
-};
+};

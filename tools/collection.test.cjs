@@ -1402,7 +1402,9 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   assert.ok(twoRes.zones.some(z => z.id.startsWith('collection-next-')), '2-card collection renders real clickable next-step button zone');
   assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(twoTexts.some(t => t.includes('当前收录 2 位')), '2-card collection shows actual 2-card pool total in goal panel');
+  assert.ok(!twoTexts.some(t => t.includes('当前收录')), '#49 no duplicate pool count');
+  assert.ok(twoTexts.some(t => t.includes('明日目标')), '#52 tomorrow goal in panel');
+  assert.equal(twoTexts.filter(t => t.includes('2/2')).length, 1, '#49 2/2 exactly once');
 
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
     ...roles[i % roles.length],
@@ -1525,7 +1527,7 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   const end18Texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
   assert.equal(end18Texts.filter(t => t.includes('18/18')).length, 1, '#40: 18/18 completed state renders 18/18 ratio strictly once');
-  assert.ok(end18Texts.some(t => t.includes('当前收录 18 位')) && end18Texts.some(t => t.includes('本批角色全部集齐')), '18/18 completed state renders completion goal panel at bottom');
+  assert.ok(!end18Texts.some(t => t.includes('当前收录')) && end18Texts.some(t => t.includes('本批角色全部集齐')) && end18Texts.some(t => t.includes('明日目标')), '#49/#52 18/18 panel dedup + tomorrow goal');
   assert.ok(col18End.zones.some(z => z.id === 'collection-next-inspect' || z.id === 'collection-next-today'),
     '18/18 completed state renders real clickable next-step button instead of blank bottom');
 

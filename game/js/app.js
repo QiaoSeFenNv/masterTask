@@ -335,6 +335,9 @@ function paint() {
   } else {
     roleVideo.paintCharge(v, packview.ringMotionReduced());
   }
+  if (st.sharePreview && typeof view.renderSharePreview === "function") {
+    zones = view.renderSharePreview(v, st);
+  }
   if (st.confirmModal) {
     zones = view.renderConfirmModal(v, st);
   }
@@ -366,6 +369,9 @@ var PRESSABLE_ZONES = {
   "watch-ad": true,
   "go-collection-fusion": true,
   "share-card": true,
+  "share-save": true,
+  "share-close": true,
+  "ring-continue": true,
   "fusion-celebrate-close": true,
 };
 
@@ -1227,6 +1233,16 @@ function dispatch(x, y) {
     return;
   }
 
+  if (st.sharePreview) {
+    if (z && z.id === "share-save") {
+      shareCard.shareRoleCard({ role: z.role || st.sharePreview.role, date: z.date || st.sharePreview.date, onToast: function (msg) { if (msg) store.toast(msg); } });
+    } else if (z && (z.id === "share-close" || z.id === "share-backdrop")) {
+      store.closeSharePreview();
+    }
+    requestFrame();
+    return;
+  }
+
   // #44 合成结果全屏庆祝屏独占点击，点确认按钮关闭回到图鉴/详情且绝不点穿底层
   if (st.fusionCelebration) {
     if (z && z.id === "fusion-celebrate-close") {
@@ -1238,7 +1254,14 @@ function dispatch(x, y) {
 
   // 环形阶段优先响应底部按钮和导航栏，未命中按钮时再做环形卡片几何命中
   if (st.tab === "today" && st.status === "ready" && store.stage() === "ring") {
-    if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab")) {
+    if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab" || z.id === "ring-continue")) {
+      if (z.id === "ring-continue") {
+        var flipped = st.flippedSlots || {};
+        for (var ri = 0; ri < (st.offer || []).length; ri++) {
+          if (!flipped[ri]) { store.flipCard(st.offer[ri].id, ri); break; }
+        }
+        return;
+      }
       if (z.id === "watch-ad") { store.watchAdForQuota(); return; }
       if (z.id === "finish-draw") { store.finishDrawing(); return; }
       if (z.id === "tab") { store.setTab(z.tab); return; }
@@ -1357,15 +1380,7 @@ function dispatch(x, y) {
   if (z.id === "share-card") {
     var shareRole = z.role || (st.draw && st.draw.role) || null;
     var shareDate = z.date || (st.draw && st.draw.date) || st.date || "";
-    if (shareRole && shareCard && typeof shareCard.shareRoleCard === "function") {
-      shareCard.shareRoleCard({
-        role: shareRole,
-        date: shareDate,
-        onToast: function (msg) {
-          if (msg) store.toast(msg);
-        },
-      });
-    }
+    if (shareRole) store.openSharePreview(shareRole, shareDate);
     requestFrame();
     return;
   }

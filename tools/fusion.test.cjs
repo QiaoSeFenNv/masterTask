@@ -1379,7 +1379,7 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   assert.equal(theme.bg, "#ffffff");
   assert.equal(theme.gold, "#0e7c7b");
   assert.equal(theme.ritualGold, "#c59436");
-  assert.equal(theme.muted, "#636366");
+  assert.equal(theme.muted, "#45454d");
   assert.equal(theme.disabledText, "#5c5c63");
 
   // #14 & #15 Web shell hides duplicate .hint-bar visually and removes internal jargon
@@ -1628,13 +1628,14 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
     sheetScroll: 200,
   });
   const normalFusionTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(normalFusionTexts.some((t) => t.includes("普卡静态原画") && t.includes("彩光晃动泛彩") && t.includes("特效专属动态")),
-    "normal scrolled fusion panel shows plain upgrade path across all 3 tiers");
+  assert.ok(!normalFusionTexts.some((t) => t.includes("普卡静态原画")),
+    "#49 normal panel no duplicate tier explain line");
+  assert.equal(normalFusionTexts.filter((t) => t.includes("材料库存")).length, 1, "#49 inventory counts exactly once");
   render.renderSheet(vp, { selected: null });
 
   // #28: Background & frame elements stay quiet and restrained so the card face remains the visual center
-  assert.ok(backdrop.ALPHA <= 0.25 && backdrop.PINNED_ALPHA <= 0.25,
-    "backdrop watercolor opacity stays low (<=0.25) so background never competes with card art");
+  assert.ok(backdrop.ALPHA >= 0.35 && backdrop.ALPHA <= 0.45,
+    "#50 backdrop atmosphere strengthened but not washed/dark");
   assert.equal(theme.frame, "rgba(0,0,0,0.07)", "theme.frame stays subtle low-contrast hairline");
   const webCss = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
   assert.ok(!webCss.includes("#15303b") && !webCss.includes("radial-gradient"),
@@ -1954,7 +1955,8 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
 
   // #39: Button hierarchy stays stable across states (no flip-flop of primary vs ghost)
   assert.equal(theme.buttonVariant("watch-ad"), "ghost");
-  assert.equal(theme.buttonVariant("ring-finish"), "primary");
+  assert.equal(theme.buttonVariant("ring-finish"), "ghost");
+  assert.equal(theme.buttonVariant("ring-continue"), "primary");
   assert.equal(theme.buttonVariant("reveal-continue"), "primary");
   assert.equal(theme.buttonVariant("reveal-finish"), "ghost");
   assert.equal(theme.buttonVariant("resume-draw"), "primary");
@@ -1979,7 +1981,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   assert.ok(!fillsAdOnlyToday.includes(theme.primaryFill), "#39: Today watch-ad alone must not flip-flop into solid primaryFill");
   assert.ok(fillsAdOnlyToday.includes(theme.ghostFill), "#39: Today watch-ad stays ghostFill when remaining=0");
 
-  // Ring page: finish-draw stays primaryFill on LEFT and watch-ad stays ghostFill on RIGHT for BOTH remaining>0 and remaining=0
+  // #46 Ring: primary=continue path left, ghost=leave right, both remaining states (incl. after video +1)
   const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
   for (const rem of [1, 0]) {
     let ringRes;
@@ -1991,10 +1993,10 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
         anim: { kind: "ring", at: 4500, series: "joy" },
       }));
     });
+    const priZ = ringRes.zones.find((z) => z.id === (rem > 0 ? "ring-continue" : "watch-ad"));
     const finZ = ringRes.zones.find((z) => z.id === "finish-draw");
-    const adZ = ringRes.zones.find((z) => z.id === "watch-ad");
-    assert.ok(finZ && adZ && finZ.rect.x < adZ.rect.x, `#39: Ring keeps Primary(finish-draw) left of Ghost(watch-ad) when remaining=${rem}`);
-    assert.ok(ringFills.includes(theme.primaryFill) && ringFills.includes(theme.ghostFill), `#39: Ring preserves both primary and ghost fills without flip-flop when remaining=${rem}`);
+    assert.ok(priZ && finZ && priZ.rect.x < finZ.rect.x, `#46 primary continue left of ghost leave when remaining=${rem}`);
+    assert.ok(ringFills.includes(theme.primaryFill) && ringFills.includes(theme.ghostFill), `#46 primary+ghost fills when remaining=${rem}`);
   }
 
   // #40 & #41: Collection deduplicates 2/2 to 1 occurrence AND next-step button opens today's/recent role (psycheeros), NOT hardcoded Athena!
@@ -2068,6 +2070,16 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   animation.withTime(6200, () => app.render(6200));
   const todayAppTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(todayAppTexts.includes("分享卡图"), "#38: Today page displays restrained 分享卡图 button");
+
+  // #45 share preview sheet: actual card + save/share + close zones, not toast-only
+  store.openSharePreview(psyche, "2026-12-24");
+  ops.length = 0;
+  const shareZones = render.renderSharePreview(vp, store.state);
+  const shareTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
+  assert.ok(shareZones.some((z) => z.id === "share-save") && shareZones.some((z) => z.id === "share-close"), "#45 sheet save/close zones");
+  assert.ok(shareTexts.includes("保存 / 分享卡图") && shareTexts.some((x) => x.includes("心有所向")), "#45 sheet shows card content + motto");
+  store.closeSharePreview();
+  assert.equal(store.state.sharePreview, null);
 });
 
 

@@ -2874,40 +2874,40 @@ function renderRing(vp, state, anim) {
   c.restore();
 
   if (hasActionBar) {
-    // #39 环上按钮主次与左右位置恒定（左主右次，不随剩余次数翻转）：
-    // - 去今日（finish-draw）恒为实心主按钮 primary（左位/中位）
-    // - 看视频再翻（watch-ad）恒为次按钮 ghost（右位/中位）
-    var freeUsedUpRing = Boolean(q && q.remaining <= 0);
+    // #46 主次恒定不倒置：实心 primary 永远是继续路径（继续翻/看视频再翻），ghost 永远是离开（先去看今日）。
+    // 点视频 +1 后 remaining>0，自动回到「继续翻 primary + 先去看今日 ghost」，不翻转。
     var hasRemainingRing = Boolean(q && q.remaining > 0);
     var pressedId = state && state.pressedZoneId;
-    var adLabel = state.adBusy ? "视频加载中…" : (showFinishBtn ? "看视频再翻" : "看视频再翻一张");
-    var finishLabel = hasRemainingRing ? "先去看今日" : (showAdBtn ? "去看今日" : "完成，去看今日卡");
-    var finishVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("ring-finish") : "primary";
-    var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
-    if (showAdBtn && showFinishBtn) {
-      var gap = 10;
-      var finW = 140;
-      var adW = 144;
-      var startX = (W - finW - adW - gap) / 2;
-      paintActionPill(startX, actionBtnY, finW, actionBtnH, finishLabel, finishVariant, 1, pressedId === "finish-draw");
-      zones.push({ id: "finish-draw", rect: { x: startX, y: actionBtnY, w: finW, h: actionBtnH }, radius: actionBtnH / 2 });
-      paintActionPill(startX + finW + gap, actionBtnY, adW, actionBtnH, adLabel, adVariant, freeUsedUpRing ? 1 : 0.94, pressedId === "watch-ad");
-      zones.push({ id: "watch-ad", rect: { x: startX + finW + gap, y: actionBtnY, w: adW, h: actionBtnH }, radius: actionBtnH / 2 });
-    } else if (showFinishBtn) {
-      var fw = hasRemainingRing ? 156 : 186;
-      var fx = (W - fw) / 2;
-      paintActionPill(fx, actionBtnY, fw, actionBtnH, finishLabel, finishVariant, 1, pressedId === "finish-draw");
-      zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
+    var gap = 10;
+    var priW = 188, secW = 128;
+    var startX = (W - priW - secW - gap) / 2;
+    if (hasRemainingRing) {
+      var contLabel = "继续翻（剩" + q.remaining + "次）";
+      paintActionPill(startX, actionBtnY, priW, actionBtnH, contLabel, theme.buttonVariant("ring-continue"), 1, pressedId === "ring-continue");
+      zones.push({ id: "ring-continue", roleId: frontRole ? frontRole.id : "", index: front ? front.i : -1, rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
+      if (showAdBtn) {
+        var adW2 = 104, adH2 = 26, adX2 = W - 18 - adW2, adY2 = top + 30;
+        paintActionPill(adX2, adY2, adW2, adH2, state.adBusy ? "视频加载中…" : "看视频再翻", theme.buttonVariant("watch-ad"), 0.95, pressedId === "watch-ad");
+        zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
+      }
+      if (showFinishBtn) {
+        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "先去看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
+        zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
+      }
     } else if (showAdBtn) {
-      var aw = freeUsedUpRing ? 228 : 200;
-      var ah = freeUsedUpRing ? 38 : actionBtnH;
-      var ay = layout.contentBottom(vp) - ah - 8;
-      var ax = (W - aw) / 2;
-      paintActionPill(ax, ay, aw, ah, adLabel, adVariant, freeUsedUpRing ? 1 : 0.92, pressedId === "watch-ad");
-      zones.push({ id: "watch-ad", rect: { x: ax, y: ay, w: aw, h: ah }, radius: ah / 2 });
+      var adLabel = state.adBusy ? "视频加载中…" : "看视频再翻";
+      paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, theme.buttonVariant("ring-watch-ad"), 1, pressedId === "watch-ad");
+      zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
+      if (showFinishBtn) {
+        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "去看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
+        zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
+      }
+    } else if (showFinishBtn) {
+      var fw = 200, fx = (W - fw) / 2;
+      paintActionPill(fx, actionBtnY, fw, actionBtnH, "完成，去看今日卡", theme.buttonVariant("ring-continue"), 1, pressedId === "finish-draw");
+      zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
     }
   }
-
   return { zones: zones, contentH: layout.contentH(vp), ring: list };
 }
 
@@ -2946,7 +2946,7 @@ var topDstScratch = { x: 0, y: 0, w: 0, h: 0 };
 /** 翻卡飞行终点与揭晓聚焦共用同一中央几何，保证单向飞向中央并持续放大。 */
 function revealLayout(vp, top) {
   var available = layout.contentH(vp);
-  var height = Math.min(306, available * 0.59);
+  var height = Math.min(348, available * 0.65);
   var width = height * 2 / 3;
   revealTargetScratch.available = available;
   revealTargetScratch.cx = W / 2;
@@ -3033,7 +3033,11 @@ function renderTop(vp, state, anim) {
     var topP = animation.progress(anim.at, pack.TOP_MS, flightTime);
     var topNx = reduced ? 0 : Math.max(-0.7, Math.min(0.7, (pose.tilt || 0) * 20));
     var topNy = reduced ? 0 : -Math.sin(Math.PI * topP) * 0.28;
-    // 与揭晓页共用普卡静态卡面排版规格，交接零字号/描边跳变。
+    // #47 飞起阶段即同庆祝：粉金光线粒子与卡面同变换，首次揭晓不 plain 小卡
+    if (typeof effects.revealCelebrate === "function") {
+      effects.revealCelebrate({ x: -target.w / 2, y: -target.h / 2, w: target.w, h: target.h, r: 16 }, Math.min(0.85, topP * 0.85), accent, reduced);
+    }
+    effects.burst({ x: -target.w / 2, y: -target.h / 2, w: target.w, h: target.h }, topP, accent, (role.id || "").length + 1, 18);
     paintParallaxOrFace(-target.w / 2, -target.h / 2, target.w, target.h, 16, role, 0, 0, {
       emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.frame, borderWidth: 1, tier: fusion.TIER_PLAIN,
     }, "top");
@@ -3168,16 +3172,18 @@ function renderReveal(vp, state, anim) {
   var quoteBottom = titleY;
   if (revealQuote) {
     var quoteIn = animation.tween(0, 1, anim.at + 90, 220, "outCubic");
-    var qSize = 13;
-    var qLines = splitCenteredLines(revealQuote, W - PAD * 2 - 12, qSize, 2);
-    var qStartY = titleY + 23;
+    var qSize = 14;
+    var qLines = splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2);
+    var qStartY = titleY + 25;
+    // #48 金句只画一遍：不透明衬底隔绝光效/残影，一句可读
+    fillRound(PAD + 6, qStartY - 17, W - (PAD + 6) * 2, qLines.length * 20 + 12, 10, "rgba(255,253,246,0.94)");
     for (var qi = 0; qi < qLines.length; qi++) {
       draw.text(qLines[qi], W / 2, qStartY + qi * 19, {
         size: qSize, color: theme.body, align: "center",
         alpha: fade * quoteIn,
       });
     }
-    quoteBottom = qStartY + (qLines.length - 1) * 19;
+    quoteBottom = qStartY + (qLines.length - 1) * 20 + 8;
   }
 
   var zones = [{ id: "reveal", rect: { x: 0, y: top, w: W, h: available } }];

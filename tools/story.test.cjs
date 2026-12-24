@@ -804,7 +804,7 @@ test("Redline constants and production roles remain untouched", () => {
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.equal(pack.TOP_MS, 620);
-  assert.equal(pack.REVEAL_MS, 1000);
+  assert.equal(pack.REVEAL_MS, 2400);
   assert.equal(pack.RING.rx, 160);
   assert.equal(pack.RING.ry, 16);
   assert.equal(roles.length, 2);

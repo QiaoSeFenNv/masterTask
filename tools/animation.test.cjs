@@ -946,7 +946,7 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   assert.equal(pack.TEAR_FINISH_MS, 480);
   assert.equal(pack.FLIP_MS, 420);
   assert.equal(pack.PACK_FLIP_MS, 340);
-  assert.equal(pack.REVEAL_MS, 1000);
+  assert.equal(pack.REVEAL_MS, 2400);
 });
 
 test("tear-flight executes 3-beat choreography: unhurried readable slide-out, extended showcase hold with early-fading pouch above nav bar, and direct final-height ring unfold", () => {
