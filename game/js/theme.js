@@ -79,8 +79,8 @@ var LIGHT = {
   lockedFill: "rgba(14,42,46,0.04)",
   lockedQ: "rgba(14,42,46,0.30)",
 
-  tabbarFill: "rgba(246,251,250,0.94)",
-  tabbarBorder: "rgba(14,124,123,0.20)",
+  tabbarFill: "rgba(244,250,248,0.96)",
+  tabbarBorder: "rgba(14,124,123,0.32)",
   tabbarDarkFuseTint: "rgba(236,246,244,0.78)",
   sheetFill: "#fffdf8",
   toastFill: "#182226",
@@ -97,17 +97,17 @@ var LIGHT = {
   idleBtn: "rgba(14,124,123,0.09)",
   closeFill: "rgba(14,42,46,0.08)",
 
-  glassTint: "rgba(248,252,251,0.82)",
+  glassTint: "rgba(246,251,249,0.78)",
   glassTintSheet: "rgba(255,253,248,0.88)",
-  glassHairline: "rgba(197,148,54,0.34)",
+  glassHairline: "rgba(197,148,54,0.42)",
   headerGlazeTop: "rgba(255,253,246,0.68)",
   headerGlazeBot: "rgba(255,253,246,0)",
   chromePillFill: "rgba(255,252,244,0.82)",
   chromePillBorder: "rgba(197,148,54,0.38)",
-  tabActiveFill: "rgba(14,124,123,0.115)",
-  tabActiveBorder: "rgba(197,148,54,0.44)",
-  tabActiveText: "#0a6362",
-  tabInactiveText: "#38484e",
+  tabActiveFill: "rgba(14,124,123,0.16)",
+  tabActiveBorder: "rgba(197,148,54,0.62)",
+  tabActiveText: "#085453",
+  tabInactiveText: "#2c3f45",
 };
 
 /**

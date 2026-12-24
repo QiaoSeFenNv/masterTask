@@ -465,59 +465,59 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.lineWidth = 2.5;
   c.stroke();
 
-  // 5. #99 角色大标题（大字高对比时刻）+ 金色菱形分隔
-  var nameY = artBox.y + artBox.h + 56;
+  // 5. #99/#103 角色大标题（大字高对比时刻）+ 金色菱形分隔
+  var nameY = artBox.y + artBox.h + 54;
   c.textAlign = "center";
   c.fillStyle = "#10191c";
-  c.font = '700 48px "PingFang SC", "STSong", serif';
+  c.font = '700 50px "PingFang SC", "STSong", serif';
   c.fillText(content.roleName, CARD_W / 2, nameY);
 
-  var divY = nameY + 22;
+  var divY = nameY + 20;
   c.fillStyle = "rgba(197,148,54,0.46)";
   c.fillRect(CARD_W / 2 - 96, divY, 72, 1.8);
   c.fillRect(CARD_W / 2 + 24, divY, 72, 1.8);
   paintDiamond(c, CARD_W / 2, divY + 0.9, 6.5, "#c59436");
 
-  // 6. 金句（仅普绪克定稿原文不改 + 同步展示今日任务）或其他角色今日任务（绝不编造金句）
-  // #68/#72/#99 底部任务与品牌大标题层级清晰、有用且醒目，任务文案可读不挤在底部小字
-  var textMaxW = CARD_W - pad * 2 - 76;
-  var zoneTop = divY + 14;
-  var footerRuleY = CARD_H - pad - 88;
+  // 6. 金句（仅普绪克定稿原文一字不改 + 英文弱化/中文为主 + 同步大字展示今日任务）或其他角色大字今日任务（绝不编造金句）
+  // #68/#72/#99/#103 底部任务与品牌大标题层级清晰、大字可读，普绪克英文弱化不喧宾夺主
+  var textMaxW = CARD_W - pad * 2 - 72;
+  var zoneTop = divY + 12;
+  var footerRuleY = CARD_H - pad - 92;
   var zoneBot = footerRuleY - 12;
   if (content.hasMotto) {
     var mottoParts = splitBilingualMotto(content.bodyText);
     var zhText = mottoParts.mainZh || content.bodyText;
     var enText = mottoParts.subEn || "";
 
-    var zhSize = 38;
+    var zhSize = 42;
     var zhFont = '700 ' + zhSize + 'px "PingFang SC", "STSong", serif';
     var zhLines = wrapPosterText(c, zhText, textMaxW, zhFont);
     if (zhLines.length > 2) {
-      zhSize = 34;
+      zhSize = 36;
       zhFont = '700 ' + zhSize + 'px "PingFang SC", "STSong", serif';
       zhLines = wrapPosterText(c, zhText, textMaxW, zhFont);
     }
     zhLines = zhLines.slice(0, 2);
-    var zhLineH = zhSize >= 38 ? 48 : 44;
+    var zhLineH = zhSize >= 42 ? 50 : 44;
 
-    var enFont = 'italic 500 24px "Georgia", "Times New Roman", "PingFang SC", serif';
+    var enFont = 'italic 400 19px "Georgia", "Times New Roman", "PingFang SC", serif';
     var enLines = enText ? wrapPosterText(c, enText, textMaxW, enFont).slice(0, 2) : [];
-    var enLineH = 30;
-    var enGap = enLines.length ? 8 : 0;
+    var enLineH = 24;
+    var enGap = enLines.length ? 4 : 0;
 
     var peTaskStr = String(content.taskText || "").trim();
-    var peTaskSize = 30;
+    var peTaskSize = 32;
     var peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
-    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW - 24, peTaskFont) : [];
+    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW - 22, peTaskFont) : [];
     if (peTaskLines.length > 2) {
-      peTaskSize = 27;
+      peTaskSize = 29;
       peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
-      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW - 24, peTaskFont);
+      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW - 22, peTaskFont);
     }
-    var peTaskLineH = peTaskSize >= 30 ? 40 : 36;
-    var peTaskCardPadY = 14;
+    var peTaskLineH = peTaskSize >= 32 ? 42 : 38;
+    var peTaskCardPadY = 12;
     var peTaskBoxH = peTaskLines.length ? (peTaskCardPadY * 2 + 34 + 10 + peTaskLines.length * peTaskLineH) : 0;
-    var peTaskBlockH = peTaskLines.length ? (14 + peTaskBoxH) : 0;
+    var peTaskBlockH = peTaskLines.length ? (12 + peTaskBoxH) : 0;
 
     var mottoBlockH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + peTaskBlockH;
     var mottoTop = zoneTop + Math.max(0, Math.round((zoneBot - zoneTop - mottoBlockH) / 2));
@@ -531,9 +531,9 @@ function renderSharePoster(canvas, content, portraitImg) {
 
     var afterMottoY = zhBaseY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enBaseY = afterMottoY + enGap + 24;
+      var enBaseY = afterMottoY + enGap + 19;
       c.font = enFont;
-      c.fillStyle = "#4a3f2c";
+      c.fillStyle = "rgba(74, 63, 44, 0.56)";
       for (var ei = 0; ei < enLines.length; ei++) {
         c.fillText(enLines[ei], CARD_W / 2, enBaseY + ei * enLineH);
       }
@@ -541,30 +541,30 @@ function renderSharePoster(canvas, content, portraitImg) {
     }
 
     if (peTaskLines.length) {
-      var tBoxX = pad + 40;
-      var tBoxW = CARD_W - (pad + 40) * 2;
-      var tBoxY = afterMottoY + 14;
+      var tBoxX = pad + 38;
+      var tBoxW = CARD_W - (pad + 38) * 2;
+      var tBoxY = afterMottoY + 12;
       roundRectPath(c, tBoxX, tBoxY, tBoxW, peTaskBoxH, 18);
-      c.fillStyle = "rgba(255,253,248,0.88)";
+      c.fillStyle = "rgba(255,253,248,0.90)";
       c.fill();
-      c.strokeStyle = "rgba(14,124,123,0.30)";
-      c.lineWidth = 1.5;
+      c.strokeStyle = "rgba(14,124,123,0.32)";
+      c.lineWidth = 1.6;
       c.stroke();
 
-      var tpW = 142, tpH = 34;
+      var tpW = 148, tpH = 34;
       var tpX = (CARD_W - tpW) / 2;
       var tpY = tBoxY + peTaskCardPadY;
       roundRectPath(c, tpX, tpY, tpW, tpH, tpH / 2);
       c.fillStyle = "rgba(14,124,123,0.14)";
       c.fill();
-      c.strokeStyle = "rgba(14,124,123,0.36)";
+      c.strokeStyle = "rgba(14,124,123,0.38)";
       c.lineWidth = 1.4;
       c.stroke();
       c.fillStyle = "#095e5d";
-      c.font = '700 21px "PingFang SC", sans-serif';
-      c.fillText("今日任务", CARD_W / 2, tpY + 24);
+      c.font = '700 22px "PingFang SC", sans-serif';
+      c.fillText("今日任务", CARD_W / 2, tpY + 24.5);
 
-      var peTaskStartY = tpY + tpH + 34;
+      var peTaskStartY = tpY + tpH + 35;
       c.font = peTaskFont;
       c.fillStyle = "#10191c";
       for (var pti = 0; pti < peTaskLines.length; pti++) {
@@ -572,29 +572,29 @@ function renderSharePoster(canvas, content, portraitImg) {
       }
     }
   } else {
-    // 非普绪克角色：独立任务卡盒 + 清晰青色标签 + 加大加深今日任务正文（均衡断行、不小挤，绝不编造定稿金句）
-    var taskSize = 36;
+    // 非普绪克角色：独立任务卡盒 + 清晰青色标签 + 大字高对比今日任务正文（均衡断行、不小挤，绝不编造定稿金句）
+    var taskSize = 38;
     var taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
-    var taskLines = wrapPosterText(c, content.bodyText, textMaxW - 24, taskFont);
+    var taskLines = wrapPosterText(c, content.bodyText, textMaxW - 22, taskFont);
     if (taskLines.length > 3) {
-      taskSize = 32;
+      taskSize = 34;
       taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
-      taskLines = wrapPosterText(c, content.bodyText, textMaxW - 24, taskFont);
+      taskLines = wrapPosterText(c, content.bodyText, textMaxW - 22, taskFont);
     }
     taskLines = taskLines.slice(0, 4);
-    var taskLineH = taskSize >= 36 ? 52 : 46;
+    var taskLineH = taskSize >= 38 ? 54 : 48;
 
-    var pillW = 168;
-    var pillH = 42;
+    var pillW = 176;
+    var pillH = 44;
     var cardPadY = 20;
     var taskCardH = cardPadY * 2 + pillH + 18 + taskLines.length * taskLineH;
     var taskCardY = zoneTop + Math.max(0, Math.round((zoneBot - zoneTop - taskCardH) / 2));
-    var taskCardX = pad + 40;
-    var taskCardW = CARD_W - (pad + 40) * 2;
+    var taskCardX = pad + 38;
+    var taskCardW = CARD_W - (pad + 38) * 2;
     roundRectPath(c, taskCardX, taskCardY, taskCardW, taskCardH, 20);
-    c.fillStyle = "rgba(255,253,248,0.88)";
+    c.fillStyle = "rgba(255,253,248,0.90)";
     c.fill();
-    c.strokeStyle = "rgba(14,124,123,0.30)";
+    c.strokeStyle = "rgba(14,124,123,0.32)";
     c.lineWidth = 1.6;
     c.stroke();
 
@@ -607,8 +607,8 @@ function renderSharePoster(canvas, content, portraitImg) {
     c.lineWidth = 1.5;
     c.stroke();
     c.fillStyle = "#095e5d";
-    c.font = '700 23px "PingFang SC", sans-serif';
-    c.fillText(content.sectionLabel, CARD_W / 2, pillY + 29);
+    c.font = '700 24px "PingFang SC", sans-serif';
+    c.fillText(content.sectionLabel, CARD_W / 2, pillY + 30.5);
 
     var taskStartY = pillY + pillH + 18 + taskSize;
     c.font = taskFont;
@@ -618,11 +618,11 @@ function renderSharePoster(canvas, content, portraitImg) {
     }
   }
 
-  // 7. #68/#72/#99 底部清晰金青分割线 + 醒目品牌大标题落款（日期仅顶部出现一处，不再重复）
-  c.fillStyle = "rgba(181,132,38,0.46)";
+  // 7. #68/#72/#99/#103 底部清晰金青分割线 + 醒目品牌大标题落款（日期仅顶部出现一处，不再重复）
+  c.fillStyle = "rgba(181,132,38,0.48)";
   c.fillRect(pad + 56, footerRuleY, CARD_W - (pad + 56) * 2, 1.8);
-  c.fillStyle = "#102328";
-  c.font = '700 32px "PingFang SC", "STSong", serif';
+  c.fillStyle = "#0b2429";
+  c.font = '700 36px "PingFang SC", "STSong", serif';
   c.fillText("✦  " + content.brandFooter + "  ✦", CARD_W / 2, CARD_H - pad - 34);
 
   c.restore();

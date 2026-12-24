@@ -803,7 +803,7 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
     isPrimary ? 1.2 : 1);
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
-    weight: isDisabled ? '500' : (isPrimary || onDark ? '600' : '500'),
+    weight: isDisabled ? '600' : (isPrimary || onDark ? '600' : '500'),
     color: isDisabled
       ? (onDark ? (theme.disabledDarkText || 'rgba(212,222,224,0.76)') : (theme.disabledText || '#5c5c63'))
       : (isPrimary
@@ -999,14 +999,14 @@ function render(vp,state,opts) {
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
-  var adNoteH = adExhausted ? 20 : 0;
-  var pillRowH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 30 : 0));
+  var adNoteH = 0;
+  var pillRowH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 34 : 0));
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
   var cueReserve = (showScrollCue && viewH >= 390) ? (cueGap + cueH) : 0;
-  // #95 实测兜底：确保今日页首屏 scroll=0 下（含短屏/多卡缩略条/可合成提示/节日徽标全开），
-  // 「看视频再翻」灰按钮与「今日视频次数已用完」说明始终严格落在 contentBottom（底栏上沿）以内、绝不被裁切或压进底栏。
+  // #95/#101 实测兜底：确保今日页首屏 scroll=0 下（含短屏/多卡缩略条/可合成提示/节日徽标全开），
+  // 灰置按钮「今日视频已用完」始终严格落在 contentBottom（底栏上沿）以内、绝不被裁切或压进底栏。
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue || holTag)) {
     var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
     if (adExhausted && viewH - belowCardH - 12 < 84) {
@@ -1379,8 +1379,8 @@ function render(vp,state,opts) {
           cursorY = holY + holBadgeH;
         }
         if (hasQuotaBar && showMiddle) {
-          // #39/#55/#77/#95 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）恒为 ghost；
-          // 视频次数用完时按钮灰置（不挂 watch-ad zone）并明确解释「今日视频次数已用完」，scroll=0 时严格钳制在 contentBottom 以内。
+          // #39/#55/#77/#95/#101 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）可点时恒为 ghost；
+          // 视频次数用完时按钮本身文案直接为「今日视频已用完」（灰置不可点、不挂 watch-ad zone、不再重复第二行小字），scroll=0 时严格钳制在 contentBottom 以内。
           var by = cursorY + barGap;
           if (scroll <= 0 && adExhausted && by + barH > contentBottom - 4) {
             by = Math.max(contentTop + 4, contentBottom - barH - 4);
@@ -1391,7 +1391,6 @@ function render(vp,state,opts) {
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + pillRowH);
-          var noteBaselineY = Math.min(contentBottom - 6, by + pillRowH + 15);
           if (by + barH <= panelY - 6 || (scroll <= 0 && adExhausted)) {
             c.save();
             c.globalAlpha *= middleAlpha;
@@ -1408,8 +1407,7 @@ function render(vp,state,opts) {
               var bgapDis = 12, rwDis = 148, awDis = 148;
               var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
               paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
-              paintTodayAdExhaustedNote(c, bxDis + rwDis + bgapDis + awDis / 2, noteBaselineY, onDarkStage);
+              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
@@ -1428,11 +1426,10 @@ function render(vp,state,opts) {
                 extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
             } else if (quotaExhausted) {
-              var exGap = 8, exW = 204, exAdW = 120;
+              var exGap = 8, exW = 186, exAdW = 136;
               var exStart = (layout.W - exW - exAdW - exGap) / 2;
               paintTodayMutedPill(c, exStart, by, exW, pillRowH, '明天再来遇见新的自己', onDarkStage);
-              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '看视频再翻', 'disabled', false, '', onDarkStage);
-              paintTodayAdExhaustedNote(c, exStart + exW + exGap + exAdW / 2, noteBaselineY, onDarkStage);
+              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
             }
             c.restore();
           }

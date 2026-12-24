@@ -112,8 +112,8 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
     );
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
-    size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
-    weight: isDisabled ? "500" : (isPrimary ? "600" : (onDark ? "600" : "500")),
+    size: isPrimary ? 13 : (isDisabled ? (w < 118 ? 11.5 : 12) : 12.5),
+    weight: isDisabled ? "600" : (isPrimary ? "600" : (onDark ? "600" : "500")),
     color: isDisabled
       ? (onDark ? (theme.disabledDarkText || "rgba(212,222,224,0.76)") : (theme.disabledText || "#5c5c63"))
       : (isPrimary
@@ -484,10 +484,9 @@ function renderSeriesPick(vp, state, options) {
       paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
       zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
     } else {
-      // #77/#89 视频次数用完时按钮灰置并明确解释「今日视频次数已用完」，绝不灰着无原因也不挂可点 zone
-      var disY = Math.min(layout.contentBottom(vp) - btnH - 26, top + layout.contentH(vp) - btnH - 26);
-      paintActionPill(btnX, disY, btnW, btnH, "看视频再翻", "disabled", opacity * 0.94, false);
-      paintAdExhaustedNote(W / 2, disY + btnH + 15, false, opacity, "center");
+      // #101 视频次数用完：按钮文案直接为「今日视频已用完」，灰置不可点、不挂 watch-ad zone，不再重复第二行解释小字
+      var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
+      paintActionPill(btnX, disY, btnW, btnH, "今日视频已用完", "disabled", opacity * 0.94, false);
     }
   }
   return {zones:zones,contentH:layout.contentH(vp)};
@@ -2853,7 +2852,7 @@ function renderRing(vp, state, anim) {
     } else if (canWatchAd(q)) {
       ringHint = "免费次数已用完 · 看视频可再翻";
     } else {
-      ringHint = "今日视频次数已用完";
+      ringHint = "明天再来遇见新的自己";
     }
   }
   draw.text(ringHint, W / 2, top + 14, {
@@ -2971,8 +2970,7 @@ function renderRing(vp, state, anim) {
   var showFinishBtn = Boolean(q && drawnCount > 0);
   var hasActionBar = showAdBtn || showFinishBtn || adExhaustedRing;
   var actionBtnH = 34;
-  var needRingAdNote = Boolean(adExhaustedRing && !(q && q.remaining > 0));
-  var actionBtnY = layout.contentBottom(vp) - actionBtnH - (needRingAdNote ? 26 : 8);
+  var actionBtnY = layout.contentBottom(vp) - actionBtnH - 8;
 
   // 拖动提示：环下方一对箭头，暗示「可以左右拨」。
   // 要排在正前方那张的下边缘之外 —— 那张牌的最低点比环心低 ry + cardH/2。
@@ -3023,9 +3021,8 @@ function renderRing(vp, state, anim) {
         paintActionPill(adX2, adY2, adW2, adH2, state.adBusy ? "视频加载中…" : "看视频再翻", theme.buttonVariant("watch-ad"), 0.95, pressedId === "watch-ad");
         zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
       } else if (adExhaustedRing) {
-        var adWDis = 104, adHDis = 26, adXDis = W - 18 - adWDis, adYDis = top + 30;
-        paintActionPill(adXDis, adYDis, adWDis, adHDis, "看视频再翻", "disabled", 0.94, false);
-        paintAdExhaustedNote(W - 18, adYDis + adHDis + 15, false, 1, "right");
+        var adWDis = 122, adHDis = 28, adXDis = W - 18 - adWDis, adYDis = top + 30;
+        paintActionPill(adXDis, adYDis, adWDis, adHDis, "今日视频已用完", "disabled", 0.94, false);
       }
       if (showFinishBtn) {
         paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
@@ -3040,16 +3037,16 @@ function renderRing(vp, state, anim) {
         zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
       }
     } else if (adExhaustedRing) {
-      // #77/#89 视频次数用完：按钮灰置并明确解释「今日视频次数已用完」，不挂可点 watch-ad zone
+      // #101 视频次数用完：按钮文案直接为「今日视频已用完」，灰置不可点、不挂 watch-ad zone，不再重复第二行小字
       if (showFinishBtn) {
-        paintActionPill(startX, actionBtnY, priW, actionBtnH, "看今日", theme.buttonVariant("ring-continue"), 1, pressedId === "finish-draw");
-        zones.push({ id: "finish-draw", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
-        paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看视频再翻", "disabled", 0.94, false);
-        paintAdExhaustedNote(startX + priW + gap + secW / 2, actionBtnY + actionBtnH + 15, false, 1, "center");
+        var finPriW = 148, disSecW = 136;
+        var disStartX = (W - finPriW - disSecW - gap) / 2;
+        paintActionPill(disStartX, actionBtnY, finPriW, actionBtnH, "看今日", theme.buttonVariant("ring-continue"), 1, pressedId === "finish-draw");
+        zones.push({ id: "finish-draw", rect: { x: disStartX, y: actionBtnY, w: finPriW, h: actionBtnH }, radius: actionBtnH / 2 });
+        paintActionPill(disStartX + finPriW + gap, actionBtnY, disSecW, actionBtnH, "今日视频已用完", "disabled", 0.94, false);
       } else {
         var dw = 180, dx = (W - dw) / 2;
-        paintActionPill(dx, actionBtnY, dw, actionBtnH, "看视频再翻", "disabled", 0.94, false);
-        paintAdExhaustedNote(W / 2, actionBtnY + actionBtnH + 15, false, 1, "center");
+        paintActionPill(dx, actionBtnY, dw, actionBtnH, "今日视频已用完", "disabled", 0.94, false);
       }
     } else if (showFinishBtn) {
       var fw = 160, fx = (W - fw) / 2;
@@ -3362,8 +3359,8 @@ function renderReveal(vp, state, anim) {
   var qRev = state && state.quota;
   var canAdReveal = Boolean(qRev && canWatchAd(qRev));
   var adExhaustedReveal = Boolean(qRev && !canAdReveal);
-  var revBtnH = adExhaustedReveal ? 36 : 38;
-  var revBtnBottomMargin = adExhaustedReveal ? 28 : 14;
+  var revBtnH = 38;
+  var revBtnBottomMargin = 14;
   var revActionTop = top + available - revBtnH - revBtnBottomMargin;
 
   var cardBottom = y + height / 2;
@@ -3424,20 +3421,19 @@ function renderReveal(vp, state, anim) {
   var revAdVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
   var revAdLabel = state && state.adBusy ? "视频加载中…" : "看视频再翻";
   if (moreRemaining > 0) {
-    // #39/#55/#84 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」；视频用完时同屏展示灰置「看视频再翻」+「今日视频次数已用完」
+    // #39/#55/#84/#101 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」；视频用完时右侧按钮直接为灰置「今日视频已用完」
     var btnH = revBtnH;
     var btnY = Math.min(revActionTop, Math.max(quoteBottom + 8, revActionTop));
     var revPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     var revSecVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-finish") : "ghost";
     if (adExhaustedReveal) {
-      var g3 = 8, priW3 = 122, finW3 = 84, disW3 = 106;
+      var g3 = 8, priW3 = 116, finW3 = 80, disW3 = 120;
       var sx3 = Math.round((W - priW3 - finW3 - disW3 - g3 * 2) / 2);
       var finX3 = sx3 + priW3 + g3;
       var disX3 = finX3 + finW3 + g3;
       paintActionPill(sx3, btnY, priW3, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
       paintActionPill(finX3, btnY, finW3, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
-      paintActionPill(disX3, btnY, disW3, btnH, "看视频再翻", "disabled", actionAlpha * 0.96, false, "", true);
-      paintAdExhaustedNote(disX3 + disW3 / 2, btnY + btnH + 15, true, actionAlpha, "center");
+      paintActionPill(disX3, btnY, disW3, btnH, "今日视频已用完", "disabled", actionAlpha * 0.96, false, "", true);
       zones.push({ id: "reveal-continue", rect: { x: sx3, y: btnY, w: priW3, h: btnH }, radius: btnH / 2 });
       zones.push({ id: "finish-draw", rect: { x: finX3, y: btnY, w: finW3, h: btnH }, radius: btnH / 2 });
     } else {
@@ -3451,19 +3447,18 @@ function renderReveal(vp, state, anim) {
       zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
     }
   } else {
-    // #64/#71/#84/#89 独立高优先级「点一下，开始今天」按钮：命中区与绘制 rect 100% 严格一致；
-    // 视频次数未用完时右侧提供可点 ghost「看视频再翻」，次数用完时灰置不挂 zone 并清晰说明「今日视频次数已用完」
+    // #64/#71/#84/#89/#101 独立高优先级「点一下，开始今天」按钮：命中区与绘制 rect 100% 严格一致；
+    // 视频次数未用完时右侧提供可点 ghost「看视频再翻」，次数用完时右侧按钮直接为灰置「今日视频已用完」（不挂 watch-ad zone、无重复小字）
     var startBtnH = revBtnH;
     var startBtnY = Math.min(revActionTop, Math.max(quoteBottom + 8, revActionTop));
     var startAlpha = animation.tween(0, 1, anim.at + 60, 140);
     var startPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     if (adExhaustedReveal) {
-      var rGapDis = 10, startWDis = 180, adWDisRev = 114;
+      var rGapDis = 10, startWDis = 172, adWDisRev = 136;
       var startXDis = Math.round((W - startWDis - adWDisRev - rGapDis) / 2);
       var adXDisRev = startXDis + startWDis + rGapDis;
       paintActionPill(startXDis, startBtnY, startWDis, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
-      paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "看视频再翻", "disabled", startAlpha * 0.96, false, "", true);
-      paintAdExhaustedNote(adXDisRev + adWDisRev / 2, startBtnY + startBtnH + 15, true, startAlpha, "center");
+      paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "今日视频已用完", "disabled", startAlpha * 0.96, false, "", true);
       zones.push({
         id: "reveal-continue",
         rect: { x: startXDis, y: startBtnY, w: startWDis, h: startBtnH },
