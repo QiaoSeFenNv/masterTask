@@ -3371,3 +3371,310 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
 
   assert.equal(getShadowBlurWrites(), 0, "#76-#82: zero shadowBlur writes");
 });
+
+test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/today, non-fusion collection next-step, fused today/tabbar seam, card-dominant share preview, and premium bright tabbar contrast", () => {
+  const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["theme", "layout", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "cardface", "render", "store", "app"]);
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const cardface = require("../game/js/cardface.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roleLines = require("../game/js/role-lines.js");
+  app.setCanvas(canvas);
+
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const drawAt = { date: "2026-12-24", seed: "s84-1", role: athena, tasks: [], times: 1, seq: 1, source: "base" };
+  const drawPe = { date: "2026-12-24", seed: "s84-2", role: psyche, tasks: [], times: 1, seq: 2, source: "ad" };
+
+  const vpTall = { width: 375, height: 812, safeTop: 44, safeBottom: 34, safeRight: 0 };
+  const vpShort = { width: 375, height: 667, safeTop: 20, safeBottom: 0, safeRight: 0 };
+  const vpTiny = { width: 375, height: 568, safeTop: 20, safeBottom: 0, safeRight: 0 };
+
+  const qExZero = { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 };
+  const qExRem = { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 1 };
+  const qAvailZero = { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 };
+  const qAvailPartial = { base: 1, adGrants: 1, holiday: 0, cap: 3, used: 2, remaining: 0 }; // omits adMax -> must NOT falsely gray out
+
+  function captureTextDraws(fn) {
+    const draws = [];
+    const orig = draw.text;
+    draw.text = function (text, x, y, opts) {
+      draws.push({ text: String(text), x, y, opts: opts || {} });
+      return orig.call(this, text, x, y, opts);
+    };
+    let res;
+    try { res = fn(); } finally { draw.text = orig; }
+    return { res, draws };
+  }
+
+  // === #84 [Priority]: Grayed 看视频再翻 + 今日视频次数已用完 across pack / ring / reveal / today, no watch-ad zone, zero clipping/overlap; clickable when quota remains ===
+  for (const testVp of [vpTall, vpShort]) {
+    const cTop = layout.contentTop(testVp);
+    const cBot = layout.contentBottom(testVp);
+    const tag = `${testVp.width}x${testVp.height}`;
+
+    // 1) Pack screen (exhausted vs available)
+    const pkEx = captureTextDraws(() => animation.withTime(1000, () => packview.render(testVp, {
+      tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+      quota: qExZero, anim: { kind: "pack", at: 900, series: "joy" },
+    })));
+    const pkNote = pkEx.draws.find((d) => d.text === "今日视频次数已用完");
+    const pkBtn = pkEx.draws.find((d) => d.text === "看视频再翻");
+    const pkSeriesZone = pkEx.res.zones.find((z) => z.id === "series");
+    assert.ok(pkBtn && pkNote, `#84 pack (${tag}): renders grayed 看视频再翻 + 今日视频次数已用完`);
+    assert.ok(!pkEx.res.zones.some((z) => z.id === "watch-ad"), `#84 pack (${tag}): no clickable watch-ad zone when exhausted`);
+    assert.ok(pkNote.y > pkBtn.y && pkNote.y <= cBot - 2, `#84 pack (${tag}): explanation stays inside contentBottom (${pkNote.y} <= ${cBot - 2})`);
+    assert.ok(pkSeriesZone && pkSeriesZone.rect.y + pkSeriesZone.rect.h <= pkBtn.y - 14,
+      `#84 pack (${tag}): packet caption zone does not overlap disabled video button`);
+
+    const pkAv = captureTextDraws(() => animation.withTime(1050, () => packview.render(testVp, {
+      tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+      quota: qAvailZero, anim: { kind: "pack", at: 900, series: "joy" },
+    })));
+    assert.ok(pkAv.res.zones.some((z) => z.id === "watch-ad"), `#84 pack (${tag}): keeps clickable watch-ad zone when ad quota remains`);
+    assert.ok(!pkAv.draws.some((d) => d.text === "今日视频次数已用完"), `#84 pack (${tag}): never shows exhausted copy when ad quota remains`);
+
+    // 2) Ring screen (exhausted rem=0 & rem>0 vs available)
+    for (const qRing of [qExZero, qExRem]) {
+      const rgEx = captureTextDraws(() => animation.withTime(2000, () => packview.render(testVp, {
+        tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+        drawsToday: [drawAt], quota: qRing, anim: { kind: "ring", at: 1800, series: "joy" },
+      })));
+      const rgBtn = rgEx.draws.find((d) => d.text === "看视频再翻");
+      const rgNote = rgEx.draws.find((d) => d.text === "今日视频次数已用完" && d.y > cTop + 20);
+      assert.ok(rgBtn && rgNote, `#84 ring rem=${qRing.remaining} (${tag}): grayed 看视频再翻 + 今日视频次数已用完`);
+      assert.ok(!rgEx.res.zones.some((z) => z.id === "watch-ad"), `#84 ring rem=${qRing.remaining} (${tag}): no clickable watch-ad zone`);
+      assert.ok(rgNote.y > rgBtn.y && rgNote.y <= cBot - 2, `#84 ring rem=${qRing.remaining} (${tag}): note inside viewport`);
+    }
+    const rgAv = captureTextDraws(() => animation.withTime(2050, () => packview.render(testVp, {
+      tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+      drawsToday: [drawAt], quota: qAvailZero, anim: { kind: "ring", at: 1800, series: "joy" },
+    })));
+    assert.ok(rgAv.res.zones.some((z) => z.id === "watch-ad"), `#84 ring (${tag}): clickable watch-ad preserved when quota remains`);
+
+    // 3) Reveal screen (exhausted rem=0 & rem>0 vs available rem=0)
+    for (const cfg of [
+      { quota: qExZero, inPackFlow: false, mainLabel: "点一下，开始今天" },
+      { quota: qExRem, inPackFlow: true, mainLabel: "继续抽" },
+    ]) {
+      const revEx = captureTextDraws(() => animation.withTime(3500, () => packview.render(testVp, {
+        tab: "today", status: "ready", date: "2026-12-24",
+        draw: drawAt, drawsToday: [drawAt], inPackFlow: cfg.inPackFlow,
+        quota: cfg.quota, anim: { kind: "reveal", at: 3000, series: "joy", moreLeft: cfg.inPackFlow },
+      })));
+      const revBtn = revEx.draws.find((d) => d.text === "看视频再翻");
+      const revNote = revEx.draws.find((d) => d.text === "今日视频次数已用完");
+      const revMain = revEx.res.zones.find((z) => z.id === "reveal-continue");
+      assert.ok(revBtn && revNote, `#84 reveal rem=${cfg.quota.remaining} (${tag}): renders grayed 看视频再翻 + 今日视频次数已用完`);
+      assert.ok(revMain && revEx.draws.some((d) => d.text === cfg.mainLabel), `#84 reveal rem=${cfg.quota.remaining} (${tag}): main CTA stays clickable`);
+      assert.ok(!revEx.res.zones.some((z) => z.id === "watch-ad"), `#84 reveal rem=${cfg.quota.remaining} (${tag}): no clickable watch-ad zone when exhausted`);
+      assert.ok(revNote.y > revBtn.y && revNote.y <= cBot - 2, `#84 reveal rem=${cfg.quota.remaining} (${tag}): note strictly inside contentBottom (${revNote.y} <= ${cBot - 2})`);
+      assert.ok(revBtn.x > revMain.rect.x + revMain.rect.w, `#84 reveal rem=${cfg.quota.remaining} (${tag}): grayed video button does not overlap primary button`);
+    }
+    const revAv = captureTextDraws(() => animation.withTime(3550, () => packview.render(testVp, {
+      tab: "today", status: "ready", date: "2026-12-24",
+      draw: drawAt, drawsToday: [drawAt], inPackFlow: false,
+      quota: qAvailZero, anim: { kind: "reveal", at: 3000, series: "joy", moreLeft: false },
+    })));
+    assert.ok(revAv.res.zones.some((z) => z.id === "watch-ad"), `#84 reveal (${tag}): clickable watch-ad preserved when ad quota remains`);
+    assert.ok(!revAv.draws.some((d) => d.text === "今日视频次数已用完"), `#84 reveal (${tag}): never falsely shows exhausted copy`);
+
+    // 4) Today screen (exhausted rem=0 & rem>0 vs available incl. partial quota object)
+    for (const qTod of [qExZero, qExRem]) {
+      const tdEx = captureTextDraws(() => animation.withTime(4000, () => todayCard.render(testVp, {
+        tab: "today", status: "ready", date: "2026-12-24",
+        draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+        quota: qTod, anim: { kind: "" }, scroll: 0,
+      })));
+      const tdBtn = tdEx.draws.find((d) => d.text === "看视频再翻");
+      const tdNote = tdEx.draws.find((d) => d.text === "今日视频次数已用完");
+      assert.ok(tdBtn && tdNote, `#84 today rem=${qTod.remaining} (${tag}): grayed 看视频再翻 + 今日视频次数已用完`);
+      assert.ok(!tdEx.res.zones.some((z) => z.id === "watch-ad"), `#84 today rem=${qTod.remaining} (${tag}): no watch-ad zone`);
+      assert.ok(tdNote.y > tdBtn.y && tdNote.y <= cBot - 2, `#84 today rem=${qTod.remaining} (${tag}): note strictly inside viewport`);
+    }
+    const tdAv = captureTextDraws(() => animation.withTime(4050, () => todayCard.render(testVp, {
+      tab: "today", status: "ready", date: "2026-12-24",
+      draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+      quota: qAvailPartial, anim: { kind: "" }, scroll: 0,
+    })));
+    assert.ok(tdAv.res.zones.some((z) => z.id === "watch-ad"), `#84 today (${tag}): partial quota with adGrants<2 stays clickable (never falsely grayed)`);
+    assert.ok(!tdAv.draws.some((d) => d.text === "今日视频次数已用完"), `#84 today (${tag}): no exhausted copy when ad quota remains`);
+  }
+
+  // === #85: Collection next-step never pushes fusion when no fuseable target; picks draw when quota remains, today/tomorrow when exhausted; keeps fusion when available ===
+  const allOwned85 = roles.map((r) => ({ ...r, owned: true, days: 1, times: 1, tier: 1, level: 1 }));
+  const partialOwned85 = [
+    { ...athena, owned: true, days: 1, times: 1, tier: 1, level: 1 },
+    { ...psyche, owned: false, days: 0, times: 0, tier: 0, level: 0 },
+  ];
+  const invNotFuseable = {
+    version: 1,
+    roles: {
+      athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+      psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+    },
+  };
+  const invFuseable = {
+    version: 1,
+    roles: {
+      athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 },
+      psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+    },
+  };
+
+  // 1) All collected, NOT fuseable, quota remaining > 0 -> pushes draw ("下一步：去抽卡"), NEVER "去抽卡攒合成" or "合成"
+  const col85Draw = captureTextDraws(() => render.renderCollection(vpTall, {
+    tab: "collection", status: "ready", date: "2026-12-24", draw: drawPe, lastRoleId: "psycheeros",
+    collection: { cards: allOwned85, loading: false, error: "" },
+    fusion: invNotFuseable, quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 1, remaining: 1 }, scroll: 0,
+  }));
+  const col85DrawTexts = col85Draw.draws.map((d) => d.text);
+  assert.ok(col85DrawTexts.includes("下一步：去抽卡"), "#85 (no fuse, rem>0): pushes 下一步：去抽卡");
+  assert.ok(!col85DrawTexts.some((t) => t.includes("攒合成") || t.includes("去合成") || t.includes("合成特效")),
+    `#85 (no fuse, rem>0): never pushes synthesis (got ${JSON.stringify(col85DrawTexts.filter((t) => t.includes("合成")))})`);
+  assert.ok(col85Draw.res.zones.some((z) => z.id === "collection-next-draw"), "#85 (no fuse, rem>0): exposes collection-next-draw");
+
+  // 2) All collected, NOT fuseable, quota remaining === 0, has today draw -> pushes "下一步：去看今日卡" (no synthesis), keeps inspect secondary routed to psycheeros
+  const col85Today = captureTextDraws(() => render.renderCollection(vpTall, {
+    tab: "collection", status: "ready", date: "2026-12-24", draw: drawPe, lastRoleId: "psycheeros",
+    collection: { cards: allOwned85, loading: false, error: "" },
+    fusion: invNotFuseable, quota: qExZero, scroll: 0,
+  }));
+  const col85TodayTexts = col85Today.draws.map((d) => d.text);
+  assert.ok(col85TodayTexts.includes("下一步：去看今日卡"), "#85 (no fuse, rem=0, has draw): pushes 下一步：去看今日卡");
+  assert.ok(!col85TodayTexts.some((t) => t.includes("攒合成") || t.includes("去合成") || t.includes("合成特效")),
+    "#85 (no fuse, rem=0): never pushes synthesis");
+  assert.ok(col85Today.res.zones.some((z) => z.id === "collection-next-today"), "#85 (no fuse, rem=0): exposes collection-next-today");
+  assert.ok(col85Today.res.zones.some((z) => z.id === "collection-next-inspect" && z.roleId === "psycheeros"),
+    "#85/#41 (no fuse, rem=0): keeps secondary inspect routed to today/recent role");
+
+  // 3) Partial collection, NOT fuseable, quota remaining === 0, no draw -> pushes "下一步：明日再来抽" (not draw/fusion)
+  const col85Tomorrow = captureTextDraws(() => render.renderCollection(vpTall, {
+    tab: "collection", status: "ready", date: "2026-12-24", draw: null,
+    collection: { cards: partialOwned85, loading: false, error: "" },
+    fusion: invNotFuseable, quota: qExZero, scroll: 0,
+  }));
+  const col85TomTexts = col85Tomorrow.draws.map((d) => d.text);
+  assert.ok(col85TomTexts.includes("下一步：明日再来抽"), "#85 (partial, no fuse, rem=0, no draw): pushes 下一步：明日再来抽");
+  assert.ok(!col85TomTexts.some((t) => t.includes("去合成") || t.includes("攒合成")), "#85 (partial, rem=0): never pushes synthesis");
+
+  // 4) Fuseable target exists -> keeps "下一步：去合成"
+  const col85Fuse = captureTextDraws(() => render.renderCollection(vpTall, {
+    tab: "collection", status: "ready", date: "2026-12-24", draw: drawAt, lastRoleId: "athena",
+    collection: { cards: allOwned85, loading: false, error: "" },
+    fusion: invFuseable, quota: qExZero, scroll: 0,
+  }));
+  assert.ok(col85Fuse.draws.some((d) => d.text === "下一步：去合成"), "#85 (fuseable): preserves 下一步：去合成");
+  assert.ok(col85Fuse.res.zones.some((z) => z.id === "collection-next-fuse" && z.roleId === "athena"), "#85 (fuseable): preserves collection-next-fuse zone");
+
+  // === #86 & #88: Today dark-stage bottom mist fuses smoothly into tabbar (no stark white stripe), while bright outer tabbar has premium shadow, porcelain gradient, gold-teal hairline, and crisp contrast ===
+  const gradCalls86 = [];
+  const fillRectCalls86 = [];
+  const origGrad86 = draw.gradient;
+  const origFillRect86 = draw.fillRect;
+  draw.gradient = function (x0, y0, x1, y1, stops) {
+    gradCalls86.push({ x0, y0, x1, y1, stops });
+    return origGrad86.call(this, x0, y0, x1, y1, stops);
+  };
+  draw.fillRect = function (x, y, w, h, color) {
+    fillRectCalls86.push({ x, y, w, h, color });
+    return origFillRect86.call(this, x, y, w, h, color);
+  };
+  try {
+    animation.withTime(5000, () => todayCard.render(vpTall, {
+      tab: "today", status: "ready", date: "2026-12-24", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
+      quota: qAvailZero, anim: { kind: "" }, scroll: 0,
+    }));
+    render.renderTabbar(vpTall, "today", { onDarkStage: true });
+  } finally {
+    draw.gradient = origGrad86;
+    draw.fillRect = origFillRect86;
+  }
+  const tabTop = layout.contentBottom(vpTall);
+  const botFeather86 = gradCalls86.find((g) => g.y0 < tabTop && g.y1 === tabTop && Array.isArray(g.stops) && g.stops.length >= 4);
+  assert.ok(botFeather86, "#86: Today stage paints multi-stop mist feather smoothly down to contentBottom");
+  const lastFeatherStop = String(botFeather86.stops[botFeather86.stops.length - 1][1]);
+  const lastFeatherAlpha = parseFloat((lastFeatherStop.match(/,\s*([\d.]+)\)/) || [])[1] || "0");
+  assert.ok(lastFeatherAlpha >= 0.70, `#86: bottom feather reaches smooth seafoam mist alpha >= 0.70 (got ${lastFeatherAlpha})`);
+  assert.ok(!fillRectCalls86.some((r) => r.y === tabTop + 1 && r.color === "rgba(255,255,255,0.78)"),
+    "#86: eliminates stark full-width opaque white stripe at tabbar top+1 on dark stage");
+  assert.ok(gradCalls86.some((g) => g.y0 === tabTop && g.y1 > tabTop),
+    "#86: tabbar blends top edge smoothly into deep-teal mist");
+
+  // #88: Bright outer tabbar on light pages (collection / pack / ring) paints upward elevation shadow + porcelain gradient + gold-teal rim + center divider, staying Apple-light
+  const tabGradLight = [];
+  const tabFillRectLight = [];
+  draw.gradient = function (x0, y0, x1, y1, stops) {
+    tabGradLight.push({ x0, y0, x1, y1, stops });
+    return origGrad86.call(this, x0, y0, x1, y1, stops);
+  };
+  draw.fillRect = function (x, y, w, h, color) {
+    tabFillRectLight.push({ x, y, w, h, color });
+    return origFillRect86.call(this, x, y, w, h, color);
+  };
+  try {
+    render.renderTabbar(vpTall, "collection", { onDarkStage: false });
+  } finally {
+    draw.gradient = origGrad86;
+    draw.fillRect = origFillRect86;
+  }
+  assert.equal(theme.phase, "light", "#88: stays Apple-style bright light theme");
+  assert.ok(tabGradLight.some((g) => g.y0 < tabTop && g.y1 === tabTop), "#88: bright tabbar paints subtle upward elevation shadow above bar");
+  assert.ok(tabGradLight.some((g) => g.y0 === tabTop && g.y1 > tabTop), "#88: bright tabbar paints porcelain vertical depth gradient");
+  assert.ok(tabGradLight.some((g) => g.y0 === tabTop && g.y1 === tabTop && g.x1 > g.x0), "#88: bright tabbar paints horizontal gold-teal rim hairline accent");
+  assert.ok(tabFillRectLight.some((r) => r.w === 1 && r.h >= 18 && r.y > tabTop), "#88: bright tabbar paints subtle vertical center divider between tabs");
+
+  // === #87: Share preview sheet makes the card dominant & much larger across tall/short/tiny viewports without overflow, keeping Psyche motto unchanged and buttons clickable ===
+  for (const testVp of [vpTall, vpShort, vpTiny]) {
+    const tag = `${testVp.width}x${testVp.height}`;
+    for (const roleObj of [athena, psyche]) {
+      const cardPaints = [];
+      const origCardPaint = cardface.paint;
+      cardface.paint = function (x, y, w, h, r, role, opts) {
+        cardPaints.push({ x, y, w, h, r });
+        return origCardPaint.call(this, x, y, w, h, r, role, opts);
+      };
+      let pv;
+      try {
+        store.openSharePreview(roleObj, "2026-12-25");
+        pv = captureTextDraws(() => render.renderSharePreview(testVp, store.state));
+      } finally {
+        cardface.paint = origCardPaint;
+        store.closeSharePreview();
+      }
+      assert.equal(cardPaints.length, 1, `#87 (${roleObj.id}, ${tag}): renders main preview card`);
+      const card = cardPaints[0];
+      const sheetZ = pv.res.find((z) => z.id === "share-sheet");
+      const saveZ = pv.res.find((z) => z.id === "share-save");
+      const closeZ = pv.res.find((z) => z.id === "share-close");
+      assert.ok(sheetZ && saveZ && closeZ, `#87 (${roleObj.id}, ${tag}): sheet + save + close zones exposed`);
+      const minExpectedCardH = testVp.height >= 667 ? 310 : 230;
+      assert.ok(card.h >= minExpectedCardH,
+        `#87 (${roleObj.id}, ${tag}): card is visually dominant & enlarged (cardH=${card.h} >= ${minExpectedCardH}, cardW=${card.w})`);
+      assert.ok(card.h / sheetZ.rect.h >= 0.43,
+        `#87 (${roleObj.id}, ${tag}): card occupies >= 43% of sheet height (${(card.h / sheetZ.rect.h * 100).toFixed(1)}%)`);
+      assert.ok(card.x >= 0 && card.x + card.w <= layout.W && card.y >= sheetZ.rect.y,
+        `#87 (${roleObj.id}, ${tag}): card stays inside sheet bounds`);
+      assert.ok(saveZ.rect.y + saveZ.rect.h <= testVp.height && closeZ.rect.y + closeZ.rect.h <= testVp.height,
+        `#87 (${roleObj.id}, ${tag}): save/close buttons never overflow viewport bottom`);
+      assert.ok(saveZ.rect.y > card.y + card.h + 40,
+        `#87 (${roleObj.id}, ${tag}): text + footer fit cleanly between card and buttons without overlap`);
+      // Verify complete task & verbatim Psyche motto untouched
+      const joined = pv.draws.map((d) => d.text).join("");
+      assert.ok(joined.includes(roleLines.taskOf(roleObj.id)), `#87 (${roleObj.id}, ${tag}): today task stays intact`);
+      if (roleObj.id === "psycheeros") {
+        assert.ok(pv.draws.some((d) => d.text === "心有所向，行有所往。"), `#87 (psyche, ${tag}): Psyche Chinese motto verbatim untouched`);
+        assert.ok(pv.draws.some((d) => d.text === "For the one who doesn't know."), `#87 (psyche, ${tag}): Psyche English motto verbatim untouched`);
+      }
+    }
+  }
+
+  assert.equal(getShadowBlurWrites(), 0, "#84-#88: zero shadowBlur writes");
+});
+

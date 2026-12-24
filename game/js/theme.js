@@ -56,9 +56,13 @@ var LIGHT = {
   ghostPressed: "rgba(14,124,123,0.12)",
   ghostBorder: "rgba(14,124,123,0.28)",
   ghostText: "#2b4d50",
-  disabledFill: "rgba(120,120,128,0.12)",
-  disabledBorder: "rgba(60,60,67,0.14)",
+  disabledFill: "rgba(120,120,128,0.14)",
+  disabledBorder: "rgba(60,60,67,0.18)",
   disabledText: "#5c5c63",
+  disabledDarkFill: "rgba(164,174,178,0.18)",
+  disabledDarkBorder: "rgba(176,188,192,0.38)",
+  disabledDarkText: "rgba(212,222,224,0.76)",
+  disabledDarkNote: "rgba(216,232,230,0.90)",
   surfaceCard: "rgba(255,255,255,0.92)",
 
   line: "rgba(14,42,46,0.065)",
@@ -69,7 +73,9 @@ var LIGHT = {
   lockedFill: "rgba(14,42,46,0.04)",
   lockedQ: "rgba(14,42,46,0.30)",
 
-  tabbarFill: "rgba(255,255,255,0.88)",
+  tabbarFill: "rgba(252,253,251,0.93)",
+  tabbarBorder: "rgba(14,124,123,0.18)",
+  tabbarDarkFuseTint: "rgba(244,250,248,0.74)",
   sheetFill: "#ffffff",
   toastFill: "#182226",
   toastText: "#ffffff",
@@ -85,15 +91,17 @@ var LIGHT = {
   idleBtn: "rgba(14,124,123,0.09)",
   closeFill: "rgba(14,42,46,0.06)",
 
-  glassTint: "rgba(255,253,249,0.82)",
+  glassTint: "rgba(255,254,250,0.84)",
   glassTintSheet: "rgba(255,255,255,0.88)",
-  glassHairline: "rgba(197,148,54,0.28)",
+  glassHairline: "rgba(197,148,54,0.32)",
   headerGlazeTop: "rgba(255,253,246,0.68)",
   headerGlazeBot: "rgba(255,253,246,0)",
   chromePillFill: "rgba(255,252,244,0.78)",
   chromePillBorder: "rgba(197,148,54,0.36)",
-  tabActiveFill: "rgba(14,124,123,0.085)",
-  tabActiveBorder: "rgba(197,148,54,0.30)",
+  tabActiveFill: "rgba(14,124,123,0.105)",
+  tabActiveBorder: "rgba(197,148,54,0.38)",
+  tabActiveText: "#0b6e6d",
+  tabInactiveText: "#4c5c61",
 };
 
 /**

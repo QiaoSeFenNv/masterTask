@@ -78,8 +78,8 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
   }
   if (isDisabled) {
     c.fillStyle = onDark
-      ? "rgba(180,196,194,0.14)"
-      : (theme.disabledFill || "rgba(120,120,128,0.12)");
+      ? (theme.disabledDarkFill || "rgba(164,174,178,0.18)")
+      : (theme.disabledFill || "rgba(120,120,128,0.14)");
   } else if (isPrimary) {
     c.fillStyle = pressed
       ? (theme.primaryPressed || "#0a5e5d")
@@ -102,7 +102,7 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
       h - 1,
       Math.max(0, r - 0.5),
       isDisabled
-        ? (onDark ? "rgba(180,196,194,0.34)" : (theme.disabledBorder || "rgba(60,60,67,0.16)"))
+        ? (onDark ? (theme.disabledDarkBorder || "rgba(176,188,192,0.38)") : (theme.disabledBorder || "rgba(60,60,67,0.18)"))
         : (onDark
           ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
           : (isPrimary
@@ -112,10 +112,10 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
     );
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
-    size: isPrimary ? 13 : 12.5,
+    size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
     weight: isDisabled ? "500" : (isPrimary ? "600" : (onDark ? "600" : "500")),
     color: isDisabled
-      ? (onDark ? "rgba(214,226,224,0.72)" : (theme.disabledText || "#5c5c63"))
+      ? (onDark ? (theme.disabledDarkText || "rgba(212,222,224,0.76)") : (theme.disabledText || "#5c5c63"))
       : (isPrimary
         ? (theme.primaryText || "#ffffff")
         : (onDark ? "#0f262a" : (isGhost ? (theme.ghostText || theme.muted) : theme.body))),
@@ -382,11 +382,14 @@ function seriesRect(vp, index, at) {
   var top = layout.contentTop(vp);
   var gap = 12, count = pack.SERIES.length, maxW = (layout.innerW() - gap * (count - 1)) / count;
   var tear = pack.tearRect(top, vp);
-  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.90, Math.max(64, layout.contentH(vp) - 116));
+  // #84 小屏下为底部视频按钮与「今日视频次数已用完」留足净空，避免卡包副文案与按钮重叠
+  var cH = layout.contentH(vp);
+  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.90, Math.max(64, cH - 154));
   var w = h * packetSurface.WIDTH / packetSurface.HEIGHT;
   var left = (W - w * count - gap * (count - 1)) / 2;
   // 精简为单句 slogan 后，卡包主舞台居中上提成为绝对主角，点击进撕包时仍平滑放大落位。
-  var baseY = Math.max(top + 38, Math.min(top + 54, tear.y + (tear.h - h) * 0.36));
+  var maxBaseY = top + Math.min(52, Math.max(30, cH - h - 116));
+  var baseY = Math.max(top + 30, Math.min(maxBaseY, tear.y + (tear.h - h) * 0.34));
   return { x: left + index * (w + gap), y: baseY + (packMotion.reduced() ? 0 : Math.sin(at / 2600 + index) * 2), w: w, h: h };
 }
 function renderSeriesPick(vp, state, options) {
@@ -3210,6 +3213,20 @@ function splitCenteredLines(text, maxW, size, maxLines) {
   return lines;
 }
 
+var REVEAL_TOP_FEATHER_STOPS = [
+  [0, "rgba(224,239,236,0.44)"],
+  [0.36, "rgba(104,162,160,0.16)"],
+  [0.72, "rgba(18,66,74,0.05)"],
+  [1, "rgba(9,32,40,0)"],
+];
+var REVEAL_BOT_FEATHER_STOPS = [
+  [0, "rgba(7,26,34,0)"],
+  [0.38, "rgba(18,66,74,0.10)"],
+  [0.68, "rgba(76,138,140,0.28)"],
+  [0.88, "rgba(170,208,205,0.52)"],
+  [1, "rgba(222,238,236,0.74)"],
+];
+
 function renderReveal(vp, state, anim) {
   var c = draw.getCtx();
   var role = state.draw.role;
@@ -3263,21 +3280,14 @@ function renderReveal(vp, state, anim) {
     c.fillStyle = stageDeepMid;
     c.fillRect(0, top, W, available);
   }
-  // #78 与今日页一致的柔和顶/底雾化过渡，避免深青舞台与浅色顶栏/底栏硬切接缝
+  // #78/#86 与今日页一致的柔和顶/底雾化过渡，避免深青舞台与浅色顶栏/底栏硬切接缝（缓存色标零每帧分配）
   if (typeof c.createLinearGradient === "function" && typeof draw.gradient === "function") {
-    var revFeatherH = Math.min(44, Math.max(20, Math.round(available * 0.08)));
-    c.fillStyle = draw.gradient(0, top, 0, top + revFeatherH, [
-      [0, "rgba(214,234,230,0.34)"],
-      [0.45, "rgba(74,132,132,0.12)"],
-      [1, "rgba(9,32,40,0)"],
-    ]);
-    c.fillRect(0, top, W, revFeatherH);
-    c.fillStyle = draw.gradient(0, top + available - revFeatherH, 0, top + available, [
-      [0, "rgba(7,26,34,0)"],
-      [0.55, "rgba(74,132,132,0.12)"],
-      [1, "rgba(220,238,235,0.36)"],
-    ]);
-    c.fillRect(0, top + available - revFeatherH, W, revFeatherH);
+    var revTopFeatherH = Math.min(48, Math.max(22, Math.round(available * 0.085)));
+    var revBotFeatherH = Math.min(58, Math.max(28, Math.round(available * 0.105)));
+    c.fillStyle = draw.gradient(0, top, 0, top + revTopFeatherH, REVEAL_TOP_FEATHER_STOPS);
+    c.fillRect(0, top, W, revTopFeatherH);
+    c.fillStyle = draw.gradient(0, top + available - revBotFeatherH, 0, top + available, REVEAL_BOT_FEATHER_STOPS);
+    c.fillRect(0, top + available - revBotFeatherH, W, revBotFeatherH);
   }
   // #66 深青舞台叠加与全站一致的锐利金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
   if (typeof effects.paintMotif === "function") {
@@ -3319,36 +3329,54 @@ function renderReveal(vp, state, anim) {
     });
   }
 
+  var qRev = state && state.quota;
+  var canAdReveal = Boolean(qRev && canWatchAd(qRev));
+  var adExhaustedReveal = Boolean(qRev && !canAdReveal);
+  var revBtnH = adExhaustedReveal ? 36 : 38;
+  var revBtnBottomMargin = adExhaustedReveal ? 22 : 10;
+  var revActionTop = top + available - revBtnH - revBtnBottomMargin;
+
   var cardBottom = y + height / 2;
-  var titleY = Math.max(cardBottom + 25, top + available * 0.72);
+  var revealQuote = roleLines.revealOf(role);
+  var compactRevealText = Boolean(available < 525);
+  var titleGap = compactRevealText ? 20 : 25;
+  var qSize = compactRevealText ? 13 : 14;
+  var qLineH = compactRevealText ? 17 : 19;
+  var qLines = revealQuote ? splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2) : [];
+  var qBoxH = qLines.length ? (qLines.length * (compactRevealText ? 18 : 20) + (compactRevealText ? 10 : 12)) : 0;
+  var titleY = Math.max(cardBottom + titleGap, top + available * 0.72);
+  if (qLines.length) {
+    var qStartGap = compactRevealText ? 21 : 25;
+    var qBoxOffset = compactRevealText ? 15 : 17;
+    var maxTitleY = revActionTop - 6 - qBoxH - (qStartGap - qBoxOffset);
+    if (titleY > maxTitleY) {
+      titleY = Math.max(cardBottom + 16, maxTitleY);
+    }
+  }
   // #43/#62 深青舞台香槟金大字时刻
   draw.text("今天你是" + role.name, W / 2, titleY, {
-    size: 21, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
+    size: compactRevealText ? 19.5 : 21, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
     alpha: fade * titleIn,
   });
-  var revealQuote = roleLines.revealOf(role);
   var quoteBottom = titleY;
-  if (revealQuote) {
+  if (qLines.length) {
     var quoteIn = animation.tween(0, 1, anim.at + 90, 220, "outCubic");
-    var qSize = 14;
-    var qLines = splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2);
-    var qStartY = titleY + 25;
+    var qStartY = titleY + (compactRevealText ? 21 : 25);
     // #48/#62 深青半透金边铭牌衬底：隔绝光效/残影且在深青舞台上清晰易读
     var qBoxX = PAD + 6;
-    var qBoxY = qStartY - 17;
+    var qBoxY = qStartY - (compactRevealText ? 15 : 17);
     var qBoxW = W - (PAD + 6) * 2;
-    var qBoxH = qLines.length * 20 + 12;
     fillRound(qBoxX, qBoxY, qBoxW, qBoxH, 10, "rgba(6,22,29,0.78)");
     if (typeof draw.strokeRoundRect === "function") {
       draw.strokeRoundRect(qBoxX + 0.5, qBoxY + 0.5, qBoxW - 1, qBoxH - 1, 9.5, "rgba(238,200,112,0.46)", 1);
     }
     for (var qi = 0; qi < qLines.length; qi++) {
-      draw.text(qLines[qi], W / 2, qStartY + qi * 19, {
+      draw.text(qLines[qi], W / 2, qStartY + qi * qLineH, {
         size: qSize, color: theme.stageBodyText || "#f5f3ec", align: "center",
         alpha: fade * quoteIn,
       });
     }
-    quoteBottom = qStartY + (qLines.length - 1) * 20 + 8;
+    quoteBottom = qBoxY + qBoxH;
   }
 
   var zones = [{ id: "reveal", rect: { x: 0, y: top, w: W, h: available } }];
@@ -3363,34 +3391,93 @@ function renderReveal(vp, state, anim) {
   var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
   paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", true);
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
+  var revAdNoteColor = theme.disabledDarkNote || "rgba(216,232,230,0.90)";
+  var revAdVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
+  var revAdLabel = state && state.adBusy ? "视频加载中…" : "看视频再翻";
   if (moreRemaining > 0) {
-    // #39/#55 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」ghost 描边弱化
-    var btnH = 38;
-    var btnY = Math.min(top + available - btnH - 8, Math.max(quoteBottom + 14, top + available - btnH - 12));
-    var btnGap = 12;
-    var priW = 152;
-    var secW = 116;
-    var startX = (W - priW - secW - btnGap) / 2;
+    // #39/#55/#84 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」；视频用完时同屏展示灰置「看视频再翻」+「今日视频次数已用完」
+    var btnH = revBtnH;
+    var btnY = Math.min(revActionTop, Math.max(quoteBottom + 8, revActionTop));
     var revPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     var revSecVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-finish") : "ghost";
-    paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
-    paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
-    zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
-    zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
+    if (adExhaustedReveal) {
+      var g3 = 8, priW3 = 122, finW3 = 84, disW3 = 106;
+      var sx3 = Math.round((W - priW3 - finW3 - disW3 - g3 * 2) / 2);
+      var finX3 = sx3 + priW3 + g3;
+      var disX3 = finX3 + finW3 + g3;
+      paintActionPill(sx3, btnY, priW3, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
+      paintActionPill(finX3, btnY, finW3, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
+      paintActionPill(disX3, btnY, disW3, btnH, "看视频再翻", "disabled", actionAlpha * 0.92, false, "", true);
+      draw.text("今日视频次数已用完", disX3 + disW3 / 2, btnY + btnH + 13, {
+        size: 10.5,
+        weight: "500",
+        color: revAdNoteColor,
+        align: "center",
+        alpha: fade * actionAlpha,
+      });
+      zones.push({ id: "reveal-continue", rect: { x: sx3, y: btnY, w: priW3, h: btnH }, radius: btnH / 2 });
+      zones.push({ id: "finish-draw", rect: { x: finX3, y: btnY, w: finW3, h: btnH }, radius: btnH / 2 });
+    } else {
+      var btnGap = 12;
+      var priW = 152;
+      var secW = 116;
+      var startX = (W - priW - secW - btnGap) / 2;
+      paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
+      paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
+      zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
+      zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
+    }
   } else {
-    // #64/#71 独立高优先级「点一下，开始今天」按钮：命中区与绘制 rect 100% 严格一致，排在底部远离卡面，点开始只进今日不误翻卡背
-    var startBtnH = 38;
-    var startBtnW = 196;
-    var startBtnX = Math.round((W - startBtnW) / 2);
-    var startBtnY = Math.min(top + available - startBtnH - 8, Math.max(quoteBottom + 14, top + available - startBtnH - 12));
+    // #64/#71/#84 独立高优先级「点一下，开始今天」按钮：命中区与绘制 rect 100% 严格一致；
+    // 视频次数未用完时右侧提供可点 ghost「看视频再翻」，次数用完时灰置不挂 zone 并清晰说明「今日视频次数已用完」
+    var startBtnH = revBtnH;
+    var startBtnY = Math.min(revActionTop, Math.max(quoteBottom + 8, revActionTop));
     var startAlpha = animation.tween(0, 1, anim.at + 60, 140);
     var startPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
-    paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
-    zones.push({
-      id: "reveal-continue",
-      rect: { x: startBtnX, y: startBtnY, w: startBtnW, h: startBtnH },
-      radius: startBtnH / 2,
-    });
+    if (adExhaustedReveal) {
+      var rGapDis = 10, startWDis = 180, adWDisRev = 114;
+      var startXDis = Math.round((W - startWDis - adWDisRev - rGapDis) / 2);
+      var adXDisRev = startXDis + startWDis + rGapDis;
+      paintActionPill(startXDis, startBtnY, startWDis, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "看视频再翻", "disabled", startAlpha * 0.92, false, "", true);
+      draw.text("今日视频次数已用完", adXDisRev + adWDisRev / 2, startBtnY + startBtnH + 13, {
+        size: 11,
+        weight: "500",
+        color: revAdNoteColor,
+        align: "center",
+        alpha: fade * startAlpha,
+      });
+      zones.push({
+        id: "reveal-continue",
+        rect: { x: startXDis, y: startBtnY, w: startWDis, h: startBtnH },
+        radius: startBtnH / 2,
+      });
+    } else if (canAdReveal) {
+      var rGapAd = 10, startWAd = 180, adWRev = 114;
+      var startXAd = Math.round((W - startWAd - adWRev - rGapAd) / 2);
+      var adXRev = startXAd + startWAd + rGapAd;
+      paintActionPill(startXAd, startBtnY, startWAd, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, pressedId === "watch-ad", "", true);
+      zones.push({
+        id: "reveal-continue",
+        rect: { x: startXAd, y: startBtnY, w: startWAd, h: startBtnH },
+        radius: startBtnH / 2,
+      });
+      zones.push({
+        id: "watch-ad",
+        rect: { x: adXRev, y: startBtnY, w: adWRev, h: startBtnH },
+        radius: startBtnH / 2,
+      });
+    } else {
+      var startBtnW = 196;
+      var startBtnX = Math.round((W - startBtnW) / 2);
+      paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      zones.push({
+        id: "reveal-continue",
+        rect: { x: startBtnX, y: startBtnY, w: startBtnW, h: startBtnH },
+        radius: startBtnH / 2,
+      });
+    }
   }
   c.restore();
   return {

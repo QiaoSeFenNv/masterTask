@@ -118,12 +118,12 @@ function activeUniqueIndex(uniqueList, state) {
 }
 var SHADOW_STOPS = [[0,'rgba(18,15,22,.13)'],[.55,'rgba(18,15,22,.06)'],[1,'rgba(18,15,22,0)']];
 var STAGE_SPOTLIGHT_STOPS = [[0,'rgba(244,210,126,0.16)'],[.46,'rgba(28,140,140,0.11)'],[1,'rgba(9,32,40,0)']];
-// #78 今日三段色带融合过渡（顶浅→深青舞台→底浅玻璃栏，缓存色标零每帧分配、零 shadowBlur）
-var STAGE_TOP_BRIDGE_STOPS = [[0,'rgba(14,56,64,0)'],[.48,'rgba(14,56,64,0.12)'],[.82,'rgba(11,42,50,0.34)'],[1,'rgba(9,32,40,0.58)']];
-var STAGE_BOT_BRIDGE_STOPS = [[0,'rgba(7,26,34,0.54)'],[.36,'rgba(14,56,64,0.22)'],[.75,'rgba(14,56,64,0.06)'],[1,'rgba(14,56,64,0)']];
-var STAGE_TOP_FEATHER_STOPS = [[0,'rgba(222,238,234,0.44)'],[.28,'rgba(116,174,170,0.18)'],[.66,'rgba(18,66,74,0.06)'],[1,'rgba(9,32,40,0)']];
-var STAGE_BOT_FEATHER_STOPS = [[0,'rgba(7,26,34,0)'],[.34,'rgba(18,66,74,0.06)'],[.72,'rgba(128,184,180,0.20)'],[1,'rgba(226,241,238,0.46)']];
-var STAGE_SEAM_SHEEN_STOPS = [[0,'rgba(229,190,103,0)'],[.22,'rgba(229,190,103,0.18)'],[.5,'rgba(245,216,138,0.34)'],[.78,'rgba(229,190,103,0.18)'],[1,'rgba(229,190,103,0)']];
+// #78/#86 今日三段色带与底栏自然融合过渡（顶浅→深青舞台→柔雾海瓷→底栏，缓存色标零每帧分配、零 shadowBlur）
+var STAGE_TOP_BRIDGE_STOPS = [[0,'rgba(14,56,64,0)'],[.42,'rgba(14,56,64,0.10)'],[.78,'rgba(11,42,50,0.32)'],[1,'rgba(9,32,40,0.56)']];
+var STAGE_BOT_BRIDGE_STOPS = [[0,'rgba(14,62,68,0.42)'],[.32,'rgba(32,96,100,0.20)'],[.72,'rgba(124,178,176,0.08)'],[1,'rgba(180,214,210,0)']];
+var STAGE_TOP_FEATHER_STOPS = [[0,'rgba(228,241,238,0.52)'],[.28,'rgba(116,174,170,0.20)'],[.64,'rgba(18,66,74,0.06)'],[1,'rgba(9,32,40,0)']];
+var STAGE_BOT_FEATHER_STOPS = [[0,'rgba(7,26,34,0)'],[.36,'rgba(16,64,72,0.10)'],[.64,'rgba(72,134,136,0.26)'],[.86,'rgba(166,204,202,0.52)'],[1,'rgba(222,238,236,0.78)']];
+var STAGE_SEAM_SHEEN_STOPS = [[0,'rgba(229,190,103,0)'],[.22,'rgba(229,190,103,0.16)'],[.5,'rgba(245,216,138,0.30)'],[.78,'rgba(229,190,103,0.16)'],[1,'rgba(229,190,103,0)']];
 var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
 var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
 var CORNER_ARC = (function () {
@@ -776,8 +776,8 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   draw.roundRect(x, py, w, h, r);
   if (isDisabled) {
     c.fillStyle = onDark
-      ? 'rgba(180,196,194,0.14)'
-      : (theme.disabledFill || 'rgba(120,120,128,0.12)');
+      ? (theme.disabledDarkFill || 'rgba(164,174,178,0.18)')
+      : (theme.disabledFill || 'rgba(120,120,128,0.14)');
   } else if (isPrimary) {
     c.fillStyle = pressed
       ? (theme.primaryPressed || '#0a5e5d')
@@ -794,7 +794,7 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   c.fill();
   draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
     isDisabled
-      ? (onDark ? 'rgba(180,196,194,0.34)' : (theme.disabledBorder || 'rgba(60,60,67,0.16)'))
+      ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(60,60,67,0.18)'))
       : (onDark
         ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
         : (isPrimary
@@ -805,7 +805,7 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
     size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
     weight: isDisabled ? '500' : (isPrimary || onDark ? '600' : '500'),
     color: isDisabled
-      ? (onDark ? 'rgba(214,226,224,0.72)' : (theme.disabledText || '#5c5c63'))
+      ? (onDark ? (theme.disabledDarkText || 'rgba(212,222,224,0.76)') : (theme.disabledText || '#5c5c63'))
       : (isPrimary
         ? (theme.primaryText || '#ffffff')
         : (onDark ? '#0f262a' : (isGhost ? (theme.ghostText || theme.muted) : theme.body))),
@@ -943,7 +943,11 @@ function render(vp,state,opts) {
   var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
   var quota = showTaskArea && state && state.quota ? state.quota : null;
   var showResume = Boolean(quota && quota.remaining > 0);
-  var showAd = Boolean(quota && quota.adGrants < quota.adMax && (quota.base || 1) + quota.adGrants < (quota.cap || 3));
+  var qBase = quota && typeof quota.base === 'number' ? quota.base : 1;
+  var qCap = quota && typeof quota.cap === 'number' ? quota.cap : 3;
+  var qAdMax = quota && typeof quota.adMax === 'number' ? quota.adMax : 2;
+  var qAdGrants = quota ? (Number(quota.adGrants) || 0) : 0;
+  var showAd = Boolean(quota && qAdGrants < qAdMax && qBase + qAdGrants < qCap);
   var adExhausted = Boolean(quota && !showAd);
   var quotaExhausted = Boolean(quota && !showResume && !showAd);
   var hasQuotaBar = showResume || showAd || quotaExhausted;
@@ -1042,14 +1046,15 @@ function render(vp,state,opts) {
       c.fillStyle = stageMidCol;
       c.fillRect(0, contentTop, layout.W, viewH);
     }
-    // #78 深舞台顶/底 52px 羽化融合带 + 居中微金光丝（两端淡出到 0），彻底消融生硬三段割裂感
+    // #78/#86 深舞台顶/底羽化融合带 + 居中微金光丝（两端淡出到 0），底部柔雾海瓷衔接底栏彻底消除突兀白条边界
     if (typeof c.createLinearGradient === 'function' && typeof draw.gradient === 'function') {
-      var featherH = Math.min(54, Math.max(24, Math.round(viewH * 0.1)));
+      var topFeatherH = Math.min(56, Math.max(26, Math.round(viewH * 0.10)));
+      var botFeatherH = Math.min(62, Math.max(30, Math.round(viewH * 0.115)));
       c.save();
-      c.fillStyle = draw.gradient(0, contentTop, 0, contentTop + featherH, STAGE_TOP_FEATHER_STOPS);
-      c.fillRect(0, contentTop, layout.W, featherH);
-      c.fillStyle = draw.gradient(0, contentBottom - featherH, 0, contentBottom, STAGE_BOT_FEATHER_STOPS);
-      c.fillRect(0, contentBottom - featherH, layout.W, featherH);
+      c.fillStyle = draw.gradient(0, contentTop, 0, contentTop + topFeatherH, STAGE_TOP_FEATHER_STOPS);
+      c.fillRect(0, contentTop, layout.W, topFeatherH);
+      c.fillStyle = draw.gradient(0, contentBottom - botFeatherH, 0, contentBottom, STAGE_BOT_FEATHER_STOPS);
+      c.fillRect(0, contentBottom - botFeatherH, layout.W, botFeatherH);
       c.fillStyle = draw.gradient(0, contentTop, layout.W, contentTop, STAGE_SEAM_SHEEN_STOPS);
       c.fillRect(0, contentTop, layout.W, 1);
       c.fillRect(0, contentBottom - 1, layout.W, 1);
@@ -1344,7 +1349,7 @@ function render(vp,state,opts) {
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + pillRowH);
-          var noteColor = onDarkStage ? 'rgba(210,228,224,0.88)' : (theme.disabledText || '#5c5c63');
+          var noteColor = onDarkStage ? (theme.disabledDarkNote || 'rgba(216,232,230,0.90)') : (theme.disabledText || '#5c5c63');
           if (by + barH <= panelY - 6) {
             c.save();
             c.globalAlpha *= middleAlpha;
@@ -1404,13 +1409,14 @@ function render(vp,state,opts) {
         if (showScrollCue && maxScroll > 0) {
           var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
           if (cueAlpha > 0.02) {
-            var cueY = Math.min(contentBottom - 6, cursorY + cueGap + 13);
-            if (cueY > contentTop && cueY <= contentBottom - 2) {
+            var cueY = Math.min(contentBottom - 9, cursorY + cueGap + 12);
+            if (cueY > contentTop && cueY <= contentBottom - 4) {
               draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
                 size: 12.5,
-                color: onDarkStage ? (theme.stageKickerText || '#f5d88a') : theme.muted,
+                weight: onDarkStage ? '600' : '400',
+                color: onDarkStage ? '#fff2c4' : theme.muted,
                 align: 'center',
-                alpha: cueAlpha * (onDarkStage ? 0.90 : 0.78),
+                alpha: cueAlpha * (onDarkStage ? 0.94 : 0.78),
               });
             }
           }

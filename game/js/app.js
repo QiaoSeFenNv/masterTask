@@ -316,8 +316,9 @@ function paint() {
     todayShareZone = view.renderTodayShareButton(v, st);
   }
 
+  var tabOnDarkStage = Boolean(st.tab === "today" && st.status === "ready" && st.draw && (!packStage || packStage === "reveal"));
   glass.capture(); // snapshot for the tab bar / toast glass
-  var tabRects = view.renderTabbar(v, st.tab);
+  var tabRects = view.renderTabbar(v, st.tab, { onDarkStage: tabOnDarkStage });
 
   var tabZones = [];
   for (var ti = 0; ti < tabRects.length; ti++) {
