@@ -524,7 +524,7 @@ function snapshot() {
   var pIn = parallaxInput(isBack);
   var pBoost = cardLevel.parallaxBoostOf(currentLevel);
   var pOff = parallaxCard.computeOffsets(pIn.active ? pIn.nx : 0, pIn.active ? pIn.ny : 0, bounds ? bounds.w : TW, bounds ? bounds.h : TH, pBoost);
-  var fxBusy = Boolean(currentAthenaFx && !isBack && !reducedMotion());
+  var fxBusy = false;
   var foilActive = Boolean(holoEnabled && currentLevel >= 2 && !isBack && !motion);
   return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, tier:currentLevel,
     athenaFx:Boolean(currentAthenaFx && !isBack),
@@ -789,20 +789,20 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
   var hasGradTodayPill = Boolean(typeof draw.fillGradientRect === 'function' && c && typeof c.createLinearGradient === 'function');
   var useLightSurface = Boolean(!onDark && !isPrimary && !pressed && typeof draw.paintLightSurface === 'function');
   if (useLightSurface) {
-    // #110/#120 今日页浅色按钮与灰置胶囊统一走 draw.paintLightSurface
+    // #110/#120/#126 今日页浅色按钮：可点 ghost 用清晰白底+青色描边，与灰置禁用态清晰区分
     draw.paintLightSurface(x, py, w, h, r, {
       baseFill: isDisabled
-        ? (theme.disabledFill || 'rgba(116,128,132,0.16)')
-        : (isGhost ? (theme.ghostFill || 'rgba(255,255,255,0.62)') : (theme.secondaryFill || 'rgba(255,255,255,0.92)')),
+        ? (theme.disabledFill || 'rgba(120,132,136,0.16)')
+        : (isGhost ? (theme.ghostFill || '#ffffff') : (theme.secondaryFill || '#ffffff')),
       colors: isDisabled
         ? [theme.pillDisabledTop || 'rgba(232,238,238,0.80)', theme.pillDisabledBot || 'rgba(220,228,229,0.74)']
-        : [theme.pillLightTop || 'rgba(255,254,249,0.96)', theme.pillLightBot || 'rgba(241,249,247,0.92)'],
+        : (isGhost ? ['#ffffff', '#f7fbfa'] : [theme.pillLightTop || 'rgba(255,254,249,0.96)', theme.pillLightBot || 'rgba(241,249,247,0.92)']),
       angle: 180,
       borderColor: isDisabled
-        ? (theme.disabledBorder || 'rgba(48,66,72,0.22)')
-        : (isGhost ? (theme.surfaceBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || 'rgba(14,124,123,0.22)')),
-      borderWidth: 1,
-      innerGlow: isDisabled ? 'rgba(255,255,255,0.52)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'),
+        ? (theme.disabledBorder || 'rgba(48,66,72,0.18)')
+        : (isGhost ? (theme.ghostBorder || 'rgba(14,124,123,0.62)') : (theme.surfaceBorderTeal || 'rgba(14,124,123,0.28)')),
+      borderWidth: isGhost ? 1.25 : 1,
+      innerGlow: isDisabled ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.92)',
       shadowSoft: theme.surfaceShadowSoft || 'rgba(14,52,58,0.055)',
       shadowAmbient: theme.surfaceShadowAmbient || 'rgba(14,52,58,0.028)',
       shadow: !isDisabled,
@@ -817,7 +817,7 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
     if (isDisabled) {
       c.fillStyle = onDark
         ? (theme.disabledDarkFill || 'rgba(164,174,178,0.18)')
-        : (theme.disabledFill || 'rgba(120,120,128,0.14)');
+        : (theme.disabledFill || 'rgba(120,132,136,0.16)');
     } else if (isPrimary) {
       c.fillStyle = pressed
         ? (theme.primaryPressed || '#0a5e5d')
@@ -825,42 +825,29 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
     } else if (isGhost) {
       c.fillStyle = pressed
         ? (theme.ghostPressed || 'rgba(14,124,123,0.10)')
-        : (theme.ghostFill || 'rgba(255,255,255,0.56)');
+        : (theme.ghostFill || '#ffffff');
     } else {
       c.fillStyle = pressed
         ? (theme.secondaryPressed || 'rgba(14,124,123,0.10)')
-        : (theme.secondaryFill || 'rgba(255,255,255,0.90)');
+        : (theme.secondaryFill || '#ffffff');
     }
     c.fill();
-    if (!onDark && !pressed && !isDisabled && hasGradTodayPill) {
-      draw.fillGradientRect(x, py, w, h,
-        isPrimary
-          ? ['rgba(255,254,248,0.14)', 'rgba(0,0,0,0.06)']
-          : ['rgba(255,254,248,0.28)', 'rgba(232,245,242,0.12)'],
-        180, r);
-    }
-    if (!onDark && !isDisabled && w >= 20 && h >= 18) {
-      draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
-        isPrimary ? 'rgba(255,250,234,0.22)' : (theme.surfaceInnerGlow || 'rgba(255,254,248,0.88)'), 0.85);
-    }
     draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
       isDisabled
-        ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(60,60,67,0.18)'))
-        : (onDark
-          ? (isPrimary ? 'rgba(244,210,126,0.88)' : 'rgba(244,210,126,0.72)')
-          : (isPrimary
-            ? (theme.primaryBorder || 'rgba(197,148,54,0.52)')
-            : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || 'rgba(197,148,54,0.34)') : (theme.surfaceBorderTeal || theme.secondaryBorder || 'rgba(14,124,123,0.22)')))),
-      isPrimary ? 1.2 : 1);
+        ? (onDark ? (theme.disabledDarkBorder || 'rgba(176,188,192,0.38)') : (theme.disabledBorder || 'rgba(48,66,72,0.18)'))
+        : (isPrimary
+          ? (theme.primaryBorder || 'rgba(14,124,123,0.92)')
+          : (isGhost ? (theme.ghostBorder || 'rgba(14,124,123,0.62)') : (theme.surfaceBorderTeal || 'rgba(14,124,123,0.28)'))),
+      isPrimary || isGhost ? 1.25 : 1);
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
-    weight: isDisabled ? '600' : (isPrimary || onDark ? '600' : '500'),
+    weight: isDisabled ? '500' : '600',
     color: isDisabled
-      ? (onDark ? (theme.disabledDarkText || 'rgba(212,222,224,0.76)') : (theme.disabledText || '#5c5c63'))
+      ? (onDark ? (theme.disabledDarkText || 'rgba(212,222,224,0.76)') : (theme.disabledText || '#2e3e44'))
       : (isPrimary
         ? (theme.primaryText || '#ffffff')
-        : (onDark ? '#0f262a' : (isGhost ? (theme.ghostText || theme.muted) : theme.body))),
+        : (isGhost ? (theme.ghostText || '#085857') : theme.body)),
     align: 'center',
   });
   // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
@@ -1009,7 +996,8 @@ function render(vp,state,opts) {
   if (!role) return {zones:[],contentH:layout.contentH(vp)};
   var baseRect=options.rect || rect(vp);
   var suppressHints = Boolean(options.suppressHints);
-  var onDarkStage = Boolean(showTodayLine && !options.rect);
+  // SE128 视觉减法：今日页回到安静洁净浅色留白底，聚焦卡面本身，去掉厚重深青舞台与多层装饰线
+  var onDarkStage = false;
   var showTaskArea=Boolean(holo && showTodayLine && !options.rect && options.hint!==false);
   var uniqueDraws = showTaskArea ? dedupeDrawsToday(state && state.drawsToday) : [];
   var hasMultiDraws = uniqueDraws.length > 1;
@@ -1227,9 +1215,10 @@ function render(vp,state,opts) {
     showingHolo: showingHolo,
     reducedMesh: showingHolo && holo.quality === 'reduced',
     afterFace: useAthenaFx && Math.cos(yaw) > 0.25 ? function (ctx, rectNow) {
+      var fxInteractive = Boolean(gesture || motion || (holo && holoCard.busy(holo)));
       athenaFx.paint(ctx, rectNow, now, {
         radius: 18 * rectNow.w / TW,
-        reduced: reducedMotion(),
+        reduced: reducedMotion() || !fxInteractive,
         nx: holo ? holo.nx : 0,
         ny: holo ? holo.ny : 0,
         skipClip: true,
@@ -1255,9 +1244,10 @@ function render(vp,state,opts) {
     c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(proj.cy))*r.w/TW,proj.cx*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back, parallaxLayers, parX, parY, effLevel);
     if (useAthenaFx && Math.cos(yaw) > 0.25) {
+      var fxInteractiveFb = Boolean(gesture || motion || (holo && holoCard.busy(holo)));
       athenaFx.paint(c, { x: 0, y: 0, w: TW, h: TH, r: 18 }, now, {
         radius: 18,
-        reduced: reducedMotion(),
+        reduced: reducedMotion() || !fxInteractiveFb,
         nx: holo ? holo.nx : 0,
         ny: holo ? holo.ny : 0,
       });
@@ -1505,35 +1495,14 @@ function render(vp,state,opts) {
           var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
           if (cueAlpha > 0.02) {
             var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
-            if (cueY > contentTop && cueY >= cursorY + 15 && cueY <= contentBottom - 4) {
-              if (onDarkStage) {
-                var cueText = '往下划看今日任务 ↓';
-                var cueTw = typeof draw.measure === 'function' ? draw.measure(cueText, 12, '600', false) : 112;
-                var cuePw = Math.ceil(cueTw + 16), cuePh = 18;
-                var cuePx = Math.round((layout.W - cuePw) / 2);
-                var cuePy = Math.round(cueY - 13);
-                c.save();
-                c.globalAlpha *= cueAlpha;
-                draw.roundRect(cuePx, cuePy, cuePw, cuePh, cuePh / 2);
-                c.fillStyle = 'rgba(5,20,27,0.68)';
-                c.fill();
-                draw.strokeRoundRect(cuePx + 0.5, cuePy + 0.5, cuePw - 1, cuePh - 1, cuePh / 2 - 0.5, 'rgba(238,200,112,0.34)', 0.8);
-                draw.text(cueText, layout.W / 2, cueY, {
-                  size: 12,
-                  weight: '600',
-                  color: '#ffe8a3',
-                  align: 'center',
-                });
-                c.restore();
-              } else {
-                draw.text('往下划看今日任务 ↓', layout.W / 2, cueY, {
-                  size: 12.5,
-                  weight: '500',
-                  color: theme.muted,
-                  align: 'center',
-                  alpha: cueAlpha * 0.90,
-                });
-              }
+            if (cueY > contentTop && cueY <= contentBottom - 4) {
+              draw.text('往下划看今日任务（支持滚轮）↓', layout.W / 2, cueY, {
+                size: 12,
+                weight: '500',
+                color: theme.muted,
+                align: 'center',
+                alpha: cueAlpha * 0.88,
+              });
             }
           }
         }

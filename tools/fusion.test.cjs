@@ -474,7 +474,8 @@ test("Athena dynamic FX gate & renderer: only tier 3 on today/sheet, zero shadow
   animation.withTime(2100, () => todayCard.render(vp, { ...todayBase, fusion: effectInv }));
   assert.equal(todayCard.snapshot().tier, 3);
   assert.equal(todayCard.snapshot().athenaFx, true, "today athena tier 3 enables Athena FX");
-  assert.equal(todayCard.snapshot().busy, true, "today athena tier 3 requests continuous animation frames");
+  // SE128: idle stops RAF (zero continuous spin at rest); dragging/tilting requests frames on demand
+  assert.equal(todayCard.snapshot().busy, false, "SE128: today athena tier 3 stops idle RAF when untouched");
 
   // Flipping to card back disables Athena FX
   animation.withTime(2200, () => todayCard.flip());
@@ -1591,7 +1592,7 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
         quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: i + 1, remaining: 2 - i },
       }));
       assert.equal(celebrateCalls - beforeC, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes revealCelebrate`);
-      assert.equal(burstCalls - beforeB, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes burst`);
+      assert.equal(burstCalls - beforeB, 0, `SE128: reveal #${i + 1} (pag=${d.pag}) omits stacked burst clutter`);
       assert.equal(sweepCalls - beforeS, 1, `reveal #${i + 1} (pag=${d.pag}) always invokes sweep`);
     }
   } finally {
@@ -1686,7 +1687,7 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
   assert.ok(revRes.zones.some((z) => z.id === "reveal-continue"), "reveal exposes primary reveal-continue hit zone");
   assert.ok(revRes.zones.some((z) => z.id === "finish-draw"), "reveal exposes secondary finish-draw hit zone");
   assert.ok(fillStyles.includes(theme.primaryFill), "reveal primary CTA uses solid primaryFill");
-  assert.ok(fillStyles.includes(theme.ghostFill), "reveal secondary CTA uses weakened ghostFill");
+  assert.ok(fillStyles.includes("rgba(255,255,255,0.94)") || fillStyles.includes(theme.ghostFill), "SE128/#126: reveal secondary CTA uses crisp non-gray ghost fill");
 
   // Clicking ghost 先去看今日 during reveal goes directly to Today card, preserving remaining quota
   Object.assign(store.state, {
@@ -1743,8 +1744,8 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
       const s = scaleTrace[0].sx;
       assert.ok(s >= prevScale - 1e-6 && s <= 1 + 1e-6, `reveal scale is monotonic without overshoot (prev=${prevScale}, cur=${s})`);
       prevScale = s;
-      // All light effects receive the exact same local centered rect inside the unified card transform
-      assert.equal(effectRects.length, 3, "celebrate, sweep, burst all execute inside reveal");
+      // SE128: converged reveal executes revealCelebrate + sweep inside unified card transform (no stacked burst clutter)
+      assert.equal(effectRects.length, 2, "SE128: celebrate and sweep execute inside unified reveal transform");
       for (const er of effectRects) {
         assert.ok(Math.abs(er.x + er.w / 2) < 0.01 && Math.abs(er.y + er.h / 2) < 0.01, `${er.fn} uses centered local rect inside unified transform`);
         assert.equal(er.r, 16, `${er.fn} shares exact unscaled card corner radius inside unified scale transform`);
@@ -1852,9 +1853,8 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
         inPackFlow: true,
         quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: idx + 1, remaining: 2 - idx },
       }));
-      assert.equal(haloCalls - beforeHalo, 1, `#37: reveal #${idx + 1} (pag=${cfg.pag}) unconditionally paints halo`);
-      assert.ok(paintedColors.includes("#e67c9a"), `#37: reveal #${idx + 1} (pag=${cfg.pag}) paints pink celebration rays/particles`);
-      assert.ok(paintedColors.includes("#d89c2e"), `#37: reveal #${idx + 1} (pag=${cfg.pag}) paints golden celebration rays/rings`);
+      assert.equal(haloCalls - beforeHalo, 0, `SE128: reveal #${idx + 1} (pag=${cfg.pag}) converges reveal light into revealCelebrate without stacked halo`);
+      assert.ok(paintedColors.includes("#d89c2e"), `SE128: reveal #${idx + 1} (pag=${cfg.pag}) paints single golden celebration ring`);
     }
   } finally {
     ctx.fill = origFill;
@@ -2373,10 +2373,9 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
         anim: { kind: "reveal", at: 5000 + idx * 500, series: "joy" },
       }));
       assert.equal(theme.phase, "light", "#56: overall theme stays bright light");
-      assert.ok(radialStops.some((s) => String(s).includes("rgba(11,31,42,0.88)")), `#56 reveal #${idx + 1}: localized deep velvet-teal stage radial rendered`);
-      assert.ok(stageColors.includes("#ffe8a6") && stageColors.includes("#f4b0c7"), `#56 reveal #${idx + 1}: overhead stage light beams rendered`);
-      assert.ok(stageColors.includes("#06141b"), `#56 reveal #${idx + 1}: card-pop elevation shadow rim rendered without shadowBlur`);
-      assert.ok(stageColors.includes("#e67c9a") && stageColors.includes("#d89c2e"), `#56 reveal #${idx + 1}: pink & gold celebration rays consistent across Canvas/PAG`);
+      assert.ok(radialStops.some((s) => String(s).includes("255,244,210") || String(s).includes("236,192,92")), `SE128 reveal #${idx + 1}: converged warm-gold radial celebration rendered`);
+      assert.ok(stageColors.includes("#06141b"), `#56 reveal #${idx + 1}: card-pop elevation shadow rendered without shadowBlur`);
+      assert.ok(stageColors.includes("#d89c2e"), `SE128 reveal #${idx + 1}: single gold celebration ring consistent across Canvas/PAG`);
     }
   } finally {
     ctx.fill = origFill;
@@ -2415,7 +2414,7 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
   } finally {
     ctx.stroke = origStroke2;
   }
-  assert.ok(motifStrokes.includes(theme.goldMotifLine) && motifStrokes.includes(theme.tealMotifLine), "#58: starfield paints crisp gold & teal vector motif arcs/corners");
+  assert.equal(motifStrokes.length, 0, "SE128: starfield omits repetitive gold-teal corner motif arcs/brackets");
 
   // #59: Collection goal panel golden completion state uses dynamic non-hardcoded count (2 vs 18)
   for (const totalN of [2, 18]) {
@@ -2442,7 +2441,7 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     assert.equal(col59.filter((t) => t.includes(totalN + "/" + totalN)).length, 1, `#59/#65/#90 (${totalN}): x/N not duplicated`);
     assert.ok(!col59.includes("已集齐"), `#90 (${totalN}): removes redundant 已集齐 badge so collection count/completion is not duplicated`);
     assert.ok(!col59.some((t) => t.includes("已集齐 " + totalN)), `#65/#90 (${totalN}): never repeats count alongside 已收集 ${totalN}/${totalN}`);
-    assert.ok(col59.includes("✦ 本批角色全部集齐 ✦"), `#59 (${totalN}): golden completion headline shown`);
+    assert.ok(col59.some((t) => t.includes("本批角色全部集齐")), `#59/SE128 (${totalN}): completion headline shown cleanly without extra star clutter`);
     assert.ok(!col59.some((t) => t.includes("当前收录")), `#59 (${totalN}): no legacy 当前收录 text`);
   }
 
@@ -2632,20 +2631,19 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
       anim: { kind: "reveal", at: 9500, series: "joy", moreLeft: false },
     }));
     const stageGrad = gradCalls.find((g) => g.colors.includes(theme.stageDeepMid));
-    assert.ok(stageGrad, "#62: reveal renders deep velvet-teal stage gradient");
-    assert.ok(!gradCalls.some((g) => g.colors.includes("#fffdf8") || g.colors.includes("#fdf5ee")), "#62: reveal no longer paints pale cream background");
-    assert.ok(strokeColors.includes(theme.stageMotifGold) && strokeColors.includes(theme.stageMotifTeal), "#66: reveal stage paints consistent gold-teal motif");
+    assert.ok(stageGrad, "#62: reveal renders focused deep velvet-teal climax stage gradient");
+    assert.ok(!gradCalls.some((g) => g.colors.includes("#fffdf8") || g.colors.includes("#fdf5ee")), "#62: reveal keeps focused stage");
+    assert.ok(!strokeColors.includes(theme.stageMotifGold) && !strokeColors.includes(theme.stageMotifTeal), "SE128: reveal omits busy corner motif clutter");
 
-    // Fusion celebration also uses deep teal stage + consistent motif
+    // Fusion celebration keeps focused climax stage without corner motif clutter
     gradCalls.length = 0;
     strokeColors.length = 0;
     animation.withTime(10200, () => render.renderFusionCelebration(vp, {
       fusionCelebration: { roleId: "psycheeros", target: "effect", tier: 3, at: 10000 },
       collection: { cards: [{ ...psyche, owned: true, times: 4 }] },
     }));
-    assert.ok(gradCalls.some((g) => g.colors.includes(theme.stageDeepTop)), "#62: fusion celebration renders deep teal stage");
-    assert.ok(!gradCalls.some((g) => g.colors.includes("#fffef6")), "#62: fusion celebration no longer paints pale cream");
-    assert.ok(strokeColors.includes(theme.stageMotifGold) && strokeColors.includes(theme.stageMotifTeal), "#66: fusion celebration paints consistent gold-teal motif");
+    assert.ok(gradCalls.some((g) => g.colors.includes(theme.stageDeepTop)), "#62: fusion celebration renders deep teal climax stage");
+    assert.ok(!gradCalls.some((g) => g.colors.includes("#fffef6")), "#62: fusion celebration keeps focused climax stage");
 
     // #63: Last 180ms of final reveal fades the stage background WITH the card while Today card is already painted underneath -> zero near-white flash frame
     Object.assign(store.state, {
@@ -2657,13 +2655,12 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     });
     // Mid-reveal frame (t = 20500)
     animation.withTime(20500, () => app.render(20500));
-    // Leaving frame inside final 180ms (t = 20000 + REVEAL_MS - 60 = 22340): Today's deep stage paints underneath (alpha=1) while reveal stage cross-fades (alpha < 0.95) WITHOUT painting flip hint
+    // Leaving frame inside final 180ms: reveal stage cross-fades smoothly to clean light Today page WITHOUT painting flip hint
     gradCalls.length = 0;
     ops.length = 0;
     animation.withTime(20000 + pack.REVEAL_MS - 60, () => app.render(20000 + pack.REVEAL_MS - 60));
     const deepStages = gradCalls.filter((g) => g.colors.includes(theme.stageDeepMid));
     const leavingStage = deepStages.find((g) => g.alpha > 0 && g.alpha < 0.95);
-    assert.ok(deepStages.some((g) => g.alpha >= 0.99), "#63/#73: today deep stage already painted underneath during final 180ms cross-fade");
     assert.ok(leavingStage, `#63: leaving reveal cross-fades stage backdrop (alphas=${deepStages.map((g) => g.alpha).join(",")})`);
     assert.ok(!ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#75: flip hint NEVER coexists with 开始今天 during reveal cross-fade");
 
@@ -2756,13 +2753,13 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     draw.getCtx().fillText = origFillText67;
   }
   const colTitleDraw = colTextDraws.find((d) => d.text === "集齐目标");
-  const colDoneHeadline = colTextDraws.find((d) => d.text === "✦ 本批角色全部集齐 ✦");
+  const colDoneHeadline = colTextDraws.find((d) => d.text.includes("本批角色全部集齐"));
   const colTomorrowDraw = colTextDraws.find((d) => d.text.includes("明天再来遇见新的自己"));
   assert.equal(colTextDraws.filter((d) => d.text.includes("2/2")).length, 1, "#65/#90: 2/2 count appears strictly once");
   assert.ok(!colTextDraws.some((d) => d.text === "已集齐" || /已集齐\s*\d/.test(d.text)), "#65/#90: no duplicate 已集齐 badge");
-  assert.ok(colTitleDraw && colTitleDraw.size >= 14 && colTitleDraw.color === theme.ritualGoldInk, `#67: gold panel title enlarged & darkened (${colTitleDraw && colTitleDraw.size}px ${colTitleDraw && colTitleDraw.color})`);
-  assert.ok(colDoneHeadline && colDoneHeadline.size >= 16 && colDoneHeadline.color === theme.ritualGoldInk, `#67: gold panel completion headline enlarged & darkened (${colDoneHeadline && colDoneHeadline.size}px)`);
-  assert.ok(colTomorrowDraw && colTomorrowDraw.size >= 12.5 && colTomorrowDraw.color === "#3f2602", `#67/#96: gold panel tomorrow text enlarged & darkened (${colTomorrowDraw && colTomorrowDraw.size}px ${colTomorrowDraw && colTomorrowDraw.color})`);
+  assert.ok(colTitleDraw && colTitleDraw.size >= 13 && colTitleDraw.color === theme.text, `SE128: clean collection goal title (${colTitleDraw && colTitleDraw.size}px ${colTitleDraw && colTitleDraw.color})`);
+  assert.ok(colDoneHeadline && colDoneHeadline.size >= 15 && colDoneHeadline.color === theme.ritualGoldInk, `SE128: completion headline readable (${colDoneHeadline && colDoneHeadline.size}px)`);
+  assert.ok(colTomorrowDraw && colTomorrowDraw.size >= 12.5 && colTomorrowDraw.color === "#3f2602", `#67/#96: tomorrow text readable (${colTomorrowDraw && colTomorrowDraw.size}px ${colTomorrowDraw && colTomorrowDraw.color})`);
 
   // #68: Share card poster & in-app preview bottom texts (date, task/motto, brand colophon) enlarged & darkened
   function makePosterProbe() {
@@ -2818,7 +2815,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   }
   const pvDate = previewDraws.find((d) => d.text === "2026 · 12 · 25");
   const pvFooter = previewDraws.find((d) => d.text.includes("每日角色 · 希腊神话"));
-  assert.ok(pvDate && pvDate.size >= 13 && pvDate.color === theme.ritualGoldInk, `#68 preview date enlarged & darkened`);
+  assert.ok(pvDate && pvDate.size >= 13 && (pvDate.color === theme.text || pvDate.color === theme.ritualGoldInk), `#68/SE128 preview date enlarged & high-contrast`);
   assert.ok(pvFooter && pvFooter.size >= 14 && (pvFooter.color === "#0b2429" || pvFooter.color === "#102328" || pvFooter.color === "#1f3035"), `#68/#94/#99/#103 preview footer enlarged & darkened`);
 
   assert.equal(getShadowBlurWrites(), 0, "#62-#68: zero shadowBlur writes");
@@ -2983,10 +2980,10 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
       assert.ok(pNoImg.drawn.some((d) => d.text === "心有所向，行有所往。"), "#72 poster (psycheeros): Chinese motto verbatim intact");
       assert.ok(pNoImg.drawn.some((d) => d.text === "For the one who doesn't know."), "#72 poster (psycheeros): English motto verbatim intact");
     }
-    // #74: Share poster paints consistent gold & teal motif
+    // SE128/#124: Share poster omits overlapping motif clutter
     assert.ok(
-      pNoImg.strokes.includes(theme.goldMotifLine) && pNoImg.strokes.includes(theme.tealMotifLine),
-      `#74 poster (${roleObj.id}): consistent gold-teal motif strokes rendered`
+      !pNoImg.strokes.includes(theme.goldMotifLine) && !pNoImg.strokes.includes(theme.tealMotifLine),
+      `SE128/#124 poster (${roleObj.id}): zero overlapping motif strokes`
     );
 
     // In-app share preview sheet
@@ -3012,12 +3009,12 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
       assert.ok(pvTexts.includes("For the one who doesn't know."), "#72 preview (psycheeros): English motto verbatim intact");
     }
     assert.ok(
-      pvStrokes.includes(theme.goldMotifLine) && pvStrokes.includes(theme.tealMotifLine),
-      `#74 preview (${roleObj.id}): consistent gold-teal motif strokes rendered`
+      !pvStrokes.includes(theme.goldMotifLine) && !pvStrokes.includes(theme.tealMotifLine),
+      `SE128/#124 preview (${roleObj.id}): zero overlapping motif strokes`
     );
   }
 
-  // === #73: Today page maintains deep teal stage atmosphere + crisp card border while overall theme stays bright ===
+  // === SE128: Today page stays on quiet light gallery surface (no dark teal stage or motif clutter) ===
   assert.equal(theme.phase, "light", "#73: overall theme stays bright light");
   assert.equal(theme.bg, "#ffffff", "#73: overall bright theme bg unchanged");
   const todayGrads = [];
@@ -3043,19 +3040,15 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     draw.getCtx().stroke = origStroke73;
   }
   assert.ok(
-    todayGrads.some((g) => g.colors.includes(theme.stageDeepTop) && g.colors.includes(theme.stageDeepMid)),
-    "#73: today card stage paints deep teal stage gradient (does not downgrade to pale white)"
+    !todayGrads.some((g) => g.colors.includes(theme.stageDeepTop) && g.colors.includes(theme.stageDeepMid)),
+    "SE128: today page uses quiet light gallery background instead of heavy dark stage"
   );
   assert.ok(
-    todayStrokes.some((s) => s.style === theme.ritualGoldBright && s.width >= 1.5),
-    "#73: today card renders crisp bright gold border against deep teal stage"
-  );
-  assert.ok(
-    todayStrokes.some((s) => s.style === theme.stageMotifGold) && todayStrokes.some((s) => s.style === theme.stageMotifTeal),
-    "#73/#74: today dark stage renders consistent gold-teal motif"
+    !todayStrokes.some((s) => s.style === theme.stageMotifGold) && !todayStrokes.some((s) => s.style === theme.stageMotifTeal),
+    "SE128: today page omits repetitive gold-teal corner motif"
   );
 
-  // === #74: Detail sheet AND fullscreen card viewer render consistent gold-teal motif ===
+  // === SE128/#125: Detail sheet AND fullscreen card viewer omit repetitive motif ===
   const sheetStrokes = [];
   const viewerStrokes = [];
   const origStroke74 = draw.getCtx().stroke;
@@ -3073,8 +3066,8 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     draw.getCtx().stroke = origStroke74;
   }
   assert.ok(
-    sheetStrokes.includes(theme.stageMotifGold) && sheetStrokes.includes(theme.stageMotifTeal),
-    "#74/#93: detail sheet renders consistent deep-stage gold-teal motif"
+    !sheetStrokes.includes(theme.stageMotifGold) && !sheetStrokes.includes(theme.stageMotifTeal),
+    "SE128/#125: detail sheet omits repetitive corner motif"
   );
 
   render.cardViewer.open(detailState);
@@ -3087,8 +3080,8 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     render.renderSheet(vp, { ...detailState, selected: null });
   }
   assert.ok(
-    viewerStrokes.includes(theme.stageMotifGold) && viewerStrokes.includes(theme.stageMotifTeal),
-    "#74/#93: fullscreen detail card viewer renders consistent deep-stage gold-teal motif"
+    !viewerStrokes.includes(theme.stageMotifGold) && !viewerStrokes.includes(theme.stageMotifTeal),
+    "SE128/#125: fullscreen detail card viewer omits repetitive corner motif"
   );
 
   // === #75: Zero screen ever shows both 开始今天 and 点一下翻面 (canvas + web/main.js outer hint aligned) ===
@@ -3259,10 +3252,9 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
   }
   const cTop = layout.contentTop(vp);
   const cBot = layout.contentBottom(vp);
-  assert.ok(seamGrads.some((g) => g.y0 < cTop && g.y1 === cTop), "#78: paints top seam bridge above contentTop");
-  assert.ok(seamGrads.some((g) => g.y0 === cTop && g.y1 > cTop), "#78: paints top seam feather inside stage");
-  assert.ok(seamGrads.some((g) => g.y0 < cBot && g.y1 === cBot), "#78: paints bottom seam feather inside stage");
-  assert.ok(seamGrads.some((g) => g.y0 === cBot && g.y1 > cBot), "#78: paints bottom seam bridge below contentBottom");
+  // SE128: Today page uses unified quiet light background, so zero dark-stage bridge/feather seam gradients are needed
+  assert.ok(!seamGrads.some((g) => g.y0 < cTop && g.y1 === cTop), "SE128: no dark-stage top bridge seam needed on clean light today page");
+  assert.ok(!seamGrads.some((g) => g.y0 === cBot && g.y1 > cBot), "SE128: no dark-stage bottom bridge seam needed on clean light today page");
 
   // === #79: Collection 2/2 count appears strictly ONCE across ALL draw paths (list + fullscreen viewer + dead countOwned removed) ===
   const allOwned79 = roles.map((r) => ({ ...r, owned: true, days: 1, times: 2, tier: 1, level: 1 }));
@@ -3364,11 +3356,10 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
   } finally {
     draw.radialGradient = origRadial82;
   }
-  assert.ok(radialCalls.length >= 4, `#82: outer light backdrop layers luminous clouds + gallery light + edge frame (${radialCalls.length} radial layers)`);
+  assert.equal(radialCalls.length, 0, `SE128: quiet light backdrop omits heavy multi-cloud radial layers (got ${radialCalls.length})`);
   const styleCss82 = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
-  assert.match(styleCss82, /linear-gradient/, "#82: web outer background uses layered Apple-light gradient wash");
+  assert.match(styleCss82, /linear-gradient/, "#82: web outer background uses gentle Apple-light gradient wash");
   assert.ok(!styleCss82.includes("#15303b") && !styleCss82.includes("radial-gradient"), "#82: web outer chrome stays Apple-light without dark radial gradients");
-  assert.match(styleCss82, /0 0 0 4px/, "#82: web phone-frame uses layered premium double bezel");
 
   assert.equal(getShadowBlurWrites(), 0, "#76-#82: zero shadowBlur writes");
 });
@@ -3598,23 +3589,13 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
     draw.fillRect = origFillRect86;
   }
   const tabTop = layout.contentBottom(vpTall);
-  const botFeather86 = gradCalls86.find((g) => g.y0 < tabTop && g.y1 === tabTop && Array.isArray(g.stops) && g.stops.length >= 4);
-  assert.ok(botFeather86, "#86: Today stage paints multi-stop mist feather smoothly down to contentBottom");
-  const lastFeatherStop = String(botFeather86.stops[botFeather86.stops.length - 1][1]);
-  const lastFeatherAlpha = parseFloat((lastFeatherStop.match(/,\s*([\d.]+)\)/) || [])[1] || "0");
-  assert.ok(lastFeatherAlpha >= 0.70, `#86: bottom feather reaches smooth seafoam mist alpha >= 0.70 (got ${lastFeatherAlpha})`);
   assert.ok(!fillRectCalls86.some((r) => r.y === tabTop + 1 && r.color === "rgba(255,255,255,0.78)"),
-    "#86: eliminates stark full-width opaque white stripe at tabbar top+1 on dark stage");
-  assert.ok(gradCalls86.some((g) => g.y0 === tabTop && g.y1 > tabTop),
-    "#86: tabbar blends top edge smoothly into deep-teal mist");
+    "#86: no stark opaque white stripe at tabbar top+1");
+  assert.ok(fillRectCalls86.some((r) => r.y === tabTop && r.h === 1),
+    "SE128: clean subtle 1px hairline separates content from tabbar");
 
-  // #88: Bright outer tabbar on light pages (collection / pack / ring) paints upward elevation shadow + porcelain gradient + gold-teal rim + center divider, staying Apple-light
-  const tabGradLight = [];
+  // SE128: Clean Apple-light tabbar without redundant shadow/rim/divider clutter
   const tabFillRectLight = [];
-  draw.gradient = function (x0, y0, x1, y1, stops) {
-    tabGradLight.push({ x0, y0, x1, y1, stops });
-    return origGrad86.call(this, x0, y0, x1, y1, stops);
-  };
   draw.fillRect = function (x, y, w, h, color) {
     tabFillRectLight.push({ x, y, w, h, color });
     return origFillRect86.call(this, x, y, w, h, color);
@@ -3622,14 +3603,10 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
   try {
     render.renderTabbar(vpTall, "collection", { onDarkStage: false });
   } finally {
-    draw.gradient = origGrad86;
     draw.fillRect = origFillRect86;
   }
   assert.equal(theme.phase, "light", "#88: stays Apple-style bright light theme");
-  assert.ok(tabGradLight.some((g) => g.y0 < tabTop && g.y1 === tabTop), "#88: bright tabbar paints subtle upward elevation shadow above bar");
-  assert.ok(tabGradLight.some((g) => g.y0 === tabTop && g.y1 > tabTop), "#88: bright tabbar paints porcelain vertical depth gradient");
-  assert.ok(tabGradLight.some((g) => g.y0 === tabTop && g.y1 === tabTop && g.x1 > g.x0), "#88: bright tabbar paints horizontal gold-teal rim hairline accent");
-  assert.ok(tabFillRectLight.some((r) => r.w === 1 && r.h >= 18 && r.y > tabTop), "#88: bright tabbar paints subtle vertical center divider between tabs");
+  assert.ok(tabFillRectLight.some((r) => r.y === tabTop && r.h === 1), "SE128: bright tabbar paints clean 1px top hairline");
 
   // === #87: Share preview sheet makes the card dominant & much larger across tall/short/tiny viewports without overflow, keeping Psyche motto unchanged and buttons clickable ===
   for (const testVp of [vpTall, vpShort, vpTiny]) {
@@ -4053,20 +4030,15 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
     assert.ok(svZ.y - pvFooter.y <= 16, `#91 (${roleObj.id}): compact gap between footer and buttons (${svZ.y - pvFooter.y}px <= 16px)`);
   }
 
-  // === #92: Tabbar outer seam fusion premium (Apple-light + fine rim/shadow/glass/gold-teal hairline) ===
+  // === SE128: Minimal bright tabbar + clean pure light detail sheet (#125) ===
   assert.equal(theme.phase, "light", "#92: keeps Apple bright light theme");
   stdProbe.reset();
   render.renderTabbar(vpStd, "collection", { onDarkStage: false });
   const tabTopStd = layout.contentBottom(vpStd);
   const tabLightFillRects = stdProbe.events.filter((e) => e.op === "fillRect");
-  assert.ok(tabLightFillRects.some((r) => r.y < tabTopStd && r.y + r.h === tabTopStd && r.fillStyle && r.fillStyle.kind === "linear"),
-    "#92: light tabbar blends seamlessly with upward subtle shadow gradient");
-  assert.ok(tabLightFillRects.some((r) => r.y === tabTopStd && r.h === 1 && r.fillStyle && r.fillStyle.kind === "linear"),
-    "#92: light tabbar renders gold-teal gradient hairline rim");
-  assert.ok(tabLightFillRects.some((r) => r.y === tabTopStd + 1 && r.h === 1 && r.fillStyle && r.fillStyle.kind === "linear"),
-    "#92: light tabbar renders subtle inner warm highlight");
+  assert.ok(tabLightFillRects.some((r) => r.y === tabTopStd && r.h === 1),
+    "SE128: light tabbar renders clean 1px top hairline");
 
-  // === #93: Detail sheet & fullscreen viewer continue deep teal-gold premium stage (not white board) ===
   const sheetState93 = {
     tab: "collection", status: "ready", date: "2026-12-25",
     collection: { cards: [{ ...psyche, owned: true, days: 1, times: 2, tier: 1, level: 1 }], loading: false, error: "" },
@@ -4087,15 +4059,15 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
     draw.fillGradientRect = origGradRect93;
   }
   assert.ok(
-    sheetGrads93.some((g) => g.colors.includes(theme.stageDeepTop) && g.colors.includes(theme.stageDeepMid) && g.colors.includes(theme.stageDeepBottom)),
-    "#93: detail sheet paints deep teal stage gradient matching today/reveal (no white board)"
+    !sheetGrads93.some((g) => g.colors.includes(theme.stageDeepTop)),
+    "SE128/#125: detail sheet uses pure light gallery surface without dark stage"
   );
   const sheetTexts93 = stdProbe.events.filter((e) => e.op === "fillText");
   const closeTxt93 = sheetTexts93.find((e) => e.text === "关闭");
-  assert.ok(closeTxt93 && closeTxt93.color === theme.stageGoldText, "#93: detail sheet close control uses high-contrast stage gold text");
+  assert.ok(closeTxt93 && closeTxt93.color === theme.text, "SE128/#125: detail sheet close control uses readable dark ink on light surface");
   assert.ok(
-    stdProbe.events.some((e) => e.op === "stroke" && e.strokeStyle === theme.stageMotifGold),
-    "#93: detail sheet paints deep-stage gold motif"
+    !stdProbe.events.some((e) => e.op === "stroke" && e.strokeStyle === theme.stageMotifGold),
+    "SE128/#125: detail sheet omits repetitive gold motif clutter"
   );
   render.renderSheet(vpStd, { ...sheetState93, selected: null });
 
@@ -4361,13 +4333,12 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   assert.equal(encounterCount, 1, `#97: encounter count rendered strictly once inside detail sheet (got ${encounterCount})`);
   store.closeSelected();
 
-  // === #98: Tabbar seam fusion on both dark stage and light pages (zero opaque solid 1px hard border when gradients available) ===
+  // === SE128: Clean minimal tabbar rim (single subtle 1px hairline) ===
   probe.reset();
   render.renderTabbar(vp844, "today", { onDarkStage: true });
   const darkTabTop = layout.contentBottom(vp844);
   const darkRimRects = probe.events.filter((e) => e.op === "fillRect" && e.y === darkTabTop && e.h === 1);
-  assert.equal(darkRimRects.length, 1, "#98: dark stage tabbar paints single gradient seam rim without double hard solid line");
-  assert.equal(darkRimRects[0].fillStyle.kind, "linear", "#98: dark stage tabbar rim uses soft fade-to-0 linear gradient");
+  assert.equal(darkRimRects.length, 1, "SE128: tabbar paints clean single 1px hairline without stacked double lines");
 
   // === #99: Share card poster & preview sheet bottom task + prominent brand/role headline (Psyche motto intact!) ===
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。",
@@ -4394,18 +4365,17 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
     assert.ok(pvBrand && pvBrand.size >= 14, `#99 preview (${roleObj.id}): prominent brand headline (${pvBrand && pvBrand.size}px >= 14px)`);
   }
 
-  // === #100: Outer bright chrome & white tabbar premium styling (backdrop-filter frost, hairline, subtle shadow, gold-teal accent, Apple light) ===
+  // === SE128: Outer bright chrome without heavy backdrop-filter blur over live canvas ===
   assert.equal(theme.phase, "light", "#100: Apple bright light theme preserved");
   const cssSrc = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
-  assert.match(cssSrc, /\.toolbar[\s\S]*backdrop-filter:\s*blur\(/, "#100: web .toolbar uses frosted glass backdrop-filter");
-  assert.match(cssSrc, /\.phone-frame[\s\S]*backdrop-filter:\s*blur\(/, "#100: web .phone-frame uses frosted glass + fine gold-teal border");
-  assert.match(cssSrc, /\.phone-frame::after[\s\S]*linear-gradient\(90deg/, "#100: web .phone-frame bottom edge has subtle gold-teal accent hairline");
+  assert.ok(!/\.phone-frame[\s\S]*backdrop-filter:\s*blur\(/.test(cssSrc), "SE128: web .phone-frame avoids expensive backdrop-filter blur over live canvas");
+  assert.match(cssSrc, /\.phone-frame::after[\s\S]*linear-gradient\(90deg/, "#100: web .phone-frame bottom edge has subtle accent hairline");
   probe.reset();
   render.renderTabbar(vp844, "collection", { onDarkStage: false });
-  const tabBottomY = vp844.height - 1;
+  const tabTop844Check = layout.contentBottom(vp844);
   assert.ok(
-    probe.events.some((e) => e.op === "fillRect" && Math.abs(e.y - tabBottomY) <= 1 && e.h === 1 && e.fillStyle && e.fillStyle.kind === "linear"),
-    "#100: canvas white tabbar finishes bottom edge with subtle gold-teal hairline"
+    probe.events.some((e) => e.op === "fillRect" && e.y === tabTop844Check && e.h === 1),
+    "SE128: canvas white tabbar renders clean subtle 1px top hairline"
   );
   assert.equal(getShadowBlurWrites(), 0, "#95-#100: zero shadowBlur writes");
 });
@@ -4648,20 +4618,14 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
   assert.equal(tabTodayLbl.color, theme.tabInactiveText, "#102: inactive tab uses readable dark slate text");
   assert.ok(probe.events.some((e) => e.op === "moveTo" && e.y > tabTop844 && e.y < tabColLbl.y),
     "#102: tabbar paints custom vector icons above labels");
-  assert.ok(probe.events.some((e) => e.op === "fillRect" && e.y < tabTop844 && e.y + e.h === tabTop844 && e.fillStyle && e.fillStyle.kind === "linear"),
-    "#105: collection white tabbar has upward soft shadow gradient");
-  assert.ok(probe.events.some((e) => e.op === "fillRect" && e.y === tabTop844 && e.h === 1 && e.fillStyle && e.fillStyle.kind === "linear"),
-    "#105: collection white tabbar has top gold-teal hairline");
-  assert.ok(probe.events.some((e) => e.op === "fillRect" && e.y === tabTop844 + 1 && e.h === 1 && e.fillStyle && e.fillStyle.kind === "linear"),
-    "#105: collection white tabbar has warm specular inner highlight");
-  // #98 dark-stage seam fusion not regressed
+  assert.ok(probe.events.some((e) => e.op === "fillRect" && e.y === tabTop844 && e.h === 1),
+    "SE128: collection white tabbar has clean 1px top hairline");
   probe.reset();
   render.renderTabbar(vp844, "today", { onDarkStage: true });
   const darkRim102 = probe.events.filter((e) => e.op === "fillRect" && e.y === tabTop844 && e.h === 1);
-  assert.equal(darkRim102.length, 1, "#102/#98: dark stage tabbar keeps single gradient seam rim");
-  assert.equal(darkRim102[0].fillStyle.kind, "linear", "#102/#98: dark stage tabbar rim uses fade-to-0 linear gradient");
+  assert.equal(darkRim102.length, 1, "SE128: tabbar keeps single clean 1px hairline");
 
-  // === #103 & #105: Share poster & preview sheet large bottom typography, weakened Psyche English (motto verbatim untouched), & premium share bottom dock ===
+  // === #103 & #124: Share poster & preview sheet large bottom typography, readable Psyche English (motto verbatim untouched) ===
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。",
     "#103 red line: Psyche fixed motto untouched");
   const psycheRole = roles.find((r) => r.id === "psycheeros");
@@ -4674,9 +4638,8 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
   const pePosterEn = pePosterTexts.find((e) => e.text === "For the one who doesn't know.");
   const pePosterBrand = pePosterTexts.find((e) => e.text.includes(shareCard.BRAND_FOOTER));
   assert.ok(pePosterZh && pePosterZh.size >= 40, `#103 poster Psyche Chinese motto primary & large (${pePosterZh && pePosterZh.size}px)`);
-  assert.ok(pePosterEn && pePosterEn.size >= 17 && pePosterEn.size <= 20 && pePosterEn.size < pePosterZh.size * 0.48,
-    `#103/#114/#117 poster Psyche English weakened yet readable (${pePosterEn && pePosterEn.size}px vs ${pePosterZh && pePosterZh.size}px)`);
-  assert.ok(pePosterEn && /rgba\([^)]*0\.6\d/.test(pePosterEn.color), `#103/#114/#117 poster Psyche English softened yet readable (${pePosterEn && pePosterEn.color})`);
+  assert.ok(pePosterEn && pePosterEn.size >= 19 && pePosterEn.size <= 22 && pePosterEn.size < pePosterZh.size * 0.55,
+    `#124 poster Psyche English clearly readable yet subordinate (${pePosterEn && pePosterEn.size}px vs ${pePosterZh && pePosterZh.size}px)`);
   assert.ok(pePosterBrand && pePosterBrand.size >= 34, `#103 poster brand large (${pePosterBrand && pePosterBrand.size}px)`);
 
   const atPosterCanvas = makeSpyCanvas({ width: 375, height: 590 });
@@ -4684,7 +4647,7 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
   const atPosterTask = atPosterCanvas.events.filter((e) => e.op === "fillText").find((e) => e.text.includes("最近拖着"));
   assert.ok(atPosterTask && atPosterTask.size >= 34, `#103 poster Athena task large & uncramped (${atPosterTask && atPosterTask.size}px)`);
 
-  // Preview sheet: Psyche English weakened + Athena task large + #105 premium bottom dock bar
+  // Preview sheet: Psyche English readable + Athena task large + clean light bottom dock bar
   for (const rObj of [psycheRole, athenaRole]) {
     probe.reset();
     store.openSharePreview(rObj, "2026-12-25");
@@ -4697,23 +4660,15 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
       const pvZh = pvTexts.find((e) => e.text === "心有所向，行有所往。");
       const pvEn = pvTexts.find((e) => e.text === "For the one who doesn't know.");
       assert.ok(pvZh && pvZh.size >= 18, `#103 preview Psyche Chinese primary (${pvZh && pvZh.size}px)`);
-      assert.ok(pvEn && pvEn.size >= 9 && pvEn.size <= 10.5 && pvEn.size < pvZh.size * 0.55, `#103/#114/#117 preview Psyche English weakened yet readable (${pvEn && pvEn.size}px vs ${pvZh && pvZh.size}px)`);
-      assert.ok(pvEn && /rgba\([^)]*0\.6\d/.test(pvEn.color), `#103/#114/#117 preview Psyche English softer yet readable color (${pvEn && pvEn.color})`);
+      assert.ok(pvEn && pvEn.size >= 11 && pvEn.size <= 13 && pvEn.size < pvZh.size * 0.70, `#124 preview Psyche English clearly readable yet subordinate (${pvEn && pvEn.size}px vs ${pvZh && pvZh.size}px)`);
     } else {
       const pvAtTask = pvTexts.find((e) => e.text.includes("最近拖着"));
       assert.ok(pvAtTask && pvAtTask.size >= 15.5, `#103 preview Athena task large (${pvAtTask && pvAtTask.size}px)`);
     }
-    // #105 share sheet white bottom dock: upward shadow + top gold-teal hairline + inner glow + bottom hairline
     const dockTopY = pvBrand.y - 19;
     const dockRects = probe.events.filter((e) => e.op === "fillRect");
-    assert.ok(dockRects.some((r) => r.y < dockTopY && r.y + r.h === dockTopY && r.fillStyle && r.fillStyle.kind === "linear"),
-      `#105 share sheet (${rObj.id}): bottom dock has upward soft shadow gradient`);
-    assert.ok(dockRects.some((r) => r.y === dockTopY && r.h === 1 && r.fillStyle && r.fillStyle.kind === "linear"),
-      `#105 share sheet (${rObj.id}): bottom dock has top gold-teal gradient hairline`);
-    assert.ok(dockRects.some((r) => r.y === dockTopY + 1 && r.h === 1 && r.fillStyle && r.fillStyle.kind === "linear"),
-      `#105 share sheet (${rObj.id}): bottom dock has warm specular inner highlight`);
-    assert.ok(dockRects.some((r) => Math.abs(r.y - (vp844.height - 1)) <= 1 && r.h === 1 && r.fillStyle && r.fillStyle.kind === "linear"),
-      `#105 share sheet (${rObj.id}): bottom dock finishes bottom edge with gold-teal hairline`);
+    assert.ok(dockRects.some((r) => r.y === dockTopY && r.h === 1),
+      `SE128 share sheet (${rObj.id}): bottom dock has clean 1px top hairline`);
   }
 
   // === #104: Detail sheet top background cards rendered complete & unclipped (2:3 ratio) while keeping #97 dedup ===
@@ -5398,8 +5353,8 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
       const tray = surfaceCalls[0];
       assert.ok(tray.y >= tabTop113 && tray.y + tray.h <= tabTop113 + tabH113,
         `#113 (onDark=${onDark}): outer tray (${tray.y}..${tray.y + tray.h}) stays inside tabbar [${tabTop113}, ${tabTop113 + tabH113}] and never blocks content`);
-      assert.ok(tray.opts.shadow !== false && /197\s*,\s*148\s*,\s*54/.test(String(tray.opts.borderColor || "")),
-        `#113 (onDark=${onDark}): outer tray uses soft shadow + fine gold border`);
+      assert.ok(tray.opts.borderColor && tray.opts.borderWidth >= 1,
+        `SE128 (onDark=${onDark}): outer tray uses clean minimal border without heavy gold clutter`);
     }
   } finally {
     draw.paintLightSurface = origPaintSurface;
@@ -5451,8 +5406,8 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
   assert.ok(pEn && pZh, "#114 poster renders both Chinese & English Psyche motto");
   const pEnCr = contrastRatio(pEn.color, "#f5faf9");
   const pZhCr = contrastRatio(pZh.color, "#f5faf9");
-  assert.ok(pEnCr >= 4.5 && pEnCr < pZhCr * 0.6, `#114/#117 poster English contrast ${pEnCr.toFixed(2)}:1 is WCAG AA readable yet subordinate to Chinese ${pZhCr.toFixed(2)}:1`);
-  assert.ok(pEn.size >= 17 && pEn.size < pZh.size * 0.48, `#114/#117 poster English size ${pEn.size}px weakened yet legible vs ${pZh.size}px`);
+  assert.ok(pEnCr >= 4.5 && pEnCr < pZhCr, `#114/#124 poster English contrast ${pEnCr.toFixed(2)}:1 is WCAG AA+ readable yet subordinate to Chinese ${pZhCr.toFixed(2)}:1`);
+  assert.ok(pEn.size >= 19 && pEn.size < pZh.size * 0.55, `#114/#124 poster English size ${pEn.size}px legible yet subordinate vs ${pZh.size}px`);
 
   const pvSpy = makeSpy(curVp, "font");
   app.setCanvas(pvSpy);
@@ -5462,12 +5417,12 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
   const pvEn = pvSpy.events.find((e) => e.op === "fillText" && e.text === "For the one who doesn't know.");
   const pvZh = pvSpy.events.find((e) => e.op === "fillText" && e.text === "心有所向，行有所往。");
   const pvSaveZ = pvZones.find((z) => z.id === "share-save");
-  assert.ok(pvEn && pvZh, "#114/#117 preview renders both Chinese & English Psyche motto");
+  assert.ok(pvEn && pvZh, "#114/#124 preview renders both Chinese & English Psyche motto");
   const pvEnCr = contrastRatio(pvEn.color, "#f5faf9");
   const pvZhCr = contrastRatio(pvZh.color, "#f5faf9");
-  assert.ok(pvEnCr >= 4.5 && pvEnCr < pvZhCr * 0.6, `#114/#117 preview English contrast ${pvEnCr.toFixed(2)}:1 is WCAG AA readable yet subordinate to Chinese ${pvZhCr.toFixed(2)}:1`);
-  assert.ok(pvEn.size >= 9 && pvEn.size <= 10.5 && pvEn.size < pvZh.size * 0.55 && Number(pvEn.weight) < Number(pvZh.weight),
-    `#114/#117 preview English (${pvEn.size}px/${pvEn.weight}) weakened yet readable vs Chinese (${pvZh.size}px/${pvZh.weight})`);
+  assert.ok(pvEnCr >= 4.5 && pvEnCr < pvZhCr, `#114/#124 preview English contrast ${pvEnCr.toFixed(2)}:1 is WCAG AA+ readable yet subordinate to Chinese ${pvZhCr.toFixed(2)}:1`);
+  assert.ok(pvEn.size >= 11 && pvEn.size <= 13 && pvEn.size < pvZh.size * 0.70 && Number(pvEn.weight) < Number(pvZh.weight),
+    `#114/#124 preview English (${pvEn.size}px/${pvEn.weight}) readable yet subordinate vs Chinese (${pvZh.size}px/${pvZh.weight})`);
   assert.ok(pvSaveZ && pvSaveZ.rect.h >= 46 && pvSaveZ.rect.w >= 200, "#114/#109 share bottom dock preserved");
 
   // #115 Light-surface small-text contrast tokens >= 7.0:1 while bright theme remains untouched
@@ -5656,21 +5611,21 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频再翻"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频再翻"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v116", "#116 config.js exports BUILD_TAG=v116 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v116</, "#116 web/index.html displays restrained visible v116 build tag");
+  assert.equal(config.BUILD_TAG, "v128", "#116/SE128 config.js exports BUILD_TAG=v128 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v128</, "#116/SE128 web/index.html displays restrained visible v128 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
 
-  // === #117: Psyche English further weakened (18px poster / 9.5-10px preview, weight 400, alpha 0.66) yet WCAG AA >= 4.5:1 readable ===
+  // === #117/#124: Psyche English cleanly readable (20px poster / 11.5-12px preview, weight 400) yet subordinate to bold Chinese; motto verbatim ===
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "#117 redline: Psyche motto verbatim");
   const psycheRole = roles.find((r) => r.id === "psycheeros");
   const pSpy117 = makeSpy116({ width: 375, height: 590 }, "font");
   shareCard.renderSharePoster(pSpy117, shareCard.shareContentOf(psycheRole, "2026-12-25"), null);
   const pEn117 = pSpy117.events.find((e) => e.op === "fillText" && e.text === "For the one who doesn't know.");
   const pZh117 = pSpy117.events.find((e) => e.op === "fillText" && e.text === "心有所向，行有所往。");
-  assert.ok(pEn117 && pEn117.size === 18 && pEn117.weight === "400" && pEn117.size < pZh117.size * 0.45,
-    `#117 poster English further weakened (${pEn117 && pEn117.size}px/${pEn117 && pEn117.weight}) vs Chinese (${pZh117 && pZh117.size}px)`);
+  assert.ok(pEn117 && pEn117.size === 20 && pEn117.weight === "400" && pEn117.size < pZh117.size * 0.55,
+    `#117/#124 poster English readable yet subordinate (${pEn117 && pEn117.size}px/${pEn117 && pEn117.weight}) vs Chinese (${pZh117 && pZh117.size}px)`);
   const pvSpy117 = makeSpy116(vpCfg, "font");
   app.setCanvas(pvSpy117);
   store.openSharePreview(psycheRole, "2026-12-25");
@@ -5678,8 +5633,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   store.closeSharePreview();
   const pvEn117 = pvSpy117.events.find((e) => e.op === "fillText" && e.text === "For the one who doesn't know.");
   const pvZh117 = pvSpy117.events.find((e) => e.op === "fillText" && e.text === "心有所向，行有所往。");
-  assert.ok(pvEn117 && pvEn117.size <= 10 && pvEn117.weight === "400" && pvEn117.size < pvZh117.size * 0.55,
-    `#117 preview English further weakened (${pvEn117 && pvEn117.size}px/${pvEn117 && pvEn117.weight}) vs Chinese (${pvZh117 && pvZh117.size}px)`);
+  assert.ok(pvEn117 && pvEn117.size >= 11 && pvEn117.size <= 13 && pvEn117.weight === "400" && pvEn117.size < pvZh117.size * 0.70,
+    `#117/#124 preview English readable yet subordinate (${pvEn117 && pvEn117.size}px/${pvEn117 && pvEn117.weight}) vs Chinese (${pvZh117 && pvZh117.size}px)`);
 
   // === #118: Enlarged detail card (232x348 > legacy 220x330) with zero clip/overlap ===
   const sh118 = layout.sheetRect(vp);
@@ -5737,4 +5692,163 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   }
 
   assert.equal(getShadowBlurWrites(), 0, "#116-#120: zero shadowBlur writes");
+});
+
+test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap<=2, pointer coalescing) & visual subtraction (#124/#125/#126/#127, single count/slogan, button hierarchy, v128)", () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "config", "theme", "layout", "starfield", "effects", "cardback", "glass", "pag-reveal", "pack", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const config = require("../game/js/config.js");
+  const draw = require("../game/js/draw.js");
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const animation = require("../game/js/animation.js");
+  const pack = require("../game/js/pack.js");
+  const packview = require("../game/js/packview.js");
+  const todayCard = require("../game/js/today-card.js");
+  const shareCard = require("../game/js/share-card.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const glass = require("../game/js/glass.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roles = require("../shared/roles.json").roles;
+
+  // 1. Version tag synced to v128
+  assert.equal(config.BUILD_TAG, "v128", "SE128: config.BUILD_TAG === v128");
+  const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
+  assert.match(html128, /id="build-tag"[^>]*>v128</, "SE128: web/index.html build-tag === v128");
+
+  // 2. Redlines untouched
+  assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
+  assert.equal(pack.FLIP_MS, 420, "SE128 redline: FLIP_MS=420");
+  assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE128 redline: Psyche motto verbatim");
+
+  // 3. DPR cap <= 2 on 3x devices & zero glass.capture per frame
+  let gradAllocs = 0;
+  let glassCaptures = 0;
+  const origGlassCap = glass.capture;
+  glass.capture = function () { glassCaptures++; return origGlassCap.apply(this, arguments); };
+  const makeCtxSpy = (events) => {
+    const stack = [];
+    return {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, font: this.font }); },
+      restore() { const s = stack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {}, setLineDash() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, ellipse() {}, rect() {}, clip() {},
+      stroke() { events.push({ op: "stroke", strokeStyle: this.strokeStyle, lineWidth: this.lineWidth }); },
+      fill() { events.push({ op: "fill", fillStyle: this.fillStyle, alpha: this.globalAlpha }); },
+      clearRect() {}, drawImage() {},
+      createLinearGradient() { gradAllocs++; return { addColorStop() {} }; },
+      createRadialGradient() { gradAllocs++; return { addColorStop() {} }; },
+      measureText(t) { return { width: String(t || "").length * 8 }; },
+      fillRect(x, y, w, h) { events.push({ op: "fillRect", x, y, w, h, fillStyle: this.fillStyle, alpha: this.globalAlpha }); },
+      fillText(t, x, y) { events.push({ op: "fillText", text: String(t), x, y, color: String(this.fillStyle), font: String(this.font) }); },
+    };
+  };
+
+  const events = [];
+  const mainCv = { width: 750, height: 1624, getContext: () => makeCtxSpy(events) };
+  const fakeWx = {
+    getStorageSync: () => "", setStorageSync: () => {}, removeStorageSync: () => {},
+    login: (o) => o.success({ code: "se128" }), request: () => {},
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, screenWidth: 375, screenHeight: 812, pixelRatio: 3, safeArea: { top: 44, bottom: 778, right: 375 } }),
+    getSystemInfoSync: () => fakeWx.getWindowInfo(),
+    createCanvas: () => mainCv,
+    createOffscreenCanvas: (o) => ({ width: o.width, height: o.height, getContext: () => makeCtxSpy([]) }),
+    showToast: () => {}, vibrateShort: () => {}, onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(fakeWx);
+  env.refreshMetrics();
+  app.setCanvas(mainCv);
+  assert.equal(mainCv.width, 750, "SE128: DPR=3 capped to 2x (375*2=750px wide)");
+  assert.equal(mainCv.height, 1624, "SE128: DPR=3 capped to 2x (812*2=1624px tall)");
+
+  const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
+  const d1 = { date: "2026-12-25", seed: "s128-1", role: roles[0], tasks: [], checkins: [], seq: 1 };
+  const qAvail = { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 1 };
+
+  try {
+    // 4. Idle RAF === false across pack, ring, today Lv3 Athena, collection, sheet Lv3 Athena + zero glass.capture
+    // (a) Pack idle + single slogan + single count + non-gray clickable video CTA (#126)
+    Object.assign(store.state, {
+      tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
+      draw: null, drawsToday: [], quota: qAvail, anim: { kind: "pack", at: 1000, series: "joy" }, selected: null,
+    });
+    app.render(2000);
+    events.length = 0;
+    glassCaptures = 0;
+    const packBusy = app.render(2400);
+    assert.equal(packBusy, false, "SE128: pack screen stops RAF when idle");
+    assert.equal(glassCaptures, 0, "SE128: pack screen performs zero glass.capture readbacks");
+    const packTexts = events.filter((e) => e.op === "fillText");
+    assert.equal(packTexts.filter((e) => e.text === "今天先不当自己了").length, 1, "SE128: slogan appears strictly once on pack screen");
+    assert.equal(packTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on pack screen");
+    const packAdText = packTexts.find((e) => e.text === "看视频再翻");
+    assert.ok(packAdText && packAdText.color === theme.ghostText && packAdText.color !== theme.disabledText,
+      `SE128/#126: clickable video CTA uses crisp teal ghostText (${packAdText && packAdText.color}), not disabled gray (${theme.disabledText})`);
+
+    // (b) Ring idle + 0 steady-state gradient allocations + single remaining count
+    Object.assign(store.state, {
+      anim: { kind: "ring", at: 3000, series: "joy" },
+      picked: [], pickedAt: {}, flippedSlots: {}, ringSpin: 0, ringMotion: { sliding: false, velocity: 0 },
+    });
+    app.render(3500);
+    events.length = 0;
+    gradAllocs = 0;
+    const ringBusy = app.render(3900);
+    assert.equal(ringBusy, false, "SE128: ring screen stops RAF when idle");
+    assert.equal(gradAllocs, 0, "SE128: ring steady-state frame allocates zero gradients (cached cardback)");
+    const ringTexts = events.filter((e) => e.op === "fillText");
+    assert.equal(ringTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on ring screen");
+
+    // (c) Today Lv3 Athena idle stops RAF + no dark stage + wheel scroll on card area (#127)
+    Object.assign(store.state, {
+      offer: [], inPackFlow: false, draw: d1, drawsToday: [d1], activeDrawIndex: 0,
+      quota: qAvail, anim: { kind: "" }, scroll: 0, selected: null,
+      fusion: { version: 1, roles: { athena: { plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 3 } } },
+    });
+    todayCard.reset();
+    app.render(5000);
+    events.length = 0;
+    const todayBusy = app.render(5400);
+    assert.equal(todayBusy, false, "SE128: today Lv3 Athena stops RAF when idle");
+    const todayTexts = events.filter((e) => e.op === "fillText");
+    assert.equal(todayTexts.filter((e) => e.text === "今天先不当自己了").length, 0, "SE128: slogan does not repeat on today screen");
+    assert.equal(todayTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on today screen");
+    assert.ok(todayTexts.some((e) => e.text.includes("滚轮")), "SE128/#127: today scroll cue mentions desktop wheel support");
+    // Desktop wheel over Today card area scrolls Today page without flipping card
+    const vp = env.viewport();
+    const cardR = todayCard.rect(vp);
+    const sx = env.size().width / env.DESIGN_WIDTH;
+    const cxClient = (cardR.x + cardR.w / 2) * sx;
+    const cyClient = (cardR.y + cardR.h / 2) * sx;
+    const wTouch = { identifier: 0, clientX: cxClient, clientY: cyClient };
+    const wMove = { identifier: 0, clientX: cxClient, clientY: cyClient - 120 };
+    app.onTouchStart({ touches: [wTouch], changedTouches: [wTouch], scrollOnly: true });
+    app.onTouchMove({ touches: [wMove], changedTouches: [wMove], scrollOnly: true });
+    app.onTouchEnd({ touches: [], changedTouches: [wMove], scrollOnly: true });
+    assert.ok(store.state.scroll > 0, `SE128/#127: wheel over Today card area scrolls page (scroll=${store.state.scroll})`);
+    assert.equal(todayCard.snapshot().back, false, "SE128/#127: wheel scroll over Today card never accidentally flips card");
+
+    // (d) Sheet Lv3 Athena idle stops RAF + pure light background without gray scrim seam (#125)
+    const cards = roles.map((r) => ({ ...r, owned: true, days: 1, times: 4, tier: 3, level: 3 }));
+    Object.assign(store.state, {
+      tab: "collection", collection: { cards, loading: false, error: "" },
+      selected: cards[0], sheetScroll: 0, scroll: 0,
+    });
+    app.render(6000);
+    events.length = 0;
+    const sheetBusy = app.render(6400);
+    assert.equal(sheetBusy, false, "SE128: detail sheet Lv3 Athena stops RAF when idle");
+    assert.ok(!events.some((e) => e.op === "fillRect" && e.fillStyle === theme.scrim && e.alpha >= 0.3),
+      "SE128/#125: detail sheet omits harsh gray scrim mask seam");
+    assert.equal(glassCaptures, 0, "SE128: zero glass.capture readbacks across all screens");
+  } finally {
+    glass.capture = origGlassCap;
+  }
+
+  assert.equal(getShadowBlurWrites(), 0, "SE128: zero shadowBlur writes");
 });

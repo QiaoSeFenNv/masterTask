@@ -84,39 +84,15 @@ function gradientFill(rect, colors, angle, radius) {
   draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h, colors, angle, radius || 0);
 }
 
-/** 顶部状态栏 + 标题，返回标题基线 y（#82 象牙瓷白顶栏微釉 + 香槟金日期徽章，提升 chrome 质感而不抢卡面） */
+/** 顶部状态栏 + 标题（SE128 视觉减法：安静留白，去掉眉饰金条/菱星与重釉层，只留标题与日期） */
 function header(vp, title, sub) {
-  var c = draw.getCtx();
-  var glazeH = vp.safeTop + 62;
-  if (c && typeof c.createLinearGradient === "function" && typeof draw.gradient === "function") {
-    c.save();
-    c.fillStyle = draw.gradient(0, 0, 0, glazeH, [
-      [0, theme.headerGlazeTop || "rgba(255,253,246,0.68)"],
-      [0.62, "rgba(255,253,246,0.28)"],
-      [1, theme.headerGlazeBot || "rgba(255,253,246,0)"],
-    ]);
-    c.fillRect(0, 0, vp.width || W, glazeH);
-    c.restore();
-  }
   draw.text(title, PAD, vp.safeTop + 40, {
-    size: 26,
+    size: 25,
     weight: "600",
     serif: true,
     color: theme.text,
   });
-  if (title) {
-    // #43/#66/#82 金青仪式眉饰（锐利渐变短条 + 双金青菱形，与全站 motif 一致）
-    gradientFill(
-      { x: PAD, y: vp.safeTop + 48, w: 34, h: 2.6 },
-      [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b"],
-      0,
-      1.3
-    );
-    paintGoldDiamond(c, PAD + 41, vp.safeTop + 49.3, 2.9, theme.ritualGold || "#c59436");
-    paintGoldDiamond(c, PAD + 49, vp.safeTop + 49.3, 2.0, theme.gold || "#0e7c7b");
-  }
   if (sub) {
-    // 只有一个主题，没有「换背景」按钮，副标题以克制香槟金瓷白微章贴安全右沿
     var safeRight = Math.max(0, (vp && vp.safeRight) || 0);
     var rightEdge = (vp.width || W) - Math.max(PAD, safeRight + 16);
     var subW = typeof draw.measure === "function" ? draw.measure(sub, 12, "600", false) : (sub.length * 8);
@@ -126,23 +102,21 @@ function header(vp, title, sub) {
     var chipY = vp.safeTop + 23;
     if (typeof draw.paintLightSurface === "function") {
       draw.paintLightSurface(chipX, chipY, chipW, chipH, chipH / 2, {
-        colors: [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
+        colors: ["#ffffff", "#f6f8f7"],
         angle: 180,
-        borderColor: theme.surfaceBorder || theme.chromePillBorder || "rgba(197,148,54,0.34)",
+        borderColor: "rgba(14,42,46,0.10)",
         borderWidth: 1,
-        innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
-        shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
-        shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
-        shadow: true,
+        innerGlow: "",
+        shadow: false,
       });
     } else {
-      fill({ x: chipX, y: chipY, w: chipW, h: chipH }, theme.chromePillFill || "rgba(255,252,244,0.78)", chipH / 2);
-      stroke({ x: chipX + 0.5, y: chipY + 0.5, w: chipW - 1, h: chipH - 1 }, theme.chromePillBorder || "rgba(197,148,54,0.36)", chipH / 2 - 0.5, 0.9);
+      fill({ x: chipX, y: chipY, w: chipW, h: chipH }, "#ffffff", chipH / 2);
+      stroke({ x: chipX + 0.5, y: chipY + 0.5, w: chipW - 1, h: chipH - 1 }, "rgba(14,42,46,0.10)", chipH / 2 - 0.5, 1);
     }
     draw.text(sub, chipX + chipW / 2, chipY + 15, {
       size: 12,
       weight: "600",
-      color: theme.ritualGoldInk || theme.ritualGoldDeep || theme.muted,
+      color: theme.muted,
       align: "center",
     });
   }
@@ -334,64 +308,12 @@ function renderTabbar(vp, active, opts) {
   var rects = tabbarRects(vp);
   var top = rects[0].y;
   var barH = vp.safeBottom + layout.tabbarH();
-  var onDarkStage = Boolean(opts && opts.onDarkStage);
   var c = draw.getCtx();
-  var hasGrad = Boolean(c && typeof c.createLinearGradient === "function" && typeof draw.gradient === "function");
 
-  // #88/#92/#102/#105 明亮屏底栏上方铺 18px 柔和微阴影带（玻璃与纯色回退共用），与外层浅青背景自然融合托起悬浮质感；
-  // #86/#98 深青舞台下跳过暗阴影带，防止暗带压黑海瓷柔雾接缝。
-  if (!onDarkStage && hasGrad) {
-    var shadowH = 18;
-    c.save();
-    c.fillStyle = draw.gradient(0, top - shadowH, 0, top, TAB_SHADOW_LIGHT_STOPS);
-    c.fillRect(0, top - shadowH, W, shadowH);
-    c.restore();
-  }
+  // SE128 极简明亮底栏（零 glass.capture / 零菱星与多层渐变堆叠）：干净浅底 + 1px 顶分隔线 + 柔和托盘
+  draw.fillRect(0, top, W, barH, "#fafbfa");
+  draw.fillRect(0, top, W, 1, "rgba(14,42,46,0.08)");
 
-  // Liquid glass: frosted backdrop + warm porcelain-celadon glaze; skip built-in dark shadow so #86/#88/#102/#105 control contrast cleanly.
-  var glassPainted = glass.paint(0, top, W, barH, 0, {
-    tint: onDarkStage ? (theme.tabbarDarkFuseTint || "rgba(244,250,248,0.74)") : theme.glassTint,
-    hairline: onDarkStage ? "rgba(14,124,123,0.14)" : (theme.tabbarBorder || theme.glassHairline),
-    shadow: false,
-    shine: onDarkStage ? 0.04 : 0.12,
-  });
-  if (glassPainted) {
-    if (onDarkStage && hasGrad) {
-      var veilH = Math.min(20, barH);
-      c.save();
-      c.fillStyle = draw.gradient(0, top, 0, top + veilH, TAB_DARK_TOP_VEIL_STOPS);
-      c.fillRect(0, top, W, veilH);
-      c.restore();
-    } else if (!onDarkStage && hasGrad) {
-      c.save();
-      c.fillStyle = draw.gradient(0, top, 0, top + barH, TAB_GLASS_GLAZE_LIGHT_STOPS);
-      c.fillRect(0, top, W, barH);
-      c.restore();
-    }
-  } else if (hasGrad) {
-    c.save();
-    c.fillStyle = draw.gradient(0, top, 0, top + barH, onDarkStage ? TAB_SURFACE_DARK_FUSE_STOPS : TAB_SURFACE_LIGHT_STOPS);
-    c.fillRect(0, top, W, barH);
-    c.restore();
-  } else {
-    draw.fillRect(0, top, W, barH, theme.tabbarFill);
-  }
-
-  // #86/#88/#98/#102/#105 顶沿柔化接缝与金青渐变点缀（深舞台两端淡出至 0 保持 #98 融接，明亮屏加强金青细边+内高光）
-  if (hasGrad) {
-    c.save();
-    c.fillStyle = draw.gradient(0, top, W, top, onDarkStage ? TAB_RIM_DARK_FUSE_STOPS : TAB_RIM_GOLD_TEAL_STOPS);
-    c.fillRect(0, top, W, 1);
-    if (!onDarkStage) {
-      c.fillStyle = draw.gradient(0, top + 1, W, top + 1, TAB_INNER_GLOW_STOPS);
-      c.fillRect(0, top + 1, W, 1);
-    }
-    c.restore();
-  } else {
-    draw.fillRect(0, top, W, 1, onDarkStage ? "rgba(14,124,123,0.10)" : (theme.tabbarBorder || "rgba(14,124,123,0.28)"));
-  }
-
-  // #113 白底栏外层 premium 悬浮托盘（与 #107/#110 浅 surface 语言一致：暖瓷渐变 + 柔和双层影 + 内高光 + 细金边，明亮不暗黑，不挡内容、不改 tabbarRects 命中区）
   var trayX = 12;
   var trayY = top + 4;
   var trayW = W - 24;
@@ -399,80 +321,35 @@ function renderTabbar(vp, active, opts) {
   var trayR = 16;
   if (typeof draw.paintLightSurface === "function") {
     draw.paintLightSurface(trayX, trayY, trayW, trayH, trayR, {
-      colors: [theme.surfaceTop || "#fffdf7", theme.surfaceMid || "#f6faf9", theme.surfaceBot || "#ebf4f2"],
-      angle: 162,
-      borderColor: theme.ritualGoldBorder || theme.surfaceBorder || "rgba(197,148,54,0.44)",
-      borderWidth: 1.1,
-      innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.92)",
-      shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
-      shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
-      shadow: true,
+      colors: ["#ffffff", "#f7faf9"],
+      angle: 180,
+      borderColor: "rgba(14,42,46,0.08)",
+      borderWidth: 1,
+      innerGlow: "",
+      shadow: false,
     });
   } else {
-    fill({ x: trayX, y: trayY + 1.4, w: trayW, h: trayH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.055)", trayR);
-    gradientFill({ x: trayX, y: trayY, w: trayW, h: trayH }, [theme.surfaceTop || "#fffdf7", theme.surfaceMid || "#f6faf9", theme.surfaceBot || "#ebf4f2"], 162, trayR);
-    stroke({ x: trayX + 0.5, y: trayY + 0.5, w: trayW - 1, h: trayH - 1 }, theme.ritualGoldBorder || "rgba(197,148,54,0.44)", trayR - 0.5, 1.1);
+    fill({ x: trayX, y: trayY, w: trayW, h: trayH }, "#ffffff", trayR);
+    stroke({ x: trayX + 0.5, y: trayY + 0.5, w: trayW - 1, h: trayH - 1 }, "rgba(14,42,46,0.08)", trayR - 0.5, 1);
   }
-
-  // #88/#102/#113 托盘内中轴分隔线 + 金青菱星 motif（提升辨识度与仪式存在感，保持 Apple 明亮不暗黑）
-  if (rects.length === 2) {
-    draw.fillRect(Math.round(W / 2) - 0.5, trayY + 12, 1, 26, "rgba(14,124,123,0.18)");
-    paintGoldDiamond(c, W / 2, trayY + 25, 2.6, theme.ritualGold || "#c59436");
-  }
-  paintGoldDiamond(c, trayX + 9, trayY + 25, 1.9, "rgba(197,148,54,0.62)");
-  paintGoldDiamond(c, trayX + trayW - 9, trayY + 25, 1.9, "rgba(197,148,54,0.62)");
 
   rects.forEach(function (r) {
     var on = r.id === active;
     var cx = r.x + r.w / 2;
     if (on) {
-      var pillW = 128, pillH = 40;
+      var pillW = 124, pillH = 38;
       var pillX = cx - pillW / 2;
-      var pillY = top + 9;
-      // #107/#113 激活胶囊柔和悬浮层次 + 内瓷高光 + 细金边（零 shadowBlur）
-      fill({ x: pillX, y: pillY + 1.4, w: pillW, h: pillH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.06)", pillH / 2);
-      gradientFill(
-        { x: pillX, y: pillY, w: pillW, h: pillH },
-        ["rgba(255,254,249,0.94)", "rgba(14,124,123,0.14)", "rgba(197,148,54,0.16)"],
-        135,
-        pillH / 2
-      );
-      stroke(
-        { x: pillX + 1.5, y: pillY + 1.5, w: pillW - 3, h: pillH - 3 },
-        theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
-        pillH / 2 - 1.5,
-        0.9
-      );
-      stroke(
-        { x: pillX + 0.5, y: pillY + 0.5, w: pillW - 1, h: pillH - 1 },
-        theme.tabActiveBorder || "rgba(197,148,54,0.62)",
-        pillH / 2 - 0.5,
-        1.25
-      );
+      var pillY = top + 10;
+      fill({ x: pillX, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.10)", pillH / 2);
     }
-    paintTabIcon(c, r.id, cx, top + 21, on);
+    paintTabIcon(c, r.id, cx, top + 22, on);
     draw.text(r.label, cx, top + 43, {
-      size: 12.5,
+      size: 12,
       color: on ? (theme.tabActiveText || "#085453") : (theme.tabInactiveText || "#1f333a"),
       align: "center",
-      weight: on ? "700" : "600",
+      weight: on ? "700" : "500",
     });
-    if (on) {
-      gradientFill(
-        { x: cx - 16, y: top + 50.5, w: 32, h: 2.8 },
-        [theme.ritualGold || "#c59436", theme.gold || "#0e7c7b"],
-        0,
-        1.4
-      );
-    }
   });
-  // #88/#100/#105 外层白底栏底沿克制金青收边细线（Apple 明亮不暗黑，零 shadowBlur）
-  if (hasGrad && barH > 2) {
-    c.save();
-    c.fillStyle = draw.gradient(0, top + barH - 1, W, top + barH - 1, TAB_RIM_GOLD_TEAL_STOPS);
-    c.fillRect(0, top + barH - 1, W, 1);
-    c.restore();
-  }
   return rects;
 }
 
@@ -940,47 +817,26 @@ function renderCollection(vp, state) {
     if (inView) {
       var c = draw.getCtx();
       var panelRect = { x: PAD, y: panelY, w: layout.innerW(), h: goalPanelH, r: theme.surfaceRadiusPanel || 14 };
-      if (allCollected) {
-        // #59/#66/#107 集齐面板金色完成态：柔和悬浮影 + 鲜明暖金渐变 + 锐利金框内高光边（零 shadowBlur）
-        if (typeof draw.paintLightSurface === "function") {
-          draw.paintLightSurface(panelRect.x, panelRect.y, panelRect.w, panelRect.h, panelRect.r, {
-            colors: ["#fff8df", "#fae6b2", "#f3d78e"],
-            angle: 135,
-            borderColor: theme.ritualGold || "#c59436",
-            borderWidth: 1.5,
-            innerGlow: "rgba(255,252,238,0.90)",
-            shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
-            shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
-          });
-        } else {
-          gradientFill(panelRect, ["#fff8df", "#fae6b2", "#f3d78e"], 135, 14);
-          stroke(panelRect, theme.ritualGold || "#c59436", 14, 1.6);
-          stroke({ x: panelRect.x + 2.5, y: panelRect.y + 2.5, w: panelRect.w - 5, h: panelRect.h - 5 }, "rgba(255,252,238,0.88)", 12, 0.9);
-        }
-      } else if (typeof draw.paintLightSurface === "function") {
+      // SE128 视觉减法：图鉴目标区使用克制浅色瓷卡，不堆叠亮黄大横幅与菱星
+      if (typeof draw.paintLightSurface === "function") {
         draw.paintLightSurface(panelRect.x, panelRect.y, panelRect.w, panelRect.h, panelRect.r, {
-          colors: [theme.surfaceTop || "#fffdf7", theme.surfaceMid || "#f6faf9", theme.surfaceBot || "#ebf4f2"],
-          angle: 155,
-          borderColor: theme.surfaceBorder || "rgba(197,148,54,0.34)",
-          borderWidth: 1.1,
-          innerGlow: theme.surfaceInnerGlow || "rgba(255,254,248,0.88)",
-          shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
-          shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
+          colors: ["#ffffff", "#f7faf9"],
+          angle: 180,
+          borderColor: allCollected ? "rgba(197,148,54,0.38)" : "rgba(14,42,46,0.10)",
+          borderWidth: 1,
+          innerGlow: "",
+          shadow: false,
         });
       } else {
-        gradientFill(panelRect, ["#fffdf8", "#f3faf8"], 150, 14);
-        stroke(panelRect, theme.tealBorder || "rgba(14,124,123,0.24)", 14, 1.1);
+        fill(panelRect, "#ffffff", 14);
+        stroke(panelRect, "rgba(14,42,46,0.10)", 14, 1);
       }
 
-      // 标题行：集齐目标 + #90 计数去重（整页仅顶部「已收集 x/N」保留唯一一处收集计数，不再叠加多余「已集齐」徽章）
-      // #67 金面板文字加深加大（深棕古金 #4a2d02 / 14.5px），确保在暖金渐变底上高对比可读
-      var goldInk = theme.ritualGoldInk || "#4a2d02";
-      paintGoldDiamond(c, PAD + 17, panelY + 19.5, 4.0, allCollected ? goldInk : (theme.gold || "#0e7c7b"));
-      draw.text("集齐目标", PAD + 26, panelY + 24, {
-        size: allCollected ? 14.5 : 13.5,
-        weight: allCollected ? "700" : "600",
+      draw.text("集齐目标", PAD + 14, panelY + 24, {
+        size: 13.5,
+        weight: "600",
         serif: true,
-        color: allCollected ? goldInk : theme.text,
+        color: theme.text,
       });
 
       // #41 优先检查今日/最近角色是否可合成，再遍历其余已拥有角色（不写死雅典娜）
@@ -1010,20 +866,11 @@ function renderCollection(vp, state) {
           color: theme.text,
         });
       } else {
-        // #43/#59/#67 集齐金色大字时刻（深棕古金高对比 + 金色双线衬托，无重复 x/N 计数）
-        if (c && typeof c.fillRect === "function") {
-          c.save();
-          c.fillStyle = "rgba(122,82,12,0.48)";
-          c.fillRect(PAD + 14, panelY + 43, 28, 1.2);
-          c.fillRect(W - PAD - 42, panelY + 43, 28, 1.2);
-          c.restore();
-        }
-        draw.text("✦ 本批角色全部集齐 ✦", W / 2, panelY + 48, {
-          size: 17,
+        draw.text("本批角色全部集齐", PAD + 14, panelY + 47, {
+          size: 15,
           weight: "700",
           serif: true,
-          color: goldInk,
-          align: "center",
+          color: theme.ritualGoldInk || "#4a2d02",
         });
       }
 
@@ -1833,7 +1680,7 @@ var sheetHoloController = {
     var pActive = Boolean(pReady && !isBack && !roleVideo.isActive());
     var r = viewerOpen ? (viewerCardRectLast || sheetCardRectNow()) : sheetCardRectNow();
     var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
-    var fxBusy = Boolean(sheetAthenaFxActive && !isBack && !roleVideo.isActive() && !sheetReducedMotion());
+    var fxBusy = false;
     var useFreePose = !viewerOpen && Boolean(sheetDragPoseActive || isDragFlipping || isFlipping || isPitchAnimating);
     var effPitch = (useFreePose ? sheetPitch : (sheetHolo.tiltX * Math.PI / 180)) || 0;
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
@@ -2903,74 +2750,27 @@ function paintSheetBackdrop(vp, state, metrics) {
   var scrollY = m.sheetScroll;
   var c = draw.getCtx();
 
-  // 仅在 sheet 顶部留白区绘柔和暗幕与上沿投影，sheet 主体使用 100% 不透明纯色铺底，彻底杜绝底层内容透出与残影。
-  if (sheet.y > 0) {
-    c.save();
-    c.globalAlpha = 0.42;
-    c.globalCompositeOperation = "source-over";
-    c.fillStyle = theme.scrim;
-    c.fillRect(0, 0, W, sheet.y);
-    c.restore();
-
-    var edgeH = Math.min(12, sheet.y);
-    if (edgeH > 0) {
-      c.save();
-      c.globalAlpha = 1;
-      c.globalCompositeOperation = "source-over";
-      c.fillStyle = draw.gradient(0, sheet.y - edgeH, 0, sheet.y, SHEET_EDGE_SHADOW_STOPS);
-      c.fillRect(0, sheet.y - edgeH, W, edgeH);
-      c.restore();
-    }
-  }
-
-  // #93 详情弹层延续深青金 premium 舞台（100% 不透明铺底，彻底杜绝底层内容透出与白板感，与今日/揭晓舞台一致）
-  var stageTopCol = theme.stageDeepTop || "#092028";
-  var stageMidCol = theme.stageDeepMid || "#0f3842";
-  var stageBotCol = theme.stageDeepBottom || "#071a22";
+  // SE128/#125 详情弹层回到纯净明亮画廊底（100% 不透明 sheetFill 铺底，去掉灰罩接缝、深青舞台、聚光与 motif）
+  var sheetBaseFill = theme.sheetFill || "#fffdf8";
   var sheetFullH = Math.max(0, vp.height - sheet.y + 1);
   c.save();
   c.globalAlpha = 1;
   c.globalCompositeOperation = "source-over";
-  fill({ x: 0, y: sheet.y, w: W, h: sheetFullH }, stageTopCol, 0);
-  if (typeof draw.fillGradientRect === "function") {
-    draw.fillGradientRect(0, sheet.y, W, sheetFullH, [stageTopCol, stageMidCol, stageBotCol], 155, 0);
-  }
-  if (typeof c.createRadialGradient === "function" && typeof draw.radialGradient === "function") {
-    var spotCx = W / 2;
-    var spotCy = sheet.y + Math.min(200, sheetFullH * 0.34);
-    var spotR = Math.max(190, W * 0.56);
-    c.save();
-    c.translate(spotCx, spotCy);
-    c.scale(spotR * 0.92, spotR);
-    c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, SHEET_STAGE_SPOTLIGHT_STOPS);
-    c.fillRect(-1, -1, 2, 2);
-    c.restore();
-  }
-  // #66/#74/#93 详情弹层深舞台亮金青顶边 + 锐利金青矢量 motif（与今日/揭晓舞台一致，零 shadowBlur）
-  gradientFill({ x: 0, y: sheet.y, w: W, h: 2 }, [theme.ritualGoldBright || "#e5be67", theme.gold || "#0e7c7b", theme.ritualGoldBright || "#e5be67"], 0, 0);
-  if (effects && typeof effects.paintMotif === "function") {
-    effects.paintMotif(c, W, Math.max(0, vp.height - sheet.y), {
-      offsetY: sheet.y,
-      goldLine: theme.stageMotifGold || "rgba(238,200,112,0.48)",
-      goldAccent: theme.stageKickerText || "#f5d88a",
-      tealLine: theme.stageMotifTeal || "rgba(68,198,194,0.34)",
-    });
-  }
-  paintGoldDiamond(c, PAD - 4, sheet.y + 10, 2.5, theme.stageKickerText || "#f5d88a");
-  paintGoldDiamond(c, W - PAD + 4, sheet.y + 10, 2.5, theme.stageKickerText || "#f5d88a");
+  fill({ x: 0, y: sheet.y, w: W, h: sheetFullH }, sheetBaseFill, 0);
+  draw.fillRect(0, sheet.y, W, 1, "rgba(14,42,46,0.08)");
   c.restore();
 
-  var sheetGoldText = theme.stageGoldText || "#ffe69e";
-  var sheetKickerText = theme.stageKickerText || "#f5d88a";
-  var sheetBodyText = theme.stageBodyText || "#f5f3ec";
-  var sheetMutedText = theme.stageMutedText || "#cde2e0";
-  var sheetLineCol = "rgba(238,200,112,0.28)";
+  var sheetGoldText = theme.text || "#182226";
+  var sheetKickerText = theme.gold || "#0e7c7b";
+  var sheetBodyText = theme.body || "#2c3a3f";
+  var sheetMutedText = theme.muted || "#27383e";
+  var sheetLineCol = theme.line || "rgba(14,42,46,0.08)";
 
   // 可滚动主体区严格裁在底部操作栏上方，绝不遮挡「关闭」按钮
   draw.clipRect(0, bodyTop, W, Math.max(0, bodyBottom - bodyTop));
   if (sel.id && m.fusionFocus && m.fusion) {
     // #40 合成直达视图：卡图完整不裁切 + 面板内唯一三档选择器与合成按钮同时可见（绝不出现双排档位）
-    var focusFusionZones = paintSheetFusionPanel(c, m.focusFusionY, m.focusFusionH, m.fusion, bodyTop, bodyBottom, { interactiveTiers: true, onDark: true });
+    var focusFusionZones = paintSheetFusionPanel(c, m.focusFusionY, m.focusFusionH, m.fusion, bodyTop, bodyBottom, { interactiveTiers: true, onDark: false });
     for (var ffzi = 0; ffzi < focusFusionZones.length; ffzi++) zones.push(focusFusionZones[ffzi]);
   } else if (sel.id) {
     var baseCard = layout.sheetCardRect(vp);
@@ -3009,7 +2809,7 @@ function paintSheetBackdrop(vp, state, metrics) {
             clipBottom: bodyBottom,
             offsetY: -scrollY,
             showCounts: true,
-            onDark: true,
+            onDark: false,
           });
           for (var tzi = 0; tzi < tierZones.length; tzi++) zones.push(tierZones[tzi]);
         }
@@ -3078,10 +2878,10 @@ function paintSheetBackdrop(vp, state, metrics) {
               var pillH = 22;
               var pillY = actTopY + 1;
               if (pillY + pillH >= bodyTop + 2 && pillY <= bodyBottom - 2) {
-                fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, "rgba(245,216,138,0.18)", 11);
-                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(245,216,138,0.58)", 11, 0.95);
+                fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, "rgba(14,124,123,0.10)", 11);
+                stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.34)", 11, 0.95);
                 draw.text(toggleLabel, PAD + pillW / 2, pillY + 14.5, {
-                  size: 11.5, weight: "600", color: sheetGoldText, align: "center",
+                  size: 11.5, weight: "600", color: sheetKickerText, align: "center",
                 });
               }
             } else if (actionTextY >= bodyTop + 8 && actionTextY <= bodyBottom - 2) {
@@ -3119,12 +2919,12 @@ function paintSheetBackdrop(vp, state, metrics) {
     }
 
     if (m.fusion) {
-      var fusionZones = paintSheetFusionPanel(c, m.fusionY - scrollY, m.fusionH, m.fusion, bodyTop, bodyBottom, { onDark: true });
+      var fusionZones = paintSheetFusionPanel(c, m.fusionY - scrollY, m.fusionH, m.fusion, bodyTop, bodyBottom, { onDark: false });
       for (var fzi = 0; fzi < fusionZones.length; fzi++) zones.push(fusionZones[fzi]);
     }
 
     if (m.storyLayout) {
-      paintStoryBlocks(c, m.storyLayout, m.storyStartY - scrollY, bodyTop, bodyBottom, true);
+      paintStoryBlocks(c, m.storyLayout, m.storyStartY - scrollY, bodyTop, bodyBottom, false);
     }
   } else {
     draw.text(sel.emoji || "", sheet.x + PAD, sheet.y + 56, { size: 30 });
@@ -3160,10 +2960,10 @@ function paintSheetBackdrop(vp, state, metrics) {
   }
   draw.restore();
 
-  // 底部固定操作栏：深青金舞台高对比单行栏，绝不重复计数或换行挤压
+  // 底部固定操作栏：安静浅色控件
   var footerRightEdge = close.x - 8;
-  var darkPillBg = "rgba(255,255,255,0.12)";
-  var darkPillBorder = "rgba(238,200,112,0.42)";
+  var darkPillBg = "#ffffff";
+  var darkPillBorder = "rgba(14,42,46,0.14)";
   if (m.fusionFocus) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
     var topBtnF = { x: close.x - 68, y: close.y, w: 60, h: 30, r: 15 };
@@ -3244,12 +3044,12 @@ function paintSheetBackdrop(vp, state, metrics) {
     }
   }
 
-  fill(close, "rgba(255,255,255,0.14)", close.r);
-  stroke(close, "rgba(244,210,126,0.58)", close.r, 1.0);
+  fill(close, "#ffffff", close.r);
+  stroke(close, "rgba(14,42,46,0.16)", close.r, 1.0);
   draw.text("关闭", close.x + close.w / 2, close.y + 20, {
     size: 12.5,
     weight: "600",
-    color: sheetGoldText,
+    color: theme.text,
     align: "center",
   });
   zones.push({ id: "sheet-close", rect: close, radius: close.r });
@@ -3320,6 +3120,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       try { img = sheetMaterial.surface(side, sheetHolo, effLevel); } catch (e) { img = null; }
     }
     if (img) {
+      var fxInteractive = Boolean(sheetGesture || viewerGesture || holoCard.busy(sheetHolo) || isFlipSettling || isPitchSettling);
       var proj = sheetProjector ? sheetProjector.paintSurface(c, card, img, {
         yaw: sheetYaw,
         pitch: pPitch,
@@ -3338,7 +3139,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
           ctx.scale(Math.max(0.02, Math.abs(pose.cy)), Math.max(0.5, pose.cx));
           athenaFx.paint(ctx, { x: -rectNow.w / 2, y: -rectNow.h / 2, w: rectNow.w, h: rectNow.h, r: radius }, now, {
             radius: radius,
-            reduced: sheetReducedMotion(),
+            reduced: sheetReducedMotion() || !fxInteractive,
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
             skipClip: true,
@@ -3348,15 +3149,14 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       }) : { drawn: false };
       if (proj.drawn) {
         drawn = true;
-        // #93 深青金详情舞台卡框边清晰：沿 3D 投影轮廓描暖金外框（与今日页一致，零 shadowBlur）
         if (proj.outline && proj.outline.length) {
           c.save();
           c.beginPath();
           c.moveTo(proj.outline[0].x, proj.outline[0].y);
           for (var poi = 1; poi < proj.outline.length; poi++) c.lineTo(proj.outline[poi].x, proj.outline[poi].y);
           c.closePath();
-          c.strokeStyle = theme.ritualGoldBright || "#e5be67";
-          c.lineWidth = effLevel >= 2 ? 2.0 : 1.7;
+          c.strokeStyle = effLevel >= 2 ? "rgba(197,148,54,0.48)" : "rgba(14,42,46,0.12)";
+          c.lineWidth = effLevel >= 2 ? 1.5 : 1.0;
           c.stroke();
           c.restore();
         }
@@ -3366,12 +3166,12 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
           if (useAthenaFx && squash > 0.25) {
             athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
               radius: radius,
-              reduced: sheetReducedMotion(),
+              reduced: sheetReducedMotion() || !fxInteractive,
               nx: sheetHolo.nx,
               ny: sheetHolo.ny,
             });
           }
-          draw.strokeRoundRect(x + 0.5, y + 0.5, card.w - 1, card.h - 1, radius, theme.ritualGoldBright || "#e5be67", 1.7);
+          draw.strokeRoundRect(x + 0.5, y + 0.5, card.w - 1, card.h - 1, radius, "rgba(14,42,46,0.12)", 1.0);
         });
         drawn = true;
       }
@@ -3389,9 +3189,10 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
           cardface.paint(x, y, card.w, card.h, radius, displayRole, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
         }
         if (useAthenaFx && squash > 0.25) {
+          var fxInteractiveFb2 = Boolean(sheetGesture || viewerGesture || holoCard.busy(sheetHolo) || isFlipSettling || isPitchSettling);
           athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
             radius: radius,
-            reduced: sheetReducedMotion(),
+            reduced: sheetReducedMotion() || !fxInteractiveFb2,
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
           });
@@ -3475,34 +3276,10 @@ function paintCardViewer(vp, sel, metrics, state) {
   };
 
   var c = draw.getCtx();
-  // #93 全屏欣赏页同步延续深青金 premium 舞台（与今日/揭晓/详情一致，不白板，零 shadowBlur）
-  var vTopCol = theme.stageDeepTop || "#092028";
-  var vMidCol = theme.stageDeepMid || "#0f3842";
-  var vBotCol = theme.stageDeepBottom || "#071a22";
+  // SE128/#125 全屏大图欣赏页：纯净无接缝画廊浅底，无灰罩接缝、无深青舞台、无 motif，卡占主体、控件安静
   c.save();
-  c.fillStyle = vTopCol;
+  c.fillStyle = theme.sheetFill || "#f8f9f8";
   c.fillRect(0, 0, W, vp.height);
-  if (typeof draw.fillGradientRect === "function") {
-    draw.fillGradientRect(0, 0, W, vp.height, [vTopCol, vMidCol, vBotCol], 155, 0);
-  }
-  if (typeof c.createRadialGradient === "function" && typeof draw.radialGradient === "function") {
-    var vSpotR = Math.max(card.w, card.h) * 0.85;
-    if (vSpotR > 0) {
-      c.save();
-      c.translate(baseCard.x + baseCard.w / 2, baseCard.y + baseCard.h / 2);
-      c.scale(vSpotR * 0.9, vSpotR);
-      c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, SHEET_STAGE_SPOTLIGHT_STOPS);
-      c.fillRect(-1, -1, 2, 2);
-      c.restore();
-    }
-  }
-  if (effects && typeof effects.paintMotif === "function") {
-    effects.paintMotif(c, W, vp.height, {
-      goldLine: theme.stageMotifGold || "rgba(238,200,112,0.48)",
-      goldAccent: theme.stageKickerText || "#f5d88a",
-      tealLine: theme.stageMotifTeal || "rgba(68,198,194,0.34)",
-    });
-  }
   c.restore();
 
   // 顶部标题与第 N / M 张（仅此一处、单行自适应字号，避免挤压关闭键或底部重复计数）
@@ -3514,16 +3291,16 @@ function paintCardViewer(vp, sel, metrics, state) {
   draw.text(headerText, W / 2, vl.headerY, {
     size: fitSingleLineSize(headerText, headerMaxW, 14, 11, "600", false),
     weight: "600",
-    color: theme.stageGoldText || "#ffe69e",
+    color: theme.text,
     align: "center",
   });
 
-  // 右上角关闭按钮 ×
-  fill(vl.close, "rgba(255,255,255,0.14)", vl.close.r);
-  stroke(vl.close, "rgba(244,210,126,0.52)", vl.close.r, 1.0);
+  // 右上角安静关闭按钮 ×
+  fill(vl.close, "#ffffff", vl.close.r);
+  stroke(vl.close, "rgba(14,42,46,0.14)", vl.close.r, 1.0);
   draw.text("×", vl.close.x + vl.close.w / 2, vl.close.y + vl.close.h / 2 + 8, {
-    size: 24,
-    color: theme.stageGoldText || "#ffe69e",
+    size: 22,
+    color: theme.text,
     align: "center",
   });
 
@@ -3548,38 +3325,38 @@ function paintCardViewer(vp, sel, metrics, state) {
     showFusionFx: false,
   });
 
-  // 多张已拥有卡时显示左右切换箭头
+  // 多张已拥有卡时显示安静左右切换箭头
   if (totalCount > 1) {
-    fill(vl.prev, "rgba(255,255,255,0.14)", vl.prev.r);
-    stroke(vl.prev, "rgba(244,210,126,0.48)", vl.prev.r, 1.0);
+    fill(vl.prev, "#ffffff", vl.prev.r);
+    stroke(vl.prev, "rgba(14,42,46,0.14)", vl.prev.r, 1.0);
     draw.text("‹", vl.prev.x + vl.prev.w / 2, vl.prev.y + vl.prev.h / 2 + 8, {
-      size: 24,
-      color: theme.stageBodyText || "#f5f3ec",
+      size: 22,
+      color: theme.text,
       align: "center",
     });
-    fill(vl.next, "rgba(255,255,255,0.14)", vl.next.r);
-    stroke(vl.next, "rgba(244,210,126,0.48)", vl.next.r, 1.0);
+    fill(vl.next, "#ffffff", vl.next.r);
+    stroke(vl.next, "rgba(14,42,46,0.14)", vl.next.r, 1.0);
     draw.text("›", vl.next.x + vl.next.w / 2, vl.next.y + vl.next.h / 2 + 8, {
-      size: 24,
-      color: theme.stageBodyText || "#f5f3ec",
+      size: 22,
+      color: theme.text,
       align: "center",
     });
   }
 
   // #57 底部档位选择器（大图欣赏页唯一一处档位名，不重复显示库存）
   var viewerTierZones = activeFusion
-    ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier", showCounts: false, onDark: true })
+    ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier", showCounts: false, onDark: false })
     : [];
 
-  // 底部交互提示文案（单条克制主提示，深青金舞台高对比）
+  // 底部交互提示文案（单条克制主提示）
   var isBack = Math.cos(sheetYaw) < 0;
   var hintText = isBack
     ? (totalCount > 1 ? "左右滑切卡 · 点一下翻回正面" : "点一下翻回正面")
     : (totalCount > 1 ? "左右滑切卡 · 划着看反光 · 点一下翻面" : "划着看反光 · 点一下翻面");
   draw.text(hintText, W / 2, vl.hintY, {
-    size: 13,
+    size: 12.5,
     weight: "500",
-    color: theme.stageMutedText || "#cde2e0",
+    color: theme.muted,
     align: "center",
   });
 
@@ -3766,10 +3543,11 @@ function renderSharePreview(vp, state) {
     zhSize = compactSheet ? 18.5 : (hasMottoAndTask ? 19.5 : 20.5);
     zhLineH = compactSheet ? 21.5 : (hasMottoAndTask ? 23 : 25);
     zhLines = wrapPreview(zhText, textMaxW, zhSize, "700", true).slice(0, 2);
-    enSize = compactSheet ? 9.5 : 10;
-    enLineH = compactSheet ? 12.5 : 13.5;
+    // #124 分享预览英文清晰可读（10.5–11px 单行不折行、高对比温润灰），仍次于粗体中文主句
+    enSize = compactSheet ? 10.5 : 11;
+    enLineH = compactSheet ? 13.5 : 14.5;
     enLines = enText ? wrapPreview(enText, textMaxW, enSize, "400", true).slice(0, 2) : [];
-    enGap = enLines.length ? 3 : 0;
+    enGap = enLines.length ? 4 : 0;
     var peTaskStr = String(content.taskText || "").trim();
     peTaskSize = compactSheet ? 14.5 : 15;
     peTaskLines = peTaskStr ? wrapPreview(peTaskStr, textMaxW, peTaskSize, "600", false) : [];
@@ -3818,30 +3596,14 @@ function renderSharePreview(vp, state) {
     160,
     22
   );
-  // #74 分享预览 sheet 同步绘制全站一致的金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
-  if (effects && typeof effects.paintMotif === "function") {
-    c.save();
-    draw.roundRect(0, sheetY, W, sheetH + 24, 22);
-    if (typeof c.clip === "function") c.clip();
-    effects.paintMotif(c, W, sheetH, {
-      offsetY: sheetY,
-      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
-      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
-      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
-    });
-    c.restore();
-  }
-  stroke({ x: 1.5, y: sheetY + 1.5, w: W - 3, h: sheetH + 22 }, theme.surfaceInnerGlow || "rgba(255,254,248,0.88)", 21, 0.9);
-  stroke({ x: 0.5, y: sheetY + 0.5, w: W - 1, h: sheetH + 24 }, theme.ritualGoldBorder || "rgba(197,148,54,0.48)", 22, 1.2);
-  // #80/#87 顶栏精简为单行轻量 chrome（左克制标题「卡图预览」，右深古金日期），退后不挤压卡图
+  // SE128/#124 分享预览去掉 motif 装饰线与角饰，杜绝任何元素压字或干扰卡面
+  stroke({ x: 0.5, y: sheetY + 0.5, w: W - 1, h: sheetH + 24 }, "rgba(14,42,46,0.10)", 22, 1.0);
   draw.text("卡图预览", PAD, sheetY + 24, { size: 13.5, weight: "600", serif: true, color: theme.muted, align: "left" });
-  draw.text(content.dateDisplay, W - PAD, sheetY + 24, { size: 13.5, weight: "700", color: theme.ritualGoldInk || "#4a2d02", align: "right" });
+  draw.text(content.dateDisplay, W - PAD, sheetY + 24, { size: 13.5, weight: "700", color: theme.text, align: "right" });
 
-  // #107/#110 柔和双层接触投影 + 外金框衬托大卡图主体（零 shadowBlur）
-  fill({ x: cardX - 1, y: cardY + 3.5, w: cardW + 2, h: cardH }, theme.surfaceShadowAmbient || "rgba(14,52,58,0.032)", 17);
-  fill({ x: cardX, y: cardY + 2, w: cardW, h: cardH }, theme.surfaceShadowSoft || "rgba(14,52,58,0.060)", 16);
-  stroke({ x: cardX - 3, y: cardY - 3, w: cardW + 6, h: cardH + 6 }, "rgba(197,148,54,0.38)", 19, 1.1);
-  cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: theme.ritualGold, borderWidth: 1.9 });
+  // 卡图柔和单层投影 + 细框衬托大卡图主体
+  fill({ x: cardX, y: cardY + 2.5, w: cardW, h: cardH }, "rgba(14,52,58,0.065)", 16);
+  cardface.paint(cardX, cardY, cardW, cardH, 16, prev.role, { border: "rgba(14,42,46,0.14)", borderWidth: 1.2 });
 
   // #99/#103 分享预览底部任务与品牌大标题层级清晰、大字可读（同时保住 #87 主卡图占比 >= 55% 与 #91 无大片白空）
   var nameY = cardY + cardH + nameGap;
@@ -3860,7 +3622,7 @@ function renderSharePreview(vp, state) {
     if (enLines.length) {
       var enY = afterPreviewMottoY + enGap + enSize;
       for (var ei = 0; ei < enLines.length; ei++) {
-        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "400", serif: true, color: "rgba(46, 44, 38, 0.66)", align: "center" });
+        draw.text(enLines[ei], W / 2, enY + ei * enLineH, { size: enSize, weight: "400", serif: true, color: "rgba(36, 46, 50, 0.80)", align: "center" });
       }
       afterPreviewMottoY = enY + (enLines.length - 1) * enLineH;
     }
@@ -3916,64 +3678,24 @@ function renderSharePreview(vp, state) {
     }
   }
 
-  // #105 分享 sheet 白色底部栏 premium 质感（与 #100 外层白底栏 & #102 底栏一致：微阴影 + 毛玻璃/瓷青渐变 + 金青细线 + 内高光 + 菱星，Apple 明亮不暗黑）
+  // SE128 分享 sheet 极简浅色底栏（零 glass.capture / 零多余菱星与多层边线）
   var dockY = footerY - 19;
   var dockH = Math.max(0, vp.height - dockY);
-  var hasShareGrad = Boolean(c && typeof c.createLinearGradient === "function" && typeof draw.gradient === "function");
-  if (hasShareGrad) {
-    var dockShadowH = 12;
-    c.save();
-    c.fillStyle = draw.gradient(0, dockY - dockShadowH, 0, dockY, SHARE_DOCK_SHADOW_STOPS);
-    c.fillRect(0, dockY - dockShadowH, W, dockShadowH);
-    c.restore();
-  }
-  glass.capture();
-  var shareGlassPainted = glass.paint(0, dockY, W, dockH, 0, {
-    tint: theme.glassTint || "rgba(246,251,249,0.78)",
-    hairline: theme.tabbarBorder || theme.glassHairline,
-    shadow: false,
-    shine: 0.12,
-  });
-  if (shareGlassPainted && hasShareGrad) {
-    c.save();
-    c.fillStyle = draw.gradient(0, dockY, 0, dockY + dockH, TAB_GLASS_GLAZE_LIGHT_STOPS);
-    c.fillRect(0, dockY, W, dockH);
-    c.restore();
-  } else if (hasShareGrad) {
-    c.save();
-    c.fillStyle = draw.gradient(0, dockY, 0, dockY + dockH, TAB_SURFACE_LIGHT_STOPS);
-    c.fillRect(0, dockY, W, dockH);
-    c.restore();
-  } else {
-    draw.fillRect(0, dockY, W, dockH, theme.tabbarFill || "rgba(244,250,248,0.96)");
-  }
-  if (hasShareGrad) {
-    c.save();
-    c.fillStyle = draw.gradient(0, dockY, W, dockY, TAB_RIM_GOLD_TEAL_STOPS);
-    c.fillRect(0, dockY, W, 1);
-    c.fillStyle = draw.gradient(0, dockY + 1, W, dockY + 1, TAB_INNER_GLOW_STOPS);
-    c.fillRect(0, dockY + 1, W, 1);
-    if (dockH > 2) {
-      c.fillStyle = draw.gradient(0, vp.height - 1, W, vp.height - 1, TAB_RIM_GOLD_TEAL_STOPS);
-      c.fillRect(0, vp.height - 1, W, 1);
-    }
-    c.restore();
-  } else {
-    draw.fillRect(0, dockY, W, 1, theme.tabbarBorder || "rgba(14,124,123,0.32)");
-  }
-  paintGoldDiamond(c, W / 2, dockY + 0.5, 2.4, theme.ritualGold || "#c59436");
+  draw.fillRect(0, dockY, W, dockH, "#fafbfa");
+  draw.fillRect(0, dockY, W, 1, "rgba(14,42,46,0.08)");
 
-  // #68/#72/#99/#103/#109 预览底部醒目品牌大标题（serif 大字高对比，日期仅顶部保留一处不再重复）
-  var previewFooter = "✦  " + (content.brandFooter || "每日角色 · 希腊神话") + "  ✦";
+  // 预览底部简洁品牌标题（日期仅顶部保留一处不再重复）
+  var previewFooter = content.brandFooter || "每日角色 · 希腊神话";
   draw.text(previewFooter, W / 2, footerY, {
-    size: compactSheet ? 15.5 : 16.5,
+    size: compactSheet ? 15 : 16,
     weight: "700",
     serif: true,
     color: "#0b2429",
     align: "center",
   });
 
-  // #107/#109/#110 分享底部主按钮加大加稳（48px 高、65% 主宽、层次阴影 + 金青细边），次按钮统一浅瓷 surface
+  // #107/#109/#110 分享底部主按钮加大加稳（48px 高、65% 主宽），次按钮统一浅瓷 surface
+  var hasShareGrad = Boolean(c && typeof c.createLinearGradient === "function" && typeof draw.gradient === "function");
   var priW = Math.round((W - PAD * 2 - gap) * 0.65), secW = W - PAD * 2 - gap - priW;
   var pressed = state.pressedZoneId;
   var btnR = btnH / 2;

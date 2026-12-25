@@ -8,6 +8,7 @@ var env = require("./env.js");
 
 var ctx = null;
 var canvas = null;
+var offscreenDepth = 0;
 
 // Contexts own gradients/metrics; WeakMap does not retain retired offscreen surfaces.
 var gradientCaches = new WeakMap();
@@ -84,12 +85,26 @@ function getCanvas() {
 function withCanvas(target, callback) {
   var previousCanvas = canvas;
   var previousContext = ctx;
+  offscreenDepth++;
   try {
     init(target);
     return callback(ctx);
   } finally {
+    offscreenDepth--;
     canvas = previousCanvas;
     ctx = previousContext;
+  }
+}
+
+function createOffscreen(w, h) {
+  if (offscreenDepth > 0 || !(w > 0 && h > 0)) return null;
+  try {
+    var api = env.getWx();
+    if (!api || typeof api.createOffscreenCanvas !== "function") return null;
+    var off = api.createOffscreenCanvas({ type: "2d", width: w, height: h });
+    return off && off !== canvas && typeof off.getContext === "function" && off.getContext("2d") ? off : null;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -405,6 +420,7 @@ module.exports = {
   getCtx: getCtx,
   getCanvas: getCanvas,
   withCanvas: withCanvas,
+  createOffscreen: createOffscreen,
   unit: unit,
   clear: clear,
   roundRect: roundRect,

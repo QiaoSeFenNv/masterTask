@@ -11,6 +11,12 @@ var draw = require("./draw.js");
 var assets = require("./assets.js");
 
 var SKY_BG = ["#152c52", "#1f4276", "#0e1d3b"];
+var MOON_STOPS = [[0, "#f9e8b5"], [0.55, "#dfb868"], [1, "#c29443"]];
+var STAR_STOPS = [[0, "#fff2c9"], [0.6, "#e6c170"], [1, "#c89b49"]];
+var FALLBACK_W = 200;
+var FALLBACK_H = 300;
+var FALLBACK_R = 16;
+var fallbackCache = null;
 var OUTER_GOLD_IMG = "rgba(196,162,92,0.48)";
 var OUTER_GOLD_FALLBACK = "rgba(196,162,92,0.56)";
 var INNER_GOLD = "rgba(232,200,126,0.76)";
@@ -86,29 +92,13 @@ function drawEmblem(c, cx, cy, embR, hasLin) {
   c.arc(cx, cy, moonR, CRESCENT_ROT + CRESCENT_A1, CRESCENT_ROT + Math.PI * 2 - CRESCENT_A1, false);
   c.arc(cutX, cutY, cutR, CRESCENT_ROT + Math.PI * 2 - CRESCENT_A2, CRESCENT_ROT + CRESCENT_A2, true);
   c.closePath();
-  if (hasLin) {
-    var mg = c.createLinearGradient(cx - moonR, cy - moonR, cx + moonR, cy + moonR);
-    mg.addColorStop(0, "#f9e8b5");
-    mg.addColorStop(0.55, "#dfb868");
-    mg.addColorStop(1, "#c29443");
-    c.fillStyle = mg;
-  } else {
-    c.fillStyle = "#dfb868";
-  }
+  c.fillStyle = "#dfb868";
   c.fill();
 
   // 居中金色五角星
   var starR = embR * 0.44;
   drawStar5(c, cx + embR * 0.07, cy - embR * 0.03, starR, starR * 0.44);
-  if (hasLin) {
-    var sg = c.createLinearGradient(cx, cy - starR, cx, cy + starR);
-    sg.addColorStop(0, "#fff2c9");
-    sg.addColorStop(0.6, "#e6c170");
-    sg.addColorStop(1, "#c89b49");
-    c.fillStyle = sg;
-  } else {
-    c.fillStyle = "#f2d68a";
-  }
+  c.fillStyle = "#f2d68a";
   c.fill();
   c.strokeStyle = "rgba(176,132,52,0.48)";
   c.lineWidth = Math.max(0.55, embR * 0.032);
@@ -133,43 +123,7 @@ function resolveImage(roleId) {
  * 专属图未就绪/失败或无专属图时退回统一背 / 深蓝玻璃金边渐变占位。全程绝不叠字。
  * 返回 true 表示已使用远端托管图；返回 false 表示使用同色系渐变占位。
  */
-function paint(x, y, w, h, r, opts) {
-  if (!(w > 0 && h > 0)) return false;
-  var c = draw.getCtx();
-  var alpha = typeof opts === "number" ? opts : (opts && opts.alpha != null ? opts.alpha : 1);
-  var roleId = opts && typeof opts === "object" && opts.roleId ? opts.roleId : "";
-  var a = alpha * c.globalAlpha;
-  var safeR = Math.max(0, Math.min(r || 0, w / 2, h / 2));
-
-  var img = resolveImage(roleId);
-  var iw = img ? (img.width || img.naturalWidth || 0) : 0;
-  var ih = img ? (img.height || img.naturalHeight || 0) : 0;
-  // 翻面或环上侧视角会把卡横向压扁，此时改为拉伸以保持完整构图，避免放大裁切
-  var fit = "cover";
-  if (iw > 0 && ih > 0) {
-    var want = w / h;
-    var have = iw / ih;
-    if (want / have < 0.85 || want / have > 1.18) fit = "stretch";
-  }
-
-  if (draw.image(img, x, y, w, h, safeR, a, fit)) {
-    // 远端卡背整图（统一背或角色专属背），仅补一层极克制的细金外描边，绝不叠字
-    if (typeof c.quadraticCurveTo === "function") {
-      c.save();
-      c.globalAlpha = a;
-      traceRoundRect(c, x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0, safeR - 0.5));
-      c.strokeStyle = OUTER_GOLD_IMG;
-      c.lineWidth = 1;
-      c.stroke();
-      c.restore();
-    }
-    return true;
-  }
-
-  // 加载中 / 加载失败占位：同色系深蓝玻璃渐变 + 细金边 + 金星月徽章（无背条文字，绝不叠字）
-  c.save();
-  c.globalAlpha = a;
-
+function paintFallbackVector(c, x, y, w, h, safeR) {
   // 1. 深蓝玻璃竖向渐变底色（与 card-back-greek.jpg 色板一致）
   draw.fillGradientRect(x, y, w, h, SKY_BG, 90, safeR);
 
@@ -228,7 +182,76 @@ function paint(x, y, w, h, r, opts) {
     c.lineWidth = 1;
     c.stroke();
   }
+}
 
+function getFallbackSurface() {
+  var main = null;
+  try { main = draw.getCanvas(); } catch (_) {}
+  if (fallbackCache && fallbackCache.owner === main) return fallbackCache.canvas;
+  if (typeof draw.createOffscreen !== "function") return null;
+  try {
+    var scale = 2;
+    var off = draw.createOffscreen(FALLBACK_W * scale, FALLBACK_H * scale);
+    if (!off || off === main) return null;
+    draw.withCanvas(off, function (oc) {
+      if (typeof oc.setTransform === "function") oc.setTransform(scale, 0, 0, scale, 0, 0);
+      paintFallbackVector(oc, 0, 0, FALLBACK_W, FALLBACK_H, FALLBACK_R);
+    });
+    fallbackCache = { owner: main, canvas: off };
+    return off;
+  } catch (_) {
+    return null;
+  }
+}
+
+function paint(x, y, w, h, r, opts) {
+  if (!(w > 0 && h > 0)) return false;
+  var c = draw.getCtx();
+  var alpha = typeof opts === "number" ? opts : (opts && opts.alpha != null ? opts.alpha : 1);
+  var roleId = opts && typeof opts === "object" && opts.roleId ? opts.roleId : "";
+  var a = alpha * c.globalAlpha;
+  var safeR = Math.max(0, Math.min(r || 0, w / 2, h / 2));
+
+  var img = resolveImage(roleId);
+  var iw = img ? (img.width || img.naturalWidth || 0) : 0;
+  var ih = img ? (img.height || img.naturalHeight || 0) : 0;
+  // 翻面或环上侧视角会把卡横向压扁，此时改为拉伸以保持完整构图，避免放大裁切
+  var fit = "cover";
+  if (iw > 0 && ih > 0) {
+    var want = w / h;
+    var have = iw / ih;
+    if (want / have < 0.85 || want / have > 1.18) fit = "stretch";
+  }
+
+  if (draw.image(img, x, y, w, h, safeR, a, fit)) {
+    // 远端卡背整图（统一背或角色专属背），仅补一层极克制的细金外描边，绝不叠字
+    if (typeof c.quadraticCurveTo === "function") {
+      c.save();
+      c.globalAlpha = a;
+      traceRoundRect(c, x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0, safeR - 0.5));
+      c.strokeStyle = OUTER_GOLD_IMG;
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+    }
+    return true;
+  }
+
+  // 加载中 / 加载失败占位：优先复用离屏预渲染卡背单次 blit（零逐帧梯度/路径分配），无离屏能力时回退矢量绘制
+  var cached = getFallbackSurface();
+  if (cached) {
+    try {
+      c.save();
+      c.globalAlpha = a;
+      c.drawImage(cached, x, y, w, h);
+      c.restore();
+      return false;
+    } catch (_) {}
+  }
+
+  c.save();
+  c.globalAlpha = a;
+  paintFallbackVector(c, x, y, w, h, safeR);
   c.restore();
   return false;
 }

@@ -1132,12 +1132,9 @@ var REVEAL_CELEBRATE_SPARKS = [
 ];
 
 /**
- * 揭晓与合成时刻统一庆祝光效（绘在卡面后方，与卡面共用同一居中变换逐帧同步缩放，零 shadowBlur）：
- * 首次与后续、普卡/彩光/特效、Canvas 与 PAG 路径全部执行同一套庆祝：
- * 1. 暖金 + 柔粉放射光晕（浅色明亮底上清晰可见、无暗黑压抑感）
- * 2. 12 道金/粉交替仪式放射光线（缓慢旋转）
- * 3. 三层同心扩张庆祝光环（暖金 + 柔粉 + 青/角色色）
- * 4. 16 颗粉色与暖金庆祝星芒/花瓣粒子
+ * SE128 收敛揭晓高潮光效（零 shadowBlur）：
+ * 揭晓瞬间是唯一高潮——一次柔和暖金光晕 + 单道扩张光环 + 轻柔卡底投影，
+ * 去掉多层放射光线/双色光束/三环叠加/密集星粒，让角色卡面成为绝对焦点。
  */
 function revealCelebrate(rect, p, color, reduced) {
   if (!(p >= 0 && p < 1) || !rect || !(rect.w > 0) || !(rect.h > 0)) return;
@@ -1146,249 +1143,51 @@ function revealCelebrate(rect, p, color, reduced) {
   var cy = rect.y + rect.h / 2;
   var baseAlpha = c.globalAlpha;
   var ritualGold = "#d89c2e";
-  var celebratePink = "#e67c9a";
-  var outerTone = color || "#0e7c7b";
   var expand = animation.easing.outCubic(p);
-  // 快速起光 + 饱满停留平台 + 柔和收光，避免中后段突然掉回纯白无光
   var env;
   if (p < 0.14) {
-    env = 0.48 + 0.52 * (p / 0.14);
+    env = 0.45 + 0.55 * (p / 0.14);
   } else if (p < 0.66) {
-    env = 1 - 0.16 * ((p - 0.14) / 0.52);
+    env = 1 - 0.18 * ((p - 0.14) / 0.52);
   } else {
     var tail = (p - 0.66) / 0.34;
-    env = 0.84 * (1 - tail * tail);
+    env = 0.82 * (1 - tail * tail);
   }
   if (!(env > 0.005)) return;
 
   var maxDim = Math.max(rect.w, rect.h);
   c.save();
 
-  // 0. #56 局部深背景舞台绒光（严格收束在卡周局部，外围明亮底色不推翻）+ 顶部舞台斜向聚光束
-  fillRadialUnit(c, cx, cy, maxDim * (0.64 + 0.08 * expand), maxDim * (0.58 + 0.08 * expand), REVEAL_STAGE_DEEP_STOPS, env * (reduced ? 0.86 : 0.96));
-  if (!reduced && typeof c.beginPath === "function") {
-    var beamTopY = cy - maxDim * 0.76;
-    var beamBotY = cy + maxDim * 0.44;
-    var beamSpread = maxDim * (0.34 + 0.08 * expand);
-    // 左上暖金主舞台光束 + 右上柔粉补光束（零 shadowBlur）
-    c.fillStyle = "#ffe8a6";
-    c.globalAlpha = baseAlpha * env * 0.20;
-    c.beginPath();
-    c.moveTo(cx - maxDim * 0.30, beamTopY);
-    c.lineTo(cx - maxDim * 0.12, beamTopY);
-    c.lineTo(cx + beamSpread * 0.85, beamBotY);
-    c.lineTo(cx - beamSpread * 0.45, beamBotY);
-    c.closePath();
-    c.fill();
+  // 1. 单层柔和暖金焦点光晕（聚焦卡面中心）
+  fillRadialUnit(c, cx, cy, maxDim * (0.56 + 0.16 * expand), maxDim * (0.52 + 0.14 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.65 : 0.88));
 
-    c.fillStyle = "#f4b0c7";
-    c.globalAlpha = baseAlpha * env * 0.16;
-    c.beginPath();
-    c.moveTo(cx + maxDim * 0.12, beamTopY);
-    c.lineTo(cx + maxDim * 0.30, beamTopY);
-    c.lineTo(cx + beamSpread * 0.45, beamBotY);
-    c.lineTo(cx - beamSpread * 0.85, beamBotY);
-    c.closePath();
-    c.fill();
-  }
-
-  // 1. 柔粉 + 暖金双层庆祝光晕（衬于局部深舞台之上，光线与卡图层次鲜明、零残影）
-  fillRadialUnit(c, cx, cy, maxDim * (0.72 + 0.22 * expand), maxDim * (0.66 + 0.20 * expand), REVEAL_BLOOM_PINK_STOPS, env * (reduced ? 0.68 : 0.96));
-  fillRadialUnit(c, cx, cy, maxDim * (0.52 + 0.16 * expand), maxDim * (0.48 + 0.14 * expand), REVEAL_BLOOM_GOLD_STOPS, env * (reduced ? 0.74 : 1));
-
-  // 2. 12 道金/粉交替放射庆祝光线（与卡面同居中变换缩放，减弱动效时保留静态柔和光晕）
-  if (!reduced && typeof c.beginPath === "function") {
-    var rayLen = maxDim * (0.72 + 0.30 * expand);
-    var rot = p * 0.22;
-    for (var i = 0; i < REVEAL_RAY_ANGLES.length; i++) {
-      var isPinkRay = i % 2 === 1;
-      var a = REVEAL_RAY_ANGLES[i] + rot;
-      var spread = isPinkRay ? 0.064 : 0.082;
-      var len = isPinkRay ? rayLen * 0.92 : rayLen;
-      c.fillStyle = isPinkRay ? celebratePink : ritualGold;
-      c.globalAlpha = baseAlpha * env * (isPinkRay ? 0.40 : 0.44);
-      c.beginPath();
-      c.moveTo(cx, cy);
-      c.lineTo(cx + Math.cos(a - spread) * len, cy + Math.sin(a - spread) * len);
-      c.lineTo(cx + Math.cos(a + spread) * len, cy + Math.sin(a + spread) * len);
-      c.closePath();
-      c.fill();
-    }
-  }
-
-  // 3. 三层扩张庆祝光环（柔粉外环 + 暖金中环 + 青/角色色内环，与卡面同步缩放零错位）
-  if (p < 0.88 && typeof c.arc === "function") {
-    var rp = p / 0.88;
+  // 2. 单道克制扩张庆祝光环
+  if (!reduced && p < 0.72 && typeof c.arc === "function") {
+    var rp = p / 0.72;
     var rEase = animation.easing.outCubic(rp);
-    var ringR = maxDim * (0.36 + 0.44 * rEase);
-    c.globalAlpha = baseAlpha * (1 - rp * rp) * (reduced ? 0.34 : 0.58);
-    c.strokeStyle = celebratePink;
-    c.lineWidth = Math.max(1.2, 2.8 * (1 - rp * 0.52));
+    var ringR = maxDim * (0.30 + 0.34 * rEase);
+    c.globalAlpha = baseAlpha * (1 - rp * rp) * 0.52;
+    c.strokeStyle = ritualGold;
+    c.lineWidth = Math.max(1.0, 2.0 * (1 - rp * 0.45));
     c.beginPath();
     c.arc(cx, cy, ringR, 0, TAU);
     c.stroke();
   }
-  if (!reduced && p < 0.74 && typeof c.arc === "function") {
-    var rp2 = p / 0.74;
-    var rEase2 = animation.easing.outCubic(rp2);
-    var ringR2 = maxDim * (0.28 + 0.34 * rEase2);
-    c.globalAlpha = baseAlpha * (1 - rp2 * rp2) * 0.62;
-    c.strokeStyle = ritualGold;
-    c.lineWidth = Math.max(1.0, 2.2 * (1 - rp2 * 0.45));
-    c.beginPath();
-    c.arc(cx, cy, ringR2, 0, TAU);
-    c.stroke();
-  }
-  if (!reduced && p < 0.60 && typeof c.arc === "function") {
-    var rp3 = p / 0.60;
-    var rEase3 = animation.easing.outCubic(rp3);
-    var ringR3 = maxDim * (0.22 + 0.26 * rEase3);
-    c.globalAlpha = baseAlpha * (1 - rp3 * rp3) * 0.46;
-    c.strokeStyle = outerTone;
-    c.lineWidth = Math.max(0.9, 1.6 * (1 - rp3 * 0.45));
-    c.beginPath();
-    c.arc(cx, cy, ringR3, 0, TAU);
-    c.stroke();
-  }
 
-  // 4. 16 颗粉色与暖金庆祝星芒/花瓣微粒（环绕卡面外扩，零每帧分配）
-  if (!reduced) {
-    var spFade = env * Math.min(1, p * 7 + 0.25);
-    var spScale = 1 - p * 0.32;
-    for (var si = 0; si < REVEAL_CELEBRATE_SPARKS.length; si++) {
-      var sp = REVEAL_CELEBRATE_SPARKS[si];
-      var sa = sp[0] + p * 0.16;
-      var dist = maxDim * (0.34 + sp[1] * 0.44 * expand);
-      var sx = cx + Math.cos(sa) * dist * 0.88;
-      var sy = cy + Math.sin(sa) * dist;
-      var sr = sp[2] * spScale;
-      var ck = sp[3];
-      c.fillStyle = ck === 0 ? celebratePink : (ck === 1 ? ritualGold : "#1ca09c");
-      c.globalAlpha = baseAlpha * spFade * (ck === 0 ? 0.78 : (ck === 1 ? 0.74 : 0.56));
-      if (si % 2 === 0) {
-        paintStar4(c, sx, sy, sr * 1.9, sr * 1.9, Math.max(0.55, sr * 0.45));
-      } else {
-        c.beginPath();
-        c.arc(sx, sy, sr * 0.85, 0, TAU);
-        c.fill();
-      }
-    }
-  }
-  // 5. #56 卡图立体 pop 托底（多层柔边暗影与金边贴合卡框，零 shadowBlur，随卡面同步缩放无残影）
+  // 3. 卡底轻柔立体阴影（单层柔和投影，无堆叠）
   if (typeof draw.roundRect === "function") {
     var cr = typeof rect.r === "number" ? rect.r : 16;
     c.fillStyle = "#06141b";
-    c.globalAlpha = baseAlpha * env * 0.22;
-    draw.roundRect(rect.x - 5, rect.y + 8, rect.w + 10, rect.h + 10, cr + 4);
+    c.globalAlpha = baseAlpha * env * 0.18;
+    draw.roundRect(rect.x - 2, rect.y + 6, rect.w + 4, rect.h + 6, cr + 2);
     c.fill();
-    c.globalAlpha = baseAlpha * env * 0.34;
-    draw.roundRect(rect.x - 2, rect.y + 4, rect.w + 4, rect.h + 4, cr + 2);
-    c.fill();
-    if (typeof draw.strokeRoundRect === "function") {
-      c.globalAlpha = baseAlpha * env * 0.52;
-      draw.strokeRoundRect(rect.x - 1.5, rect.y - 1.5, rect.w + 3, rect.h + 3, cr + 1.5, "#f4d27e", 1.5);
-    }
   }
   c.restore();
 }
 
-/** #58/#66 锐利金青矢量 motif（各屏一致的希腊仪式双角框、同心金青弧与菱星；零 shadowBlur，不糊不抢卡面） */
-function paintMotif(ctx, w, h, opts) {
-  if (!ctx || typeof ctx.beginPath !== "function") return;
-  var o = opts || {};
-  var ox = o.offsetX || 0;
-  var oy = o.offsetY || 0;
-  var goldLine = o.goldLine || "rgba(181,132,38,0.44)";
-  var goldAccent = o.goldAccent || "rgba(181,132,38,0.72)";
-  var tealLine = o.tealLine || "rgba(14,124,123,0.34)";
-  ctx.save();
-  if (ox || oy) ctx.translate(ox, oy);
-  ctx.lineCap = "square";
-  ctx.lineJoin = "miter";
-
-  if (typeof ctx.arc === "function") {
-    var minDim = Math.min(w, h);
-    ctx.strokeStyle = goldLine;
-    ctx.lineWidth = 1.35;
-    ctx.beginPath();
-    ctx.arc(w * 0.94, h * 0.08, minDim * 0.34, Math.PI * 0.52, Math.PI * 1.06);
-    ctx.stroke();
-
-    ctx.strokeStyle = tealLine;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(w * 0.94, h * 0.08, minDim * 0.42, Math.PI * 0.56, Math.PI * 1.04);
-    ctx.stroke();
-
-    ctx.strokeStyle = tealLine;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(w * 0.06, h * 0.92, minDim * 0.36, -Math.PI * 0.48, Math.PI * 0.04);
-    ctx.stroke();
-
-    ctx.strokeStyle = goldLine;
-    ctx.lineWidth = 1.35;
-    ctx.beginPath();
-    ctx.arc(w * 0.06, h * 0.92, minDim * 0.28, -Math.PI * 0.46, Math.PI * 0.02);
-    ctx.stroke();
-  }
-
-  var m = 10.5;
-  var arm = 22;
-  ctx.strokeStyle = goldLine;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
-  ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
-  ctx.moveTo(m, h - m - arm); ctx.lineTo(m, h - m); ctx.lineTo(m + arm, h - m);
-  ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
-  ctx.stroke();
-
-  var m2 = 15.5;
-  var arm2 = 13;
-  ctx.strokeStyle = tealLine;
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(m2, m2 + arm2); ctx.lineTo(m2, m2); ctx.lineTo(m2 + arm2, m2);
-  ctx.moveTo(w - m2 - arm2, m2); ctx.lineTo(w - m2, m2); ctx.lineTo(w - m2, m2 + arm2);
-  ctx.moveTo(m2, h - m2 - arm2); ctx.lineTo(m2, h - m2); ctx.lineTo(m2 + arm2, h - m2);
-  ctx.moveTo(w - m2 - arm2, h - m2); ctx.lineTo(w - m2, h - m2); ctx.lineTo(w - m2, h - m2 - arm2);
-  ctx.stroke();
-
-  if (h > 220) {
-    var segY0 = Math.round(h * 0.34) + 0.5;
-    var segY1 = Math.round(h * 0.66) + 0.5;
-    ctx.strokeStyle = goldLine;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(m, segY0); ctx.lineTo(m, segY1);
-    ctx.moveTo(w - m, segY0); ctx.lineTo(w - m, segY1);
-    ctx.stroke();
-  }
-
-  var stars = [
-    [m + 6, m + 6, 3.0, goldAccent],
-    [w - m - 6, m + 6, 3.0, goldAccent],
-    [m + 6, h - m - 6, 3.0, goldAccent],
-    [w - m - 6, h - m - 6, 3.0, goldAccent],
-    [w * 0.11, h * 0.13, 3.6, goldAccent],
-    [w * 0.89, h * 0.19, 3.2, tealLine],
-    [w * 0.88, h * 0.82, 3.6, goldAccent],
-    [w * 0.12, h * 0.78, 3.2, tealLine],
-  ];
-  for (var i = 0; i < stars.length; i++) {
-    var st = stars[i];
-    var sx = st[0], sy = st[1], sr = st[2];
-    ctx.fillStyle = st[3];
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - sr);
-    ctx.lineTo(sx + sr * 0.68, sy);
-    ctx.lineTo(sx, sy + sr);
-    ctx.lineTo(sx - sr * 0.68, sy);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
+/** SE128 视觉减法：保留接口兼容，去掉跨屏重复堆叠的四角折线框/同心弧/菱星装饰 */
+function paintMotif() {
+  // Intentionally quiet: let the card itself be the single focal point.
 }
 
 module.exports = {

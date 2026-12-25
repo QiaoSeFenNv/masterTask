@@ -7,6 +7,10 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   let activeKind = null;
   let lastHandledMouseMove = null;
   let lastPoint = null;
+  let cachedRect = null;
+  let pendingMove = null;
+  let pendingHover = null;
+  let moveRafId = null;
   const globalTarget = typeof window !== 'undefined' && window && typeof window.addEventListener === 'function' ? window : null;
   const assetBase = new URL('./', location.href);
   function assetURL(file) {
@@ -16,13 +20,58 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   function pointerIdOf(event) {
     return event && event.pointerId != null ? event.pointerId : 0;
   }
-  function point(event, idOverride) {
-    const rect = canvas.getBoundingClientRect();
+  function refreshRect() {
+    cachedRect = canvas.getBoundingClientRect();
+    return cachedRect;
+  }
+  function invalidateRect() {
+    cachedRect = null;
+  }
+  function point(event, idOverride, forceRect) {
+    const rect = (forceRect || !cachedRect) ? refreshRect() : cachedRect;
     const id = idOverride != null ? idOverride : pointerIdOf(event);
     return {identifier: id, clientX: event.clientX - rect.left, clientY: event.clientY - rect.top};
   }
   function packet(touch, ending = false, canceled = false) {
     return {touches: ending ? [] : [touch], changedTouches: [touch], canceled};
+  }
+  function flushPendingPointer() {
+    if (moveRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(moveRafId);
+    }
+    moveRafId = null;
+    if (pendingMove) {
+      const m = pendingMove;
+      pendingMove = null;
+      lastPoint = m;
+      emit('move', packet(m));
+    }
+    if (pendingHover) {
+      const h = pendingHover;
+      pendingHover = null;
+      if (activePointer === null) emit('hover', h);
+    }
+  }
+  function schedulePointerFlush() {
+    if (moveRafId !== null) return;
+    if (typeof requestAnimationFrame === 'function') {
+      moveRafId = requestAnimationFrame(() => {
+        moveRafId = null;
+        if (pendingMove) {
+          const m = pendingMove;
+          pendingMove = null;
+          lastPoint = m;
+          emit('move', packet(m));
+        }
+        if (pendingHover) {
+          const h = pendingHover;
+          pendingHover = null;
+          if (activePointer === null) emit('hover', h);
+        }
+      });
+    } else {
+      flushPendingPointer();
+    }
   }
   function secondaryCanvas(width = 1, height = 1) {
     const target = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : document.createElement('canvas');
@@ -35,26 +84,38 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('pointerdown', event => {
     if (activePointer !== null || (event.pointerType === 'mouse' && typeof event.button === 'number' && event.button !== 0)) return;
     event.preventDefault();
+    pendingHover = null;
+    pendingMove = null;
     const pid = pointerIdOf(event);
     activePointer = pid;
     activeKind = 'pointer';
-    lastPoint = point(event, pid);
+    lastPoint = point(event, pid, true);
     try { if (event.pointerId != null && typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId); } catch (_) {}
     emit('start', packet(lastPoint));
   });
   canvas.addEventListener('pointermove', event => {
-    if (activePointer === null && event.pointerType === 'mouse') {emit('hover', point(event)); return;}
+    if (activePointer === null && event.pointerType === 'mouse') {
+      pendingHover = point(event, undefined, false);
+      schedulePointerFlush();
+      return;
+    }
     if (activeKind !== 'pointer' || pointerIdOf(event) !== activePointer) return;
     event.preventDefault();
-    lastPoint = point(event, activePointer);
-    emit('move', packet(lastPoint));
+    pendingMove = point(event, activePointer, false);
+    lastPoint = pendingMove;
+    schedulePointerFlush();
   });
-  canvas.addEventListener('pointerleave', () => {if (activePointer === null) emit('leave');});
+  canvas.addEventListener('pointerleave', () => {
+    pendingHover = null;
+    if (activePointer === null) emit('leave');
+  });
   function finish(event, canceled) {
     if (activeKind !== 'pointer' || pointerIdOf(event) !== activePointer) return;
     event.preventDefault();
+    if (!canceled && pendingMove) flushPendingPointer();
+    else pendingMove = null;
     const pid = activePointer;
-    const end = canceled ? lastPoint : point(event, pid);
+    const end = canceled ? lastPoint : point(event, pid, false);
     activePointer = null;
     activeKind = null;
     emit('end', packet(end, true, canceled));
@@ -68,22 +129,26 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('mousedown', event => {
     if (activePointer !== null || (typeof event.button === 'number' && event.button !== 0)) return;
     event.preventDefault();
+    pendingHover = null;
+    pendingMove = null;
     activePointer = 'mouse';
     activeKind = 'mouse';
-    lastPoint = point(event, 0);
+    lastPoint = point(event, 0, true);
     emit('start', packet(lastPoint));
   });
   function handleMouseMove(event) {
     if (activeKind !== 'mouse' || event === lastHandledMouseMove) return;
     lastHandledMouseMove = event;
     event.preventDefault();
-    lastPoint = point(event, 0);
-    emit('move', packet(lastPoint));
+    pendingMove = point(event, 0, false);
+    lastPoint = pendingMove;
+    schedulePointerFlush();
   }
   function handleMouseUp(event) {
     if (activeKind !== 'mouse') return;
     event.preventDefault();
-    const end = point(event, 0);
+    if (pendingMove) flushPendingPointer();
+    const end = point(event, 0, false);
     activePointer = null;
     activeKind = null;
     emit('end', packet(end, true, false));
@@ -91,6 +156,8 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('mousemove', handleMouseMove);
   canvas.addEventListener('mouseup', handleMouseUp);
   if (globalTarget) {
+    globalTarget.addEventListener('resize', invalidateRect, {passive: true});
+    globalTarget.addEventListener('scroll', invalidateRect, {passive: true});
     globalTarget.addEventListener('pointerup', event => finish(event, false));
     globalTarget.addEventListener('pointercancel', event => finish(event, true));
     globalTarget.addEventListener('mousemove', handleMouseMove);
@@ -107,7 +174,8 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('wheel', event => {
     if (activePointer !== null) return;
     event.preventDefault();
-    const start = point(event);
+    pendingHover = null;
+    const start = point(event, undefined, true);
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? surface.clientHeight : 1;
     const distance = Math.max(-240, Math.min(240, event.deltaY * unit));
     if (!distance) return;

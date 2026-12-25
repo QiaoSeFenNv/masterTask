@@ -74,7 +74,8 @@ function setCanvas(c) {
 function resize() {
   if (!canvas) return;
   var m = env.size();
-  var dpr = m.pixelRatio || 1;
+  // SE128 性能红线：DPR 封顶 2，避免 3x 高分屏 9 倍像素填充拖慢帧率
+  var dpr = Math.max(1, Math.min(env.MAX_PIXEL_RATIO || 2, m.pixelRatio || 1));
   canvas.width = Math.round(m.width * dpr);
   canvas.height = Math.round(m.height * dpr);
   if (roleVideo.isActive()) {
@@ -316,8 +317,8 @@ function paint() {
     todayShareZone = view.renderTodayShareButton(v, st);
   }
 
-  var tabOnDarkStage = Boolean(st.tab === "today" && st.status === "ready" && st.draw && (!packStage || packStage === "reveal"));
-  glass.capture(); // snapshot for the tab bar / toast glass
+  // SE128 性能+视觉减法：去掉每帧全画布 glass.capture() 离屏回读；今日页回到明亮浅底，仅揭晓瞬间用深青聚光
+  var tabOnDarkStage = Boolean(packStage === "reveal");
   var tabRects = view.renderTabbar(v, st.tab, { onDarkStage: tabOnDarkStage });
 
   var tabZones = [];
@@ -810,6 +811,9 @@ function onTouchStart(e) {
     return;
   }
   var controller=cardController(store.state);
+  if (e && e.scrollOnly && controller === todayCard) {
+    todayCard.leave();
+  }
   if(!(e && e.scrollOnly) && controller && zone && (zone.id==='today-card' || zone.id==='sheet-card')) {
     var cardPoint=controller===todayCard?entryPoint(p.x,p.y,''):p;
     if(controller.begin(cardPoint.x,cardPoint.y)!==false) {
@@ -1433,6 +1437,11 @@ function dispatch(x, y) {
     lastRevealContinueRect = null;
     store.finishDrawing();
     resetTodayCardFront();
+    requestFrame();
+    return;
+  }
+  if (z.id === "today-scroll-cue" && todayCardActive(st) && st.scrollMax > 0) {
+    st.scroll = st.scrollMax;
     requestFrame();
     return;
   }

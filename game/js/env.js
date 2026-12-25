@@ -7,6 +7,7 @@
  */
 
 var DESIGN_WIDTH = 375;
+var MAX_PIXEL_RATIO = 2;
 
 var wxRef = null;
 var metrics = {
@@ -206,6 +207,7 @@ function cancelFrame(ticket) {
 
 module.exports = {
   DESIGN_WIDTH: DESIGN_WIDTH,
+  MAX_PIXEL_RATIO: MAX_PIXEL_RATIO,
   isNode: isNode,
   getWx: getWx,
   setWx: setWx,

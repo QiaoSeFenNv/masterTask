@@ -297,23 +297,24 @@ function paint(ctx, rect, timeMs, opts) {
     }
   }
 
-  // 3. 星空闪烁（轻量 4 角星芒）
+  // 3-4. 星空闪烁与金色尘光（仅交互动态态显示，静止/减弱动效态不画常驻粒子）
   var scaleW = w / 280;
-  for (var i = 0; i < STARS.length; i++) {
-    var st = STARS[i];
-    var sa = Math.max(0, Math.sin(t * st.s + st.p));
-    if (sa > 0.08) {
-      paintSparkle(ctx, st.x * w, st.y * h, st.r * (1.8 + sa * 2.1) * scaleW, sa * 0.72 * intensity, st.p);
+  if (!reduced) {
+    for (var i = 0; i < STARS.length; i++) {
+      var st = STARS[i];
+      var sa = Math.max(0, Math.sin(t * st.s + st.p));
+      if (sa > 0.08) {
+        paintSparkle(ctx, st.x * w, st.y * h, st.r * (1.8 + sa * 2.1) * scaleW, sa * 0.72 * intensity, st.p);
+      }
     }
-  }
 
-  // 4. 金色尘光缓慢上浮
-  for (var j = 0; j < MOTES.length; j++) {
-    var m = MOTES[j];
-    var my = wrap01(m.y - t * m.vy);
-    var mx = m.x + Math.sin(t * 0.7 + m.p) * 0.012;
-    var ma = (0.28 + 0.52 * Math.abs(Math.sin(t * 1.1 + m.p))) * 0.34 * intensity;
-    paintGlow(ctx, mx * w, my * h, m.r * 4.2 * scaleW, ma, MOTE_GLOW_STOPS, "rgba(246,205,105,0.45)");
+    for (var j = 0; j < MOTES.length; j++) {
+      var m = MOTES[j];
+      var my = wrap01(m.y - t * m.vy);
+      var mx = m.x + Math.sin(t * 0.7 + m.p) * 0.012;
+      var ma = (0.28 + 0.52 * Math.abs(Math.sin(t * 1.1 + m.p))) * 0.34 * intensity;
+      paintGlow(ctx, mx * w, my * h, m.r * 4.2 * scaleW, ma, MOTE_GLOW_STOPS, "rgba(246,205,105,0.45)");
+    }
   }
 
   // 5. 美杜莎盾牌呼吸光：椭圆金纹 + 中心辉光
@@ -380,13 +381,15 @@ function paint(ctx, rect, timeMs, opts) {
   ctx.restore();
   paintSparkle(ctx, px, py, w * 0.04 * (0.72 + flare * 0.55), flare * intensity, t * 0.2);
 
-  // 8. 橄榄叶轻盈飘落（source-over 混合避免发光发白）
+  // 8. 橄榄叶轻盈飘落（仅交互态显示，静止/减弱动效态不画常驻飘叶）
   ctx.globalCompositeOperation = "source-over";
-  for (var k = 0; k < LEAVES.length; k++) {
-    var lf = LEAVES[k];
-    var ly = wrap01(lf.y + t * lf.vy) * 1.08 - 0.04;
-    var lx = lf.x + Math.sin(t * lf.sw + lf.p) * 0.02;
-    paintLeaf(ctx, lx * w, ly * h, lf.s * scaleW, lf.r + t * lf.vr, lf.light, 0.58 * intensity);
+  if (!reduced) {
+    for (var k = 0; k < LEAVES.length; k++) {
+      var lf = LEAVES[k];
+      var ly = wrap01(lf.y + t * lf.vy) * 1.08 - 0.04;
+      var lx = lf.x + Math.sin(t * lf.sw + lf.p) * 0.02;
+      paintLeaf(ctx, lx * w, ly * h, lf.s * scaleW, lf.r + t * lf.vr, lf.light, 0.58 * intensity);
+    }
   }
 
   ctx.globalCompositeOperation = prevOp || "source-over";

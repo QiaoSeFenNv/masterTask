@@ -93,27 +93,26 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
   var hasGradPill = Boolean(typeof draw.fillGradientRect === "function" && c && typeof c.createLinearGradient === "function");
   var useLightSurface = Boolean(!onDark && !isPrimary && !pressed && typeof draw.paintLightSurface === "function");
   if (useLightSurface) {
-    // #110/#120 浅色按钮/灰置胶囊统一走 draw.paintLightSurface，色值/边框/内高光/投影语言与面板/托盘完全一致
+    // #110/#120/#126 浅色按钮/灰置胶囊统一走 draw.paintLightSurface；可点 ghost 用清晰白底+青色描边，与灰置禁用态清晰区分
     draw.paintLightSurface(x, py, w, h, r, {
       baseFill: isDisabled
-        ? (theme.disabledFill || "rgba(116,128,132,0.16)")
-        : (isGhost ? (theme.ghostFill || "rgba(255,255,255,0.62)") : (theme.secondaryFill || "rgba(255,255,255,0.92)")),
+        ? (theme.disabledFill || "rgba(120,132,136,0.16)")
+        : (isGhost ? (theme.ghostFill || "#ffffff") : (theme.secondaryFill || "#ffffff")),
       colors: isDisabled
         ? [theme.pillDisabledTop || "rgba(232,238,238,0.80)", theme.pillDisabledBot || "rgba(220,228,229,0.74)"]
-        : [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"],
+        : (isGhost ? ["#ffffff", "#f7fbfa"] : [theme.pillLightTop || "rgba(255,254,249,0.96)", theme.pillLightBot || "rgba(241,249,247,0.92)"]),
       angle: 180,
       borderColor: isDisabled
-        ? (theme.disabledBorder || "rgba(48,66,72,0.22)")
-        : (isGhost ? (theme.surfaceBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || "rgba(14,124,123,0.22)")),
-      borderWidth: 1,
-      innerGlow: isDisabled ? "rgba(255,255,255,0.52)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"),
+        ? (theme.disabledBorder || "rgba(48,66,72,0.18)")
+        : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.62)") : (theme.surfaceBorderTeal || "rgba(14,124,123,0.28)")),
+      borderWidth: isGhost ? 1.25 : 1,
+      innerGlow: isDisabled ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.92)",
       shadowSoft: theme.surfaceShadowSoft || "rgba(14,52,58,0.055)",
       shadowAmbient: theme.surfaceShadowAmbient || "rgba(14,52,58,0.028)",
       shadow: !isDisabled,
     });
   } else {
     if (!onDark && !isDisabled && !pressed && typeof draw.roundRect === "function" && typeof c.fill === "function") {
-      // #110 统一浅色主按钮柔和接触投影（零 shadowBlur）
       draw.roundRect(x, py + 1.4, w, h, r);
       c.fillStyle = isPrimary ? "rgba(10,74,74,0.14)" : (theme.surfaceShadowSoft || "rgba(14,52,58,0.055)");
       c.fill();
@@ -126,33 +125,22 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
     }
     if (isDisabled) {
       c.fillStyle = onDark
-        ? (theme.disabledDarkFill || "rgba(164,174,178,0.18)")
-        : (theme.disabledFill || "rgba(120,120,128,0.14)");
+        ? (theme.disabledDarkFill || "rgba(18,46,54,0.76)")
+        : (theme.disabledFill || "rgba(120,132,136,0.16)");
     } else if (isPrimary) {
       c.fillStyle = pressed
         ? (theme.primaryPressed || "#0a5e5d")
         : (theme.primaryFill || theme.gold || "#0e7c7b");
     } else if (isGhost) {
       c.fillStyle = pressed
-        ? (theme.ghostPressed || "rgba(14,124,123,0.10)")
-        : (theme.ghostFill || "rgba(255,255,255,0.56)");
+        ? (theme.ghostPressed || "rgba(14,124,123,0.12)")
+        : (onDark ? "rgba(255,255,255,0.94)" : (theme.ghostFill || "#ffffff"));
     } else {
       c.fillStyle = pressed
         ? (theme.secondaryPressed || "rgba(14,124,123,0.10)")
-        : (theme.secondaryFill || "rgba(255,255,255,0.90)");
+        : (theme.secondaryFill || "#ffffff");
     }
     if (typeof c.fill === "function") c.fill();
-    if (!onDark && !pressed && !isDisabled && hasGradPill) {
-      draw.fillGradientRect(x, py, w, h,
-        isPrimary
-          ? ["rgba(255,254,248,0.14)", "rgba(0,0,0,0.06)"]
-          : ["rgba(255,254,248,0.28)", "rgba(232,245,242,0.12)"],
-        180, r);
-    }
-    if (!onDark && !isDisabled && typeof draw.strokeRoundRect === "function" && w >= 20 && h >= 18) {
-      draw.strokeRoundRect(x + 1.5, py + 1.5, w - 3, h - 3, Math.max(0, r - 1.5),
-        isPrimary ? "rgba(255,250,234,0.22)" : (theme.surfaceInnerGlow || "rgba(255,254,248,0.88)"), 0.85);
-    }
     if (typeof draw.strokeRoundRect === "function") {
       draw.strokeRoundRect(
         x + 0.5,
@@ -161,24 +149,24 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
         h - 1,
         Math.max(0, r - 0.5),
         isDisabled
-          ? (onDark ? (theme.disabledDarkBorder || "rgba(176,188,192,0.38)") : (theme.disabledBorder || "rgba(60,60,67,0.18)"))
+          ? (onDark ? (theme.disabledDarkBorder || "rgba(176,188,192,0.34)") : (theme.disabledBorder || "rgba(48,66,72,0.18)"))
           : (onDark
-            ? (isPrimary ? "rgba(244,210,126,0.88)" : "rgba(244,210,126,0.72)")
+            ? (isPrimary ? "rgba(255,255,255,0.28)" : "rgba(14,124,123,0.58)")
             : (isPrimary
-              ? (theme.primaryBorder || "rgba(197,148,54,0.52)")
-              : (isGhost ? (theme.surfaceBorder || theme.ghostBorder || "rgba(197,148,54,0.34)") : (theme.surfaceBorderTeal || theme.secondaryBorder || "rgba(14,124,123,0.22)")))),
-        isPrimary ? 1.2 : 1
+              ? (theme.primaryBorder || "rgba(14,124,123,0.92)")
+              : (isGhost ? (theme.ghostBorder || "rgba(14,124,123,0.62)") : (theme.surfaceBorderTeal || "rgba(14,124,123,0.28)")))),
+        isPrimary || isGhost ? 1.25 : 1
       );
     }
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
     size: isPrimary ? 13 : (isDisabled ? (w < 118 ? 11.5 : 12) : 12.5),
-    weight: isDisabled ? "600" : (isPrimary ? "600" : (onDark ? "600" : "500")),
+    weight: isDisabled ? "500" : "600",
     color: isDisabled
-      ? (onDark ? (theme.disabledDarkText || "rgba(212,222,224,0.76)") : (theme.disabledText || "#5c5c63"))
+      ? (onDark ? (theme.disabledDarkText || "rgba(212,222,224,0.72)") : (theme.disabledText || "#2e3e44"))
       : (isPrimary
         ? (theme.primaryText || "#ffffff")
-        : (onDark ? "#0f262a" : (isGhost ? (theme.ghostText || theme.muted) : theme.body))),
+        : (isGhost ? (theme.ghostText || "#085857") : theme.body)),
     align: "center",
   });
   // #55 计数 badge 角标：与稳定主标签分离，零 shadowBlur
@@ -493,23 +481,15 @@ function seriesRect(vp, index, at) {
   // 精简为单句 slogan 后，卡包主舞台居中上提成为绝对主角，点击进撕包时仍平滑放大落位。
   var maxBaseY = top + Math.min(52, Math.max(30, cH - h - 116));
   var baseY = Math.max(top + 30, Math.min(maxBaseY, tear.y + (tear.h - h) * 0.34));
-  return { x: left + index * (w + gap), y: baseY + (packMotion.reduced() ? 0 : Math.sin(at / 2600 + index) * 2), w: w, h: h };
+  return { x: left + index * (w + gap), y: baseY, w: w, h: h };
 }
 function renderSeriesPick(vp, state, options) {
   options = options || {};
   var zones = [], top = layout.contentTop(vp);
   var opacity = (options.opacity == null ? 1 : options.opacity) * draw.getCtx().globalAlpha;
   var at = options.at == null ? now() : options.at;
-  // #42 选包主舞台仅保留一句简洁 slogan，删多余副文案与重复品牌名，让卡包成为主角
-  var c = draw.getCtx();
+  // SE128 极简选包主舞台：仅保留唯一口号与主角卡包，去掉多余装饰横线
   draw.text("今天先不当自己了", W/2, top+12, {size:18,weight:"600",serif:true,color:theme.text,align:"center",alpha:opacity});
-  if (c && typeof c.fillRect === "function") {
-    c.save();
-    c.globalAlpha = opacity * 0.72;
-    c.fillStyle = theme.ritualGold || "#c59436";
-    c.fillRect(W/2 - 18, top + 20, 36, 1.8);
-    c.restore();
-  }
   var rawQ = state && state.quota;
   var q = rawQ && typeof layout.normalizeQuota === "function"
     ? layout.normalizeQuota(rawQ, state && state.drawsToday)
@@ -525,7 +505,7 @@ function renderSeriesPick(vp, state, options) {
   var canAdNow = Boolean(rawQ && !adExhaustedNow && canWatchAd(rawQ, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
-      ? ("点一下拆包 · 剩 " + q.remaining + " 次" + (holTag ? "（" + holTag + "）" : ""))
+      ? ("点一下拆包 · 剩 " + q.remaining + " 次")
       : (canAdNow ? "今日免费次数已用完" : "今日次数已用完"))
     : "点一下拆包，看看今天轮到谁";
   pack.SERIES.forEach(function(s,i) {
@@ -2267,23 +2247,13 @@ function spinOf(state) {
 }
 
 var ringStarts = new WeakMap();
-/** 漂浮和摇摆一直不停；渲染、点选和起飞共用同一组位置。 */
-function ringOf(state, top, time) {
-  var anim = state.anim || {}, start = ringStarts.get(state);
-  if (anim.kind === "ring" && (!start || start.anim !== anim)) {
-    start = { anim: anim, at: anim.at || 0 };
-    ringStarts.set(state, start);
-  }
-  var elapsed = Math.max(0, (time == null ? now() : time) - (start ? start.at : anim.at || 0));
-  var reduced = packMotion.reduced();
-  // 漂浮的时间不停在走（从 t=0 起，和飞入落点同一相位，不会跳变）。
-  var list = pack.ring(state.offer.length, spinOf(state), top, elapsed);
-  if (reduced) {
-    for (var i = 0; i < list.length; i++) {
-      var slot = list[i];
-      slot.y = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
-      slot.bob = 0;
-    }
+/** 静止时零空转漂浮：保持 pack.ring 精确几何位置，拖动/翻卡时才响应出帧。 */
+function ringOf(state, top) {
+  var list = pack.ring(state.offer.length, spinOf(state), top, 0);
+  for (var i = 0; i < list.length; i++) {
+    var slot = list[i];
+    slot.y = top + pack.RING.cyOff + Math.cos(slot.a) * pack.RING.ry;
+    slot.bob = 0;
   }
   return list;
 }
@@ -2915,7 +2885,8 @@ function renderRing(vp, state, anim) {
   var ringHint = "左右拨动，点一张翻开";
   if (q && typeof q.remaining === "number") {
     if (q.remaining > 0) {
-      ringHint = "左右拨动，点一张翻开 · 剩 " + q.remaining + " 次" + (ringHolTag ? "（" + ringHolTag + "）" : "");
+      // SE128 计数单处：剩余次数仅在主按钮角标「剩N」出现一次，顶部提示不重复计数或节日标签
+      ringHint = "左右拨动，点一张翻开";
     } else if (canWatchAd(rawRingQ, state && state.drawsToday)) {
       ringHint = "免费次数已用完 · 看视频可再翻";
     } else {
@@ -3369,7 +3340,7 @@ function renderReveal(vp, state, anim) {
   c.clip();
   // #63 先应用整幕淡出再画深青舞台底，确保退出时整幕交叉溶到下方今日卡，绝无白闪帧
   c.globalAlpha *= fade;
-  // #62 揭晓时刻真正落地深青色舞台（仅限揭晓/庆祝局部，整体明亮主题不推翻），让光线与卡图强对比 pop
+  // SE128 揭晓为全流程唯一高潮舞台：安静深青聚光底 + 一次柔和光效与扫光，去掉多层 motif/粒子堆叠
   var stageDeepTop = theme.stageDeepTop || "#092028";
   var stageDeepMid = theme.stageDeepMid || "#0f3842";
   var stageDeepBottom = theme.stageDeepBottom || "#071a22";
@@ -3379,52 +3350,31 @@ function renderReveal(vp, state, anim) {
     c.fillStyle = stageDeepMid;
     c.fillRect(0, top, W, available);
   }
-  // #78/#86/#89 紧贴顶/底接缝的柔和过渡带：底部收紧在 14-18px 内，既丝滑衔接底栏又绝不洗白上方灰按钮与「今日视频次数已用完」
-  if (typeof c.createLinearGradient === "function" && typeof draw.gradient === "function") {
-    var revTopFeatherH = Math.min(44, Math.max(20, Math.round(available * 0.08)));
-    var revBotFeatherH = Math.min(18, Math.max(12, Math.round(available * 0.032)));
-    c.fillStyle = draw.gradient(0, top, 0, top + revTopFeatherH, REVEAL_TOP_FEATHER_STOPS);
-    c.fillRect(0, top, W, revTopFeatherH);
-    c.fillStyle = draw.gradient(0, top + available - revBotFeatherH, 0, top + available, REVEAL_BOT_FEATHER_STOPS);
-    c.fillRect(0, top + available - revBotFeatherH, W, revBotFeatherH);
-  }
-  // #66 深青舞台叠加与全站一致的锐利金青矢量 motif（四角双框 + 同心金青弧 + 菱星）
-  if (typeof effects.paintMotif === "function") {
-    effects.paintMotif(c, W, available, {
-      offsetY: top,
-      goldLine: theme.stageMotifGold || "rgba(238,200,112,0.48)",
-      goldAccent: theme.stageKickerText || "#f5d88a",
-      tealLine: theme.stageMotifTeal || "rgba(68,198,194,0.34)",
-    });
-  }
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
   var revealP = animation.progress(anim.at, pack.REVEAL_MS);
-  // #37 统一居中变换：庆祝光线/粉色光晕粒子、角色光晕、卡面（含 PAG）、扫光与微粒逐帧同步缩放，首次/后续与普卡/彩光/特效 100% 一致且零残影
+  // 统一居中变换：单次庆祝光晕 + 卡面（含 PAG）+ 单次扫光，克制聚焦卡面
   c.save();
   c.translate(x, y);
   c.scale(cardScale, cardScale);
   if (typeof effects.revealCelebrate === "function") {
     effects.revealCelebrate(localRect, revealP, accent, reduced);
   }
-  effects.halo(localRect, accent, animation.tween(0, 1, anim.at, 260));
   var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
   if (!pagPainted) {
     paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: theme.ritualGoldBright || "#e5be67", borderWidth: 1.8,
+      emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
       tier: fusion.TIER_PLAIN,
     }, "reveal");
   }
-  // 每次揭晓在卡面与周围均叠加与卡面同缩放的扫光与庆祝微粒（零彩光/零彩虹箔，普卡保持纯静面）
   effects.sweep(localRect, animation.progress(anim.at + 100, 460));
-  effects.burst(localRect, animation.progress(anim.at + 20, 920), accent, (role.id || "").length + 1, 22);
   c.restore();
 
-  // #43/#62 深青舞台金色仪式眉标（高亮暖金，不压卡头）
+  // 安静眉标（无冗余星饰）
   var kickerY = y - height / 2 - 14;
   if (kickerY >= top + 16) {
-    draw.text("✦ 今日揭晓 ✦", W / 2, kickerY, {
-      size: 12, weight: "600", color: theme.stageKickerText || "#f5d88a", align: "center",
-      alpha: fade * titleIn,
+    draw.text("今日揭晓", W / 2, kickerY, {
+      size: 12, weight: "500", color: theme.stageKickerText || "#f5d88a", align: "center",
+      alpha: fade * titleIn * 0.92,
     });
   }
 
@@ -3462,18 +3412,11 @@ function renderReveal(vp, state, anim) {
   if (qLines.length) {
     var quoteIn = animation.tween(0, 1, anim.at + 90, 220, "outCubic");
     var qStartY = titleY + (compactRevealText ? 21 : 25);
-    // #48/#62 深青半透金边铭牌衬底：隔绝光效/残影且在深青舞台上清晰易读
-    var qBoxX = PAD + 6;
     var qBoxY = qStartY - (compactRevealText ? 15 : 17);
-    var qBoxW = W - (PAD + 6) * 2;
-    fillRound(qBoxX, qBoxY, qBoxW, qBoxH, 10, "rgba(6,22,29,0.78)");
-    if (typeof draw.strokeRoundRect === "function") {
-      draw.strokeRoundRect(qBoxX + 0.5, qBoxY + 0.5, qBoxW - 1, qBoxH - 1, 9.5, "rgba(238,200,112,0.46)", 1);
-    }
     for (var qi = 0; qi < qLines.length; qi++) {
       draw.text(qLines[qi], W / 2, qStartY + qi * qLineH, {
         size: qSize, color: theme.stageBodyText || "#f5f3ec", align: "center",
-        alpha: fade * quoteIn,
+        alpha: fade * quoteIn * 0.92,
       });
     }
     quoteBottom = qBoxY + qBoxH;
@@ -3602,11 +3545,8 @@ function busy(state) {
   if (anim.kind === "tearFinish") return now() - anim.doneAt < Math.max(anim.finishMs || 0, TEAR_STRIP_FLY_MS);
   if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS || revealParallax.busy();
   if (anim.kind === "ring") {
-    // 滑行中要出帧推进惯性；刚打开减弱动效时也要出帧让 store 清理残余速度。
+    // 滑行中或翻牌/微粒动画中才出帧；静止即停帧（零 RAF 空转）。
     if (state.ringMotion && state.ringMotion.sliding) return true;
-    // 漂浮摇摆一直动，要连着出帧；不然浮动只在拖动/点选时才跳一格，看着又卡又僵。
-    // 减弱动效下才停（翻面和点选的余波仍要出帧）。
-    if (!packMotion.reduced()) return true;
     var pickedAt = state.pickedAt || {};
     var t = now();
     var flipEnd = Math.max(pack.FLIP_MS, pack.FLIP_MS / 2 + 660);
@@ -3616,7 +3556,10 @@ function busy(state) {
     return false;
   }
   if (anim.kind === "top") return since(anim) < pack.TOP_MS;
-  if (anim.kind === "pack") { if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true; return !packMotion.reduced() || packMotion.busy(); } // 呼吸动画
+  if (anim.kind === "pack") {
+    if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true;
+    return packMotion.busy();
+  }
   return false;
 }
 

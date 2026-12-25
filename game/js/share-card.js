@@ -361,59 +361,23 @@ function renderSharePoster(canvas, content, portraitImg) {
   if (typeof c.setTransform === "function") c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
 
-  // 1. 明亮暖金青渐变底
+  // 1. 安静洁净暖瓷浅底（SE128 视觉减法：去掉多余径向光斑与叠加 motif，杜绝装饰压字）
   if (typeof c.createLinearGradient === "function") {
-    var bgGrad = c.createLinearGradient(0, 0, CARD_W * 0.35, CARD_H);
-    bgGrad.addColorStop(0, "#fffdf6");
-    bgGrad.addColorStop(0.52, "#f5faf9");
-    bgGrad.addColorStop(1, "#e8f2f0");
+    var bgGrad = c.createLinearGradient(0, 0, 0, CARD_H);
+    bgGrad.addColorStop(0, "#fcfbf8");
+    bgGrad.addColorStop(1, "#f2f6f5");
     c.fillStyle = bgGrad;
   } else {
-    c.fillStyle = "#fffdf6";
+    c.fillStyle = "#fcfbf8";
   }
   c.fillRect(0, 0, CARD_W, CARD_H);
 
-  // 顶部与底部克制金青柔光
-  if (typeof c.createRadialGradient === "function") {
-    var topGlow = c.createRadialGradient(CARD_W * 0.2, CARD_H * 0.12, 10, CARD_W * 0.2, CARD_H * 0.12, 420);
-    topGlow.addColorStop(0, "rgba(218,172,76,0.18)");
-    topGlow.addColorStop(1, "rgba(218,172,76,0)");
-    c.fillStyle = topGlow;
-    c.fillRect(0, 0, CARD_W, CARD_H);
-
-    var botGlow = c.createRadialGradient(CARD_W * 0.82, CARD_H * 0.86, 10, CARD_W * 0.82, CARD_H * 0.86, 420);
-    botGlow.addColorStop(0, "rgba(14,124,123,0.14)");
-    botGlow.addColorStop(1, "rgba(14,124,123,0)");
-    c.fillStyle = botGlow;
-    c.fillRect(0, 0, CARD_W, CARD_H);
-  }
-
-  // 2. 外层仪式金青双细框 + 与全站一致的金青矢量 motif（同心弧 + 双角框 + 菱星，#66/#74）
+  // 2. 单层极简细框（留白充足，绝无角饰/菱星/弧线遮压文字）
   var pad = 34;
-  roundRectPath(c, pad, pad, CARD_W - pad * 2, CARD_H - pad * 2, 28);
-  c.strokeStyle = "rgba(181,132,38,0.58)";
-  c.lineWidth = 2.4;
+  roundRectPath(c, pad, pad, CARD_W - pad * 2, CARD_H - pad * 2, 24);
+  c.strokeStyle = "rgba(14, 62, 66, 0.14)";
+  c.lineWidth = 1.6;
   c.stroke();
-  roundRectPath(c, pad + 8, pad + 8, CARD_W - (pad + 8) * 2, CARD_H - (pad + 8) * 2, 22);
-  c.strokeStyle = "rgba(14,124,123,0.28)";
-  c.lineWidth = 1.4;
-  c.stroke();
-  if (effects && typeof effects.paintMotif === "function") {
-    c.save();
-    if (typeof c.scale === "function") c.scale(2, 2);
-    effects.paintMotif(c, (CARD_W - pad * 2) / 2, (CARD_H - pad * 2) / 2, {
-      offsetX: pad / 2,
-      offsetY: pad / 2,
-      goldLine: theme.goldMotifLine || "rgba(181,132,38,0.44)",
-      goldAccent: theme.goldMotifAccent || "rgba(181,132,38,0.72)",
-      tealLine: theme.tealMotifLine || "rgba(14,124,123,0.34)",
-    });
-    c.restore();
-  }
-  paintDiamond(c, pad + 22, pad + 22, 6.5, "#b58426");
-  paintDiamond(c, CARD_W - pad - 22, pad + 22, 6.5, "#b58426");
-  paintDiamond(c, pad + 22, CARD_H - pad - 22, 6.5, "#b58426");
-  paintDiamond(c, CARD_W - pad - 22, CARD_H - pad - 22, 6.5, "#b58426");
 
   // 3. 顶部日期与「今日角色」标记（#68 加大加深可读；#72 全卡仅顶部保留唯一一处日期）
   c.textBaseline = "alphabetic";
@@ -472,11 +436,9 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.font = '700 50px "PingFang SC", "STSong", serif';
   c.fillText(content.roleName, CARD_W / 2, nameY);
 
-  var divY = nameY + 20;
-  c.fillStyle = "rgba(197,148,54,0.46)";
-  c.fillRect(CARD_W / 2 - 96, divY, 72, 1.8);
-  c.fillRect(CARD_W / 2 + 24, divY, 72, 1.8);
-  paintDiamond(c, CARD_W / 2, divY + 0.9, 6.5, "#c59436");
+  var divY = nameY + 18;
+  c.fillStyle = "rgba(14, 62, 66, 0.14)";
+  c.fillRect(CARD_W / 2 - 48, divY, 96, 1.4);
 
   // 6. 金句（仅普绪克定稿原文一字不改 + 英文弱化/中文为主 + 同步大字展示今日任务）或其他角色大字今日任务（绝不编造金句）
   // #68/#72/#99/#103 底部任务与品牌大标题层级清晰、大字可读，普绪克英文弱化不喧宾夺主
@@ -500,10 +462,10 @@ function renderSharePoster(canvas, content, portraitImg) {
     zhLines = zhLines.slice(0, 2);
     var zhLineH = zhSize >= 42 ? 50 : 44;
 
-    var enFont = 'italic 400 18px "Georgia", "Times New Roman", "PingFang SC", serif';
+    var enFont = '400 20px "Georgia", "Times New Roman", "PingFang SC", serif';
     var enLines = enText ? wrapPosterText(c, enText, textMaxW, enFont).slice(0, 2) : [];
-    var enLineH = 24;
-    var enGap = enLines.length ? 6 : 0;
+    var enLineH = 26;
+    var enGap = enLines.length ? 8 : 0;
 
     var peTaskStr = String(content.taskText || "").trim();
     var peTaskSize = 32;
@@ -531,9 +493,9 @@ function renderSharePoster(canvas, content, portraitImg) {
 
     var afterMottoY = zhBaseY + (zhLines.length - 1) * zhLineH;
     if (enLines.length) {
-      var enBaseY = afterMottoY + enGap + 18;
+      var enBaseY = afterMottoY + enGap + 20;
       c.font = enFont;
-      c.fillStyle = "rgba(46, 44, 38, 0.66)";
+      c.fillStyle = "rgba(36, 46, 50, 0.80)";
       for (var ei = 0; ei < enLines.length; ei++) {
         c.fillText(enLines[ei], CARD_W / 2, enBaseY + ei * enLineH);
       }
