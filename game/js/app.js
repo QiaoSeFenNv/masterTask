@@ -32,11 +32,11 @@ try {
 } catch (_) {
   story = { storyForRole: function () { return null; } };
 }
-// #128 滑动切换阈值提高防误切（小幅抖动/按住不误切），跟手阻尼适中（0.85 贴近指针位移，边界 0.30 柔阻）
-var TODAY_SWIPE_ENGAGE_PX = 40;
-var TODAY_SWIPE_CARD_ENGAGE_PX = 64;
+// #128/#134 跟手死区收紧到 12-14px（消除 60px+ 拖不动迟滞），切卡提交阈值保持 76px 防误切，跟手阻尼 0.85、边界 0.30
+var TODAY_SWIPE_ENGAGE_PX = 12;
+var TODAY_SWIPE_CARD_ENGAGE_PX = 14;
 var TODAY_SWIPE_COMMIT_PX = 76;
-var SWIPE_ENGAGE_RATIO = 1.45;
+var SWIPE_ENGAGE_RATIO = 1.6;
 var SWIPE_COMMIT_RATIO = 1.25;
 var SWIPE_FOLLOW_RATIO = 0.85;
 var SWIPE_EDGE_RATIO = 0.30;
@@ -943,10 +943,18 @@ function onTouchMove(e) {
     var apm = toDesign(atm);
     drag.lastX = apm.x;
     drag.lastY = apm.y;
-    if (Math.abs(apm.x - drag.startX) > 10 || Math.abs(apm.y - drag.startY) > 10) {
+    if (drag.pressedZone) {
+      var prAd = drag.pressedZone.rect;
+      var slop = 8;
+      var stillIn = prAd && apm.x >= prAd.x - slop && apm.x <= prAd.x + prAd.w + slop &&
+        apm.y >= prAd.y - slop && apm.y <= prAd.y + prAd.h + slop;
+      if (!stillIn) {
+        drag.moved = true;
+        drag.pressedZone = null;
+        setPressedZone("");
+      }
+    } else if (Math.abs(apm.x - drag.startX) > 12 || Math.abs(apm.y - drag.startY) > 12) {
       drag.moved = true;
-      drag.pressedZone = null;
-      setPressedZone("");
     }
     return;
   }
@@ -1177,11 +1185,18 @@ function onTouchEnd(e) {
   }
   if (drag.adMock) {
     var aWasDrag = drag.moved;
+    var aPressed = drag.pressedZone;
     var atEnd = firstTouch(e);
     var aPoint = atEnd ? toDesign(atEnd) : { x: drag.lastX, y: drag.lastY };
     drag = null;
     setPressedZone("");
-    if ((!e || !e.canceled) && !aWasDrag) dispatch(aPoint.x, aPoint.y);
+    if (!e || !e.canceled) {
+      if (!aWasDrag) {
+        dispatch(aPoint.x, aPoint.y);
+      } else if (aPressed && aPressed.id === "ad-mock-cancel" && hitZone(aPressed, aPoint.x, aPoint.y)) {
+        dispatch(aPoint.x, aPoint.y);
+      }
+    }
     return;
   }
   if (drag.fusionCelebration) {

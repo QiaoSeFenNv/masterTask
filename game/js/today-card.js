@@ -1129,7 +1129,7 @@ function render(vp,state,opts) {
   currentLevel = roleLevel;
   var videoHint=showTodayLine && options.videoHint!==false && !suppressHints && role && role.owned!==false
     ? roleLines.videoHintOf(role) : '';
-  var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
+  var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role) : null;
   // #129 今日页仅当真有可合成目标时展示降级次级一行 ghost 入口；无可合成目标时不催促
   var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
   var rawQuota = showTaskArea && state && state.quota ? state.quota : null;
@@ -1625,11 +1625,13 @@ function render(vp,state,opts) {
         if (useBottomSingleHint) {
           var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
           if (cueY > contentTop && cueY <= contentBottom - 4) {
+            var isDesktopInput = typeof env.inputMode === 'function' && env.inputMode() === 'desktop';
+            var scrollCuePart = isDesktopInput ? '滚轮看今日任务 ↓' : '往下划看今日任务 ↓';
             var unifiedFirstHint = back
-              ? '点一下翻回正面 · 往下划看今日任务（滚轮）↓'
+              ? ('点一下翻回正面 · ' + scrollCuePart)
               : (hasMultiDraws
-                ? '左右滑切卡 · 点一下翻面 · 往下划看今日任务（滚轮）↓'
-                : '按住看反光 · 点一下翻面 · 往下划看今日任务（滚轮）↓');
+                ? ('左右滑切卡 · 按住看反光 · 点一下翻面 · ' + scrollCuePart)
+                : ('按住看反光 · 点一下翻面 · ' + scrollCuePart));
             var cueSize = 11.5;
             if (typeof draw.measure === 'function') {
               while (cueSize > 10 && draw.measure(unifiedFirstHint, cueSize, '500', false) > layout.innerW()) {

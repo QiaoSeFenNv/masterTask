@@ -32,7 +32,7 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v131';
+const buildTag = (config && config.BUILD_TAG) || 'v132';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) buildTagEl.textContent = buildTag;
 const game = app.start();
@@ -77,17 +77,22 @@ function updateHint() {
     const hints = {pack: '点一下拆包' + remSuffix, opening: '卡包就位，准备撕开',
       tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨动，点一张翻开' + remSuffix,
       top: '就这张了', reveal: rem > 0 ? '点继续抽再翻一张，或看今日' : '点一下，开始今天'};
+    const isDesktop = typeof env.inputMode === 'function' && env.inputMode() === 'desktop';
+    const scrollVerb = isDesktop ? '滚轮' : '往下划';
     const collectionListHint = typeof renderView.collectionHintText === 'function'
-      ? renderView.collectionHintText(colScrollable)
-      : (colScrollable ? '往下划浏览图鉴 · 点开看详情' : '点开卡片看详情');
+      ? renderView.collectionHintText(colScrollable, isDesktop)
+      : (colScrollable ? (scrollVerb + '浏览图鉴 · 点开看详情') : '点开卡片看详情');
     const sheetHint = viewerOpen
       ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面')
       : (state.selected && state.selected.id
         ? (state.selected.owned === false
-          ? (state.sheetScrollMax > 0 ? '未拥有 · 往下划查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
-          : (state.sheetScrollMax > 0 ? '点一下看大图 · 往下划可以合成' : '拖动看立体 · 点一下看大图') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
+          ? (state.sheetScrollMax > 0 ? ('未拥有 · ' + scrollVerb + '查看详情与章节') : '未拥有 · 抽到后解锁立绘与详情')
+          : (state.sheetScrollMax > 0
+            ? ('按住看反光 · 点一下看大图 · ' + scrollVerb + '可以合成')
+            : '按住看反光 · 点一下看大图') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
         : collectionListHint);
-    const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
+    const todayScroll = state.scrollMax > 0 ? (' · ' + scrollVerb + '看今日任务') : '';
+    const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面' + todayScroll + (todayVideo ? ' · 长按3秒看角色动起来' : '');
     status.textContent = state.confirmModal
       ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
       : (state.adMock

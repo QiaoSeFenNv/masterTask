@@ -455,10 +455,16 @@ function renderDrawn(vp, state) {
     videoHint: !inReveal && !roleVideo.isActive()});
 }
 
-/** #75/#130 外层状态提示与画布同源：同一手势同一说法，绝不同屏打架或矛盾 */
+function isDesktopInputMode(o) {
+  if (o && typeof o.inputMode === "string") return o.inputMode === "desktop";
+  return typeof env.inputMode === "function" && env.inputMode() === "desktop";
+}
+
+/** #75/#130/#132 外层状态提示与画布同源：同一手势同一说法（按住看反光 / 点一下翻面 / 点一下看大图），桌面滚轮与触摸分别准确、绝不矛盾 */
 function stageHintText(state, opts) {
   var o = opts || {};
   var st = state || {};
+  var desktop = isDesktopInputMode(o);
   if (st.confirmModal) return "请确认是否清空当前记录（点确认清空，或点取消返回）";
   if (st.adMock) return "预览模拟播放中（倒计时结束后发放 +1，点取消不发放）";
   if (st.sharePreview) return "分享预览：保存或分享今日卡图";
@@ -475,14 +481,17 @@ function stageHintText(state, opts) {
       return (vc > 1 ? "左右滑切卡 · " : "") + "按住看反光 · 点一下翻面";
     }
     if (st.selected && st.selected.id) {
+      var scrollVerb = desktop ? "滚轮" : "往下划";
       if (st.selected.owned === false) {
-        return st.sheetScrollMax > 0 ? "未拥有 · 往下划查看详情与章节" : "未拥有 · 抽到后解锁立绘与详情";
+        return st.sheetScrollMax > 0 ? ("未拥有 · " + scrollVerb + "查看详情与章节") : "未拥有 · 抽到后解锁立绘与详情";
       }
       var sheetVid = Boolean(o.sheetVideo);
-      return (st.sheetScrollMax > 0 ? "点一下看大图 · 往下划可以合成" : "拖动看立体 · 点一下看大图") +
+      return (st.sheetScrollMax > 0
+        ? ("按住看反光 · 点一下看大图 · " + scrollVerb + "可以合成")
+        : "按住看反光 · 点一下看大图") +
         (sheetVid ? " · 长按3秒看角色动起来" : "");
     }
-    return collectionHintText(Boolean(o.colScrollable));
+    return collectionHintText(Boolean(o.colScrollable), desktop);
   }
   var stage = typeof o.stage === "string"
     ? o.stage
@@ -512,7 +521,8 @@ function stageHintText(state, opts) {
   }
   var multiToday = Boolean(o.multiToday);
   var todayVid = Boolean(o.todayVideo);
-  return (multiToday ? "左右滑切卡 · " : "") + "按住看反光 · 点一下翻面" + (todayVid ? " · 长按3秒看角色动起来" : "");
+  var scrollToday = st.scrollMax > 0 ? (desktop ? " · 滚轮看今日任务" : " · 往下划看今日任务") : "";
+  return (multiToday ? "左右滑切卡 · " : "") + "按住看反光 · 点一下翻面" + scrollToday + (todayVid ? " · 长按3秒看角色动起来" : "");
 }
 
 /* ==================== 图鉴 ==================== */
@@ -839,23 +849,35 @@ function renderCollection(vp, state) {
         color: theme.text,
       });
 
-      // #41 优先检查今日/最近角色是否可合成，再遍历其余已拥有角色（不写死雅典娜）
+      // #41/#133 优先检查今日/最近角色是否可合成，再遍历其余已拥有角色（不写死雅典娜），明确归属卡名与进度（库存/所需）
       var fuseRoleId = "";
+      var fuseTargetCard = null;
+      var fuseSummaryText = "";
       if (state && state.fusion) {
-        if (preferredOwnedCard && (
-          fusion.canFuse(state.fusion, preferredOwnedCard.id, "holo").ok ||
-          fusion.canFuse(state.fusion, preferredOwnedCard.id, "effect").ok
-        )) {
-          fuseRoleId = preferredOwnedCard.id;
-        } else {
-          for (var ci = 0; ci < col.cards.length; ci++) {
-            var cc = col.cards[ci];
-            if (!cc || !cc.id || !cc.owned) continue;
-            if (fusion.canFuse(state.fusion, cc.id, "holo").ok || fusion.canFuse(state.fusion, cc.id, "effect").ok) {
-              fuseRoleId = cc.id;
-              break;
-            }
+        var checkFuseCandidate = function (cardObj) {
+          if (!cardObj || !cardObj.id || !cardObj.owned) return null;
+          var effCk = fusion.canFuse(state.fusion, cardObj.id, "effect");
+          if (effCk && effCk.ok) {
+            return { card: cardObj, target: "effect", have: effCk.have, cost: effCk.cost, tierName: "彩光", targetName: "特效" };
           }
+          var holoCk = fusion.canFuse(state.fusion, cardObj.id, "holo");
+          if (holoCk && holoCk.ok) {
+            return { card: cardObj, target: "holo", have: holoCk.have, cost: holoCk.cost, tierName: "普卡", targetName: "彩光" };
+          }
+          return null;
+        };
+        var matchedFuse = checkFuseCandidate(preferredOwnedCard);
+        if (!matchedFuse) {
+          for (var ci = 0; ci < col.cards.length; ci++) {
+            matchedFuse = checkFuseCandidate(col.cards[ci]);
+            if (matchedFuse) break;
+          }
+        }
+        if (matchedFuse) {
+          fuseTargetCard = matchedFuse.card;
+          fuseRoleId = matchedFuse.card.id;
+          var fCardName = matchedFuse.card.name || matchedFuse.card.id;
+          fuseSummaryText = fCardName + " " + matchedFuse.tierName + "库存 " + matchedFuse.have + " 张（需 " + matchedFuse.cost + " 张）· 可合成" + matchedFuse.targetName;
         }
       }
 
@@ -874,18 +896,24 @@ function renderCollection(vp, state) {
         });
       }
 
-      // #52/#67/#85/#90/#96 明日文案改自然温暖人话，主句固定「明天再来遇见新的自己」，不写系统味「明日目标：」
-      var tomorrowText = missing > 0
-        ? "明天再来遇见新的自己，点亮下一位角色"
-        : (fuseRoleId ? "明天再来遇见新的自己，攒卡继续合成升级" : "明天再来遇见新的自己");
+      // #52/#67/#85/#90/#96/#133 有可合成卡时明确标出卡名与当前库存/所需，避免看起来像全局合成；保留温暖主句「明天再来遇见新的自己」
+      var tomorrowText = fuseSummaryText
+        ? ("明天再来遇见新的自己 · " + fuseSummaryText)
+        : (missing > 0
+          ? "明天再来遇见新的自己，点亮下一位角色"
+          : "明天再来遇见新的自己");
       draw.text(tomorrowText, PAD + 14, panelY + 71, {
-        size: fitSingleLineSize(tomorrowText, layout.innerW() - 28, 13, 11.5, "600", false),
+        size: fitSingleLineSize(tomorrowText, layout.innerW() - 28, 12.5, 10, "600", false),
         weight: "600",
-        color: allCollected ? "#3f2602" : (theme.ritualGoldDeep || "#5c3a04"),
+        color: fuseSummaryText ? (theme.gold || "#0e7c7b") : (allCollected ? "#3f2602" : (theme.ritualGoldDeep || "#5c3a04")),
       });
 
-      // #31 & #39 & #85 & #96 下一步真按钮区：左主行动恒为实心 primary，右次行动恒为 ghost，不翻转主次；
-      // 无可合成目标时不出现「去合成 / 去抽卡攒合成」：今日还有次数推抽卡，今日次数用完推去看今日卡 / 明天再来遇见新的自己；有可合成目标时保留去合成。
+      // #31 & #39 & #85 & #96 & #133 下一步真按钮区：左主行动恒为实心 primary，右次行动恒为 ghost，不翻转主次；
+      // 合成按钮明确带上卡名（如「下一步：去合成雅典娜」/「合成雅典娜」），归属清楚不模糊。
+      var fuseCardName = fuseTargetCard && fuseTargetCard.name ? fuseTargetCard.name : "";
+      var fuseShortName = fuseCardName.length > 4 ? (fuseCardName.slice(0, 4) + "…") : fuseCardName;
+      var fusePriLabel = fuseShortName ? ("下一步：去合成" + fuseShortName) : "下一步：去合成";
+      var fuseSecLabel = fuseShortName ? ("合成" + fuseShortName) : "去合成";
       var btnY = panelY + 88;
       var btnH = 36;
       var btnPad = 14;
@@ -905,9 +933,9 @@ function renderCollection(vp, state) {
           var secW1 = btnAreaW - priW1 - btnGap;
           if (!hasQuotaInfo || hasQuotaLeft) {
             nextBtns.push({ id: "collection-next-draw", label: "下一步：去抽卡", variant: colPriVar, x: PAD + btnPad, w: priW1 });
-            nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: "去合成", variant: colSecVar, x: PAD + btnPad + priW1 + btnGap, w: secW1 });
+            nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: fuseSecLabel, variant: colSecVar, x: PAD + btnPad + priW1 + btnGap, w: secW1 });
           } else {
-            nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: "下一步：去合成", variant: colPriVar, x: PAD + btnPad, w: priW1 });
+            nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: fusePriLabel, variant: colPriVar, x: PAD + btnPad, w: priW1 });
             nextBtns.push({ id: "collection-next-today", label: "看今日", variant: colSecVar, x: PAD + btnPad + priW1 + btnGap, w: secW1 });
           }
         } else if (!hasQuotaInfo || hasQuotaLeft) {
@@ -924,7 +952,7 @@ function renderCollection(vp, state) {
         var priW2 = Math.round(btnAreaW * 0.62);
         var secW2 = btnAreaW - priW2 - btnGap;
         if (fuseRoleId) {
-          nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: "下一步：去合成", variant: colPriVar, x: PAD + btnPad, w: priW2 });
+          nextBtns.push({ id: "collection-next-fuse", roleId: fuseRoleId, label: fusePriLabel, variant: colPriVar, x: PAD + btnPad, w: priW2 });
           nextBtns.push({ id: "collection-next-today", label: "看今日", variant: colSecVar, x: PAD + btnPad + priW2 + btnGap, w: secW2 });
         } else if (hasQuotaLeft) {
           nextBtns.push({ id: "collection-next-draw", label: "下一步：去抽卡", variant: colPriVar, x: PAD + btnPad, w: priW2 });
@@ -953,10 +981,12 @@ function renderCollection(vp, state) {
   return { zones: zones, contentH: colContentH };
 }
 
-function collectionHintText(scrollable) {
-  return scrollable
-    ? "往下划浏览图鉴 · 点开看详情"
-    : "点开卡片看详情";
+function collectionHintText(scrollable, desktop) {
+  if (!scrollable) return "点开卡片看详情";
+  var isDesktop = typeof desktop === "boolean"
+    ? desktop
+    : (typeof env.inputMode === "function" && env.inputMode() === "desktop");
+  return isDesktop ? "滚轮浏览图鉴 · 点开看详情" : "往下划浏览图鉴 · 点开看详情";
 }
 
 /* ==================== 详情弹层 ==================== */
@@ -2037,6 +2067,7 @@ function resolveSheetFusion(state, sel) {
   }
   return {
     roleId: sel.id,
+    roleName: sel.name || "",
     isLocked: isLocked,
     counts: counts,
     maxTier: maxTier,
@@ -2182,25 +2213,30 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   fill({ x: x, y: panelY, w: w, h: panelH, r: 12 }, dark ? "rgba(11,38,46,0.88)" : "rgba(247,250,249,0.95)", 12);
   stroke({ x: x, y: panelY, w: w, h: panelH }, dark ? "rgba(238,200,112,0.42)" : (theme.softBorder || "rgba(14,124,123,0.14)"), 12, dark ? 1.05 : 0.9);
 
-  // 标题行 + plain 人话说明
+  // #133 标题行明确归属当前角色卡名（如「雅典娜 · 卡牌合成」），避免看起来像全局合成面板
   var titleY = panelY + 19;
+  var fusionTitle = fInfo.roleName ? (fInfo.roleName + " · 卡牌合成") : "卡牌合成";
   if (titleY >= bodyTop - 12 && titleY <= bodyBottom - 2) {
-    draw.text("卡牌合成", x + 12, titleY, {
-      size: 13.5,
+    var hasEffectTop = fInfo.counts.effect >= 1;
+    var noteLabel = hasEffectTop ? "" : "特效卡只能合成获得";
+    var noteMaxW = noteLabel ? 112 : 0;
+    var titleMaxW = Math.max(110, w - 24 - noteMaxW);
+    draw.text(fusionTitle, x + 12, titleY, {
+      size: fitSingleLineSize(fusionTitle, titleMaxW, 13.5, 11, "600", true),
       weight: "600",
       serif: true,
       color: dark ? (theme.stageGoldText || "#ffe69e") : theme.text,
     });
-    var hasEffectTop = fInfo.counts.effect >= 1;
-    var noteLabel = hasEffectTop ? "" : "特效卡只能合成获得";
-    draw.text(noteLabel, x + w - 12, titleY - 0.5, {
-      size: 11.5,
-      weight: "600",
-      color: dark
-        ? (hasEffectTop ? (theme.stageKickerText || "#f5d88a") : (theme.stageMutedText || "#cde2e0"))
-        : (hasEffectTop ? (theme.ritualGoldDeep || theme.ritualGold || theme.gold) : theme.muted),
-      align: "right",
-    });
+    if (noteLabel) {
+      draw.text(noteLabel, x + w - 12, titleY - 0.5, {
+        size: 11.5,
+        weight: "600",
+        color: dark
+          ? (theme.stageMutedText || "#cde2e0")
+          : theme.muted,
+        align: "right",
+      });
+    }
   }
   var hasEffect = fInfo.counts.effect >= 1;
   var tierDesc = fusion.TIER_PLAIN_DESC || { 1: "静态原画", 2: "晃动泛彩", 3: "专属动态" };
@@ -2300,15 +2336,23 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     }
     btnY = panelY + 111;
   } else {
-    // #57 常规详情页去重：上方三档选择器已标明各档位名与数量，此处材料库存摘要不再重复列出「普卡/彩光/特效」档位名
+    // #57/#133 常规详情页：上方三档选择器已标明各档位名与数量，此处摘要明确归属当前角色卡与总库存/合成进度，不重复列出「普卡/彩光/特效」档位名
     var totalStock = (fInfo.counts.plain || 0) + (fInfo.counts.holo || 0) + (fInfo.counts.effect || 0);
+    var ownerTag = fInfo.roleName ? (fInfo.roleName + " ") : "";
     var invText = fInfo.isLocked
-      ? "材料库存：未拥有（抽到后可累计合成）"
-      : ("材料库存：共 " + totalStock + " 张（各档数量见上方选择器）");
+      ? ("材料库存：" + ownerTag + "未拥有（抽到后可累计合成）")
+      : ("材料库存：" + ownerTag + "共 " + totalStock + " 张（" +
+        (fInfo.counts.effect >= 1
+          ? "已集齐全部档位"
+          : (fInfo.effectCheck.ok
+            ? ("可升最高档 " + fInfo.effectCheck.have + "/" + fInfo.effectCheck.cost)
+            : (fInfo.holoCheck.ok
+              ? ("可升下一档 " + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost)
+              : ("升下一档 " + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost)))) + "）");
     var invY = panelY + 41;
     if (invY >= bodyTop - 10 && invY <= bodyBottom - 2) {
       draw.text(invText, x + w / 2, invY, {
-        size: fitSingleLineSize(invText, w - 20, 11.5, 10, "600", false),
+        size: fitSingleLineSize(invText, w - 20, 11.5, 9.5, "600", false),
         weight: "600",
         color: dark ? (theme.stageBodyText || "#f5f3ec") : theme.text,
         align: "center",
@@ -2326,7 +2370,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
     btnY = panelY + 76;
   }
 
-  // 两个合成按钮（可合成高亮可点，禁用态保持清晰可读对比度，锁定态置灰不可合成）
+  // 两个合成按钮（#133 显示当前库存/所需进度；可合成高亮可点，禁用态保持清晰可读对比度，锁定态置灰不可合成）
   var btnGap = 10;
   var btnW = (w - 24 - btnGap) / 2;
   var btnH = 34;
@@ -2334,14 +2378,18 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   var holoEnabled = !fInfo.isLocked && fInfo.holoCheck.ok;
   var holoLabel = fInfo.isLocked
     ? "合成彩光（未拥有）"
-    : (holoEnabled ? "合成彩光" : "合成彩光（差" + fInfo.holoCheck.missing + "张）");
+    : (holoEnabled
+      ? ("合成彩光（" + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost + "）")
+      : ("合成彩光（" + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost + "，差" + fInfo.holoCheck.missing + "张）"));
 
   var effectEnabled = !fInfo.isLocked && fInfo.effectCheck.ok;
   var effectLabel = fInfo.isLocked
     ? "合成特效（未拥有）"
     : (hasEffect
       ? "已拥有特效"
-      : (effectEnabled ? "合成特效" : "合成特效（差" + fInfo.effectCheck.missing + "张）"));
+      : (effectEnabled
+        ? ("合成特效（" + fInfo.effectCheck.have + "/" + fInfo.effectCheck.cost + "）")
+        : ("合成特效（" + fInfo.effectCheck.have + "/" + fInfo.effectCheck.cost + "，差" + fInfo.effectCheck.missing + "张）")));
 
   var btns = [
     {
@@ -2384,9 +2432,10 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
       stroke({ x: b.x, y: btnY, w: btnW, h: btnH }, borderColor, 17, b.enabled ? 1.15 : 0.9);
       var btnTextY = btnY + btnH / 2 + 4.2;
       if (btnTextY >= bodyTop && btnTextY <= bodyBottom - 2) {
+        var btnWeight = b.enabled || b.ownedEffect ? "600" : "500";
         draw.text(b.label, b.x + btnW / 2, btnTextY, {
-          size: b.ownedEffect ? 12.5 : 12,
-          weight: b.enabled || b.ownedEffect ? "600" : "500",
+          size: fitSingleLineSize(b.label, btnW - 10, b.ownedEffect ? 12.5 : 12, 9.5, btnWeight, false),
+          weight: btnWeight,
           color: textColor,
           align: "center",
         });
@@ -2732,7 +2781,7 @@ function renderSheet(vp, state) {
     : "";
   var colCount = state.collection && Array.isArray(state.collection.cards) ? state.collection.cards.length : 0;
   var colLoading = Boolean(state.collection && state.collection.loading);
-  var key = JSON.stringify([state.tab || "", colLoading, colCount, Boolean(metrics.fusionFocus),
+  var key = JSON.stringify([state.tab || "", colLoading, colCount, Boolean(metrics.fusionFocus), isDesktopInputMode(),
     state.selected, unlockSig, fusionSig, Boolean(state.sheetIntroExpanded), vp.width, vp.height, vp.safeTop, vp.safeBottom,
     metrics.sheetScroll, theme.phase, theme.sheetFill, theme.stageDeepTop, theme.stageDeepMid, theme.stageDeepBottom, theme.scrim,
     theme.frame, theme.softBorder, theme.line, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
@@ -2834,10 +2883,10 @@ function paintSheetBackdrop(vp, state, metrics) {
       } else {
         var canVideo = roleVideo.canPlay(sel);
         var hasFooterScrollCue = Boolean(m.maxScroll > 0 && scrollY === 0 && m.fusion && (m.fusionY + m.fusionH > bodyBottom));
-        // #130 一屏最多一处操作提示：首屏底部已有「往下划可以合成 ↓」时卡下不叠加第二句提示，消除矛盾/重复提示
+        // #130/#132 一屏最多一处操作提示 + 统一「按住看反光 · 点一下看大图」口径
         var flipHintY = cardBottom + 16;
         if (!hasFooterScrollCue && flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text("拖动看立体 · 点一下看大图", W / 2, flipHintY, {
+          draw.text("按住看反光 · 点一下看大图", W / 2, flipHintY, {
             size: 12.5, weight: "500", color: sheetMutedText, align: "center",
           });
         }
@@ -3051,9 +3100,11 @@ function paintSheetBackdrop(vp, state, metrics) {
     });
   } else if (m.maxScroll > 0 && m.fusion && (m.fusionY + m.fusionH > bodyBottom)) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
+    var sheetScrollDesktop = isDesktopInputMode();
+    var sheetScrollVerb = sheetScrollDesktop ? "滚轮" : "往下划";
     var fusionCue = m.fusion.isLocked
-      ? (m.unlock ? "往下划看合成与章节 ↓" : "往下划看合成说明 ↓")
-      : "往下划可以合成 ↓";
+      ? (m.unlock ? (sheetScrollVerb + "看合成与章节 ↓") : (sheetScrollVerb + "看合成说明 ↓"))
+      : (sheetScrollVerb + "可以合成 ↓");
     draw.text(fusionCue, PAD, close.y + 19.5, {
       size: fitSingleLineSize(fusionCue, footerRightEdge - PAD, 12.5, 10.5, "600", false),
       weight: "600",

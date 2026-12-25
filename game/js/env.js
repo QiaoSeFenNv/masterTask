@@ -205,6 +205,24 @@ function cancelFrame(ticket) {
   if (ticket && ticket.cancel) ticket.cancel(ticket.id);
 }
 
+function inputMode() {
+  try {
+    var w = getWx();
+    var info = w && typeof w.getSystemInfoSync === "function" ? w.getSystemInfoSync() : readWindowInfo(w);
+    if (info && info.platform === "web") {
+      if (typeof matchMedia === "function") {
+        var coarse = false;
+        var fine = false;
+        try { coarse = Boolean(matchMedia("(pointer: coarse)").matches); } catch (_) {}
+        try { fine = Boolean(matchMedia("(pointer: fine)").matches); } catch (_) {}
+        if (coarse && !fine) return "touch";
+      }
+      return "desktop";
+    }
+  } catch (_) {}
+  return "touch";
+}
+
 module.exports = {
   DESIGN_WIDTH: DESIGN_WIDTH,
   MAX_PIXEL_RATIO: MAX_PIXEL_RATIO,
@@ -215,6 +233,7 @@ module.exports = {
   size: size,
   scale: scale,
   viewport: viewport,
+  inputMode: inputMode,
   requestFrame: requestFrame,
   cancelFrame: cancelFrame,
 };

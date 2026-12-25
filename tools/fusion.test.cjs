@@ -586,8 +586,8 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   animation.withTime(950, () => app.render(950));
   const lowTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(lowTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")), "plain-language recipe text generated from COST_HOLO/COST_EFFECT=2");
-  assert.ok(lowTexts.includes("合成彩光（差1张）"), "disabled holo button shows exact missing count (1)");
-  assert.ok(lowTexts.includes("合成特效（差2张）"), "disabled effect button shows exact missing count (2)");
+  assert.ok(lowTexts.includes("合成彩光（1/2，差1张）"), "disabled holo button shows exact stock/cost and missing count (1/2, 差1张)");
+  assert.ok(lowTexts.includes("合成特效（0/2，差2张）"), "disabled effect button shows exact stock/cost and missing count (0/2, 差2张)");
   const lowZones = render.renderSheet(vp, store.state);
   const lowHoloBtn = lowZones.find((z) => z.id === "fuse-holo");
   const lowEffBtn = lowZones.find((z) => z.id === "fuse-effect");
@@ -671,7 +671,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   const closeIdx = textOps.lastIndexOf("关闭");
   const toastIdx = textOps.findIndex((t) => t.includes("合成成功"));
   assert.ok(toastIdx > closeIdx && closeIdx >= 0, "fusion success toast is drawn above the detail sheet");
-  assert.ok(textOps.includes("合成特效（差1张）"), "with 1 holo, effect button shows 差1张");
+  assert.ok(textOps.includes("合成特效（1/2，差1张）"), "with 1 holo, effect button shows 1/2, 差1张");
 
   // Step 2 of full x2 cycle: draw 2 more plain (times 2 -> 4) -> fuse 2nd holo
   store.syncFusionFromTimes({ athena: 4 });
@@ -3556,13 +3556,13 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
   assert.ok(col85TomTexts.includes("明天再来遇见新的自己"), "#85/#96 (partial, no fuse, rem=0, no draw): pushes 明天再来遇见新的自己");
   assert.ok(!col85TomTexts.some((t) => t.includes("去合成") || t.includes("攒合成")), "#85 (partial, rem=0): never pushes synthesis");
 
-  // 4) Fuseable target exists -> keeps "下一步：去合成"
+  // 4) Fuseable target exists -> keeps "下一步：去合成…" with explicit card ownership (#133)
   const col85Fuse = captureTextDraws(() => render.renderCollection(vpTall, {
     tab: "collection", status: "ready", date: "2026-12-24", draw: drawAt, lastRoleId: "athena",
     collection: { cards: allOwned85, loading: false, error: "" },
     fusion: invFuseable, quota: qExZero, scroll: 0,
   }));
-  assert.ok(col85Fuse.draws.some((d) => d.text === "下一步：去合成"), "#85 (fuseable): preserves 下一步：去合成");
+  assert.ok(col85Fuse.draws.some((d) => d.text.startsWith("下一步：去合成") && d.text.includes("雅典娜")), "#85/#133 (fuseable): preserves 下一步：去合成 with card ownership");
   assert.ok(col85Fuse.res.zones.some((z) => z.id === "collection-next-fuse" && z.roleId === "athena"), "#85 (fuseable): preserves collection-next-fuse zone");
 
   // === #86 & #88: Today dark-stage bottom mist fuses smoothly into tabbar (no stark white stripe), while bright outer tabbar has premium shadow, porcelain gradient, gold-teal hairline, and crisp contrast ===
@@ -5611,8 +5611,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频再翻"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频再翻"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v131", "#116/SE131 config.js exports BUILD_TAG=v131 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v131</, "#116/SE131 web/index.html displays restrained visible v131 build tag");
+  assert.equal(config.BUILD_TAG, "v132", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v132</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5714,10 +5714,10 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const app = require("../game/js/app.js");
   const roles = require("../shared/roles.json").roles;
 
-  // 1. Version tag synced to v131
-  assert.equal(config.BUILD_TAG, "v131", "SE128/SE131: config.BUILD_TAG === v131");
+  // 1. Version tag synced to v132
+  assert.equal(config.BUILD_TAG, "v132", "SE128/SE132: config.BUILD_TAG === v132");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v131</, "SE128/SE131: web/index.html build-tag === v131");
+  assert.match(html128, /id="build-tag"[^>]*>v132</, "SE128/SE132: web/index.html build-tag === v132");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5755,7 +5755,7 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     getStorageSync: () => "", setStorageSync: () => {}, removeStorageSync: () => {},
     login: (o) => o.success({ code: "se128" }), request: () => {},
     getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, screenWidth: 375, screenHeight: 812, pixelRatio: 3, safeArea: { top: 44, bottom: 778, right: 375 } }),
-    getSystemInfoSync: () => fakeWx.getWindowInfo(),
+    getSystemInfoSync: () => ({ ...fakeWx.getWindowInfo(), platform: "web" }),
     createCanvas: () => mainCv,
     createOffscreenCanvas: (o) => ({ width: o.width, height: o.height, getContext: () => makeCtxSpy([]) }),
     showToast: () => {}, vibrateShort: () => {}, onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
@@ -5872,14 +5872,14 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const app = require("../game/js/app.js");
   const roles = require("../shared/roles.json").roles;
 
-  // 0. Version v131 synced everywhere
-  assert.equal(config.BUILD_TAG, "v131", "SE131: config.BUILD_TAG === v131");
+  // 0. Version v132 synced everywhere
+  assert.equal(config.BUILD_TAG, "v132", "SE131/SE132: config.BUILD_TAG === v132");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v131</, "SE131: web/index.html build-tag === v131");
-  assert.ok(main131.includes("'v131'"), "SE131: web/main.js fallback buildTag === v131");
-  assert.ok(build131.includes("'v131'"), "SE131: tools/build-web.cjs fallback buildTag === v131");
+  assert.match(html131, /id="build-tag"[^>]*>v132</, "SE131/SE132: web/index.html build-tag === v132");
+  assert.ok(main131.includes("'v132'"), "SE131/SE132: web/main.js fallback buildTag === v132");
+  assert.ok(build131.includes("'v132'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6065,13 +6065,15 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
     assert.ok(cTexts.includes("库存：3"), `#123 tier=${tierNum}: collection stock badge stays 库存：3`);
   }
 
-  // === #128: Raised swipe thresholds, pointer-following damping, press-and-drag glare on plain cards ===
-  assert.ok(app.TODAY_SWIPE_ENGAGE_PX >= 36, `#128: engage threshold raised (${app.TODAY_SWIPE_ENGAGE_PX} >= 36)`);
-  assert.ok(app.TODAY_SWIPE_CARD_ENGAGE_PX >= 60, `#128: on-card engage threshold raised (${app.TODAY_SWIPE_CARD_ENGAGE_PX} >= 60)`);
-  assert.ok(app.TODAY_SWIPE_COMMIT_PX >= 70, `#128: commit threshold raised (${app.TODAY_SWIPE_COMMIT_PX} >= 70)`);
+  // === #128/#134: Responsive swipe engage deadzone (12-14px < 60px), commit threshold kept >= 70px, pointer-following damping, press-and-drag glare ===
+  assert.ok(app.TODAY_SWIPE_ENGAGE_PX >= 8 && app.TODAY_SWIPE_ENGAGE_PX <= 16, `#134: engage deadzone tightened to 8-16px (${app.TODAY_SWIPE_ENGAGE_PX})`);
+  assert.ok(app.TODAY_SWIPE_CARD_ENGAGE_PX >= 8 && app.TODAY_SWIPE_CARD_ENGAGE_PX <= 16, `#134: on-card engage deadzone tightened to 8-16px (${app.TODAY_SWIPE_CARD_ENGAGE_PX})`);
+  assert.ok(app.TODAY_SWIPE_COMMIT_PX >= 70, `#128/#134: commit threshold preserved (${app.TODAY_SWIPE_COMMIT_PX} >= 70)`);
   assert.ok(app.SWIPE_FOLLOW_RATIO >= 0.75 && app.SWIPE_FOLLOW_RATIO <= 0.95, `#128: follow ratio close to pointer (${app.SWIPE_FOLLOW_RATIO})`);
-  assert.equal(app.shouldEngageSwipe(28, 0, false), false, "#128: 28px small jitter does not engage swipe");
-  assert.equal(app.shouldEngageSwipe(55, 0, true), false, "#128: 55px hold/drag on card stays in glare/tilt, does not engage swipe");
+  assert.equal(app.shouldEngageSwipe(8, 0, false), false, "#134: 8px tap jitter does not engage swipe");
+  assert.equal(app.shouldEngageSwipe(10, 0, true), false, "#134: 10px tap jitter on card does not engage swipe");
+  assert.equal(app.shouldEngageSwipe(16, 0, true), true, "#134: 16px horizontal drag on card follows finger immediately (no 60px deadzone)");
+  assert.equal(app.shouldEngageSwipe(28, 22, true), false, "#134: diagonal drag stays in glare/parallax without engaging swipe");
   assert.equal(app.shouldCommitSwipe(65, 0), false, "#128: 65px does not commit card switch");
   assert.equal(app.shouldCommitSwipe(82, 5), true, "#128: 82px horizontal swipe commits switch");
   assert.equal(app.shouldCommitSwipe(82, 75), false, "#128: steep diagonal drag does not switch");
@@ -6176,4 +6178,297 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   assert.ok(vl131.next.x + vl131.next.w <= layout.W - 10, "#131: Viewer next arrow inside right safe area");
 
   assert.equal(getShadowBlurWrites(), 0, "SE131: zero shadowBlur writes");
+});
+
+test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app ad cancel/no-deduct/re-watch/single-grant, unified desktop/touch hint copy, card-owned fusion progress, and tightened swipe deadzone", async () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "ad", "config", "theme", "layout", "starfield", "backdrop", "effects", "glass", "pack", "fusion", "card-level", "role-art", "today-card", "packview", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const ad = require("../game/js/ad.js");
+  const config = require("../game/js/config.js");
+  const layout = require("../game/js/layout.js");
+  const pack = require("../game/js/pack.js");
+  const roleLines = require("../game/js/role-lines.js");
+  const animMod = require("../game/js/animation.js");
+  const fusionMod = require("../game/js/fusion.js");
+  const todayCard = require("../game/js/today-card.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roles = require("../shared/roles.json").roles;
+  const { pathToFileURL } = require("node:url");
+  const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
+
+  // 0. Version v132 & redlines preserved
+  assert.equal(config.BUILD_TAG, "v132", "SE132: config.BUILD_TAG === v132");
+  assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
+  assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
+  assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");
+
+  const makeCtxSpy = (events) => {
+    const stack = [];
+    return {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, font: this.font }); },
+      restore() { const s = stack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {}, setLineDash() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, ellipse() {}, rect() {}, clip() {},
+      stroke() { events.push({ op: "stroke", strokeStyle: String(this.strokeStyle), lineWidth: this.lineWidth, alpha: this.globalAlpha }); },
+      fill() { events.push({ op: "fill", fillStyle: String(this.fillStyle), alpha: this.globalAlpha }); },
+      clearRect() {}, drawImage() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      createRadialGradient() { return { addColorStop() {} }; },
+      measureText(t) { return { width: String(t || "").length * 8 }; },
+      fillRect(x, y, w, h) { events.push({ op: "fillRect", x, y, w, h, fillStyle: String(this.fillStyle), alpha: this.globalAlpha }); },
+      fillText(t, x, y) { events.push({ op: "fillText", text: String(t), x, y, color: String(this.fillStyle), font: String(this.font), alpha: this.globalAlpha }); },
+    };
+  };
+
+  // Real browser-like localStorage + preview-api backend (no mocked api.post)
+  const localMap = new Map();
+  const fakeLocalStorage = {
+    getItem: (k) => (localMap.has(k) ? localMap.get(k) : null),
+    setItem: (k, v) => { localMap.set(k, String(v)); },
+    removeItem: (k) => { localMap.delete(k); },
+  };
+  const previewApi = previewApiMod.createPreviewAPI(roles, {
+    storage: fakeLocalStorage,
+    getToday: () => "2026-12-24", // non-holiday: base=1, adMax=2, cap=3
+  });
+
+  const events = [];
+  const offEvents = [];
+  const mainCv = { width: 750, height: 1624, getContext: () => makeCtxSpy(events) };
+  let simPlatform = "ios";
+  const wxStorage = Object.create(null);
+  const realWx = {
+    getStorageSync: (k) => wxStorage[k] || "",
+    setStorageSync: (k, v) => { wxStorage[k] = v; },
+    removeStorageSync: (k) => { delete wxStorage[k]; },
+    login: (o) => o.success({ code: "se132" }),
+    request: (o) => {
+      queueMicrotask(() => {
+        const res = previewApi.request(o.method || "GET", o.url, o.data);
+        o.success(res);
+      });
+    },
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, screenWidth: 375, screenHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778, right: 375 } }),
+    getSystemInfoSync: () => ({ ...realWx.getWindowInfo(), platform: simPlatform }),
+    createCanvas: () => mainCv,
+    createOffscreenCanvas: (o) => ({ width: o.width, height: o.height, getContext: () => makeCtxSpy(offEvents) }),
+    showToast: () => {}, vibrateShort: () => {}, onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(realWx);
+  env.refreshMetrics();
+  app.setCanvas(mainCv);
+  const vp = env.viewport();
+
+  try {
+    // === #121 P1: Real-path start -> cancel -> re-watch -> complete (including localStorage persistence & UI cancel tap) ===
+    await store.loadToday({ nowDate: "2026-12-24" });
+    assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 });
+    // Consume base draw so remaining === 0, adGrants === 0
+    store.chooseSeries("joy");
+    store.enterTear();
+    store.openPack();
+    store.enterRing();
+    store.flipCard(store.state.offer[0].id, 0);
+    await store.confirmPick();
+    store.finishReveal();
+    assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, "#121 baseline before ad");
+    const storageBeforeCancel = fakeLocalStorage.getItem("roles.web-preview.v1");
+
+    // (a) Start simulated video -> cancel via real canvas tap on ad-mock-cancel -> quota & localStorage UNCHANGED
+    const pCancel1 = store.watchAdForQuota({ mockDelayMs: 120, stayOnPage: true });
+    assert.equal(store.state.adBusy, true);
+    assert.ok(store.state.adMock && store.state.adMock.active);
+    assert.equal(store.state.quota.adGrants, 0, "#121: starting mock video does NOT pre-deduct adGrants");
+    assert.equal(store.state.quota.remaining, 0, "#121: starting mock video does NOT pre-grant remaining");
+    // Render real frame so app zones include ad-mock-cancel, then tap cancel button with slight 5px finger tremor
+    app.render(10000);
+    const mockZones121 = render.renderAdMockOverlay(vp, store.state);
+    const cancelZ = mockZones121.find((z) => z.id === "ad-mock-cancel");
+    assert.ok(cancelZ, "#121: cancel button zone present");
+    const sx = env.size().width / env.DESIGN_WIDTH;
+    const cx = (cancelZ.rect.x + cancelZ.rect.w / 2) * sx;
+    const cy = (cancelZ.rect.y + cancelZ.rect.h / 2) * sx;
+    app.onTouchStart({ touches: [{ identifier: 1, clientX: cx, clientY: cy }] });
+    app.onTouchMove({ touches: [{ identifier: 1, clientX: cx + 6, clientY: cy + 4 }] });
+    app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: cx + 6, clientY: cy + 4 }] });
+    const cancelRes1 = await pCancel1;
+    assert.equal(cancelRes1.ok, false, "#121: cancelled playback returns ok:false");
+    assert.equal(cancelRes1.reason, "cancelled", "#121: cancel reason === cancelled");
+    await new Promise((r) => setTimeout(r, 160));
+    assert.equal(store.state.adBusy, false, "#121: adBusy cleared after cancel");
+    assert.equal(store.state.adMock, null, "#121: adMock cleared after cancel");
+    assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, "#121: quota completely unchanged after cancel");
+    assert.equal(fakeLocalStorage.getItem("roles.web-preview.v1"), storageBeforeCancel, "#121: persisted localStorage unchanged after cancel");
+    // Verify backend /api/draw/today also agrees adGrants=0, remaining=0
+    const afterCancelToday = previewApi.request("GET", "/api/draw/today").data.data;
+    assert.equal(afterCancelToday.quota.adGrants, 0, "#121: backend adGrants === 0 after cancel");
+    assert.equal(afterCancelToday.quota.remaining, 0, "#121: backend remaining === 0 after cancel");
+
+    // (b) Immediate re-watch after cancel (before old microtask could race) -> double-click during countdown -> completes ONCE (+1)
+    const pCancelRace = store.watchAdForQuota({ mockDelayMs: 120, stayOnPage: true });
+    assert.equal(store.cancelAdMock(), true);
+    // Start a brand-new playback synchronously in the same tick right after cancelAdMock!
+    const pRewatch = store.watchAdForQuota({ mockDelayMs: 90, stayOnPage: true });
+    assert.equal(store.state.adBusy, true, "#121: immediate re-watch after cancel stays busy");
+    assert.ok(store.state.adMock && store.state.adMock.active, "#121: immediate re-watch after cancel shows active mock overlay");
+    // Duplicate click while re-watch runs -> blocked as busy, never double-grants
+    const pDup = await store.watchAdForQuota({ mockDelayMs: 90, stayOnPage: true });
+    assert.equal(pDup.ok, false);
+    assert.equal(pDup.reason, "busy", "#121: rapid double-click during playback rejected");
+    const [raceCancelOut, rewatchOut] = await Promise.all([pCancelRace, pRewatch]);
+    assert.equal(raceCancelOut.ok, false, "#121: cancelled prior session never grants");
+    assert.equal(rewatchOut.ok, true, "#121: re-watch after cancel succeeds once full countdown finishes");
+    assert.deepEqual(store.state.quota, { base: 1, adGrants: 1, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 1 }, "#121: full countdown grants strictly +1 once");
+    const persistedAfterGrant = JSON.parse(fakeLocalStorage.getItem("roles.web-preview.v1"));
+    assert.equal(persistedAfterGrant.adGrants["2026-12-24"], 1, "#121: localStorage persists adGrants=1 strictly once");
+
+    // === #132: Consistent gesture copy across Today / Detail / Viewer, with accurate Desktop (滚轮) vs Touch (往下划) ===
+    const athena = roles.find((r) => r.id === "athena");
+    const psyche = roles.find((r) => r.id === "psycheeros");
+    const dAth = { date: "2026-12-24", seed: "s132-a", role: athena, tasks: [], seq: 1 };
+    const dPsy = { date: "2026-12-24", seed: "s132-p", role: psyche, tasks: [], seq: 2 };
+    const inv132 = {
+      version: 1,
+      roles: {
+        athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 },
+        psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
+      },
+    };
+    const cards132 = [
+      { ...athena, owned: true, times: 2, days: 1, tier: 1, displayTier: 1, fusionCounts: fusionMod.getRoleCounts(inv132, "athena") },
+      { ...psyche, owned: true, times: 1, days: 1, tier: 1, displayTier: 1, fusionCounts: fusionMod.getRoleCounts(inv132, "psycheeros") },
+    ];
+    Object.assign(store.state, {
+      tab: "today", status: "ready", date: "2026-12-24",
+      draw: dAth, drawsToday: [dAth, dPsy], activeDrawIndex: 0, inPackFlow: false,
+      fusion: inv132, collection: { cards: cards132, loading: false, error: "" },
+      selected: null, scroll: 0, scrollMax: 120, sheetScroll: 0, sheetScrollMax: 120, anim: { kind: "" },
+    });
+
+    // Desktop mode (platform: web): uses 滚轮, never contradicts with 往下划（滚轮）, uses 按住看反光 everywhere (never 拖动看立体)
+    simPlatform = "web";
+    assert.equal(env.inputMode(), "desktop", "#132: web platform resolves to desktop inputMode");
+    events.length = 0;
+    todayCard.render(vp, store.state);
+    const deskTodayTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    const deskTodayCue = deskTodayTexts.find((t) => t.includes("看今日任务"));
+    assert.ok(deskTodayCue && deskTodayCue.includes("按住看反光") && deskTodayCue.includes("滚轮看今日任务") && !deskTodayCue.includes("往下划"),
+      `#132 desktop Today cue unified (got "${deskTodayCue}")`);
+    const deskOuterToday = render.stageHintText(store.state, { stage: "", multiToday: true, todayVideo: false });
+    assert.ok(deskOuterToday.includes("按住看反光") && deskOuterToday.includes("滚轮看今日任务") && !deskOuterToday.includes("往下划"),
+      `#132 desktop outer Today hint unified (got "${deskOuterToday}")`);
+
+    // Desktop detail sheet: uses 滚轮可以合成 & 按住看反光 · 点一下看大图 (never 拖动看立体)
+    store.state.tab = "collection";
+    store.state.selected = cards132[0];
+    events.length = 0;
+    offEvents.length = 0;
+    render.renderSheet(vp, store.state);
+    const deskSheetTexts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(deskSheetTexts.includes("滚轮可以合成 ↓"), `#132 desktop detail sheet uses 滚轮可以合成 ↓`);
+    assert.ok(!deskSheetTexts.some((t) => t.includes("拖动看立体")), "#132 desktop detail sheet drops 拖动看立体");
+    const deskOuterSheet = render.stageHintText(store.state, { sheetVideo: false });
+    assert.ok(deskOuterSheet.includes("按住看反光") && deskOuterSheet.includes("滚轮可以合成") && !deskOuterSheet.includes("拖动看立体"),
+      `#132 desktop outer sheet hint unified (got "${deskOuterSheet}")`);
+
+    // Touch mode (platform: ios): uses 往下划, never 滚轮, keeps 按住看反光 everywhere
+    simPlatform = "ios";
+    assert.equal(env.inputMode(), "touch", "#132: ios platform resolves to touch inputMode");
+    store.state.tab = "today";
+    store.state.selected = null;
+    events.length = 0;
+    todayCard.render(vp, store.state);
+    const touchTodayTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    const touchTodayCue = touchTodayTexts.find((t) => t.includes("看今日任务"));
+    assert.ok(touchTodayCue && touchTodayCue.includes("按住看反光") && touchTodayCue.includes("往下划看今日任务") && !touchTodayCue.includes("滚轮"),
+      `#132 touch Today cue unified (got "${touchTodayCue}")`);
+    const touchOuterToday = render.stageHintText(store.state, { stage: "", multiToday: true, todayVideo: false });
+    assert.ok(touchOuterToday.includes("按住看反光") && touchOuterToday.includes("往下划看今日任务") && !touchOuterToday.includes("滚轮"),
+      `#132 touch outer Today hint unified (got "${touchOuterToday}")`);
+
+    store.state.tab = "collection";
+    store.state.selected = cards132[0];
+    events.length = 0;
+    offEvents.length = 0;
+    render.renderSheet(vp, store.state);
+    const touchSheetTexts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(touchSheetTexts.includes("往下划可以合成 ↓"), "#132 touch detail sheet uses 往下划可以合成 ↓");
+    assert.ok(!touchSheetTexts.some((t) => t.includes("拖动看立体") || t.includes("滚轮")), "#132 touch detail sheet drops 拖动看立体 & 滚轮");
+    const touchOuterSheet = render.stageHintText(store.state, { sheetVideo: false });
+    assert.ok(touchOuterSheet.includes("按住看反光") && touchOuterSheet.includes("往下划可以合成") && !touchOuterSheet.includes("拖动看立体"),
+      `#132 touch outer sheet hint unified (got "${touchOuterSheet}")`);
+
+    // === #133: Card-owned fusion entries & progress (card name + current stock/cost everywhere) ===
+    // 1) Collection goal panel clearly attributes fusion entry & progress to 雅典娜 (not generic global fusion)
+    store.state.selected = null;
+    events.length = 0;
+    render.renderCollection(vp, store.state);
+    const col133Texts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(col133Texts.some((t) => t.includes("雅典娜") && t.includes("2") && t.includes("可合成彩光")),
+      `#133 collection goal panel explicitly shows card name + stock/cost (got ${JSON.stringify(col133Texts)})`);
+    assert.ok(col133Texts.some((t) => t.includes("去合成雅典娜")), "#133 collection fusion CTA explicitly names target card 雅典娜");
+
+    // 2) Detail sheet fusion panel header & buttons explicitly attribute to 雅典娜·清醒 + show stock/cost
+    store.state.selected = cards132[0];
+    store.state.sheetScroll = 200;
+    events.length = 0;
+    offEvents.length = 0;
+    render.renderSheet(vp, store.state);
+    const sh133Texts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(sh133Texts.includes(`${athena.name} · 卡牌合成`), `#133 detail fusion panel title names current card (${athena.name} · 卡牌合成)`);
+    assert.ok(sh133Texts.some((t) => t.startsWith(`材料库存：${athena.name}`)), "#133 detail inventory summary names current card");
+    assert.ok(sh133Texts.includes("合成彩光（2/2）"), "#133 holo fusion button shows current stock/cost (2/2)");
+    assert.ok(sh133Texts.includes("合成特效（0/2，差2张）"), "#133 effect fusion button shows current stock/cost + missing");
+
+    // 3) Today page secondary fusion chip explicitly names the active card & stock/cost
+    store.state.tab = "today";
+    store.state.selected = null;
+    events.length = 0;
+    todayCard.render(vp, store.state);
+    const td133Texts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(td133Texts.some((t) => t.includes(athena.name) && t.includes("2/2") && t.includes("合成彩光")),
+      `#133 Today fusion chip names card + stock/cost (got ${JSON.stringify(td133Texts)})`);
+
+    // === #134: Tightened swipe follow deadzone (12-14px << 60px) while tap-to-flip & button clicks remain crisp ===
+    assert.ok(app.TODAY_SWIPE_ENGAGE_PX >= 8 && app.TODAY_SWIPE_ENGAGE_PX <= 16, `#134 TODAY_SWIPE_ENGAGE_PX=${app.TODAY_SWIPE_ENGAGE_PX} in [8, 16]`);
+    assert.ok(app.TODAY_SWIPE_CARD_ENGAGE_PX >= 8 && app.TODAY_SWIPE_CARD_ENGAGE_PX <= 16, `#134 TODAY_SWIPE_CARD_ENGAGE_PX=${app.TODAY_SWIPE_CARD_ENGAGE_PX} in [8, 16]`);
+    todayCard.reset();
+    store.state.scroll = 0;
+    const T134 = 20000;
+    animMod.withTime(T134, () => app.render(T134));
+    const rCard = todayCard.rect(vp);
+    const cardCx = (rCard.x + rCard.w / 2) * sx;
+    const cardCy = (rCard.y + rCard.h / 2) * sx;
+    // (a) 18px horizontal drag on card engages follow immediately (swipeOffsetX !== 0, way below old 64px deadzone)
+    animMod.withTime(T134 + 100, () => {
+      app.onTouchStart({ touches: [{ identifier: 21, clientX: cardCx, clientY: cardCy }] });
+      app.onTouchMove({ touches: [{ identifier: 21, clientX: cardCx - 18 * sx, clientY: cardCy }] });
+    });
+    assert.ok(todayCard.snapshot().swipeOffsetX < -10, `#134: 18px horizontal drag immediately moves card (offset=${todayCard.snapshot().swipeOffsetX})`);
+    // Releasing at 18px (< 76px commit) rebounds without switching card or flipping
+    animMod.withTime(T134 + 130, () => {
+      app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 21, clientX: cardCx - 18 * sx, clientY: cardCy }] });
+    });
+    animMod.withTime(T134 + 400, () => app.render(T134 + 400));
+    assert.equal(store.state.draw.role.id, "athena", "#134: 18px release rebounds without accidental card switch");
+    assert.equal(todayCard.snapshot().back, false, "#134: 18px drag release never accidentally flips card");
+
+    // (b) Tap with tiny 3px tremor on card flips card normally without engaging swipe
+    animMod.withTime(T134 + 500, () => {
+      app.onTouchStart({ touches: [{ identifier: 22, clientX: cardCx, clientY: cardCy }] });
+      app.onTouchMove({ touches: [{ identifier: 22, clientX: cardCx + 3 * sx, clientY: cardCy + 2 * sx }] });
+      app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 22, clientX: cardCx + 3 * sx, clientY: cardCy + 2 * sx }] });
+    });
+    animMod.withTime(T134 + 950, () => app.render(T134 + 950));
+    assert.equal(todayCard.snapshot().back, true, "#134: tap with 3px jitter flips card cleanly");
+  } finally {
+    ad.resetCache();
+  }
+
+  assert.equal(getShadowBlurWrites(), 0, "SE132: zero shadowBlur writes");
 });

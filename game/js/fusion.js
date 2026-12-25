@@ -543,33 +543,60 @@ function tierExplainText() {
 function fusionHintFor(inv, roleId) {
   var id = roleIdOf(roleId);
   if (!id) return null;
+  var roleName = (roleId && typeof roleId === "object" && typeof roleId.name === "string")
+    ? roleId.name.trim()
+    : "";
   var c = getRoleCounts(inv, id);
   if (c.effect < 1 && c.holo >= COST_EFFECT) {
     return {
       actionable: true,
       target: "effect",
-      text: "彩光 ×" + c.holo + " · 已可合成特效卡，去图鉴合成",
+      roleId: id,
+      roleName: roleName,
+      have: c.holo,
+      cost: COST_EFFECT,
+      text: roleName
+        ? (roleName + " 彩光 " + c.holo + "/" + COST_EFFECT + " · 已可合成特效卡，去合成")
+        : ("彩光 ×" + c.holo + " · 已可合成特效卡，去图鉴合成"),
     };
   }
   if (c.plain >= COST_HOLO) {
     return {
       actionable: true,
       target: "holo",
-      text: "普卡 ×" + c.plain + " · 已可合成彩光卡，去图鉴合成",
+      roleId: id,
+      roleName: roleName,
+      have: c.plain,
+      cost: COST_HOLO,
+      text: roleName
+        ? (roleName + " 普卡 " + c.plain + "/" + COST_HOLO + " · 已可合成彩光卡，去合成")
+        : ("普卡 ×" + c.plain + " · 已可合成彩光卡，去图鉴合成"),
     };
   }
   if (c.plain >= 2 && c.plain < COST_HOLO) {
     return {
       actionable: false,
       target: "holo",
-      text: "普卡 ×" + c.plain + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光",
+      roleId: id,
+      roleName: roleName,
+      have: c.plain,
+      cost: COST_HOLO,
+      text: roleName
+        ? (roleName + " 普卡 " + c.plain + "/" + COST_HOLO + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光")
+        : ("普卡 ×" + c.plain + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光"),
     };
   }
   if (c.holo >= 1 && c.holo < COST_EFFECT && c.effect < 1) {
     return {
       actionable: false,
       target: "effect",
-      text: "彩光 ×" + c.holo + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效",
+      roleId: id,
+      roleName: roleName,
+      have: c.holo,
+      cost: COST_EFFECT,
+      text: roleName
+        ? (roleName + " 彩光 " + c.holo + "/" + COST_EFFECT + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效")
+        : ("彩光 ×" + c.holo + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效"),
     };
   }
   return null;

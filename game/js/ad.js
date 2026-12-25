@@ -22,6 +22,7 @@ var MOCK_NOTICE = "预览模拟，正式版为微信激励视频";
 var cachedAdUnitId = "";
 var cachedAdInstance = null;
 var activeMockSession = null;
+var mockSessionSeq = 0;
 
 function resolveAdUnitId(opts) {
   if (opts && typeof opts.adUnitId === "string") return opts.adUnitId.trim();
@@ -169,6 +170,7 @@ function showRewardedAd(opts) {
     var tickInterval = Math.min(MOCK_TICK_MS, Math.max(20, Math.floor(delay / 6)));
 
     var session = {
+      id: ++mockSessionSeq,
       settled: false,
       finishTimer: null,
       tickTimer: null,
@@ -195,7 +197,7 @@ function showRewardedAd(opts) {
     activeMockSession = session;
 
     function reportProgress() {
-      if (session.settled || !onProgress) return;
+      if (session.settled || activeMockSession !== session || !onProgress) return;
       var elapsed = Math.max(0, Date.now() - startedAt);
       var remainingMs = Math.max(0, delay - elapsed);
       var remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
@@ -203,6 +205,7 @@ function showRewardedAd(opts) {
       try {
         onProgress({
           active: true,
+          sessionId: session.id,
           startedAt: startedAt,
           durationMs: delay,
           remainingMs: remainingMs,
@@ -218,6 +221,7 @@ function showRewardedAd(opts) {
     if (session.tickTimer && typeof session.tickTimer.unref === "function") session.tickTimer.unref();
 
     session.finishTimer = setTimeout(function () {
+      if (session.settled || activeMockSession !== session) return;
       session.finish({ completed: true, mode: "mock", reason: "mock_ended" });
     }, delay);
     if (session.finishTimer && typeof session.finishTimer.unref === "function") session.finishTimer.unref();

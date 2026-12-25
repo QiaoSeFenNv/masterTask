@@ -1160,20 +1160,22 @@ function nextTodayDraw() {
   return stepTodayDraw(1);
 }
 
-/** #121 取消预览模拟激励视频（不发放 +1，立即清除播放态） */
+var adSessionSeq = 0;
+
+/** #121 取消预览模拟激励视频（不预扣/不发放 +1，立即失效当前会话令牌并清除播放态，防旧微任务覆盖后续重播） */
 function cancelAdMock() {
   var ad = require("./ad.js");
+  var mockActive = typeof ad.isMockActive === "function" && ad.isMockActive();
+  if (!state.adMock && !mockActive) return false;
+  adSessionSeq++;
   var cancelled = typeof ad.cancelMockAd === "function" ? ad.cancelMockAd("cancelled") : false;
-  if (state.adMock || cancelled) {
-    state.adMock = null;
-    state.adBusy = false;
-    emit();
-    return true;
-  }
-  return false;
+  state.adMock = null;
+  state.adBusy = false;
+  toast("已取消观看，未发放翻卡机会");
+  return Boolean(cancelled || mockActive || true);
 }
 
-/** 看激励视频领取 +1 次抽卡机会（#121 预览走倒计时模拟，未到时/取消不发奖，期间防重入防双发） */
+/** 看激励视频领取 +1 次抽卡机会（#121 开始播放绝不预扣，满 3 秒完播才发奖 +1；取消完整无副作用可重看；连点/重入不双发） */
 function watchAdForQuota(opts) {
   if (state.adBusy || state.adMock) return Promise.resolve({ ok: false, reason: "busy" });
   if (state.quota && !canWatchAd(state.quota, state.drawsToday)) {
@@ -1184,11 +1186,13 @@ function watchAdForQuota(opts) {
   }
   var ad = require("./ad.js");
   var wasInPack = state.inPackFlow || !state.draw;
+  var mySeq = ++adSessionSeq;
   var grantedOnce = false;
   state.adBusy = true;
   emit();
   var adOpts = Object.assign({}, opts || {}, {
     onProgress: function (info) {
+      if (mySeq !== adSessionSeq) return;
       state.adMock = info || null;
       emit();
     },
@@ -1196,8 +1200,12 @@ function watchAdForQuota(opts) {
   return ad
     .showRewardedAd(adOpts)
     .then(function (res) {
+      // 若本次会话已被 cancelAdMock 取消或被新会话取代，绝不清理新会话状态、绝不发奖
+      if (mySeq !== adSessionSeq) {
+        return { ok: false, reason: (res && res.reason) || "cancelled" };
+      }
       state.adMock = null;
-      if (!res || !res.completed || grantedOnce) {
+      if (!res || res.completed !== true || grantedOnce) {
         state.adBusy = false;
         emit();
         if (res && res.message) toast(res.message);
@@ -1205,8 +1213,10 @@ function watchAdForQuota(opts) {
       }
       grantedOnce = true;
       return api.post("/api/draw/ad-grant", {}).then(function (data) {
-        state.adBusy = false;
-        state.adMock = null;
+        if (mySeq === adSessionSeq) {
+          state.adBusy = false;
+          state.adMock = null;
+        }
         if (data && data.quota) {
           state.quota = normalizeQuotaState(data.quota, state.drawsToday);
         } else if (state.quota) {
@@ -1238,8 +1248,10 @@ function watchAdForQuota(opts) {
       });
     })
     .catch(function (err) {
-      state.adMock = null;
-      state.adBusy = false;
+      if (mySeq === adSessionSeq) {
+        state.adMock = null;
+        state.adBusy = false;
+      }
       var isAdLimit = Boolean(err && err.code === "AD_LIMIT");
       if (isAdLimit) {
         // #106 后端/预览端确认 AD_LIMIT 时，立即把客户端 quota 置为已耗尽并触发重绘，随后静默拉取权威配额对账
