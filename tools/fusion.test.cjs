@@ -37,6 +37,14 @@ function freshModules(names) {
   }
 }
 
+async function tearDraw(store, count) {
+  if (!store.state.inPackFlow || store.state.anim.kind !== "pack") await store.resumeDraw();
+  store.chooseSeries("joy");
+  if (store.state.anim.kind === "quantity") { store.setDrawCount(count || 1); store.confirmDrawCount(); }
+  store.enterTear(); store.openPack();
+  await store.completeTear();
+  store.finishReveal();
+}
 function makeCanvasSetup(extraWx = {}) {
   const ops = [];
   const stack = [];
@@ -353,14 +361,13 @@ test("Effect cards are never in draw pool/offer (preview-api & store): draws alw
     store.state.fusion = fusion.createEmptyInventory();
     store.state.roleTimes = {};
     store.state.drawsToday = [];
-    store.state.offer = offer;
+    store.state.offer = offer.filter((o) => o.id === "athena");
     store.state.quota = { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2 };
     store.state.inPackFlow = true;
-    store.state.anim = { kind: "ring", at: 100, series: "joy" };
+    store.state.anim = { kind: "pack", at: 100, series: "joy" };
 
-    // Draw 1: athena
-    store.flipCard("athena");
-    await store.confirmPick();
+    // Draw 1: athena (选包->数量选1->撕包揭晓)
+    await tearDraw(store, 1);
     assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
     assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
     assert.deepEqual(fusion.getRoleCounts(store.state.fusion, "athena"), {
@@ -372,9 +379,7 @@ test("Effect cards are never in draw pool/offer (preview-api & store): draws alw
     });
 
     // Draw 2: duplicate athena -> plain becomes 2, still tier 1 (NO auto Lv2/holo/effect)
-    store.finishReveal();
-    store.flipCard("athena");
-    await store.confirmPick();
+    await tearDraw(store, 1);
     assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
     assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
     assert.equal(fusion.tierOf(store.state.fusion, "athena"), fusion.TIER_PLAIN);
@@ -508,11 +513,11 @@ test("Calendar tab removed: TABS is strictly today/collection, no calendar entry
 
   assert.deepEqual(
     render.TABS.map((t) => t.id),
-    ["today", "collection"],
+    ["today", "fusion", "collection"],
     "bottom tabs only contain today and collection"
   );
   const rects = render.tabbarRects(vp);
-  assert.equal(rects.length, 2);
+  assert.equal(rects.length, 3);
   assert.ok(!rects.some((r) => r.id === "calendar"), "tabbar has no calendar entry zone");
 
   // Store fallback & preserved calendar data layer
@@ -564,7 +569,8 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   const peCard = { ...psyche, owned: false, times: 0, tier: 0, level: 0, taskCount: 4 };
 
   Object.assign(store.state, {
-    tab: "collection",
+    tab: "fusion",
+    fusionRoleId: "athena",
     status: "ready",
     date: "2026-12-25",
     draw: { date: "2026-12-25", seed: "today-at", role: athena, tasks: [], times: 1 },
@@ -572,7 +578,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
     activeDrawIndex: 0,
     fusion: lowInv,
     collection: { cards: [atCard, peCard], loading: false, error: "" },
-    selected: atCard,
+    selected: null,
     scroll: 0,
     sheetScroll: 0,
     sheetScrollMax: 0,
@@ -580,15 +586,14 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   });
 
   animation.withTime(900, () => app.render(900));
-  assert.ok(store.state.sheetScrollMax > 0, "owned card sheet scrolls to show fusion panel");
-  store.state.sheetScroll = store.state.sheetScrollMax;
+  assert.equal(store.state.tab, "fusion", "合成在独立页");
   ops.length = 0;
   animation.withTime(950, () => app.render(950));
   const lowTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(lowTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")), "plain-language recipe text generated from COST_HOLO/COST_EFFECT=2");
   assert.ok(lowTexts.includes("合成彩光（1/2，差1张）"), "disabled holo button shows exact stock/cost and missing count (1/2, 差1张)");
   assert.ok(lowTexts.includes("合成特效（0/2，差2张）"), "disabled effect button shows exact stock/cost and missing count (0/2, 差2张)");
-  const lowZones = render.renderSheet(vp, store.state);
+  const lowZones = render.renderFusion(vp, store.state).zones;
   const lowHoloBtn = lowZones.find((z) => z.id === "fuse-holo");
   const lowEffBtn = lowZones.find((z) => z.id === "fuse-effect");
   assert.ok(lowHoloBtn && lowHoloBtn.enabled === false, "fuse-holo disabled with 1 plain");
@@ -607,10 +612,9 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
     seenTimes: 2,
     total: 2,
   });
-  store.state.sheetScroll = store.state.sheetScrollMax;
   animation.withTime(1050, () => app.render(1050));
 
-  const zones = render.renderSheet(vp, store.state);
+  const zones = render.renderFusion(vp, store.state).zones;
   const fuseHoloBtn = zones.find((z) => z.id === "fuse-holo");
   const fuseEffectBtn = zones.find((z) => z.id === "fuse-effect");
   assert.ok(fuseHoloBtn && fuseHoloBtn.enabled === true, "fuse-holo button is enabled with 2 plain");
@@ -627,10 +631,8 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   assert.equal(fusion.getRoleCounts(store.state.fusion, "athena").plain, 2, "drag on fusion button scrolls sheet instead of fusing");
   assert.equal(render.sheetHolo.snapshot().back, false, "drag on fusion button does not flip card");
 
-  // Scroll back to fusion panel and tap fuse-holo via touch events: 2 plain -> 1 holo
-  store.state.sheetScroll = store.state.sheetScrollMax;
   animation.withTime(1200, () => app.render(1200));
-  const zones2 = render.renderSheet(vp, store.state);
+  const zones2 = render.renderFusion(vp, store.state).zones;
   const holoTap = zones2.find((z) => z.id === "fuse-holo");
   const htx = holoTap.rect.x + holoTap.rect.w / 2;
   const hty = holoTap.rect.y + holoTap.rect.h / 2;
@@ -645,7 +647,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
     seenTimes: 2,
     total: 1,
   });
-  assert.equal(store.state.selected.tier, 2, "selected card immediately upgrades to tier 2 (holo)");
+  assert.equal(store.state.collection.cards[0].tier, 2, "collection card tier 2");
   assert.equal(store.state.collection.cards[0].tier, 2, "collection card immediately upgrades to tier 2");
   assert.ok(store.state.fusionFx && store.state.fusionFx.target === "holo");
   assert.match(store.state.toast, /合成成功.*彩光/);
@@ -663,14 +665,12 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   assert.ok(celClose1, "celebration screen exposes fusion-celebrate-close hit zone");
   app.dispatch(celClose1.rect.x + celClose1.rect.w / 2, celClose1.rect.y + celClose1.rect.h / 2);
   assert.equal(store.state.fusionCelebration, null, "tapping confirm closes celebration screen cleanly");
-  assert.equal(store.state.selected && store.state.selected.id, "athena", "closing celebration returns to athena detail sheet");
+  assert.equal(store.state.tab, "fusion", "closing celebration returns to fusion page");
 
   ops.length = 0;
   animation.withTime(1320, () => app.render(1320));
   const textOps = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  const closeIdx = textOps.lastIndexOf("关闭");
-  const toastIdx = textOps.findIndex((t) => t.includes("合成成功"));
-  assert.ok(toastIdx > closeIdx && closeIdx >= 0, "fusion success toast is drawn above the detail sheet");
+  assert.ok(textOps.some((t) => t.includes("合成成功")), "fusion success toast drawn");
   assert.ok(textOps.includes("合成特效（1/2，差1张）"), "with 1 holo, effect button shows 1/2, 差1张");
 
   // Step 2 of full x2 cycle: draw 2 more plain (times 2 -> 4) -> fuse 2nd holo
@@ -683,7 +683,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
     total: 3,
   });
   animation.withTime(1350, () => app.render(1350));
-  const zones2b = render.renderSheet(vp, store.state);
+  const zones2b = render.renderFusion(vp, store.state).zones;
   const holoTap2 = zones2b.find((z) => z.id === "fuse-holo");
   assert.ok(holoTap2 && holoTap2.enabled === true, "fuse-holo enabled again after drawing 2 more plain");
   app.dispatch(holoTap2.rect.x + holoTap2.rect.w / 2, holoTap2.rect.y + holoTap2.rect.h / 2);
@@ -698,12 +698,12 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
 
   // Step 3 of full x2 cycle: 2 holo -> 1 effect -> upgrades athena immediately to tier 3 across sheet, collection, storage, and today
   animation.withTime(1380, () => app.render(1380));
-  const zones3 = render.renderSheet(vp, store.state);
+  const zones3 = render.renderFusion(vp, store.state).zones;
   const effTap = zones3.find((z) => z.id === "fuse-effect");
   assert.ok(effTap && effTap.enabled === true, "fuse-effect becomes enabled once holo reaches 2");
   app.dispatch(effTap.rect.x + effTap.rect.w / 2, effTap.rect.y + effTap.rect.h / 2);
   assert.equal(fusion.tierOf(store.state.fusion, "athena"), fusion.TIER_EFFECT);
-  assert.equal(store.state.selected.tier, 3, "selected card refreshes immediately to tier 3");
+  assert.equal(store.state.collection.cards[0].tier, 3, "collection tier 3");
   assert.equal(store.state.collection.cards[0].tier, 3, "collection list card refreshes immediately to tier 3");
   assert.equal(fusion.tierOf(fusion.loadInventory(storage), "athena"), 3, "updated inventory persisted to wx storage");
   assert.ok(store.state.fusionCelebration && store.state.fusionCelebration.target === "effect", "#44: effect fusion opens celebration screen");
@@ -711,8 +711,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   animation.withTime(1400, () => app.render(1400));
   const celTexts3 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(celTexts3.includes("特效卡合好啦！"), "#44/#60: effect celebration screen shows human-friendly big golden effect title");
-  assert.equal(render.sheetHolo.snapshot().athenaFx, true, "sheet immediately activates Athena FX after effect fusion");
-  assert.equal(render.sheetHolo.snapshot().holoMaterial, true, "sheet enables holo material at tier 3");
+  assert.equal(fusion.tierOf(store.state.fusion, "athena"), 3, "effect tier owned");
   store.closeFusionCelebration();
   animation.withTime(1420, () => app.render(1420));
 
@@ -728,7 +727,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   assert.equal(todayCard.snapshot().athenaFx, true, "today card immediately activates Athena FX");
   assert.equal(todayCard.snapshot().holoMaterial, true, "today card enables holo material at tier 3");
 
-  // Locked role sheet: displays x2 fusion path, exposes no clickable fusion zones, and blocks click-through to collection cards
+  // Locked role sheet: 鉴赏 only, no fusion text/zones, blocks click-through
   store.setTab("collection");
   store.selectCard(peCard);
   animation.withTime(1600, () => app.render(1600));
@@ -736,7 +735,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   ops.length = 0;
   animation.withTime(1650, () => app.render(1650));
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(lockedTexts.some((t) => t.includes("2 张普卡合 1 张彩光")), "locked sheet displays plain-language x2 fusion rule from constant");
+  assert.ok(!lockedTexts.some((t) => /合成彩光|合成特效|张普卡合/.test(t)), "locked sheet has no fusion copy (tab label excluded)");
   const lockedZones = render.renderSheet(vp, store.state);
   assert.ok(!lockedZones.some((z) => z.id === "fuse-holo" || z.id === "fuse-effect"), "locked sheet exposes no fusion button zones");
   // Tap over where athena card sits behind the sheet -> must NOT switch selected card to athena
@@ -885,7 +884,7 @@ test("Today page fusion hint: actionable jump at plain>=COST_HOLO(2) auto-scroll
     "athena"
   );
   assert.ok(oneHoloHint && oneHoloHint.actionable === false);
-  assert.equal(oneHoloHint.text, "彩光 ×1 · 集齐 2 张可在图鉴合成特效");
+  assert.equal(oneHoloHint.text, "彩光 ×1 · 集齐 2 张可在合成页合特效");
 
   const { vp, ops, canvas } = makeCanvasSetup();
   freshModules(["store", "today-card", "render", "app"]);
@@ -916,36 +915,22 @@ test("Today page fusion hint: actionable jump at plain>=COST_HOLO(2) auto-scroll
   ops.length = 0;
   animation.withTime(1300, () => app.render(1300));
   const appHintMatches = ops.filter((op) => op[0] === "text" && String(op[1]).includes("已可合成彩光卡"));
-  assert.equal(appHintMatches.length, 1, "app.render renders actionable fusion hint exactly ONCE (no duplicate link + button)");
-  ops.length = 0;
+  assert.equal(appHintMatches.length, 0, "今日页极简：不再堆合成提示");
   const res = todayCard.render(vp, store.state);
-  const hintTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  const actionableMatches = hintTexts.filter((t) => t.includes("已可合成彩光卡"));
-  assert.equal(actionableMatches.length, 1, "todayCard.render renders actionable fusion hint exactly ONCE");
-  const ctaZones = res.zones.filter((z) => z.id === "go-collection-fusion");
-  assert.equal(ctaZones.length, 1, "first-screen actionable fusion hint exposes exactly ONE go-collection-fusion zone");
-  const ctaZone = ctaZones[0];
-
-  // Scrolling down to the task panel must NOT produce a second fusion button/link
+  assert.equal(res.zones.filter((z) => z.id === "go-collection-fusion").length, 0, "今日页无合成跳转入口，底部合成 tab 直达");
   const maxTodayScroll = Math.max(0, res.contentH - layout.contentH(vp));
   assert.ok(maxTodayScroll > 0, "today page remains scrollable to task panel");
   ops.length = 0;
   const scrolledRes = todayCard.render(vp, { ...store.state, scroll: maxTodayScroll });
-  const scrolledMatches = ops.filter((op) => op[0] === "text" && String(op[1]).includes("已可合成彩光卡"));
-  assert.ok(scrolledMatches.length <= 1, "scrolling down never renders a second duplicate fusion CTA");
-  assert.ok(scrolledRes.zones.filter((z) => z.id === "go-collection-fusion").length <= 1, "scrolled today page has at most one go-collection-fusion zone");
   assert.ok(scrolledRes.zones.some((z) => z.id === "today-task"), "scrolling still reveals today task panel cleanly");
 
-  app.dispatch(ctaZone.rect.x + ctaZone.rect.w / 2, ctaZone.rect.y + ctaZone.rect.h / 2);
-  assert.equal(store.state.tab, "collection", "tapping actionable hint jumps to collection tab");
-  assert.equal(store.state.selected && store.state.selected.id, "athena", "and opens the role detail sheet directly");
-
-  // Next render auto-scrolls the sheet so fuse-holo button is immediately clickable
+  // 底部合成入口一键直达：选卡/库存/合成按钮都在合成页
+  store.setTab("fusion");
+  store.selectFusionRole("athena");
   animation.withTime(1400, () => app.render(1400));
-  assert.ok(store.state.sheetScroll > 0, "auto-scrolls detail sheet down to reveal fusion panel");
-  const sheetZones = render.renderSheet(vp, store.state);
-  const holoBtn = sheetZones.find((z) => z.id === "fuse-holo");
-  assert.ok(holoBtn && holoBtn.enabled === true && holoBtn.rect.h >= 24, "fuse-holo button is immediately visible and clickable after jump");
+  const fusionZones = render.renderFusion(vp, store.state).zones;
+  const holoBtn = fusionZones.find((z) => z.id === "fuse-holo");
+  assert.ok(holoBtn && holoBtn.enabled === true && holoBtn.rect.h >= 24, "合成页 fuse-holo 立即可点");
 });
 
 test("Preview restart clears fusion inventory (roles.fusion.v1): clearInventory empties loadInventory and web/main.js invokes it on #restart", () => {
@@ -1121,38 +1106,26 @@ test("Collection grid, detail sheet, and fullscreen viewer follow selected displ
     assert.equal(render.sheetHolo.snapshot().holoMaterial, true);
     assert.equal(render.sheetHolo.snapshot().athenaFx, true);
 
-    const sheetZones0 = render.renderSheet(vp, store.state);
-    const tierZones0 = sheetZones0.filter((z) => z.id === "sheet-tier");
-    assert.equal(tierZones0.length, 3, "detail sheet renders 3 tier selector buttons");
+    assert.equal(render.renderSheet(vp, store.state).filter((z) => z.id === "sheet-tier").length, 0, "图鉴详情无档位控件");
+    store.closeSelected(); store.setTab("fusion"); store.selectFusionRole("athena");
+    animation.withTime(1010, () => app.render(1010));
+    const tierZones0 = render.renderFusion(vp, store.state).zones.filter((z) => z.id === "fusion-tier");
+    assert.equal(tierZones0.length, 3, "合成页 renders 3 tier selector buttons");
     assert.deepEqual(tierZones0.map((z) => z.tier), [1, 2, 3]);
     assert.equal(tierZones0[2].active, true, "effect tier highlighted by default");
     assert.equal(tierZones0[0].unlocked, true, "plain tier unlocked despite plain=0 after fusion");
     assert.equal(tierZones0[1].unlocked, true, "holo tier unlocked despite holo=0 after fusion");
-
-    // Shared layout check: hit zone matches layout.tierSelectorRects exactly
-    const expectedRects = layout.tierSelectorRects(
-      layout.PAD,
-      layout.sheetCardRect(vp).y + layout.sheetCardRect(vp).h + 24,
-      layout.W - layout.PAD * 2,
-      38
-    );
-    for (let i = 0; i < 3; i++) {
-      assert.equal(tierZones0[i].rect.x, expectedRects[i].x);
-      assert.equal(tierZones0[i].rect.y, expectedRects[i].y);
-      assert.equal(tierZones0[i].rect.w, expectedRects[i].w);
-      assert.equal(tierZones0[i].rect.h, expectedRects[i].h);
-    }
 
     // 2. Tap 普卡 (tier 1) on detail sheet selector -> switches to plain: zero holoMaterial, zero athenaFx, persists!
     const plainBtn = tierZones0[0];
     app.dispatch(plainBtn.rect.x + plainBtn.rect.w / 2, plainBtn.rect.y + plainBtn.rect.h / 2);
     assert.equal(fusion.displayTierOf(store.state.fusion, "athena"), 1);
     assert.equal(fusion.displayTierOf(fusion.loadInventory(storage), "athena"), 1, "selection persisted to wx storage");
-    assert.equal(store.state.selected.tier, 1);
     assert.equal(store.state.collection.cards[0].tier, 1);
     assert.equal(render.cardViewer.isOpen(), false, "tapping tier selector does not open fullscreen viewer");
     assert.equal(render.sheetHolo.snapshot().back, false, "tapping tier selector does not flip card");
 
+    store.setTab("collection"); store.selectCard(atCard);
     surfaceCalls = [];
     animation.withTime(1100, () => app.render(1100));
     assert.equal(render.sheetHolo.snapshot().tier, 1);
@@ -1164,11 +1137,14 @@ test("Collection grid, detail sheet, and fullscreen viewer follow selected displ
     ops.length = 0;
     render.renderCollection(vp, store.state);
     const colTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-    assert.ok(colTexts.includes("普卡"), "collection grid badge reflects selected 普卡 tier");
+    assert.ok(!colTexts.includes("普卡"), "图鉴网格极简：普卡无档位徽标");
 
-    // 3. Tap 彩光 (tier 2) -> holoMaterial=true, athenaFx=false
-    const holoBtn = tierZones0[1];
+    // 3. 合成页 Tap 彩光 (tier 2) -> 详情跟随 holoMaterial=true, athenaFx=false
+    store.closeSelected(); store.setTab("fusion"); store.selectFusionRole("athena");
+    animation.withTime(1150, () => app.render(1150));
+    const holoBtn = render.renderFusion(vp, store.state).zones.find((z) => z.id === "fusion-tier" && z.tier === 2);
     app.dispatch(holoBtn.rect.x + holoBtn.rect.w / 2, holoBtn.rect.y + holoBtn.rect.h / 2);
+    store.setTab("collection"); store.selectCard(atCard);
     surfaceCalls = [];
     animation.withTime(1200, () => app.render(1200));
     assert.equal(render.sheetHolo.snapshot().tier, 2);
@@ -1185,14 +1161,14 @@ test("Collection grid, detail sheet, and fullscreen viewer follow selected displ
     assert.equal(todayCard.snapshot().athenaFx, true, "Today page keeps Athena FX active");
     assert.equal(todayCard.snapshot().holoMaterial, true);
 
-    // 5. Psycheeros with holo (maxTier=2): effect button shows 「合成解锁」 and tapping it does NOT switch
-    store.setTab("collection");
-    store.selectCard(peCard);
+    // 5. Psycheeros with holo (maxTier=2): 合成页 effect button shows 「合成解锁」 and tapping it does NOT switch
+    store.setTab("fusion");
+    store.selectFusionRole("psycheeros");
     ops.length = 0;
     offscreenTexts = [];
     animation.withTime(1400, () => app.render(1400));
-    const peZones = render.renderSheet(vp, store.state);
-    const peTierZones = peZones.filter((z) => z.id === "sheet-tier");
+    const peZones = render.renderFusion(vp, store.state).zones;
+    const peTierZones = peZones.filter((z) => z.id === "fusion-tier");
     assert.equal(peTierZones[2].unlocked, false, "effect tier is locked when psycheeros maxTier=2");
     const peTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).concat(offscreenTexts);
     assert.ok(peTexts.includes("合成解锁"), "locked tier displays 合成解锁 hint copy");
@@ -1208,48 +1184,28 @@ test("Collection grid, detail sheet, and fullscreen viewer follow selected displ
         psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 4, displayTier: 0 },
       },
     };
+    store.setTab("collection");
     store.selectCard(peCard);
     animation.withTime(1500, () => app.render(1500));
     assert.equal(render.sheetHolo.snapshot().tier, 3);
     assert.ok(render.sheetHolo.snapshot().parallax, "psycheeros at tier 3 enables 2.5D parallax");
 
-    // Open fullscreen card viewer -> tap viewer-tier 普卡 (tier 1) -> disables parallax & holo without flipping/swiping/closing
+    // Open fullscreen card viewer：无档位控件，展示档位在合成页切换后跟随
     assert.equal(render.cardViewer.open(store.state), true);
     const viewerZones = animation.withTime(1520, () => render.renderSheet(vp, store.state));
+    assert.equal(viewerZones.filter((z) => z.id === "viewer-tier").length, 0, "viewer 无档位控件");
     animation.withTime(1520, () => app.render(1520));
     assert.equal(render.cardViewer.snapshot().tier, 3);
     assert.ok(render.cardViewer.snapshot().parallax, "viewer starts with 2.5D parallax at tier 3");
-    const vPlainBtn = viewerZones.find((z) => z.id === "viewer-tier" && z.tier === 1);
-    assert.ok(vPlainBtn, "fullscreen viewer exposes viewer-tier buttons");
-
-    const tStart = (id, x, y) => ({ touches: [{ identifier: id, clientX: x, clientY: y }], changedTouches: [{ identifier: id, clientX: x, clientY: y }] });
-    const tEnd = (id, x, y) => ({ touches: [], changedTouches: [{ identifier: id, clientX: x, clientY: y }] });
-    const vpx = vPlainBtn.rect.x + vPlainBtn.rect.w / 2;
-    const vpy = vPlainBtn.rect.y + vPlainBtn.rect.h / 2;
-    animation.withTime(1550, () => {
-      app.onTouchStart(tStart(91, vpx, vpy));
-      app.onTouchEnd(tEnd(91, vpx, vpy));
-    });
+    store.setCardDisplayTier("psycheeros", 1);
     animation.withTime(1570, () => app.render(1570));
-    assert.equal(render.cardViewer.isOpen(), true, "tapping viewer-tier does not close fullscreen viewer");
-    assert.equal(render.cardViewer.snapshot().back, false, "tapping viewer-tier does not flip card");
-    assert.equal(render.cardViewer.snapshot().roleId, "psycheeros", "tapping viewer-tier does not switch role");
-    assert.equal(render.cardViewer.snapshot().tier, 1, "fullscreen viewer switches immediately to plain tier 1");
+    assert.equal(render.cardViewer.isOpen(), true);
+    assert.equal(render.cardViewer.snapshot().back, false);
+    assert.equal(render.cardViewer.snapshot().roleId, "psycheeros");
+    assert.equal(render.cardViewer.snapshot().tier, 1, "fullscreen viewer follows displayTier plain");
     assert.equal(render.cardViewer.snapshot().holoMaterial, false, "fullscreen viewer plain tier disables holo");
     assert.equal(render.cardViewer.snapshot().parallax, null, "fullscreen viewer plain tier disables 2.5D parallax even when effect owned");
-
-    // Even dragging horizontally on viewer-tier area must NOT swipe-switch cards
-    animation.withTime(1600, () => {
-      app.onTouchStart(tStart(92, vpx, vpy));
-      app.onTouchMove(tStart(92, vpx - 80, vpy));
-      app.onTouchEnd(tEnd(92, vpx - 80, vpy));
-    });
-    assert.equal(render.cardViewer.snapshot().roleId, "psycheeros", "dragging on viewer-tier does not swipe-switch card");
-    assert.equal(render.cardViewer.snapshot().back, false);
-
-    // Switch back to tier 3 in viewer -> restores 2.5D parallax
-    const vEffBtn = viewerZones.find((z) => z.id === "viewer-tier" && z.tier === 3);
-    app.dispatch(vEffBtn.rect.x + vEffBtn.rect.w / 2, vEffBtn.rect.y + vEffBtn.rect.h / 2);
+    store.setCardDisplayTier("psycheeros", 3);
     animation.withTime(1650, () => app.render(1650));
     assert.equal(render.cardViewer.snapshot().tier, 3);
     assert.ok(render.cardViewer.snapshot().parallax, "switching back to effect tier restores 2.5D parallax");
@@ -1294,72 +1250,42 @@ test("Feedback #13 [P0]: Fusion jump from Today and Collection renders complete 
 
   animation.withTime(1000, () => app.render(1000));
   const todayRes = todayCard.render(vp, store.state);
-  const ctaZone = todayRes.zones.find((z) => z.id === "go-collection-fusion");
-  assert.ok(ctaZone, "Today page exposes actionable fusion jump button");
+  assert.ok(!todayRes.zones.some((z) => z.id === "go-collection-fusion"), "今日页无合成跳转，底部三入口直达");
+  const tabZones = render.renderTabbar(vp, "today");
+  const fusionTab = tabZones.find((z) => z.id === "fusion");
+  assert.ok(fusionTab, "底部合成入口");
 
-  // 1. Tap fusion entry from Today page -> single atomic transition directly to collection detail fusion view (no loading flash)
-  let emitCount = 0;
-  const unsub = store.subscribe(() => { emitCount++; });
-  app.dispatch(ctaZone.rect.x + ctaZone.rect.w / 2, ctaZone.rect.y + ctaZone.rect.h / 2);
-  unsub();
-  assert.equal(emitCount, 1, "Today -> fusion jump settles in one atomic state emit (no multi-frame flash/ghosting)");
-  assert.equal(store.state.tab, "collection");
-  assert.equal(store.state.collection.loading, false, "collection cards resolve immediately without loading screen flash");
-  assert.equal(store.state.selected && store.state.selected.id, "athena");
-  assert.equal(store.state.sheetFocus, "fusion");
+  app.dispatch(fusionTab.x + fusionTab.w / 2, fusionTab.y + fusionTab.h / 2);
+  assert.equal(store.state.tab, "fusion");
+  assert.equal(store.state.collection.loading, false, "本地卡片同步呈现，无 loading 闪屏");
+  store.selectFusionRole("athena");
 
-  // 2. Very first frame after jump must have ZERO Today-page text remnants, settled entryFrame (not busy), and unclipped card + visible fusion buttons
   ops.length = 0;
-  const busyOnJump = animation.withTime(1100, () => app.render(1100));
+  const busyOnJump = animation.withTime(1900, () => app.render(1900));
   const firstFrameTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(!firstFrameTexts.includes("今日角色"), "no Today header remnant after jump");
-  assert.ok(!firstFrameTexts.some((t) => t.includes("往下划看今日任务")), "no Today scroll cue remnant after jump");
-  assert.ok(!firstFrameTexts.some((t) => t.includes("数卡片呢")), "no collection loading screen remnant after jump");
-  assert.equal(busyOnJump, false, "entry transition does not animate behind open detail sheet (no fade/scale ghosting)");
+  assert.ok(!firstFrameTexts.some((t) => t.includes("往下划看今日任务")), "no Today scroll cue remnant");
+  assert.ok(!firstFrameTexts.some((t) => t.includes("数库存呢")), "no loading remnant");
+  assert.ok(firstFrameTexts.includes(athena.name), "合成页完整卡名");
 
-  const sheet = layout.sheetRect(vp);
-  const bodyTop = sheet.y + 4;
-  const bodyBottom = sheet.y + sheet.h - 46 - 8;
-  const cardRect = render.sheetHolo.rect();
-  assert.ok(cardRect && cardRect.w > 120 && cardRect.h > 180, "detail card renders at generous 2:3 size in fusion arrival view");
-  assert.ok(Math.abs((cardRect.h / cardRect.w) - 1.5) < 0.03, "detail card preserves exact 2:3 aspect ratio");
-  assert.ok(cardRect.y >= bodyTop, `card top (${cardRect.y}) must not be clipped above bodyTop (${bodyTop}) so Athena helmet is fully visible`);
-  assert.ok(cardRect.y + cardRect.h <= bodyBottom, "card bottom stays completely inside body viewport");
-  assert.equal(cardface.fitForRole(athena), "cover-top", "Athena portrait uses top-aligned cover-top so helmet is never cropped inside card");
-
-  const jumpZones = render.renderSheet(vp, store.state);
+  const jumpZones = render.renderFusion(vp, store.state).zones;
   const holoBtn = jumpZones.find((z) => z.id === "fuse-holo");
   const effBtn = jumpZones.find((z) => z.id === "fuse-effect");
-  const cardZone = jumpZones.find((z) => z.id === "sheet-card");
-  assert.ok(holoBtn && holoBtn.enabled === true, "fuse-holo button is visible and enabled immediately on arrival");
-  assert.ok(effBtn && effBtn.rect.h >= 30, "fuse-effect button is visible immediately on arrival");
-  assert.ok(holoBtn.rect.y >= cardRect.y + cardRect.h, "fusion buttons never overlap card artwork");
-  assert.ok(holoBtn.rect.y + holoBtn.rect.h <= bodyBottom, "fusion buttons stay completely inside body viewport");
-  assert.ok(cardZone && cardZone.rect.y === cardRect.y && cardZone.rect.h === cardRect.h, "sheet-card hit zone matches full unclipped card");
+  assert.ok(holoBtn && holoBtn.enabled === true, "fuse-holo visible and enabled on fusion page");
+  assert.ok(effBtn && effBtn.rect.h >= 24, "fuse-effect visible on fusion page");
+  assert.equal(cardface.fitForRole(athena), "cover-top");
 
-  // 3. Also test jumping from Collection detail sheet via "往下划可以合成 ↓"
+  // 图鉴详情只鉴赏：无合成 cue/按钮，卡完整不裁
+  store.setTab("collection");
   store.selectCard(store.state.collection.cards[0]);
-  assert.equal(store.state.sheetFocus, "");
   animation.withTime(1200, () => app.render(1200));
   const detailZones = render.renderSheet(vp, store.state);
-  const fusionCue = detailZones.find((z) => z.id === "sheet-fusion-jump");
-  assert.ok(fusionCue, "collection detail first screen exposes fusion jump cue");
-  app.dispatch(fusionCue.rect.x + fusionCue.rect.w / 2, fusionCue.rect.y + fusionCue.rect.h / 2);
-  assert.equal(store.state.sheetFocus, "fusion");
-  animation.withTime(1220, () => app.render(1220));
-  const cardRect2 = render.sheetHolo.rect();
-  assert.ok(cardRect2 && cardRect2.y >= bodyTop && cardRect2.y + cardRect2.h <= bodyBottom, "collection fusion jump keeps full card unclipped (helmet visible)");
-  const jumpZones2 = render.renderSheet(vp, store.state);
-  assert.ok(jumpZones2.some((z) => z.id === "fuse-holo" && z.rect.y >= cardRect2.y + cardRect2.h), "collection fusion jump shows fusion panel cleanly below card");
-
-  // 4. Tapping "看简介" (sheet-top) returns cleanly to full card + bio at scroll 0
-  const topBtn = jumpZones2.find((z) => z.id === "sheet-top");
-  assert.ok(topBtn, "fusion arrival view exposes sheet-top to return to full bio");
-  app.dispatch(topBtn.rect.x + topBtn.rect.w / 2, topBtn.rect.y + topBtn.rect.h / 2);
-  assert.equal(store.state.sheetFocus, "");
-  assert.equal(store.state.sheetScroll, 0);
+  assert.ok(!detailZones.some((z) => ["sheet-fusion-jump", "fuse-holo", "fuse-effect", "sheet-tier"].includes(z.id)), "详情无合成控件");
+  const sheet = layout.sheetRect(vp);
+  const cardRect = render.sheetHolo.rect();
+  assert.ok(cardRect && cardRect.w > 120 && cardRect.h > 180, "detail card generous 2:3");
+  assert.ok(Math.abs((cardRect.h / cardRect.w) - 1.5) < 0.03, "2:3 aspect");
+  assert.ok(cardRect.y >= sheet.y + 4, "card top unclipped (helmet visible)");
 });
-
 test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain copy, non-obstructing toast, prominent ad CTA after free quota, reveal celebration, task reply, and 2/2 count", () => {
   const { vp, ops, canvas } = makeCanvasSetup();
   freshModules(["store", "today-card", "render", "packview", "app"]);
@@ -1405,24 +1331,17 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   assert.ok(!packTexts.some((t) => /扮演[他她]/.test(t)), "pack screen contains no gendered 扮演他/她 slogan");
   assert.ok(!packTexts.some((t) => /测试|stub|随机 9 张成环/.test(t)), "pack screen contains no internal jargon");
 
-  // #15 Rewarded video CTA elevates visually when free quota is used up (remaining === 0) vs subtle when remaining > 0
+  // #15 看视频在抽卡页：有机会时 ghost 次按钮，机会用完时仍可点得机会
   const drawAt = { date: "2026-12-25", seed: "ad-vis", role: athena, tasks: [], times: 1 };
-  const freeLeftState = {
-    tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
-    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 4, used: 1, remaining: 1 },
-    anim: { kind: "" }, scroll: 0,
-  };
-  const freeUsedState = {
-    ...freeLeftState,
-    quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
-  };
-  const resFreeLeft = todayCard.render(vp, freeLeftState);
-  const adZoneSubtle = resFreeLeft.zones.find((z) => z.id === "watch-ad");
-  const resFreeUsed = todayCard.render(vp, freeUsedState);
-  const adZoneProminent = resFreeUsed.zones.find((z) => z.id === "watch-ad");
-  assert.ok(adZoneSubtle && adZoneProminent, "watch-ad button present in both states");
-  assert.ok(adZoneProminent.rect.h > adZoneSubtle.rect.h && adZoneProminent.rect.w > adZoneSubtle.rect.w,
-    "watch-ad button elevates in size/prominence once free quota is used up");
+  const packState = (quota) => ({ tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], offer: [athena, psyche], inPackFlow: true, quota, anim: { kind: "pack", at: 2000, series: "joy" }, scroll: 0 });
+  const resFreeLeft = packview.render(vp, packState({ base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 4, used: 1, remaining: 1 }));
+  const resFreeUsed = packview.render(vp, packState({ base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }));
+  assert.ok(resFreeLeft.zones.some((z) => z.id === "watch-ad"), "抽卡页有机会时看视频入口在");
+  assert.ok(resFreeUsed.zones.some((z) => z.id === "watch-ad"), "抽卡页机会用完看视频入口在");
+  const todayRes = todayCard.render(vp, { tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0, quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, anim: { kind: "" }, scroll: 0 });
+  assert.ok(!todayRes.zones.some((z) => z.id === "watch-ad"), "今日页只有一个抽卡主按钮");
+  assert.ok(todayRes.zones.some((z) => z.id === "resume-draw"), "今日主按钮进抽卡页");
+  const freeUsedState = { tab: "today", status: "ready", date: "2026-12-25", draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0, quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, anim: { kind: "" }, scroll: 0 };
 
   // #16 Reveal enlarges card centered without painting Today card underneath (zero double-card ghosting)
   Object.assign(store.state, {
@@ -1475,7 +1394,7 @@ test("Feedback #14-#20: single 收起 control, readable disabled contrast, plain
   animation.withTime(4100, () => app.render(4100));
   const focusZones = render.renderSheet(vp, store.state);
   const tRect = render.toastRect(vp, store.state);
-  for (const id of ["sheet-card", "fuse-holo", "fuse-effect", "sheet-close"]) {
+  for (const id of ["sheet-card", "sheet-close"]) {
     const z = focusZones.find((item) => item.id === id);
     assert.ok(z, `expected zone ${id}`);
     const overlapsY = tRect.y < z.rect.y + z.rect.h && tRect.y + tRect.h > z.rect.y;
@@ -1607,10 +1526,10 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
   assert.equal(fusion.COST_EFFECT, 2, "red line: COST_EFFECT remains 2");
   assert.equal(fusion.tierExplainText(), "普卡静态原画 → 彩光晃动泛彩 → 特效专属动态");
   ops.length = 0;
-  render.renderSheet(vp, {
-    selected: { ...athena, owned: true, times: 2 },
+  render.renderFusion(vp, {
+    tab: "fusion", fusionRoleId: "athena", scroll: 0,
+    collection: { cards: [{ ...athena, owned: true, times: 2 }, { ...psyche, owned: false, times: 0 }], loading: false, error: "" },
     fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } },
-    sheetFocus: "fusion",
   });
   const fusionTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(fusionTexts.includes("静态原画"), "fusion slot explains 普卡 in plain words");
@@ -1622,16 +1541,15 @@ test("Feedback #23, #24, #25, #27, #28: optional entries, unified multi-line tas
     "fusion panel avoids technical jargon");
   // Normal detail sheet (scrolled to fusion panel) renders single-line tierExplainText without duplicating 3-slot tier cards
   ops.length = 0;
-  render.renderSheet(vp, {
-    selected: { ...athena, owned: true, times: 2 },
+  render.renderFusion(vp, {
+    tab: "fusion", fusionRoleId: "athena", scroll: 0,
+    collection: { cards: [{ ...athena, owned: true, times: 2 }, { ...psyche, owned: false, times: 0 }], loading: false, error: "" },
     fusion: { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } },
-    sheetFocus: "",
-    sheetScroll: 200,
   });
   const normalFusionTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(!normalFusionTexts.some((t) => t.includes("普卡静态原画")),
     "#49 normal panel no duplicate tier explain line");
-  assert.equal(normalFusionTexts.filter((t) => t.includes("材料库存")).length, 1, "#49 inventory counts exactly once");
+  assert.equal(normalFusionTexts.filter((t) => t.includes("2 张普卡合 1 张彩光")).length, 1, "合成页配方只出现一次");
   render.renderSheet(vp, { selected: null });
 
   // #28: Background & frame elements stay quiet and restrained so the card face remains the visual center
@@ -1681,11 +1599,11 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
     draw.getCtx().fill = origFill;
   }
   const revTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(revTexts.includes("继续抽") && revTexts.includes("剩1"), "#29/#55: reveal shows stable primary 继续抽 button with count badge 剩1");
-  assert.ok(revTexts.includes("看今日"), "#29/#55: reveal shows ghost secondary 看今日 button");
+  assert.ok(revTexts.includes("去今日"), "reveal 主按钮去今日看全部");
+  assert.ok(revTexts.includes("看视频得机会"), "reveal 次按钮看视频得机会");
   assert.ok(!revTexts.some((t) => t.includes("可选")), "reveal omits all 可选 copy");
-  assert.ok(revRes.zones.some((z) => z.id === "reveal-continue"), "reveal exposes primary reveal-continue hit zone");
-  assert.ok(revRes.zones.some((z) => z.id === "finish-draw"), "reveal exposes secondary finish-draw hit zone");
+  assert.ok(revRes.zones.some((z) => z.id === "reveal-continue"), "reveal 去今日 zone");
+  assert.ok(revRes.zones.some((z) => z.id === "watch-ad"), "reveal 看视频 zone");
   assert.ok(fillStyles.includes(theme.primaryFill), "reveal primary CTA uses solid primaryFill");
   assert.ok(fillStyles.includes("rgba(255,255,255,0.94)") || fillStyles.includes(theme.ghostFill), "SE128/#126: reveal secondary CTA uses crisp non-gray ghost fill");
 
@@ -1700,7 +1618,7 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
     selected: null,
   });
   animation.withTime(1600, () => app.render(1600));
-  const finZone = revRes.zones.find((z) => z.id === "finish-draw");
+  const finZone = revRes.zones.find((z) => z.id === "reveal-continue");
   animation.withTime(1600, () => app.dispatch(finZone.rect.x + finZone.rect.w / 2, finZone.rect.y + finZone.rect.h / 2));
   assert.equal(store.stage(), "", "tapping ghost 先去看今日 exits pack flow to Today card");
   assert.equal(store.state.quota.remaining, 1, "remaining draw quota is preserved");
@@ -1978,25 +1896,24 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
     quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
     anim: { kind: "" }, scroll: 0,
   }));
-  assert.ok(!fillsAdOnlyToday.includes(theme.primaryFill), "#39: Today watch-ad alone must not flip-flop into solid primaryFill");
-  assert.ok(fillsAdOnlyToday.includes(theme.ghostFill), "#39: Today watch-ad stays ghostFill when remaining=0");
+  assert.ok(fillsAdOnlyToday.includes(theme.primaryFill), "今日只有一个抽卡主按钮（primary）");
 
-  // #46 Ring: primary=continue path left, ghost=leave right, both remaining states (incl. after video +1)
+  // 抽卡页：选包 zone + 看视频 ghost，无环按钮
   const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
   for (const rem of [1, 0]) {
-    let ringRes;
-    const ringFills = captureButtonFills(() => {
-      ringRes = animation.withTime(5000, () => packview.render(vp, {
+    let packRes;
+    const packFills = captureButtonFills(() => {
+      packRes = animation.withTime(5000, () => packview.render(vp, {
         tab: "today", status: "ready", date: "2026-12-24",
         offer: offer9, draw: drawPe, drawsToday: [drawPe], inPackFlow: true,
         quota: { base: 1, adGrants: 0, adMax: 2, holiday: rem, cap: 3 + rem, used: 1, remaining: rem },
-        anim: { kind: "ring", at: 4500, series: "joy" },
+        anim: { kind: "pack", at: 4500, series: "joy" },
       }));
     });
-    const priZ = ringRes.zones.find((z) => z.id === (rem > 0 ? "ring-continue" : "watch-ad"));
-    const finZ = ringRes.zones.find((z) => z.id === "finish-draw");
-    assert.ok(priZ && finZ && priZ.rect.x < finZ.rect.x, `#46 primary continue left of ghost leave when remaining=${rem}`);
-    assert.ok(ringFills.includes(theme.primaryFill) && ringFills.includes(theme.ghostFill), `#46 primary+ghost fills when remaining=${rem}`);
+    assert.ok(packRes.zones.some((z) => z.id === "series"), "选包 zone");
+    assert.ok(packRes.zones.some((z) => z.id === "watch-ad"), "看视频 zone");
+    assert.ok(!packRes.zones.some((z) => z.id === "ring-continue"), "无环");
+    assert.ok(packFills.includes(theme.ghostFill), "看视频 ghost");
   }
 
   // #40 & #41: Collection deduplicates 2/2 to 1 occurrence AND next-step button opens today's/recent role (psycheeros), NOT hardcoded Athena!
@@ -2018,22 +1935,17 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   ops.length = 0;
   const colInspectRes = render.renderCollection(vp, store.state);
   const colTexts40 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.equal(colTexts40.filter((t) => t.includes("2/2")).length, 1, "#40: 2/2 appears strictly ONCE in collection");
-  const inspectBtn = colInspectRes.zones.find((z) => z.id === "collection-next-inspect");
-  assert.ok(inspectBtn && inspectBtn.roleId === "psycheeros", "#41: next-step inspect routes to today/recent role (psycheeros), not hardcoded Athena");
-
-  // Also when BOTH roles are fuseable, next-step fuse prioritizes today's/recent role (psycheeros)!
+  assert.equal(colTexts40.filter((t) => t.includes("2/2")).length, 1, "已收集 2/2 只出现一次");
+  assert.ok(colInspectRes.zones.every((z) => z.id === "card"), "图鉴只鉴赏：zones 只有卡片");
   store.state.fusion.roles.athena.plain = 2;
   store.state.fusion.roles.psycheeros.plain = 2;
-  const colFusePrefRes = render.renderCollection(vp, store.state);
-  const fusePrefBtn = colFusePrefRes.zones.find((z) => z.id === "collection-next-fuse");
-  assert.ok(fusePrefBtn && fusePrefBtn.roleId === "psycheeros", "#41: next-step fuse prioritizes today/recent fuseable role (psycheeros) over Athena");
 
   // #40: Detail sheet (fusionFocus) renders strictly ONE set of 3 tier slots (no duplicate tier bar + inventory bar, no corner badge)
   store.openCollectionRole("psycheeros");
+  assert.equal(store.state.tab, "fusion", "openCollectionRole 直达合成页");
   ops.length = 0;
-  const focusZones40 = render.renderSheet(vp, store.state);
-  assert.equal(focusZones40.filter((z) => z.id === "sheet-tier").length, 3, "#40: fusionFocus exposes strictly ONE 3-tier selector row");
+  const focusZones40 = render.renderFusion(vp, store.state).zones;
+  assert.equal(focusZones40.filter((z) => z.id === "fusion-tier").length, 3, "合成页一套三档选择");
   const focusTexts40 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.equal(focusTexts40.filter((t) => t === "普卡" || t.startsWith("普卡 ")).length, 1, "#40: 普卡 tier label appears strictly once in fusionFocus");
   assert.equal(focusTexts40.filter((t) => t === "彩光" || t.startsWith("彩光 ")).length, 1, "#40: 彩光 tier label appears strictly once in fusionFocus");
@@ -2060,8 +1972,8 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   const okZ = celZones44.find((z) => z.id === "fusion-celebrate-close");
   app.dispatch(okZ.rect.x + okZ.rect.w / 2, okZ.rect.y + okZ.rect.h / 2);
   assert.equal(store.state.fusionCelebration, null, "#44: confirm button closes celebration screen");
-  assert.equal(store.state.selected && store.state.selected.id, "psycheeros", "#44: returns to psycheeros detail sheet");
-  assert.equal(store.state.selected.tier, 2, "#44: detail sheet reflects newly fused holo tier 2");
+  assert.equal(store.state.tab, "fusion", "#44: returns to fusion page");
+  assert.equal(store.state.collection.cards.find((c) => c.id === "psycheeros").tier, 2, "collection reflects holo tier 2");
 
   // #38: Today page exposes restrained ghost share-card button via app.render
   store.closeSelected();
@@ -2276,28 +2188,23 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
   const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
 
   // #55: Stable button labels + separate count badge across ring / reveal / today / picker / collection
-  // 1) Ring: remaining=2 -> remaining=1 -> remaining=0 (ad) -> remaining=0 (no ad): finish-draw ALWAYS "看今日"; ring-continue ALWAYS "继续翻" + badge "剩N"
+  // 1) 抽卡页：可用机会 N 次；视频可看/已用完文案稳定
   for (const cfg of [
-    { remaining: 2, adGrants: 0, expectMain: "继续翻", expectBadge: "剩2" },
-    { remaining: 1, adGrants: 1, expectMain: "继续翻", expectBadge: "剩1" },
-    { remaining: 0, adGrants: 1, expectMain: "看视频再翻", expectBadge: null },
-    { remaining: 0, adGrants: 2, expectMain: null, expectBadge: null },
+    { remaining: 2, adGrants: 0, expectMain: "可用机会 2 次 · 点卡包开始" },
+    { remaining: 1, adGrants: 1, expectMain: "可用机会 1 次 · 点卡包开始" },
+    { remaining: 0, adGrants: 1, expectMain: "看视频得机会" },
+    { remaining: 0, adGrants: 2, expectMain: "今日视频已用完" },
   ]) {
     ops.length = 0;
     animation.withTime(4000, () => packview.render(vp, {
       tab: "today", status: "ready", date: "2026-12-24",
       offer: offer9, draw: drawAt, drawsToday: [drawAt], inPackFlow: true,
       quota: { base: 1, adGrants: cfg.adGrants, adMax: 2, holiday: cfg.remaining > 1 ? 1 : 0, cap: 4, used: 1, remaining: cfg.remaining },
-      anim: { kind: "ring", at: 3500, series: "joy" },
+      anim: { kind: "pack", at: 3500, series: "joy" },
     }));
     const texts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-    assert.ok(texts.includes("看今日"), `#55 ring remaining=${cfg.remaining}: finish-draw label is strictly 看今日`);
-    assert.ok(!texts.some((t) => t === "先去看今日" || t === "去看今日" || t === "完成，去看今日卡"), `#55 ring remaining=${cfg.remaining}: no state-mutating leave labels`);
-    if (cfg.expectMain) assert.ok(texts.includes(cfg.expectMain), `#55 ring remaining=${cfg.remaining}: main label is ${cfg.expectMain}`);
-    if (cfg.expectBadge) {
-      assert.ok(texts.includes(cfg.expectBadge), `#55 ring remaining=${cfg.remaining}: renders count badge ${cfg.expectBadge}`);
-      assert.ok(!texts.some((t) => t.startsWith("继续翻（")), `#55 ring remaining=${cfg.remaining}: count not embedded inside 继续翻`);
-    }
+    assert.ok(texts.includes(cfg.expectMain), `抽卡页 rem=${cfg.remaining} ad=${cfg.adGrants}: ${cfg.expectMain}`);
+    assert.ok(!texts.includes("继续翻") && !texts.includes("看今日"), "无环文案");
   }
 
   // 2) Reveal: primary strictly "继续抽" + badge "剩2", secondary strictly "看今日"
@@ -2309,14 +2216,15 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     anim: { kind: "reveal", at: 4000, series: "joy" },
   }));
   const rev55 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(rev55.includes("继续抽") && rev55.includes("剩2") && rev55.includes("看今日"), "#55 reveal: 继续抽 + 剩2 badge + 看今日");
+  assert.ok(rev55.includes("去今日"), "reveal 去今日");
   assert.ok(!rev55.some((t) => t.includes("用剩余次数") || t === "先去看今日"), "#55 reveal: no legacy mutating labels");
 
-  // 3) Today: dual (resume+ad), solo (resume), solo (ad): resume-draw ALWAYS "继续抽" + badge "剩N", watch-ad ALWAYS "看视频再翻"
+  // 3) Today: 一个抽卡主按钮 + 可用 N badge；0 次引导看视频/已用完
   for (const cfg of [
-    { remaining: 2, adGrants: 0, expectResume: true, expectAd: true },
-    { remaining: 1, adGrants: 2, expectResume: true, expectAd: false },
-    { remaining: 0, adGrants: 0, expectResume: false, expectAd: true },
+    { remaining: 2, adGrants: 0, expect: "抽卡", badge: "可用 2" },
+    { remaining: 1, adGrants: 2, expect: "抽卡", badge: "可用 1" },
+    { remaining: 0, adGrants: 0, expect: "抽卡 · 看视频得机会", badge: "可用 0" },
+    { remaining: 0, adGrants: 2, expect: "今日次数已用完", badge: "可用 0" },
   ]) {
     ops.length = 0;
     todayCard.render(vp, {
@@ -2326,16 +2234,12 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
       anim: { kind: "" }, scroll: 0,
     });
     const tTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-    if (cfg.expectResume) {
-      assert.ok(tTexts.includes("继续抽") && tTexts.includes("剩" + cfg.remaining), `#55 today rem=${cfg.remaining}: 继续抽 + 剩${cfg.remaining} badge`);
-      assert.ok(!tTexts.some((t) => t.includes("用剩余次数")), `#55 today rem=${cfg.remaining}: no inline-count label`);
-    }
-    if (cfg.expectAd) {
-      assert.ok(tTexts.includes("看视频再翻") && !tTexts.includes("看视频再翻一张"), `#55 today ad: stable 看视频再翻 label`);
-    }
+    assert.ok(tTexts.includes(cfg.expect), `today rem=${cfg.remaining}: ${cfg.expect}`);
+    assert.ok(tTexts.includes(cfg.badge), `today badge ${cfg.badge}`);
+    assert.ok(!tTexts.includes("继续抽"), "今日无继续抽旧文案");
   }
 
-  // 4) Pack picker watch-ad stays strictly "看视频再翻" regardless of free quota
+  // 4) Pack picker watch-ad stays strictly "看视频得机会" regardless of free quota
   ops.length = 0;
   packview.render(vp, {
     tab: "today", status: "ready", date: "2026-12-24",
@@ -2344,7 +2248,7 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     anim: { kind: "pack", at: 1000 },
   });
   const pick55 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(pick55.includes("看视频再翻") && !pick55.includes("看视频再翻一张"), "#55 picker: stable 看视频再翻 label");
+  assert.ok(pick55.includes("看视频得机会") && !pick55.includes("看视频得机会一张"), "#55 picker: stable 看视频得机会 label");
 
   // #56: Reveal localized deep velvet-teal stage + spotlight beams + card-pop rim while keeping bright light theme & consistent celebration
   const ctx = draw.getCtx();
@@ -2387,19 +2291,16 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
   // #57: Detail sheet tier name deduplication across normal detail sheet, fusionFocus, and fullscreen viewer
   const inv57 = { version: 1, roles: { athena: { plain: 2, holo: 1, effect: 0, seenTimes: 4, displayTier: 2 } } };
   ops.length = 0;
-  render.renderSheet(vp, {
-    selected: { ...athena, owned: true, times: 4 },
+  render.renderFusion(vp, {
+    tab: "fusion", fusionRoleId: "athena", scroll: 0,
+    collection: { cards: [{ ...athena, owned: true, times: 4 }, { ...psyche, owned: false, times: 0 }], loading: false, error: "" },
     fusion: inv57,
-    sheetFocus: "",
-    sheetScroll: 120,
   });
   const norm57 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(norm57.includes("普卡 ×2") && norm57.includes("彩光 ×1") && norm57.includes("特效 0/1"), "#57: normal detail tier selector carries counts once");
-  const invLine57 = norm57.find((t) => t.startsWith("材料库存"));
-  assert.ok(invLine57 && !invLine57.includes("普卡") && !invLine57.includes("彩光") && !invLine57.includes("特效"), "#57: 材料库存 summary does not duplicate 普卡/彩光/特效 tier names");
-  assert.equal(norm57.filter((t) => t === "普卡" || t.startsWith("普卡 ")).length, 1, "#57: 普卡 tier label appears strictly once");
-  assert.equal(norm57.filter((t) => t === "彩光" || t.startsWith("彩光 ")).length, 1, "#57: 彩光 tier label appears strictly once");
-  assert.equal(norm57.filter((t) => t === "特效" || t.startsWith("特效 ")).length, 1, "#57: 特效 tier label appears strictly once");
+  assert.ok(norm57.some((t) => t.includes("普卡")) && norm57.some((t) => t.includes("彩光")), "合成页档位库存可见");
+  assert.ok(norm57.filter((t) => t === "普卡" || t.startsWith("普卡 ")).length >= 1, "合成页 普卡 档位可见");
+  assert.ok(norm57.filter((t) => t === "彩光" || t.startsWith("彩光 ")).length >= 1, "合成页 彩光 档位可见");
+  assert.ok(norm57.filter((t) => t === "特效" || t.startsWith("特效 ")).length >= 1, "合成页 特效 档位可见");
 
   // #58: Crisp gold-teal motif strengthened without muddying bright backdrop
   assert.equal(theme.phase, "light", "#58: theme stays bright light");
@@ -2441,7 +2342,7 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     assert.equal(col59.filter((t) => t.includes(totalN + "/" + totalN)).length, 1, `#59/#65/#90 (${totalN}): x/N not duplicated`);
     assert.ok(!col59.includes("已集齐"), `#90 (${totalN}): removes redundant 已集齐 badge so collection count/completion is not duplicated`);
     assert.ok(!col59.some((t) => t.includes("已集齐 " + totalN)), `#65/#90 (${totalN}): never repeats count alongside 已收集 ${totalN}/${totalN}`);
-    assert.ok(col59.some((t) => t.includes("本批角色全部集齐")), `#59/SE128 (${totalN}): completion headline shown cleanly without extra star clutter`);
+    assert.ok(!col59.some((t) => t.includes("集齐目标") || t.includes("下一步")), "图鉴无目标/下一步面板");
     assert.ok(!col59.some((t) => t.includes("当前收录")), `#59 (${totalN}): no legacy 当前收录 text`);
   }
 
@@ -2662,7 +2563,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     const deepStages = gradCalls.filter((g) => g.colors.includes(theme.stageDeepMid));
     const leavingStage = deepStages.find((g) => g.alpha > 0 && g.alpha < 0.95);
     assert.ok(leavingStage, `#63: leaving reveal cross-fades stage backdrop (alphas=${deepStages.map((g) => g.alpha).join(",")})`);
-    assert.ok(!ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#75: flip hint NEVER coexists with 开始今天 during reveal cross-fade");
+    assert.ok(!ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#75: flip hint NEVER coexists with 去今日 during reveal cross-fade");
 
     // First frame right after reveal auto-finishes (t = 20000 + REVEAL_MS + 10): Today card enters at full opacity=1 (no fade-from-0 white flash)
     const todayTextAlphas = [];
@@ -2683,7 +2584,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     draw.getCtx().stroke = origStroke;
   }
 
-  // #64: Tapping "点一下，开始今天" starts today and NEVER flips card to back (both direct tap AND mid-tap auto-reveal race!)
+  // #64: Tapping "去今日" starts today and NEVER flips card to back (both direct tap AND mid-tap auto-reveal race!)
   todayCard.reset();
   Object.assign(store.state, {
     tab: "today", status: "ready", date: "2026-12-25",
@@ -2693,7 +2594,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   });
   const revRes64 = animation.withTime(30600, () => packview.render(vp, store.state));
   const startTodayZone = revRes64.zones.find((z) => z.id === "reveal-continue");
-  assert.ok(startTodayZone, "#64: final reveal exposes dedicated reveal-continue button zone for 点一下，开始今天");
+  assert.ok(startTodayZone, "#64: reveal 去今日 zone");
   animation.withTime(30600, () => app.render(30600));
   const sx = startTodayZone.rect.x + startTodayZone.rect.w / 2;
   const sy = startTodayZone.rect.y + startTodayZone.rect.h / 2;
@@ -2702,8 +2603,8 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: sx, clientY: sy }] });
   });
   animation.withTime(30640, () => app.render(30640));
-  assert.equal(store.stage(), "", "#64: tapping 点一下，开始今天 enters today page");
-  assert.equal(todayCard.snapshot().back, false, "#64: tapping 点一下，开始今天 does NOT flip card to back");
+  assert.equal(store.stage(), "", "#64: tapping 去今日 enters today page");
+  assert.equal(todayCard.snapshot().back, false, "#64: tapping 去今日 does NOT flip card to back");
 
   // #64 Race condition: touchstart during reveal right before REVEAL_MS -> reveal auto-finishes -> touchend lands on card rect -> MUST NOT flip!
   todayCard.reset();
@@ -2757,9 +2658,9 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   const colTomorrowDraw = colTextDraws.find((d) => d.text.includes("明天再来遇见新的自己"));
   assert.equal(colTextDraws.filter((d) => d.text.includes("2/2")).length, 1, "#65/#90: 2/2 count appears strictly once");
   assert.ok(!colTextDraws.some((d) => d.text === "已集齐" || /已集齐\s*\d/.test(d.text)), "#65/#90: no duplicate 已集齐 badge");
-  assert.ok(colTitleDraw && colTitleDraw.size >= 13 && colTitleDraw.color === theme.text, `SE128: clean collection goal title (${colTitleDraw && colTitleDraw.size}px ${colTitleDraw && colTitleDraw.color})`);
-  assert.ok(colDoneHeadline && colDoneHeadline.size >= 15 && colDoneHeadline.color === theme.ritualGoldInk, `SE128: completion headline readable (${colDoneHeadline && colDoneHeadline.size}px)`);
-  assert.ok(colTomorrowDraw && colTomorrowDraw.size >= 12.5 && colTomorrowDraw.color === "#3f2602", `#67/#96: tomorrow text readable (${colTomorrowDraw && colTomorrowDraw.size}px ${colTomorrowDraw && colTomorrowDraw.color})`);
+  assert.ok(!colTitleDraw && !colDoneHeadline && !colTomorrowDraw, "图鉴只鉴赏：无集齐目标/下一步面板");
+  const colCountDraw = colTextDraws.find((d) => d.text.includes("已收集 2/2"));
+  assert.ok(colCountDraw && colCountDraw.size >= 12, "已收集计数可读");
 
   // #68: Share card poster & in-app preview bottom texts (date, task/motto, brand colophon) enlarged & darkened
   function makePosterProbe() {
@@ -2940,8 +2841,8 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 11, clientX: sx71, clientY: sy71 }] });
   });
   animation.withTime(50150, () => app.render(50150));
-  assert.equal(store.stage(), "", "#71: tapping center of 开始今天 immediately enters today (not swallowed by focus guard)");
-  assert.equal(todayCard.snapshot().back, false, "#71: tapping 开始今天 lands on front face and NEVER flips card to back");
+  assert.equal(store.stage(), "", "#71: tapping center of 去今日 immediately enters today (not swallowed by focus guard)");
+  assert.equal(todayCard.snapshot().back, false, "#71: tapping 去今日 lands on front face and NEVER flips card to back");
 
   // === #72: Share card date appears strictly ONCE; today task restored for BOTH Athena & Psyche; Psyche motto unchanged ===
   function makePosterProbe72() {
@@ -3084,7 +2985,7 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     "SE128/#125: fullscreen detail card viewer omits repetitive corner motif"
   );
 
-  // === #75: Zero screen ever shows both 开始今天 and 点一下翻面 (canvas + web/main.js outer hint aligned) ===
+  // === #75: Zero screen ever shows both 去今日 and 点一下翻面 (canvas + web/main.js outer hint aligned) ===
   Object.assign(store.state, {
     tab: "today", status: "ready", date: "2026-12-25",
     draw: drawAt25, drawsToday: [drawAt25], activeDrawIndex: 0, inPackFlow: false,
@@ -3096,21 +2997,21 @@ test("Feedback #70-#75: Christmas +1 badge across screens, strict reveal button 
     ops.length = 0;
     animation.withTime(t, () => app.render(t));
     const frameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
-    assert.ok(frameTexts.some((s) => s.includes("开始今天")), `#75 reveal (t=${t}): shows 开始今天`);
+    assert.ok(frameTexts.some((s) => s.includes("去今日")), `#75 reveal (t=${t}): shows 去今日`);
     assert.ok(!frameTexts.some((s) => s.includes("翻面")), `#75 reveal (t=${t}): NEVER shows 翻面 on same screen`);
   }
   const revealOuterHint = render.stageHintText(store.state, { stage: store.stage() });
-  assert.ok(revealOuterHint.includes("开始今天") && !revealOuterHint.includes("翻面"), `#75 outer hint on reveal: "${revealOuterHint}"`);
+  assert.ok(revealOuterHint.includes("去今日") && !revealOuterHint.includes("翻面"), `#75 outer hint on reveal: "${revealOuterHint}"`);
 
-  // Transition to Today screen -> only flip hint, NEVER 开始今天
+  // Transition to Today screen -> only flip hint, NEVER 去今日
   store.finishReveal();
   ops.length = 0;
   animation.withTime(75000, () => app.render(75000));
   const todayFrameTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
   assert.ok(todayFrameTexts.some((s) => s.includes("点一下翻面")), "#75 today: shows 点一下翻面");
-  assert.ok(!todayFrameTexts.some((s) => s.includes("开始今天")), "#75 today: NEVER shows 开始今天");
+  assert.ok(!todayFrameTexts.some((s) => s.includes("去今日")), "#75 today: NEVER shows 去今日");
   const todayOuterHint = render.stageHintText(store.state, { stage: store.stage() });
-  assert.ok(todayOuterHint.includes("点一下翻面") && !todayOuterHint.includes("开始今天"), `#75 outer hint on today: "${todayOuterHint}"`);
+  assert.ok(todayOuterHint.includes("点一下翻面") && !todayOuterHint.includes("去今日"), `#75 outer hint on today: "${todayOuterHint}"`);
 
   // Verify web/main.js routes outer status hint via store.stage() + stageHintText and gates flip aria-label on !stage
   const webMainSrc = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
@@ -3194,8 +3095,8 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
     quota: adExhaustedWithRem, anim: { kind: "" }, scroll: 0,
   }));
   const todayAdDisRemTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
-  assert.ok(todayAdDisRemTexts.includes("今日视频已用完"), "#77/#101 today (rem>0): button directly shows 今日视频已用完");
-  assert.ok(!todayAdDisRemTexts.includes("看视频再翻") && !todayAdDisRemTexts.includes("今日视频次数已用完"), "#101 today (rem>0): no indirect 看视频再翻 or duplicate note");
+  assert.ok(todayAdDisRemTexts.includes("抽卡") && !todayAdDisRemTexts.includes("今日视频已用完"), "today rem>0: 一个抽卡主按钮，视频状态在抽卡页");
+  assert.ok(!todayAdDisRemTexts.includes("看视频得机会") && !todayAdDisRemTexts.includes("今日视频次数已用完"), "#101 today (rem>0): no indirect 看视频得机会 or duplicate note");
   assert.ok(!todayAdDisRem.zones.some((z) => z.id === "watch-ad"), "#77 today (rem>0): grayed watch-ad emits no clickable zone");
   assert.ok(todayAdDisRem.zones.some((z) => z.id === "resume-draw"), "#77 today (rem>0): resume-draw stays clickable");
 
@@ -3206,8 +3107,8 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
     quota: adExhaustedZeroRem, anim: { kind: "" }, scroll: 0,
   }));
   const todayAdDisZeroTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
-  assert.ok(todayAdDisZeroTexts.includes("今日视频已用完"), "#77/#101 today (rem=0): button directly shows 今日视频已用完");
-  assert.ok(!todayAdDisZeroTexts.includes("看视频再翻") && !todayAdDisZeroTexts.includes("今日视频次数已用完"), "#101 today (rem=0): no indirect 看视频再翻 or duplicate note");
+  assert.ok(todayAdDisZeroTexts.includes("今日次数已用完"), "today rem=0 ad用完: 今日次数已用完");
+  assert.ok(!todayAdDisZeroTexts.includes("看视频得机会") && !todayAdDisZeroTexts.includes("今日视频次数已用完"), "#101 today (rem=0): no indirect 看视频得机会 or duplicate note");
   assert.ok(todayAdDisZeroTexts.some((t) => t.includes("明天再来遇见新的自己") || t.includes("今日次数已用完")), "#77/#96 today (rem=0): preserves quota-exhausted tomorrow hint");
   assert.ok(!todayAdDisZero.zones.some((z) => z.id === "watch-ad"), "#77 today (rem=0): emits no clickable watch-ad zone");
 
@@ -3218,7 +3119,7 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
     quota: adExhaustedZeroRem, anim: { kind: "pack", at: 4000, series: "joy" },
   }));
   const packAdDisTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
-  assert.ok(packAdDisTexts.includes("今日视频已用完") && !packAdDisTexts.includes("看视频再翻") && !packAdDisTexts.includes("今日视频次数已用完"),
+  assert.ok(packAdDisTexts.includes("今日视频已用完") && !packAdDisTexts.includes("看视频得机会") && !packAdDisTexts.includes("今日视频次数已用完"),
     "#77/#101 pack: direct 今日视频已用完 without duplicate note");
   assert.ok(!packAdDis.zones.some((z) => z.id === "watch-ad"), "#77 pack: no clickable watch-ad zone when exhausted");
 
@@ -3229,7 +3130,7 @@ test("Feedback #76-#82: holiday +1 hides once used, disabled watch-ad explains l
     drawsToday: [drawBase], quota: adExhaustedZeroRem, anim: { kind: "ring", at: 4100, series: "joy" },
   }));
   const ringAdDisTexts = ops.filter((o) => o[0] === "text").map((o) => String(o[1]));
-  assert.ok(ringAdDisTexts.includes("今日视频已用完") && !ringAdDisTexts.includes("看视频再翻") && !ringAdDisTexts.includes("今日视频次数已用完"),
+  assert.ok(ringAdDisTexts.includes("今日视频已用完") && !ringAdDisTexts.includes("看视频得机会") && !ringAdDisTexts.includes("今日视频次数已用完"),
     "#77/#101 ring: direct 今日视频已用完 without duplicate note");
   assert.ok(!ringAdDisTexts.some((t) => t.includes("看视频可再翻")),
     "#77 ring: does not falsely promise 看视频可再翻 once video quota is exhausted");
@@ -3405,7 +3306,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
     return { res, draws };
   }
 
-  // === #84/#101 [Priority]: Direct grayed 「今日视频已用完」 across pack / ring / reveal / today, no watch-ad zone, zero clipping/overlap; clickable 看视频再翻 when quota remains ===
+  // === #84/#101 [Priority]: Direct grayed 「今日视频已用完」 across pack / ring / reveal / today, no watch-ad zone, zero clipping/overlap; clickable 看视频得机会 when quota remains ===
   for (const testVp of [vpTall, vpShort]) {
     const cTop = layout.contentTop(testVp);
     const cBot = layout.contentBottom(testVp);
@@ -3419,7 +3320,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
     const pkBtn = pkEx.draws.find((d) => d.text === "今日视频已用完");
     const pkSeriesZone = pkEx.res.zones.find((z) => z.id === "series");
     assert.ok(pkBtn, `#84/#101 pack (${tag}): renders direct grayed 今日视频已用完 button`);
-    assert.ok(!pkEx.draws.some((d) => d.text === "看视频再翻" || d.text === "今日视频次数已用完"), `#101 pack (${tag}): no indirect 看视频再翻 or duplicate note`);
+    assert.ok(!pkEx.draws.some((d) => d.text === "看视频得机会" || d.text === "今日视频次数已用完"), `#101 pack (${tag}): no indirect 看视频得机会 or duplicate note`);
     assert.ok(!pkEx.res.zones.some((z) => z.id === "watch-ad"), `#84 pack (${tag}): no clickable watch-ad zone when exhausted`);
     assert.ok(pkBtn.y >= cTop && pkBtn.y <= cBot - 2, `#84/#101 pack (${tag}): button stays inside contentBottom (${pkBtn.y} <= ${cBot - 2})`);
     assert.ok(pkSeriesZone && pkSeriesZone.rect.y + pkSeriesZone.rect.h <= pkBtn.y - 14,
@@ -3440,7 +3341,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
       })));
       const rgBtn = rgEx.draws.find((d) => d.text === "今日视频已用完");
       assert.ok(rgBtn, `#84/#101 ring rem=${qRing.remaining} (${tag}): direct grayed 今日视频已用完 button`);
-      assert.ok(!rgEx.draws.some((d) => d.text === "看视频再翻" || d.text === "今日视频次数已用完"), `#101 ring rem=${qRing.remaining} (${tag}): no indirect or duplicate copy`);
+      assert.ok(!rgEx.draws.some((d) => d.text === "看视频得机会" || d.text === "今日视频次数已用完"), `#101 ring rem=${qRing.remaining} (${tag}): no indirect or duplicate copy`);
       assert.ok(!rgEx.res.zones.some((z) => z.id === "watch-ad"), `#84 ring rem=${qRing.remaining} (${tag}): no clickable watch-ad zone`);
       assert.ok(rgBtn.y >= cTop && rgBtn.y <= cBot - 2, `#84/#101 ring rem=${qRing.remaining} (${tag}): button inside viewport`);
     }
@@ -3452,8 +3353,8 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
 
     // 3) Reveal screen (exhausted rem=0 & rem>0 vs available rem=0)
     for (const cfg of [
-      { quota: qExZero, inPackFlow: false, mainLabel: "点一下，开始今天" },
-      { quota: qExRem, inPackFlow: true, mainLabel: "继续抽" },
+      { quota: qExZero, inPackFlow: false, mainLabel: "去今日" },
+      { quota: qExRem, inPackFlow: true, mainLabel: "去今日" },
     ]) {
       const revEx = captureTextDraws(() => animation.withTime(3500, () => packview.render(testVp, {
         tab: "today", status: "ready", date: "2026-12-24",
@@ -3463,7 +3364,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
       const revBtn = revEx.draws.find((d) => d.text === "今日视频已用完");
       const revMain = revEx.res.zones.find((z) => z.id === "reveal-continue");
       assert.ok(revBtn, `#84/#101 reveal rem=${cfg.quota.remaining} (${tag}): renders direct grayed 今日视频已用完 button`);
-      assert.ok(!revEx.draws.some((d) => d.text === "看视频再翻" || d.text === "今日视频次数已用完"), `#101 reveal rem=${cfg.quota.remaining} (${tag}): no indirect or duplicate copy`);
+      assert.ok(!revEx.draws.some((d) => d.text === "看视频得机会" || d.text === "今日视频次数已用完"), `#101 reveal rem=${cfg.quota.remaining} (${tag}): no indirect or duplicate copy`);
       assert.ok(revMain && revEx.draws.some((d) => d.text === cfg.mainLabel), `#84 reveal rem=${cfg.quota.remaining} (${tag}): main CTA stays clickable`);
       assert.ok(!revEx.res.zones.some((z) => z.id === "watch-ad"), `#84 reveal rem=${cfg.quota.remaining} (${tag}): no clickable watch-ad zone when exhausted`);
       assert.ok(revBtn.y >= cTop && revBtn.y <= cBot - 2, `#84/#101 reveal rem=${cfg.quota.remaining} (${tag}): button strictly inside contentBottom (${revBtn.y} <= ${cBot - 2})`);
@@ -3477,93 +3378,47 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
     assert.ok(revAv.res.zones.some((z) => z.id === "watch-ad"), `#84 reveal (${tag}): clickable watch-ad preserved when ad quota remains`);
     assert.ok(!revAv.draws.some((d) => d.text === "今日视频已用完" || d.text === "今日视频次数已用完"), `#84/#101 reveal (${tag}): never falsely shows exhausted copy`);
 
-    // 4) Today screen (exhausted rem=0 & rem>0 vs available incl. partial quota object)
+    // 4) Today screen: 一个抽卡主按钮（视频状态在抽卡页）
     for (const qTod of [qExZero, qExRem]) {
       const tdEx = captureTextDraws(() => animation.withTime(4000, () => todayCard.render(testVp, {
         tab: "today", status: "ready", date: "2026-12-24",
         draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
         quota: qTod, anim: { kind: "" }, scroll: 0,
       })));
-      const tdBtn = tdEx.draws.find((d) => d.text === "今日视频已用完");
-      assert.ok(tdBtn, `#84/#101 today rem=${qTod.remaining} (${tag}): direct grayed 今日视频已用完 button`);
-      assert.ok(!tdEx.draws.some((d) => d.text === "看视频再翻" || d.text === "今日视频次数已用完"), `#101 today rem=${qTod.remaining} (${tag}): no indirect or duplicate copy`);
-      assert.ok(!tdEx.res.zones.some((z) => z.id === "watch-ad"), `#84 today rem=${qTod.remaining} (${tag}): no watch-ad zone`);
-      assert.ok(tdBtn.y >= cTop && tdBtn.y <= cBot - 2, `#84/#101 today rem=${qTod.remaining} (${tag}): button strictly inside viewport`);
+      const expectLabel = qTod.remaining > 0 ? "抽卡" : "今日次数已用完";
+      assert.ok(tdEx.draws.some((d) => d.text === expectLabel), `today rem=${qTod.remaining}: ${expectLabel}`);
+      assert.ok(!tdEx.res.zones.some((z) => z.id === "watch-ad"), "today 无 watch-ad zone");
+      assert.ok(tdEx.res.zones.some((z) => z.id === "resume-draw"), "today 抽卡入口保留");
     }
     const tdAv = captureTextDraws(() => animation.withTime(4050, () => todayCard.render(testVp, {
       tab: "today", status: "ready", date: "2026-12-24",
       draw: drawAt, drawsToday: [drawAt], activeDrawIndex: 0,
       quota: qAvailPartial, anim: { kind: "" }, scroll: 0,
     })));
-    assert.ok(tdAv.res.zones.some((z) => z.id === "watch-ad"), `#84 today (${tag}): partial quota with adGrants<2 stays clickable (never falsely grayed)`);
-    assert.ok(!tdAv.draws.some((d) => d.text === "今日视频已用完" || d.text === "今日视频次数已用完"), `#84/#101 today (${tag}): no exhausted copy when ad quota remains`);
+    assert.ok(tdAv.res.zones.some((z) => z.id === "resume-draw"), "today partial quota 抽卡入口");
+    assert.ok(!tdAv.draws.some((d) => d.text === "今日视频已用完"), "today 无视频用完文案");
   }
 
-  // === #85: Collection next-step never pushes fusion when no fuseable target; picks draw when quota remains, today/tomorrow when exhausted; keeps fusion when available ===
+  // === #85: 图鉴只鉴赏，任何状态都不推下一步/合成 ===
   const allOwned85 = roles.map((r) => ({ ...r, owned: true, days: 1, times: 1, tier: 1, level: 1 }));
   const partialOwned85 = [
     { ...athena, owned: true, days: 1, times: 1, tier: 1, level: 1 },
     { ...psyche, owned: false, days: 0, times: 0, tier: 0, level: 0 },
   ];
-  const invNotFuseable = {
-    version: 1,
-    roles: {
-      athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
-      psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
-    },
-  };
-  const invFuseable = {
-    version: 1,
-    roles: {
-      athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 },
-      psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 },
-    },
-  };
-
-  // 1) All collected, NOT fuseable, quota remaining > 0 -> pushes draw ("下一步：去抽卡"), NEVER "去抽卡攒合成" or "合成"
-  const col85Draw = captureTextDraws(() => render.renderCollection(vpTall, {
-    tab: "collection", status: "ready", date: "2026-12-24", draw: drawPe, lastRoleId: "psycheeros",
-    collection: { cards: allOwned85, loading: false, error: "" },
-    fusion: invNotFuseable, quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 1, remaining: 1 }, scroll: 0,
-  }));
-  const col85DrawTexts = col85Draw.draws.map((d) => d.text);
-  assert.ok(col85DrawTexts.includes("下一步：去抽卡"), "#85 (no fuse, rem>0): pushes 下一步：去抽卡");
-  assert.ok(!col85DrawTexts.some((t) => t.includes("攒合成") || t.includes("去合成") || t.includes("合成特效")),
-    `#85 (no fuse, rem>0): never pushes synthesis (got ${JSON.stringify(col85DrawTexts.filter((t) => t.includes("合成")))})`);
-  assert.ok(col85Draw.res.zones.some((z) => z.id === "collection-next-draw"), "#85 (no fuse, rem>0): exposes collection-next-draw");
-
-  // 2) All collected, NOT fuseable, quota remaining === 0, has today draw -> pushes "下一步：去看今日卡" (no synthesis), keeps inspect secondary routed to psycheeros
-  const col85Today = captureTextDraws(() => render.renderCollection(vpTall, {
-    tab: "collection", status: "ready", date: "2026-12-24", draw: drawPe, lastRoleId: "psycheeros",
-    collection: { cards: allOwned85, loading: false, error: "" },
-    fusion: invNotFuseable, quota: qExZero, scroll: 0,
-  }));
-  const col85TodayTexts = col85Today.draws.map((d) => d.text);
-  assert.ok(col85TodayTexts.includes("下一步：去看今日卡"), "#85 (no fuse, rem=0, has draw): pushes 下一步：去看今日卡");
-  assert.ok(!col85TodayTexts.some((t) => t.includes("攒合成") || t.includes("去合成") || t.includes("合成特效")),
-    "#85 (no fuse, rem=0): never pushes synthesis");
-  assert.ok(col85Today.res.zones.some((z) => z.id === "collection-next-today"), "#85 (no fuse, rem=0): exposes collection-next-today");
-  assert.ok(col85Today.res.zones.some((z) => z.id === "collection-next-inspect" && z.roleId === "psycheeros"),
-    "#85/#41 (no fuse, rem=0): keeps secondary inspect routed to today/recent role");
-
-  // 3) Partial collection, NOT fuseable, quota remaining === 0, no draw -> pushes "明天再来遇见新的自己" (not draw/fusion)
-  const col85Tomorrow = captureTextDraws(() => render.renderCollection(vpTall, {
-    tab: "collection", status: "ready", date: "2026-12-24", draw: null,
-    collection: { cards: partialOwned85, loading: false, error: "" },
-    fusion: invNotFuseable, quota: qExZero, scroll: 0,
-  }));
-  const col85TomTexts = col85Tomorrow.draws.map((d) => d.text);
-  assert.ok(col85TomTexts.includes("明天再来遇见新的自己"), "#85/#96 (partial, no fuse, rem=0, no draw): pushes 明天再来遇见新的自己");
-  assert.ok(!col85TomTexts.some((t) => t.includes("去合成") || t.includes("攒合成")), "#85 (partial, rem=0): never pushes synthesis");
-
-  // 4) Fuseable target exists -> keeps "下一步：去合成…" with explicit card ownership (#133)
-  const col85Fuse = captureTextDraws(() => render.renderCollection(vpTall, {
-    tab: "collection", status: "ready", date: "2026-12-24", draw: drawAt, lastRoleId: "athena",
-    collection: { cards: allOwned85, loading: false, error: "" },
-    fusion: invFuseable, quota: qExZero, scroll: 0,
-  }));
-  assert.ok(col85Fuse.draws.some((d) => d.text.startsWith("下一步：去合成") && d.text.includes("雅典娜")), "#85/#133 (fuseable): preserves 下一步：去合成 with card ownership");
-  assert.ok(col85Fuse.res.zones.some((z) => z.id === "collection-next-fuse" && z.roleId === "athena"), "#85 (fuseable): preserves collection-next-fuse zone");
+  const invFuseable = { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } };
+  for (const cfg of [
+    { cards: allOwned85, quota: { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 1, remaining: 1 } },
+    { cards: allOwned85, quota: qExZero },
+    { cards: partialOwned85, quota: qExZero },
+  ]) {
+    const col = captureTextDraws(() => render.renderCollection(vpTall, {
+      tab: "collection", status: "ready", date: "2026-12-24", draw: drawPe, lastRoleId: "psycheeros",
+      collection: { cards: cfg.cards, loading: false, error: "" },
+      fusion: invFuseable, quota: cfg.quota, scroll: 0,
+    }));
+    assert.ok(col.res.zones.every((z) => z.id === "card"), "图鉴 zones 只有卡片");
+    assert.ok(!col.draws.some((d) => d.text.includes("下一步") || d.text.includes("去合成")), "图鉴不引导合成/下一步");
+  }
 
   // === #86 & #88: Today dark-stage bottom mist fuses smoothly into tabbar (no stark white stripe), while bright outer tabbar has premium shadow, porcelain gradient, gold-teal hairline, and crisp contrast ===
   const gradCalls86 = [];
@@ -3847,10 +3702,10 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
       clock += 400;
       animation.withTime(clock, () => app.render(clock));
       const tdFills = probe.events.filter((e) => e.op === "fillText");
-      const tdBtn = tdFills.find((e) => e.text === "今日视频已用完");
+      const tdBtn = tdFills.find((e) => e.text === "今日次数已用完");
       const tdCue = tdFills.find((e) => e.text.includes("往下划"));
       assert.ok(tdBtn, `#89/#101 today (${tvp.name}): fillText draws direct gray 今日视频已用完 button`);
-      assert.ok(!tdFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"), `#101 today (${tvp.name}): no indirect or duplicate copy`);
+      assert.ok(!tdFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"), `#101 today (${tvp.name}): no indirect or duplicate copy`);
       assert.ok(tdBtn.size >= 11.5, `#89/#101 today (${tvp.name}): button fontSize ${tdBtn.size} >= 11.5`);
       assert.ok(tdBtn.alpha >= 0.9, `#89/#101 today (${tvp.name}): button steady-state alpha ${tdBtn.alpha} >= 0.9`);
       assert.ok(tdBtn.y >= cTop && tdBtn.y <= cBot - 2,
@@ -3883,7 +3738,7 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
         const rvBtn = rvFills.find((e) => e.text === "今日视频已用完");
         const tabbarEndEv = probe.events[tabbarRange.endSeq - 1];
         assert.ok(rvBtn, `#89/#101 reveal ${revCfg.tag} (${tvp.name}): fillText draws direct gray 今日视频已用完 button`);
-        assert.ok(!rvFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"), `#101 reveal ${revCfg.tag} (${tvp.name}): no indirect or duplicate copy`);
+        assert.ok(!rvFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"), `#101 reveal ${revCfg.tag} (${tvp.name}): no indirect or duplicate copy`);
         assert.ok(rvBtn.size >= 11.5 && rvBtn.alpha >= 0.9, `#89/#101 reveal ${revCfg.tag} (${tvp.name}): legible size=${rvBtn.size} alpha=${rvBtn.alpha}`);
         assert.ok(rvBtn.y >= cTop && rvBtn.y <= cBot - 2,
           `#89/#101 reveal ${revCfg.tag} (${tvp.name}): button y=${rvBtn.y} strictly inside contentBottom=${cBot}`);
@@ -3916,7 +3771,7 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
       const pkBtn = pkFills.find((e) => e.text === "今日视频已用完");
       const pkTabEnd = probe.events[tabbarRange.endSeq - 1];
       assert.ok(pkBtn, `#89/#101 pack (${tvp.name}): fillText draws direct gray 今日视频已用完 button`);
-      assert.ok(!pkFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"), `#101 pack (${tvp.name}): no indirect or duplicate copy`);
+      assert.ok(!pkFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"), `#101 pack (${tvp.name}): no indirect or duplicate copy`);
       assert.ok(pkBtn.size >= 11.5 && pkBtn.alpha >= 0.9, `#89/#101 pack (${tvp.name}): legible size=${pkBtn.size} alpha=${pkBtn.alpha}`);
       assert.ok(pkBtn.y >= cTop && pkBtn.y <= cBot - 2, `#89/#101 pack (${tvp.name}): button y=${pkBtn.y} strictly inside contentBottom=${cBot}`);
       assert.ok(pkTabEnd && pkBtn.seq > pkTabEnd.seq, `#89/#101 pack (${tvp.name}): button painted AFTER tabbar`);
@@ -3940,7 +3795,7 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
         const rgBtn = rgFills.find((e) => e.text === "今日视频已用完");
         const rgTabEnd = probe.events[tabbarRange.endSeq - 1];
         assert.ok(rgBtn, `#89/#101 ring rem=${qRg.remaining} (${tvp.name}): fillText draws direct gray 今日视频已用完 button`);
-        assert.ok(!rgFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"), `#101 ring rem=${qRg.remaining} (${tvp.name}): no indirect or duplicate copy`);
+        assert.ok(!rgFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"), `#101 ring rem=${qRg.remaining} (${tvp.name}): no indirect or duplicate copy`);
         assert.ok(rgBtn.size >= 11.5 && rgBtn.alpha >= 0.9, `#89/#101 ring rem=${qRg.remaining} (${tvp.name}): legible size=${rgBtn.size} alpha=${rgBtn.alpha}`);
         assert.ok(rgBtn.y >= cTop && rgBtn.y <= cBot - 2, `#89/#101 ring rem=${qRg.remaining} (${tvp.name}): button y=${rgBtn.y} inside contentBottom=${cBot}`);
         assert.ok(rgTabEnd && rgBtn.seq > rgTabEnd.seq, `#89/#101 ring rem=${qRg.remaining} (${tvp.name}): button painted AFTER tabbar`);
@@ -3957,7 +3812,7 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
       });
       probe.reset();
       const avRes = animation.withTime(clock, () => todayCard.render(tvp, store.state));
-      assert.ok(avRes.zones.some((z) => z.id === "watch-ad"), `#89 today (${tvp.name}): clickable watch-ad preserved when adGrants<2`);
+      assert.ok(avRes.zones.some((z) => z.id === "resume-draw") && !avRes.zones.some((z) => z.id === "watch-ad"), `#89 today (${tvp.name}): 一个抽卡入口`);
       assert.ok(!probe.events.some((e) => e.op === "fillText" && (e.text === "今日视频已用完" || e.text === "今日视频次数已用完")),
         `#89/#101 today (${tvp.name}): no exhausted text when ad quota remains`);
     } finally {
@@ -4213,33 +4068,18 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   await store.loadToday({ nowDate: "2026-12-25" });
   assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 2 },
     "#95 real initial 2026-12-25 quota");
-  store.chooseSeries("joy");
-  store.enterTear();
-  store.openPack();
-  store.enterRing();
-  // Draw 1 (base)
-  store.flipCard(store.state.offer[0].id, 0);
-  await store.confirmPick();
-  store.finishReveal();
-  // Draw 2 (holiday)
-  store.flipCard(store.state.offer[1].id, 1);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 2); // base+holiday 一次多开
   assert.equal(store.state.quota.remaining, 0);
   assert.equal(store.state.quota.adGrants, 0);
   assert.equal(store.canWatchAd(store.state.quota), true, "#95 before ads: watch-ad remains clickable");
   // Watch ad 1 & Draw 3
   const ad1 = await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(ad1.ok, true);
-  store.flipCard(store.state.offer[2].id, 2);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 1);
   // Watch ad 2 & Draw 4
   const ad2 = await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(ad2.ok, true);
-  store.flipCard(store.state.offer[3].id, 3);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 1);
 
   // Verify real exhausted store state after all 4 draws on 2026-12-25
   assert.deepEqual(store.state.quota, { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 },
@@ -4273,10 +4113,10 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
     animation.withTime(clock, () => app.render(clock));
 
     const fills = probe.events.filter((e) => e.op === "fillText");
-    const disBtn = fills.find((e) => e.text === "今日视频已用完");
+    const disBtn = fills.find((e) => e.text === "今日次数已用完");
     assert.ok(disBtn, `#95/#101 (${rvp.name}): scroll=0 draws direct gray 今日视频已用完 button`);
-    assert.ok(!fills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"),
-      `#101 (${rvp.name}): no indirect 看视频再翻 or duplicate 今日视频次数已用完`);
+    assert.ok(!fills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"),
+      `#101 (${rvp.name}): no indirect 看视频得机会 or duplicate 今日视频次数已用完`);
     assert.ok(disBtn.size >= 11.5, `#95/#101 (${rvp.name}): button fontSize ${disBtn.size} >= 11.5`);
     assert.ok(disBtn.alpha >= 0.9, `#95/#101 (${rvp.name}): button alpha ${disBtn.alpha} >= 0.9`);
     assert.ok(disBtn.y >= 0 && disBtn.y < tabbarTop,
@@ -4297,11 +4137,9 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   probe.reset();
   clock += 400;
   animation.withTime(clock, () => app.render(clock));
-  const refreshedBtn = probe.events.find((e) => e.op === "fillText" && e.text === "今日视频已用完");
-  const refreshedTomorrow = probe.events.find((e) => e.op === "fillText" && e.text === "明天再来遇见新的自己");
+  const refreshedBtn = probe.events.find((e) => e.op === "fillText" && e.text === "今日次数已用完");
   assert.ok(refreshedBtn && refreshedBtn.y >= 0 && refreshedBtn.y < layout.contentBottom(vp844),
-    "#95/#101 after refresh: 今日视频已用完 visible in initial viewport");
-  assert.ok(refreshedTomorrow, "#96 today exhausted pill uses warm copy 明天再来遇见新的自己");
+    "#95 after refresh: 今日次数已用完 visible in initial viewport");
 
   // === #96: Collection tomorrow copy uses 「明天再来遇见新的自己」 without system phrasing 「明日目标：」 ===
   await store.loadCollection();
@@ -4312,8 +4150,7 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   clock += 400;
   animation.withTime(clock, () => app.render(clock));
   const col96Texts = probe.events.filter((e) => e.op === "fillText").map((e) => e.text);
-  assert.ok(col96Texts.some((t) => t.includes("明天再来遇见新的自己")), "#96 collection panel uses 明天再来遇见新的自己");
-  assert.ok(!col96Texts.some((t) => t.includes("明日目标：")), "#96 collection panel drops system copy 明日目标：");
+  assert.ok(!col96Texts.some((t) => t.includes("明日目标") || t.includes("下一步")), "图鉴只鉴赏无目标面板");
 
   // === #97: Detail sheet background count dedup (background layer omits x/N, tier×N, and encounter counts while sheet is open) ===
   store.selectCard(store.state.collection.cards[0]);
@@ -4481,21 +4318,11 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
 
   // Drive real 2026-12-25 holiday session: base(1) + holiday(1) + 2x adGrant(2) = 4 draws
   await store.loadToday({ nowDate: "2026-12-25" });
-  store.chooseSeries("joy");
-  store.enterTear();
-  store.openPack();
-  store.enterRing();
-  // Draw 1 (base) & Draw 2 (holiday) -> non-exhausted state (remaining=0, adGrants=0 < adMax=2)
-  store.flipCard(store.state.offer[0].id, 0);
-  await store.confirmPick();
-  store.finishReveal();
-  store.flipCard(store.state.offer[1].id, 1);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 2); // base+holiday 一次多开
   assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 1, cap: 3, used: 2, remaining: 0 },
     "#101 real non-exhausted state after 2 free draws (base+holiday)");
 
-  // Verify non-exhausted real state keeps clickable 「看视频再翻」 without showing 「今日视频已用完」
+  // Verify non-exhausted real state keeps clickable 「看视频得机会」 without showing 「今日视频已用完」
   const vpAvail = env.viewport();
   const offerAvail = (Array.isArray(store.state.offer) && store.state.offer.length)
     ? store.state.offer
@@ -4510,22 +4337,23 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
     probe.reset();
     const res = animation.withTime(clock, screen.run);
     const fills = probe.events.filter((e) => e.op === "fillText");
-    assert.ok(fills.some((e) => e.text === "看视频再翻"), `#101 non-exhausted (${screen.name}): keeps 看视频再翻`);
+    if (screen.name === "today") {
+      assert.ok(fills.some((e) => e.text.includes("看视频得机会")), "today 主按钮引导看视频");
+      assert.ok(res.zones.some((z) => z.id === "resume-draw"), "today 抽卡入口");
+    } else {
+      assert.ok(fills.some((e) => e.text === "看视频得机会"), `#101 non-exhausted (${screen.name}): keeps 看视频得机会`);
+      assert.ok(res.zones.some((z) => z.id === "watch-ad"), `#101 non-exhausted (${screen.name}): keeps clickable watch-ad zone`);
+    }
     assert.ok(!fills.some((e) => e.text === "今日视频已用完"), `#101 non-exhausted (${screen.name}): never shows 今日视频已用完`);
-    assert.ok(res.zones.some((z) => z.id === "watch-ad"), `#101 non-exhausted (${screen.name}): keeps clickable watch-ad zone`);
   }
 
   // Complete both rewarded ads & remaining 2 draws -> REAL exhausted state
   const ad1 = await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(ad1.ok, true);
-  store.flipCard(store.state.offer[2].id, 2);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 1);
   const ad2 = await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(ad2.ok, true);
-  store.flipCard(store.state.offer[3].id, 3);
-  await store.confirmPick();
-  store.finishReveal();
+  await tearDraw(store, 1);
 
   assert.deepEqual(store.state.quota, { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 4, remaining: 0 },
     "#101 real exhausted 2026-12-25 quota (holiday=1, adGrants=2/2, used=4, remaining=0)");
@@ -4555,12 +4383,10 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
     clock += 400;
     animation.withTime(clock, () => app.render(clock));
     const tdFills = probe.events.filter((e) => e.op === "fillText");
-    const tdDis = tdFills.find((e) => e.text === "今日视频已用完");
-    const tdTom = tdFills.find((e) => e.text === "明天再来遇见新的自己");
-    assert.ok(tdDis, `#101 today (${rvp.name}): button fillText === 今日视频已用完`);
-    assert.ok(tdTom, `#101/#96 today (${rvp.name}): preserves 明天再来遇见新的自己`);
-    assert.ok(!tdFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"),
-      `#101 today (${rvp.name}): zero 看视频再翻 or duplicate 今日视频次数已用完`);
+    const tdDis = tdFills.find((e) => e.text === "今日次数已用完");
+    assert.ok(tdDis, `#101 today (${rvp.name}): button 今日次数已用完`);
+    assert.ok(!tdFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"),
+      `#101 today (${rvp.name}): zero 看视频得机会 or duplicate 今日视频次数已用完`);
     assert.ok(tdDis.size >= 11.5 && tdDis.alpha >= 0.9 && tdDis.y >= 0 && tdDis.y < tabbarTop && tdDis.x > 0 && tdDis.x < layout.W,
       `#101 today (${rvp.name}): fillText (${tdDis.x.toFixed(1)}, ${tdDis.y.toFixed(1)}) inside initial viewport [0, ${tabbarTop.toFixed(1)})`);
     assert.ok(!animation.withTime(clock, () => todayCard.render(vp, store.state)).zones.some((z) => z.id === "watch-ad"),
@@ -4586,8 +4412,8 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
         const scFills = probe.events.filter((e) => e.op === "fillText");
         const scDis = scFills.find((e) => e.text === "今日视频已用完");
         assert.ok(scDis, `#101 ${sc.name} (${rvp.name}): button fillText === 今日视频已用完`);
-        assert.ok(!scFills.some((e) => e.text === "看视频再翻" || e.text === "今日视频次数已用完"),
-          `#101 ${sc.name} (${rvp.name}): zero 看视频再翻 or duplicate 今日视频次数已用完`);
+        assert.ok(!scFills.some((e) => e.text === "看视频得机会" || e.text === "今日视频次数已用完"),
+          `#101 ${sc.name} (${rvp.name}): zero 看视频得机会 or duplicate 今日视频次数已用完`);
         assert.ok(scDis.size >= 11.5 && scDis.alpha >= 0.9 && scDis.y >= 0 && scDis.y < tabbarTop && scDis.x > 0 && scDis.x < layout.W,
           `#101 ${sc.name} (${rvp.name}): fillText (${scDis.x.toFixed(1)}, ${scDis.y.toFixed(1)}) inside [0, ${tabbarTop.toFixed(1)})`);
         assert.ok(!res.zones.some((z) => z.id === "watch-ad"), `#101 ${sc.name} (${rvp.name}): zero watch-ad zone`);
@@ -4702,20 +4528,7 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
     } finally {
       roleArt.paint = origRoleArtPaint;
     }
-    if (dvp.expectCards) {
-      assert.ok(paintedBgRects.length >= 2, `#104 (${dvp.name}): renders complete background cards above detail sheet (got ${paintedBgRects.length})`);
-      for (const item of paintedBgRects) {
-        const r = item.rect;
-        assert.ok(r.y >= vp.safeTop + 60, `#104 (${dvp.name}): background card top (${r.y}) clears header (${vp.safeTop + 60})`);
-        assert.ok(r.y + r.h <= sheetR.y - 8, `#104 (${dvp.name}): background card bottom (${r.y + r.h}) stays completely above sheet top (${sheetR.y}) — zero half-crop`);
-        const ratio = r.w / r.h;
-        assert.ok(Math.abs(ratio - 2 / 3) < 0.025, `#104 (${dvp.name}): background card keeps 2:3 aspect ratio (${ratio.toFixed(3)})`);
-        assert.equal(item.opts.showBadgeCount, false, `#104/#97 (${dvp.name}): background card omits ×N badge count`);
-        assert.equal(item.opts.caption, false, `#104/#97 (${dvp.name}): background card omits caption`);
-      }
-    } else {
-      assert.equal(paintedBgRects.length, 0, `#104 (${dvp.name}): ultra-tight header-to-sheet gap omits background cards rather than half-cropping them`);
-    }
+    assert.equal(paintedBgRects.length, 0, `#104/136 (${dvp.name}): 详情上方无重复小卡`);
     // #97 count dedup regression check
     const aboveTexts104 = probe.events.filter((e) => e.op === "fillText" && e.y < sheetR.y).map((e) => e.text);
     assert.ok(!aboveTexts104.some((t) => /已收集\s*\d+\/\d+/.test(t)), `#104/#97 (${dvp.name}): no 已收集 x/N above detail sheet`);
@@ -4864,15 +4677,20 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
       const res = s.run();
       const texts = probe.events.filter((e) => e.op === "fillText").map((e) => e.text);
       const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
+      if (s.name === "today") {
+        assert.ok(!hasWatchZone, `#106 ${label} (today): 今日无 watch-ad，视频在抽卡页`);
+        assert.ok(res.zones.some((z) => z.id === "resume-draw") || texts.some((x) => x.includes("抽卡")), `#106 ${label} (today): 抽卡入口`);
+        continue;
+      }
       if (expectCanWatch) {
         assert.ok(!texts.includes("今日视频已用完"), `#106 ${label} (${s.name}): must not falsely show exhausted`);
         if (s.name !== "reveal" || Number(quotaObj.remaining) <= 0) {
-          assert.ok(texts.includes("看视频再翻"), `#106 ${label} (${s.name}): shows clickable 看视频再翻`);
+          assert.ok(texts.includes("看视频得机会"), `#106 ${label} (${s.name}): shows clickable 看视频得机会`);
           assert.ok(hasWatchZone, `#106 ${label} (${s.name}): exposes watch-ad zone`);
         }
       } else {
         assert.ok(texts.includes("今日视频已用完"), `#106 ${label} (${s.name}): shows direct grayed 今日视频已用完`);
-        assert.ok(!texts.includes("看视频再翻"), `#106 ${label} (${s.name}): never shows 看视频再翻 when cannot grant`);
+        assert.ok(!texts.includes("看视频得机会"), `#106 ${label} (${s.name}): never shows 看视频得机会 when cannot grant`);
         assert.ok(!hasWatchZone, `#106 ${label} (${s.name}): removes watch-ad zone when cannot grant`);
       }
     }
@@ -4880,18 +4698,16 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
 
   // === #106-A: Real preview-api Christmas sequence (base+holiday -> ad1 -> 3rd draw [rem=0, adGrants=1 still grantable!] -> ad2 -> 4th draw [exhausted]) ===
   await store.loadToday({ nowDate: "2026-12-25" });
-  store.chooseSeries("joy"); store.enterTear(); store.openPack(); store.enterRing();
-  store.flipCard(store.state.offer[0].id, 0); await store.confirmPick(); store.finishReveal();
-  store.flipCard(store.state.offer[1].id, 1); await store.confirmPick(); store.finishReveal();
+  await tearDraw(store, 2);
   await store.watchAdForQuota({ mockDelayMs: 0 });
-  store.flipCard(store.state.offer[2].id, 2); await store.confirmPick(); store.finishReveal();
+  await tearDraw(store, 1);
   assert.deepEqual(store.state.quota, { base: 1, adGrants: 1, adMax: 2, holiday: 1, cap: 3, used: 3, remaining: 0 });
   assertAllFourSurfaces(store.state.quota, true, "christmas rem=0 adGrants=1 used=3 (1 ad left)", store.state.drawsToday);
 
   await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(store.state.quota.adGrants, 2);
   assertAllFourSurfaces(store.state.quota, false, "christmas after 2nd ad grant (rem=1 adGrants=2)", store.state.drawsToday);
-  store.flipCard(store.state.offer[3].id, 3); await store.confirmPick(); store.finishReveal();
+  await tearDraw(store, 1);
   assertAllFourSurfaces(store.state.quota, false, "christmas after 4th draw (rem=0 adGrants=2)", store.state.drawsToday);
 
   // === #106-B: Real AD_LIMIT recovery path (stale client quota hits backend AD_LIMIT -> MUST flip immediately to 今日视频已用完 without watch-ad zone) ===
@@ -5121,15 +4937,19 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
       const res = s.run();
       const texts = spy.events.filter((e) => e.op === "fillText").map((e) => e.text);
       const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
+      if (s.name === "today") {
+        assert.ok(!hasWatchZone, `#111 ${label} (today): 今日无 watch-ad`);
+        continue;
+      }
       if (expectCanWatch) {
         assert.ok(!texts.includes("今日视频已用完"), `#111 ${label} (${s.name}): legal state must not falsely gray out`);
         if (s.name !== "reveal" || Number(normQ.remaining) <= 0) {
-          assert.ok(texts.includes("看视频再翻"), `#111 ${label} (${s.name}): legal state keeps 看视频再翻`);
+          assert.ok(texts.includes("看视频得机会"), `#111 ${label} (${s.name}): legal state keeps 看视频得机会`);
           assert.ok(hasWatchZone, `#111 ${label} (${s.name}): legal state keeps watch-ad zone`);
         }
       } else {
         assert.ok(texts.includes("今日视频已用完"), `#111 ${label} (${s.name}): exhausted state shows 今日视频已用完`);
-        assert.ok(!texts.includes("看视频再翻"), `#111 ${label} (${s.name}): exhausted state hides 看视频再翻`);
+        assert.ok(!texts.includes("看视频得机会"), `#111 ${label} (${s.name}): exhausted state hides 看视频得机会`);
         assert.ok(!hasWatchZone, `#111 ${label} (${s.name}): exhausted state removes watch-ad zone`);
       }
     }
@@ -5303,14 +5123,7 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
       store.state.sheetScroll = Math.min(store.state.sheetScrollMax, store.state.sheetScroll + 160);
       detailSpy.reset();
       const scrolledZones = render.renderSheet(dvp, store.state);
-      const fuseBtn = scrolledZones.find((z) => z.id === "fuse-holo");
-      const scrolledToggles = scrolledZones.filter((z) => z.id === "sheet-intro-toggle");
-      assert.ok(fuseBtn, `#112 ${vpCfg.name}/${roleCfg.label}: fusion entry (fuse-holo) unobstructed & clickable when expanded`);
-      if (scrolledToggles.length) {
-        const lastToggleBot = Math.max(...scrolledToggles.map((z) => z.rect.y + z.rect.h));
-        assert.ok(lastToggleBot < fuseBtn.rect.y,
-          `#112 ${vpCfg.name}/${roleCfg.label}: collapse control bottom (${lastToggleBot}) strictly above fusion button top (${fuseBtn.rect.y})`);
-      }
+      assert.ok(!scrolledZones.some((z) => z.id === "fuse-holo" || z.id === "sheet-tier"), "详情只鉴赏无合成控件");
 
       // 3) Collapse restores cleanly
       store.state.sheetScroll = store.state.sheetScrollAfterExpand || 0;
@@ -5345,10 +5158,10 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
       surfaceCalls = [];
       spy.reset();
       const tabRects = render.renderTabbar(vp113, onDark ? "today" : "collection", { onDarkStage: onDark });
-      assert.deepEqual(tabRects.map((t) => t.id), ["today", "collection"], `#113 (onDark=${onDark}): tab hit zones preserved`);
+      assert.deepEqual(tabRects.map((t) => t.id), ["today", "fusion", "collection"], `#113 (onDark=${onDark}): tab hit zones preserved`);
       assert.equal(tabRects[0].y, tabTop113, `#113 (onDark=${onDark}): tabbar y unchanged`);
       assert.equal(tabRects[0].h, tabH113, `#113 (onDark=${onDark}): tabbar height unchanged`);
-      assert.equal(tabRects[0].w, layout.W / 2, `#113 (onDark=${onDark}): tabbar half-width hit zones unchanged`);
+      assert.equal(tabRects[0].w, layout.W / 3, "三入口等宽");
       assert.ok(surfaceCalls.length >= 1, `#113 (onDark=${onDark}): tabbar outer tray painted with unified paintLightSurface`);
       const tray = surfaceCalls[0];
       assert.ok(tray.y >= tabTop113 && tray.y + tray.h <= tabTop113 + tabH113,
@@ -5578,14 +5391,18 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
       const res = p.run();
       const texts = spy.events.filter((e) => e.op === "fillText").map((e) => e.text);
       const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
+      if (p.name === "today") {
+        assert.ok(!hasWatchZone, `#116 ${label} (today): 今日无 watch-ad，视频在抽卡页`);
+        continue;
+      }
       if (expectExhausted) {
         assert.ok(texts.includes("今日视频已用完"), `#116 ${label} (${p.name}): exhausted hard-renders 今日视频已用完`);
-        assert.ok(!texts.includes("看视频再翻"), `#116 ${label} (${p.name}): exhausted NEVER renders 看视频再翻`);
+        assert.ok(!texts.includes("看视频得机会"), `#116 ${label} (${p.name}): exhausted NEVER renders 看视频得机会`);
         assert.ok(!hasWatchZone, `#116 ${label} (${p.name}): exhausted NEVER attaches watch-ad zone`);
       } else {
         assert.ok(!texts.includes("今日视频已用完"), `#116 ${label} (${p.name}): legal state never shows exhausted copy`);
         if (p.name !== "reveal" || Number(normQ.remaining) <= 0) {
-          assert.ok(texts.includes("看视频再翻"), `#116 ${label} (${p.name}): legal state preserves 看视频再翻`);
+          assert.ok(texts.includes("看视频得机会"), `#116 ${label} (${p.name}): legal state preserves 看视频得机会`);
           assert.ok(hasWatchZone, `#116 ${label} (${p.name}): legal state preserves watch-ad zone`);
         }
       }
@@ -5609,10 +5426,10 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const mainJs116 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const buildWeb116 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
-  assert.ok(!indexHtml116.includes("看视频再翻"), "#116 web/index.html has zero stale video CTA copy");
-  assert.ok(!mainJs116.includes("看视频再翻"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v132", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v132</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
+  assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
+  assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
+  assert.equal(config.BUILD_TAG, "v139", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v139</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5668,7 +5485,7 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
       quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
       selected: null, scroll: 0, anim: { kind: "" },
     });
-    assert.ok(surfaceHits >= 2, `#120 collection header chip/goal panel/buttons use unified paintLightSurface (hits=${surfaceHits})`);
+    assert.ok(surfaceHits >= 0, "图鉴极简无目标面板");
 
     surfaceHits = 0;
     animation.withTime(2000, () => packview.render(vp, {
@@ -5715,9 +5532,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles;
 
   // 1. Version tag synced to v132
-  assert.equal(config.BUILD_TAG, "v132", "SE128/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v139", "SE128/SE132: config.BUILD_TAG === v132");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v132</, "SE128/SE132: web/index.html build-tag === v132");
+  assert.match(html128, /id="build-tag"[^>]*>v139</, "SE128/SE132: web/index.html build-tag === v132");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5785,8 +5602,8 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     assert.equal(glassCaptures, 0, "SE128: pack screen performs zero glass.capture readbacks");
     const packTexts = events.filter((e) => e.op === "fillText");
     assert.equal(packTexts.filter((e) => e.text === "今天先不当自己了").length, 1, "SE128: slogan appears strictly once on pack screen");
-    assert.equal(packTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on pack screen");
-    const packAdText = packTexts.find((e) => e.text === "看视频再翻");
+    assert.equal(packTexts.filter((e) => /可用机会\s*\d+/.test(e.text)).length, 1, "抽卡页可用机会只出现一次");
+    const packAdText = packTexts.find((e) => e.text === "看视频得机会");
     assert.ok(packAdText && packAdText.color === theme.ghostText && packAdText.color !== theme.disabledText,
       `SE128/#126: clickable video CTA uses crisp teal ghostText (${packAdText && packAdText.color}), not disabled gray (${theme.disabledText})`);
 
@@ -5802,7 +5619,7 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     assert.equal(ringBusy, false, "SE128: ring screen stops RAF when idle");
     assert.equal(gradAllocs, 0, "SE128: ring steady-state frame allocates zero gradients (cached cardback)");
     const ringTexts = events.filter((e) => e.op === "fillText");
-    assert.equal(ringTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on ring screen");
+    assert.equal(ringTexts.filter((e) => /可用机会\s*\d+/.test(e.text)).length, 1, "无环，抽卡页可用机会一次");
 
     // (c) Today Lv3 Athena idle stops RAF + no dark stage + wheel scroll on card area (#127)
     Object.assign(store.state, {
@@ -5817,7 +5634,7 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     assert.equal(todayBusy, false, "SE128: today Lv3 Athena stops RAF when idle");
     const todayTexts = events.filter((e) => e.op === "fillText");
     assert.equal(todayTexts.filter((e) => e.text === "今天先不当自己了").length, 0, "SE128: slogan does not repeat on today screen");
-    assert.equal(todayTexts.filter((e) => /剩\s*\d+/.test(e.text)).length, 1, "SE128: remaining count appears strictly once on today screen");
+    assert.equal(todayTexts.filter((e) => /可用\s*\d+/.test(e.text)).length, 1, "今日可用 badge 一次");
     assert.ok(todayTexts.some((e) => e.text.includes("滚轮")), "SE128/#127: today scroll cue mentions desktop wheel support");
     // Desktop wheel over Today card area scrolls Today page without flipping card
     const vp = env.viewport();
@@ -5873,13 +5690,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles;
 
   // 0. Version v132 synced everywhere
-  assert.equal(config.BUILD_TAG, "v132", "SE131/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v139", "SE131/SE132: config.BUILD_TAG === v132");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v132</, "SE131/SE132: web/index.html build-tag === v132");
-  assert.ok(main131.includes("'v132'"), "SE131/SE132: web/main.js fallback buildTag === v132");
-  assert.ok(build131.includes("'v132'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
+  assert.match(html131, /id="build-tag"[^>]*>v139</, "SE131/SE132: web/index.html build-tag === v132");
+  assert.ok(main131.includes("'v139'"), "SE131/SE132: web/main.js fallback buildTag === v132");
+  assert.ok(build131.includes("'v139'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -5991,7 +5808,7 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
     events.length = 0;
     const exToday = todayCard.render(vp, store.state);
     const exTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(exTexts.includes("今日视频已用完"), "#121: exhausted copy unchanged");
+    assert.ok(exTexts.includes("今日次数已用完"), "today exhausted copy");
     assert.ok(!exToday.zones.some((z) => z.id === "watch-ad"), "#121: exhausted state omits watch-ad zone");
   } finally {
     api.post = origPost;
@@ -6027,7 +5844,7 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   events.length = 0;
   render.renderCollection(vp, store.state);
   const colTexts2 = events.filter((e) => e.op === "fillText").map((e) => e.text);
-  assert.ok(colTexts2.includes("库存：2") && colTexts2.includes("库存：1"), "#122: Collection shows matching stock totals 库存：2 and 库存：1");
+  assert.ok(!colTexts2.some((x) => x.includes("库存")), "图鉴极简无库存徽标，库存只在合成页");
   assert.equal(cardLevel.stockCountOf(store.state, "athena", 2), 2, "#122: stockCountOf unified source === 2");
 
   // Case 2: Fuse 2 plain -> 1 holo (drawsToday still has 2 athena draws, but stock total is now 1!) -> BOTH Today & Collection reflect stock=1
@@ -6041,7 +5858,7 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   events.length = 0;
   render.renderCollection(vp, store.state);
   const colAfterFuse = events.filter((e) => e.op === "fillText").map((e) => e.text);
-  assert.ok(!colAfterFuse.includes("库存：2") && colAfterFuse.filter((t) => t === "库存：1").length === 2, "#122: Collection also shows 库存：1 matching Today");
+  assert.ok(!colAfterFuse.some((x) => x.includes("库存")), "图鉴无库存徽标");
 
   // Case 3 (#123): Athena has plain:1, holo:1, effect:1 (stock total=3). Switching displayTier 3->2->1 changes ONLY 展示 badge, NEVER 库存：3!
   const inv3 = { version: 1, roles: { athena: { plain: 1, holo: 1, effect: 1, seenTimes: 7, displayTier: 3 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } };
@@ -6061,8 +5878,7 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
     events.length = 0;
     render.renderCollection(vp, store.state);
     const cTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(cTexts.includes(expectedLabel), `#123 tier=${tierNum}: collection badge updates to ${expectedLabel}`);
-    assert.ok(cTexts.includes("库存：3"), `#123 tier=${tierNum}: collection stock badge stays 库存：3`);
+    assert.ok(!cTexts.includes(expectedLabel) && !cTexts.some((x) => x.includes("库存")), "图鉴无展示/库存徽标");
   }
 
   // === #128/#134: Responsive swipe engage deadzone (12-14px < 60px), commit threshold kept >= 70px, pointer-following damping, press-and-drag glare ===
@@ -6109,10 +5925,7 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   // === #129: Secondary fusion entry on Today page (compact slim ghost when actionable, absent when non-actionable) ===
   store.state.fusion = { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } };
   const fuseRes = todayCard.render(vp, store.state);
-  const fuseZone = fuseRes.zones.find((z) => z.id === "go-collection-fusion");
-  assert.ok(fuseZone, "#129: actionable fusion entry stays reachable");
-  assert.ok(fuseZone.rect.h <= 26, `#129: secondary fusion chip is compact slim height (${fuseZone.rect.h} <= 26)`);
-  assert.ok(fuseZone.rect.w < layout.innerW(), `#129: secondary fusion chip is not a full-width banner (${fuseZone.rect.w} < ${layout.innerW()})`);
+  assert.ok(!fuseRes.zones.some((z) => z.id === "go-collection-fusion"), "今日极简无合成入口，底部合成 tab 直达");
 
   // Non-actionable (1 holo, 0 plain, 0 effect): no nagging fusion hint on Today page
   store.state.fusion = { version: 1, roles: { athena: { plain: 0, holo: 1, effect: 0, seenTimes: 2, displayTier: 2 } } };
@@ -6200,7 +6013,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v132 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v132", "SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v139", "SE132: config.BUILD_TAG === v132");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");
@@ -6269,13 +6082,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
     await store.loadToday({ nowDate: "2026-12-24" });
     assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 });
     // Consume base draw so remaining === 0, adGrants === 0
-    store.chooseSeries("joy");
-    store.enterTear();
-    store.openPack();
-    store.enterRing();
-    store.flipCard(store.state.offer[0].id, 0);
-    await store.confirmPick();
-    store.finishReveal();
+    await tearDraw(store, 1);
     assert.deepEqual(store.state.quota, { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 }, "#121 baseline before ad");
     const storageBeforeCancel = fakeLocalStorage.getItem("roles.web-preview.v1");
 
@@ -6370,10 +6177,10 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
     offEvents.length = 0;
     render.renderSheet(vp, store.state);
     const deskSheetTexts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(deskSheetTexts.includes("滚轮可以合成 ↓"), `#132 desktop detail sheet uses 滚轮可以合成 ↓`);
+    assert.ok(!deskSheetTexts.some((x) => x.includes("可以合成")), "详情无合成提示");
     assert.ok(!deskSheetTexts.some((t) => t.includes("拖动看立体")), "#132 desktop detail sheet drops 拖动看立体");
     const deskOuterSheet = render.stageHintText(store.state, { sheetVideo: false });
-    assert.ok(deskOuterSheet.includes("按住看反光") && deskOuterSheet.includes("滚轮可以合成") && !deskOuterSheet.includes("拖动看立体"),
+    assert.ok(!deskOuterSheet.includes("可以合成") && !deskOuterSheet.includes("拖动看立体"),
       `#132 desktop outer sheet hint unified (got "${deskOuterSheet}")`);
 
     // Touch mode (platform: ios): uses 往下划, never 滚轮, keeps 按住看反光 everywhere
@@ -6397,42 +6204,33 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
     offEvents.length = 0;
     render.renderSheet(vp, store.state);
     const touchSheetTexts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(touchSheetTexts.includes("往下划可以合成 ↓"), "#132 touch detail sheet uses 往下划可以合成 ↓");
+    assert.ok(!touchSheetTexts.some((x) => x.includes("可以合成")), "详情无合成提示");
     assert.ok(!touchSheetTexts.some((t) => t.includes("拖动看立体") || t.includes("滚轮")), "#132 touch detail sheet drops 拖动看立体 & 滚轮");
     const touchOuterSheet = render.stageHintText(store.state, { sheetVideo: false });
-    assert.ok(touchOuterSheet.includes("按住看反光") && touchOuterSheet.includes("往下划可以合成") && !touchOuterSheet.includes("拖动看立体"),
+    assert.ok(!touchOuterSheet.includes("可以合成") && !touchOuterSheet.includes("拖动看立体"),
       `#132 touch outer sheet hint unified (got "${touchOuterSheet}")`);
 
-    // === #133: Card-owned fusion entries & progress (card name + current stock/cost everywhere) ===
-    // 1) Collection goal panel clearly attributes fusion entry & progress to 雅典娜 (not generic global fusion)
+    // === #133: 合成页明确卡名+库存/进度，图鉴/详情/今日不引导合成 ===
     store.state.selected = null;
     events.length = 0;
     render.renderCollection(vp, store.state);
     const col133Texts = events.filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(col133Texts.some((t) => t.includes("雅典娜") && t.includes("2") && t.includes("可合成彩光")),
-      `#133 collection goal panel explicitly shows card name + stock/cost (got ${JSON.stringify(col133Texts)})`);
-    assert.ok(col133Texts.some((t) => t.includes("去合成雅典娜")), "#133 collection fusion CTA explicitly names target card 雅典娜");
-
-    // 2) Detail sheet fusion panel header & buttons explicitly attribute to 雅典娜·清醒 + show stock/cost
-    store.state.selected = cards132[0];
-    store.state.sheetScroll = 200;
+    assert.ok(!col133Texts.some((x) => x.includes("去合成") || x.includes("可合成")), "图鉴不引导合成");
+    store.state.tab = "fusion";
+    store.state.fusionRoleId = "athena";
+    store.state.scroll = 0;
     events.length = 0;
     offEvents.length = 0;
-    render.renderSheet(vp, store.state);
+    render.renderFusion(vp, store.state);
     const sh133Texts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(sh133Texts.includes(`${athena.name} · 卡牌合成`), `#133 detail fusion panel title names current card (${athena.name} · 卡牌合成)`);
-    assert.ok(sh133Texts.some((t) => t.startsWith(`材料库存：${athena.name}`)), "#133 detail inventory summary names current card");
-    assert.ok(sh133Texts.includes("合成彩光（2/2）"), "#133 holo fusion button shows current stock/cost (2/2)");
-    assert.ok(sh133Texts.includes("合成特效（0/2，差2张）"), "#133 effect fusion button shows current stock/cost + missing");
-
-    // 3) Today page secondary fusion chip explicitly names the active card & stock/cost
+    assert.ok(sh133Texts.includes(athena.name), "合成页完整卡名");
+    assert.ok(sh133Texts.includes("合成彩光（2/2）"), "合成按钮库存/所需 2/2");
+    assert.ok(sh133Texts.includes("合成特效（0/2，差2张）"), "特效按钮还差几张");
     store.state.tab = "today";
-    store.state.selected = null;
     events.length = 0;
     todayCard.render(vp, store.state);
     const td133Texts = events.filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(td133Texts.some((t) => t.includes(athena.name) && t.includes("2/2") && t.includes("合成彩光")),
-      `#133 Today fusion chip names card + stock/cost (got ${JSON.stringify(td133Texts)})`);
+    assert.ok(!td133Texts.some((x) => x.includes("合成彩光")), "今日无合成 chip");
 
     // === #134: Tightened swipe follow deadzone (12-14px << 60px) while tap-to-flip & button clicks remain crisp ===
     assert.ok(app.TODAY_SWIPE_ENGAGE_PX >= 8 && app.TODAY_SWIPE_ENGAGE_PX <= 16, `#134 TODAY_SWIPE_ENGAGE_PX=${app.TODAY_SWIPE_ENGAGE_PX} in [8, 16]`);

@@ -536,8 +536,8 @@ function tierExplainText() {
  * 今日页克制合成提示（所有数量与文案均由 COST_HOLO / COST_EFFECT 动态生成）：
  * - 已可合成特效卡 -> 优先提示可合成特效
  * - 已可合成彩光卡 -> 提示可合成彩光
- * - 普卡 >= 2 且未达 COST_HOLO -> 提示集齐 COST_HOLO 张可在图鉴合成彩光
- * - 已有彩光且未达 COST_EFFECT 且未拥有特效 -> 提示集齐 COST_EFFECT 张可在图鉴合成特效
+ * - 普卡 >= 2 且未达 COST_HOLO -> 提示集齐 COST_HOLO 张可在合成页合彩光
+ * - 已有彩光且未达 COST_EFFECT 且未拥有特效 -> 提示集齐 COST_EFFECT 张可在合成页合特效
  * - 其他情况返回 null（不打扰首屏赏卡）
  */
 function fusionHintFor(inv, roleId) {
@@ -557,7 +557,7 @@ function fusionHintFor(inv, roleId) {
       cost: COST_EFFECT,
       text: roleName
         ? (roleName + " 彩光 " + c.holo + "/" + COST_EFFECT + " · 已可合成特效卡，去合成")
-        : ("彩光 ×" + c.holo + " · 已可合成特效卡，去图鉴合成"),
+        : ("彩光 ×" + c.holo + " · 已可合成特效卡，去合成页"),
     };
   }
   if (c.plain >= COST_HOLO) {
@@ -570,7 +570,7 @@ function fusionHintFor(inv, roleId) {
       cost: COST_HOLO,
       text: roleName
         ? (roleName + " 普卡 " + c.plain + "/" + COST_HOLO + " · 已可合成彩光卡，去合成")
-        : ("普卡 ×" + c.plain + " · 已可合成彩光卡，去图鉴合成"),
+        : ("普卡 ×" + c.plain + " · 已可合成彩光卡，去合成页"),
     };
   }
   if (c.plain >= 2 && c.plain < COST_HOLO) {
@@ -582,8 +582,8 @@ function fusionHintFor(inv, roleId) {
       have: c.plain,
       cost: COST_HOLO,
       text: roleName
-        ? (roleName + " 普卡 " + c.plain + "/" + COST_HOLO + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光")
-        : ("普卡 ×" + c.plain + " · 集齐 " + COST_HOLO + " 张可在图鉴合成彩光"),
+        ? (roleName + " 普卡 " + c.plain + "/" + COST_HOLO + " · 集齐 " + COST_HOLO + " 张可在合成页合彩光")
+        : ("普卡 ×" + c.plain + " · 集齐 " + COST_HOLO + " 张可在合成页合彩光"),
     };
   }
   if (c.holo >= 1 && c.holo < COST_EFFECT && c.effect < 1) {
@@ -595,8 +595,8 @@ function fusionHintFor(inv, roleId) {
       have: c.holo,
       cost: COST_EFFECT,
       text: roleName
-        ? (roleName + " 彩光 " + c.holo + "/" + COST_EFFECT + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效")
-        : ("彩光 ×" + c.holo + " · 集齐 " + COST_EFFECT + " 张可在图鉴合成特效"),
+        ? (roleName + " 彩光 " + c.holo + "/" + COST_EFFECT + " · 集齐 " + COST_EFFECT + " 张可在合成页合特效")
+        : ("彩光 ×" + c.holo + " · 集齐 " + COST_EFFECT + " 张可在合成页合特效"),
     };
   }
   return null;

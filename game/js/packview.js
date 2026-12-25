@@ -505,9 +505,9 @@ function renderSeriesPick(vp, state, options) {
   var canAdNow = Boolean(rawQ && !adExhaustedNow && canWatchAd(rawQ, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
-      ? ("点一下拆包 · 剩 " + q.remaining + " 次")
-      : (canAdNow ? "今日免费次数已用完" : "今日次数已用完"))
-    : "点一下拆包，看看今天轮到谁";
+      ? ("可用机会 " + q.remaining + " 次 · 点卡包开始")
+      : "今日次数已用完")
+    : "点卡包开始";
   pack.SERIES.forEach(function(s,i) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
@@ -528,7 +528,7 @@ function renderSeriesPick(vp, state, options) {
       var freeUsedUp = q.remaining <= 0;
       var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
       var adBusyPack = Boolean(state && (state.adBusy || state.adMock));
-      var label = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+      var label = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
       var adVariant = adBusyPack ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
       paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, !adBusyPack && state && state.pressedZoneId === "watch-ad");
       if (!adBusyPack) {
@@ -537,6 +537,42 @@ function renderSeriesPick(vp, state, options) {
     }
   }
   return {zones:zones,contentH:layout.contentH(vp)};
+}
+
+/** 攒了多次机会：选包后选数量（1..可用机会，默认全部），确认后一次撕开多包。 */
+function renderQuantity(vp, state, anim) {
+  var zones = [], top = layout.contentTop(vp);
+  var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
+  var chances = q && typeof q.remaining === "number" ? Math.max(1, q.remaining) : 1;
+  var count = Math.max(1, Math.min(chances, state.drawCount || chances));
+  draw.text("开几包？", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
+  draw.text("可用机会 " + chances + " 次 · 一包一张", W / 2, top + 42, { size: 12.5, color: theme.muted, align: "center" });
+  var s = pack.seriesOf(anim.series);
+  var rect = seriesRect(vp, pack.SERIES.indexOf(s), now());
+  // 多包叠影：只偏移两层示意数量，不常驻动画
+  for (var li = Math.min(count, 3) - 1; li >= 1; li--) {
+    paintSeriesPacket(s, { x: rect.x + li * 7, y: rect.y - li * 5, w: rect.w, h: rect.h }, 0.35, 0, 0, "", false);
+  }
+  paintSeriesPacket(s, rect, 1, 0, 0, "", false);
+  var btnH = 40, gap = 10;
+  var numW = 52;
+  var rowW = chances * numW + (chances - 1) * gap;
+  var rowX = (W - rowW) / 2;
+  var rowY = Math.min(layout.contentBottom(vp) - 118, rect.y + rect.h + 26);
+  for (var n = 1; n <= chances; n++) {
+    var bx = rowX + (n - 1) * (numW + gap);
+    paintActionPill(bx, rowY, numW, btnH, String(n), n === count ? "primary" : "ghost", 1, state.pressedZoneId === "draw-count-" + n);
+    zones.push({ id: "draw-count", count: n, rect: { x: bx, y: rowY, w: numW, h: btnH }, radius: btnH / 2 });
+  }
+  var confirmW = 200, confirmY = rowY + btnH + 14;
+  paintActionPill((W - confirmW) / 2, confirmY, confirmW, 42, "撕开 " + count + " 包", "primary", 1, state.pressedZoneId === "draw-count-confirm");
+  zones.push({ id: "draw-count-confirm", rect: { x: (W - confirmW) / 2, y: confirmY, w: confirmW, h: 42 }, radius: 21 });
+  var backY = confirmY + 52;
+  if (backY + 30 <= layout.contentBottom(vp)) {
+    paintActionPill((W - 120) / 2, backY, 120, 32, "返回选包", "ghost", 1, state.pressedZoneId === "draw-count-back");
+    zones.push({ id: "draw-count-back", rect: { x: (W - 120) / 2, y: backY, w: 120, h: 32 }, radius: 16 });
+  }
+  return { zones: zones, contentH: layout.contentH(vp) };
 }
 function renderOpening(vp, state, anim) {
   packMotion.leave();
@@ -3064,7 +3100,7 @@ function renderRing(vp, state, anim) {
       } else if (showAdBtn) {
         var adW2 = 104, adH2 = 26, adX2 = W - 18 - adW2, adY2 = top + 30;
         var ringAdBusy = Boolean(state && (state.adBusy || state.adMock));
-        var ringAdTxt = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+        var ringAdTxt = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
         paintActionPill(adX2, adY2, adW2, adH2, ringAdTxt, ringAdBusy ? "disabled" : theme.buttonVariant("watch-ad"), 0.95, !ringAdBusy && pressedId === "watch-ad");
         if (!ringAdBusy) {
           zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
@@ -3088,7 +3124,7 @@ function renderRing(vp, state, anim) {
       }
     } else if (showAdBtn) {
       var ringAdBusy2 = Boolean(state && (state.adBusy || state.adMock));
-      var adLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+      var adLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
       paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, ringAdBusy2 ? "disabled" : theme.buttonVariant("ring-watch-ad"), 1, !ringAdBusy2 && pressedId === "watch-ad");
       if (!ringAdBusy2) {
         zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
@@ -3322,7 +3358,8 @@ function renderReveal(vp, state, anim) {
   var normRevQ = rawRevQ && typeof layout.normalizeQuota === "function"
     ? layout.normalizeQuota(rawRevQ, state && state.drawsToday)
     : rawRevQ;
-  var moreRemaining = state && state.inPackFlow && normRevQ && normRevQ.remaining > 0 ? normRevQ.remaining : 0;
+  var moreRemaining = 0; // 揭晓后去今日，剩余机会回抽卡页再开（无环、无继续翻）
+  var revealList = (state.revealDraws && state.revealDraws.length > 1) ? state.revealDraws : null;
   // #63 尾段平滑溶出：仅最后一次进今日页时整块舞台连底一起交叉淡出（底层今日卡已在 app.js 同帧就位），绝不再出现先淡掉卡面留全屏白底的闪帧；
   // 仍有剩余次数回环时保持舞台满透明度直到切回环形。
   var fade = moreRemaining > 0
@@ -3369,7 +3406,7 @@ function renderReveal(vp, state, anim) {
   if (typeof effects.revealCelebrate === "function") {
     effects.revealCelebrate(localRect, revealP, accent, reduced);
   }
-  var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
+  var pagPainted = revealList ? true : (revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP));
   if (!pagPainted) {
     paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
       emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
@@ -3379,10 +3416,35 @@ function renderReveal(vp, state, anim) {
   effects.sweep(localRect, animation.progress(anim.at + 100, 460));
   c.restore();
 
+  if (revealList) {
+    // 多包整排揭晓：依次快速淡入（可点跳过），每张全名完整不截断
+    var mCount = revealList.length;
+    var mGap = 10;
+    var mW = Math.min(150, Math.floor((W - PAD * 2 - mGap * (mCount - 1)) / mCount));
+    var mH = Math.round(mW * 1.5);
+    var mX = Math.round((W - (mW * mCount + mGap * (mCount - 1))) / 2);
+    var mY = Math.round(y - mH / 2);
+    for (var mi = 0; mi < mCount; mi++) {
+      var mRole = revealList[mi] && revealList[mi].role;
+      if (!mRole) continue;
+      var mIn = reduced ? 1 : animation.tween(0, 1, anim.at + mi * 160, 260, "outCubic");
+      c.save(); c.globalAlpha *= mIn;
+      paintParallaxOrFace(mX + mi * (mW + mGap), mY, mW, mH, 12, mRole, 0, 0, { tier: fusion.TIER_PLAIN }, "reveal");
+      var mName = mRole.name || "";
+      var mSize = 13;
+      if (typeof draw.measure === "function") {
+        while (mSize > 9 && draw.measure(mName, mSize, "600", true) > mW + mGap - 2) mSize -= 0.5;
+      }
+      draw.text(mName, mX + mi * (mW + mGap) + mW / 2, mY + mH + 20, {
+        size: mSize, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
+      });
+      c.restore();
+    }
+  }
   // 安静眉标（无冗余星饰）
   var kickerY = y - height / 2 - 14;
   if (kickerY >= top + 16) {
-    draw.text("今日揭晓", W / 2, kickerY, {
+    draw.text(revealList ? ("开了 " + revealList.length + " 包") : "今日揭晓", W / 2, kickerY, {
       size: 12, weight: "500", color: theme.stageKickerText || "#f5d88a", align: "center",
       alpha: fade * titleIn * 0.92,
     });
@@ -3402,7 +3464,7 @@ function renderReveal(vp, state, anim) {
   var titleGap = compactRevealText ? 20 : 25;
   var qSize = compactRevealText ? 13 : 14;
   var qLineH = compactRevealText ? 17 : 19;
-  var qLines = revealQuote ? splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2) : [];
+  var qLines = (!revealList && revealQuote) ? splitCenteredLines(revealQuote, W - PAD * 2 - 28, qSize, 2) : [];
   var qBoxH = qLines.length ? (qLines.length * (compactRevealText ? 18 : 20) + (compactRevealText ? 10 : 12)) : 0;
   var titleY = Math.max(cardBottom + titleGap, top + available * 0.72);
   if (qLines.length) {
@@ -3414,7 +3476,7 @@ function renderReveal(vp, state, anim) {
     }
   }
   // #43/#62 深青舞台香槟金大字时刻
-  draw.text("今天你是" + role.name, W / 2, titleY, {
+  draw.text(revealList ? revealList.map(function (d) { return d.role.name; }).join(" · ") : ("今天你是" + role.name), W / 2, titleY, {
     size: compactRevealText ? 19.5 : 21, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
     alpha: fade * titleIn,
   });
@@ -3446,7 +3508,7 @@ function renderReveal(vp, state, anim) {
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   var revAdBusy = Boolean(state && (state.adBusy || state.adMock));
   var revAdVar = revAdBusy ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
-  var revAdLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+  var revAdLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
   if (moreRemaining > 0) {
     // #39/#55/#84/#101 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」；视频用完时右侧按钮直接为灰置「今日视频已用完」
     var btnH = revBtnH;
@@ -3484,7 +3546,7 @@ function renderReveal(vp, state, anim) {
       var rGapDis = 10, startWDis = 172, adWDisRev = 136;
       var startXDis = Math.round((W - startWDis - adWDisRev - rGapDis) / 2);
       var adXDisRev = startXDis + startWDis + rGapDis;
-      paintActionPill(startXDis, startBtnY, startWDis, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(startXDis, startBtnY, startWDis, startBtnH, "去今日", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
       paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "今日视频已用完", "disabled", startAlpha * 0.96, false, "", true);
       zones.push({
         id: "reveal-continue",
@@ -3495,7 +3557,7 @@ function renderReveal(vp, state, anim) {
       var rGapAd = 10, startWAd = 180, adWRev = 114;
       var startXAd = Math.round((W - startWAd - adWRev - rGapAd) / 2);
       var adXRev = startXAd + startWAd + rGapAd;
-      paintActionPill(startXAd, startBtnY, startWAd, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(startXAd, startBtnY, startWAd, startBtnH, "去今日", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
       paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, !revAdBusy && pressedId === "watch-ad", "", true);
       zones.push({
         id: "reveal-continue",
@@ -3512,7 +3574,7 @@ function renderReveal(vp, state, anim) {
     } else {
       var startBtnW = 196;
       var startBtnX = Math.round((W - startBtnW) / 2);
-      paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, "去今日", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
       zones.push({
         id: "reveal-continue",
         rect: { x: startBtnX, y: startBtnY, w: startBtnW, h: startBtnH },
@@ -3534,20 +3596,18 @@ function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
-  if (!state.offer || !state.offer.length) {
-    return { zones: [], contentH: layout.contentH(vp) };
-  }
+  if (kind === "quantity") return renderQuantity(vp, state, anim);
   if (kind === "opening") return renderOpening(vp, state, anim);
   if (kind === "tear") return renderTear(vp, state, anim);
   if (kind === "tearFinish") return renderTearFinish(vp, state, anim);
-  if (kind === "ring") return renderRing(vp, state, anim);
-  if (kind === "top") return renderTop(vp, state, anim);
+  // 抽卡页保留：额度用完（offer 为空）也画选包页 + 看视频入口；无翻牌环入口
   return renderSeriesPick(vp, state);
 }
 
 /** 过场还在动吗（需要连续出帧） */
 function busy(state) {
   var anim = state.anim || {};
+  if (anim.kind === "quantity") return false;
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;
   if (anim.kind === "tear") {
     if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true;

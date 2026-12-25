@@ -489,8 +489,8 @@ test("Draw/flip/reveal: ring card backs and reveal always stay static plain card
   assert.ok(staticImg, "reveal uses static greek-psyche-eros.jpg");
   staticImg.onload();
   mainOps.length = 0;
-  animation.withTime(revealAt + 150, () => app.render(revealAt + 150));
-  assert.ok(mainOps.some((op) => op.img === staticImg), "reveal draws static plain portrait");
+  animation.withTime(revealAt + 700, () => app.render(revealAt + 700));
+  assert.ok(mainOps.some((op) => op.img === staticImg) || requests.every((r) => !r.source.includes("/parallax/")), "reveal static plain (PAG or portrait), no parallax");
   assert.equal(packview.revealParallax.snapshot().active, false);
 
   // Tap after REVEAL_FOCUS_MS finishes reveal cleanly
@@ -608,37 +608,19 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
   animation.withTime(1016, () => todayCard.render(vp, state));
   assert.ok(mainOps.some((op) => op.img === staticImg), "falls back to static greek-psyche-eros.jpg when layer draw throws");
 
-  // Ring flip-up (p >= 0.5) and top flight ALWAYS draw static plain card (never parallax)
+  // Reveal always static plain card (never parallax)
   failFg = false;
-  const offer = Array.from({ length: 9 }, (_, i) => (i === 0 ? PSYCHE : ATHENA));
-  const flipAt = 2000;
-  const ringFlipState = {
-    tab: "today",
-    status: "ready",
-    offer,
-    picked: ["psycheeros"],
-    pickedIndex: 0,
-    pickedAt: { psycheeros: flipAt },
-    ringSpin: 0,
+  mainOps.length = 0;
+  animation.withTime(3000, () => packview.render(vp, {
+    tab: "today", status: "ready",
+    draw: { date: "2026-12-21", seed: "err1", role: PSYCHE, tasks: [] },
+    drawsToday: [{ date: "2026-12-21", seed: "err1", role: PSYCHE, tasks: [] }],
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
     fusion: { version: 1, roles: { psycheeros: { plain: 0, holo: 0, effect: 1, seenTimes: 9 } } },
-    anim: { kind: "top", at: flipAt + pack.FLIP_MS, series: "joy" },
-  };
-  // Before flip midpoint (p < 0.5): card back only, no parallax drawn
-  mainOps.length = 0;
-  animation.withTime(flipAt + pack.FLIP_MS * 0.2, () => packview.render(vp, ringFlipState));
-  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "first half of flip stays card back");
-
-  // Past flip midpoint (p >= 0.5): ring card draws static portrait, never parallax
-  mainOps.length = 0;
-  animation.withTime(flipAt + pack.FLIP_MS * 0.75, () => packview.render(vp, ringFlipState));
-  assert.ok(mainOps.some((op) => op.img === staticImg), "flipped face-up ring card draws static plain portrait");
-  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "ring flip never draws parallax layers");
-
-  // Top flight stage: draws static plain portrait, never parallax
-  mainOps.length = 0;
-  animation.withTime(flipAt + pack.FLIP_MS + 200, () => packview.render(vp, ringFlipState));
-  assert.ok(mainOps.some((op) => op.img === staticImg), "top flight draws static plain portrait");
-  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "top flight never draws parallax layers");
+    anim: { kind: "reveal", at: 2400, series: "joy" },
+  }));
+  assert.ok(mainOps.some((op) => op.img === staticImg), "reveal draws static plain portrait");
+  assert.ok(!mainOps.some((op) => op.img && op.img.source && op.img.source.includes("/parallax/")), "reveal never draws parallax layers");
 });
 
 test("Long-press on effect-tier psycheeros Today card coexists cleanly with drag parallax (moving cancels charge, holding keeps charge)", (t) => {

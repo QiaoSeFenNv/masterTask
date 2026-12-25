@@ -305,12 +305,10 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   const athenaState = { selected: ownedAthena, sheetScroll: 0, sheetScrollMax: 0 };
   ops.length = 0;
   view.renderSheet(vp, athenaState);
-  assert.ok(athenaState.sheetScrollMax > 0 && athenaState.sheetScrollMax < 400, "athena detail sheet scrolls only for fusion panel, not long story");
-  athenaState.sheetScroll = athenaState.sheetScrollMax;
   ops.length = 0;
   view.renderSheet(vp, athenaState);
   const athenaTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("\n");
-  assert.ok(athenaTexts.includes("卡牌合成"), "athena detail sheet displays fusion panel");
+  assert.ok(!athenaTexts.includes("卡牌合成"), "athena detail only appreciation, no fusion panel");
   assert.ok(!athenaTexts.includes("第一章"), "athena detail sheet still has no story chapters");
 });
 
@@ -513,10 +511,8 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   assert.ok(!allDupIds.includes("today-prev") && !allDupIds.includes("today-next"), "all-duplicate draws render no prev/next arrows");
   const allDupTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(allDupTexts.some((t) => t.includes("×2")), "all-duplicate single card shows unified stock ×2 badge");
-  assert.ok(allDupTexts.some((t) => t === "普卡"), "unsynthesized duplicate stays 普卡 tier");
-  const fusion = require("../game/js/fusion.js");
-  const expectedHint = fusion.fusionHintFor(store.state.fusion, athena);
-  assert.ok(expectedHint && allDupTexts.some((t) => t === expectedHint.text), "duplicate draws show fusion hint with card ownership derived from COST_HOLO");
+  assert.ok(!allDupTexts.some((t) => t === "普卡"), "普卡零标记，极简卡面");
+  assert.ok(!allDupTexts.some((t) => t.includes("去合成")), "今日页无合成入口堆叠，底部合成足够");
   assert.ok(!allDupTexts.some((t) => t.includes("同角") || t.includes("1/2") || t.includes("1/1")), "no 同角 or redundant page indicator");
 
   // Each card maintains independent task checkmark by date + roleId
@@ -550,16 +546,17 @@ test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn 
     inPackFlow: true,
     packTorn: true,
     flippedSlots: { 0: { roleId: athena.id, draw: draw1, times: 1, level: 1, at: 500 } },
-    anim: { kind: "ring", at: 900, series: "joy" },
+    anim: { kind: "pack", at: 900, series: "joy" },
     selected: null,
   });
 
   ops.length = 0;
   animation.withTime(1200, () => app.render(1200));
-  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频再翻");
+  ops.length = 0;
+  animation.withTime(1600, () => app.render(1600));
+  const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频得机会");
   assert.equal(adButtonTexts.length, 1, "ring screen must render watch-ad CTA exactly once without 可选 wording, not duplicated behind ring");
-  const finishTexts = ops.filter((op) => op[0] === "text" && op[1] === "看今日");
-  assert.equal(finishTexts.length, 1, "ring screen renders weakened 看今日 button once when draws remain (#55 stable label)");
+  assert.ok(ops.some((op) => op[0] === "text" && String(op[1]).includes("可用机会 1 次")), "抽卡页显示可用机会，无环");
 });
 
 test("Collection tap opens locked story sheet for unowned psycheeros and supports sheet touch scroll & back-to-top", () => {

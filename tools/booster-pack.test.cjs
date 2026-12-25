@@ -216,80 +216,21 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   assert.ok(!texts.some(t=>/测试|stub|SCP|收容|童话弹|18/.test(t)));
 });
 
-test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, and falls back to deep-blue gold-frame gradient without text on 9-slot ring and mid-flip',()=>{
-  const offer9=Array.from({length:9},(_,i)=>roles[i%roles.length]);
-  // 1. Fallback mode (no image API): deep blue glass gradient + gold border/emblem on all 9 ring cards, zero 希腊弹 / 每日角色 text overlay.
+test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, quantity stack blind',()=>{
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
   const clock=require('../game/js/animation.js');
-  state.offer=offer9;
-  state.anim={kind:'ring',series:'joy',at:0};
-  view.render(vp,state);
+  state.quota={base:1,adGrants:0,adMax:2,holiday:1,cap:3,used:0,remaining:3};
+  state.drawCount=3;
+  state.anim={kind:'quantity',series:'joy',at:0};
+  clock.withTime(1000,()=>view.render(vp,state));
   const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.equal(backTexts.filter(t=>t==='希腊弹').length,0,'fallback card-back never overlays 希腊弹 text');
-  assert.ok(!backTexts.includes('童话弹'),'fallback card-back never overlays 童话弹 text');
-  assert.ok(!backTexts.includes('每日角色'),'fallback stays clean without extra footer text');
-  assert.ok(!backTexts.some(t=>String(t).includes('For the one who doesn')),'motto never appears on draw-ring card-back');
-  const skyStops=ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
-  assert.ok(skyStops.includes('#152c52')&&skyStops.includes('#0e1d3b'),'fallback uses deep blue glass gradient matching card-back-greek.jpg');
-
-  // 2. Remote card-back-greek.jpg loaded: draws remote image on all 9 ring cards AND during mid-flip (p < 0.5) with zero code-drawn card-back text.
-  const requests=[];
-  const win=()=>({windowWidth:375,windowHeight:667,pixelRatio:2,safeArea:{top:0,bottom:667}});
-  env.setWx({
-    getWindowInfo:win,getSystemInfoSync:win,
-    createImage:()=>{
-      const img={width:800,height:1200};
-      Object.defineProperty(img,'src',{set(src){img.source=src;requests.push(img);}});
-      return img;
-    },
-  });
-  for(const mod of ['assets','cardback','packview'])delete require.cache[require.resolve('../game/js/'+mod+'.js')];
-  const imgCtx=context();draw.init({width:750,height:1334,getContext:()=>imgCtx.c});
-  const freshView=require('../game/js/packview.js');
-  const freshAssets=require('../game/js/assets.js');
-  assert.equal(freshAssets.cardBack(),null);
-  assert.equal(requests.length,1);
-  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
-  requests[0].onload();
-
-  imgCtx.ops.length=0;
-  clock.withTime(1000,()=>freshView.render(vp,{
-    status:'ready',tab:'today',offer:offer9,picked:[],pickedIndex:-1,pickedAt:{},
-    anim:{kind:'ring',series:'joy',at:0},scroll:0,
-  }));
-  const ringDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
-  assert.equal(ringDraws.length,9,'all 9 ring cards render remote card-back-greek.jpg');
-  assert.ok(!requests.some(r=>r.source.includes('back-psyche-eros')),'draw ring blind-pick never requests exclusive card-back');
-  assert.ok(ringDraws.some(op=>op.length===10),'front upright ring card uses cover drawImage');
-  assert.ok(ringDraws.some(op=>op.length===6),'foreshortened side ring cards switch to stretch drawImage instead of zooming/cropping');
-  const ringBackTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.ok(!ringBackTexts.includes('希腊弹'),'remote card-back draws zero double-layered text');
-  assert.ok(!ringBackTexts.includes('童话弹'),'remote card-back draws zero double-layered 童话弹 text');
-  assert.ok(!ringBackTexts.includes('每日角色'),'remote card-back draws zero extra footer text');
-
-  // Mid-flip (p = 0.25 < 0.5) on a ring with duplicate ids: flipping slot 2 renders card-back for all 9 (only slot 2 flips), zero double text.
-  imgCtx.ops.length=0;
-  clock.withTime(1000+pack.FLIP_MS*0.25,()=>freshView.render(vp,{
-    status:'ready',tab:'today',offer:offer9,picked:[offer9[2].id],pickedIndex:2,pickedAt:{[offer9[2].id]:1000},
-    anim:{kind:'ring',series:'joy',at:0},scroll:0,
-  }));
-  const flipDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
-  assert.equal(flipDraws.length,9,'mid-flip card (p < 0.5) plus 8 other ring cards all render remote card-back-greek.jpg');
-  const flipTexts=imgCtx.ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
-  assert.ok(!flipTexts.includes('希腊弹')&&!flipTexts.includes('童话弹'),'mid-flip remote card-back draws zero double-layered text');
-
-  // Past mid-flip (p = 0.75 > 0.5) on duplicate-id ring: ONLY slot 2 shows card face; the other 8 slots remain card-back!
-  imgCtx.ops.length=0;
-  clock.withTime(1000+pack.FLIP_MS*0.75,()=>freshView.render(vp,{
-    status:'ready',tab:'today',offer:offer9,picked:[offer9[2].id],pickedIndex:2,pickedAt:{[offer9[2].id]:1000},
-    anim:{kind:'ring',series:'joy',at:0},scroll:0,
-  }));
-  const postFlipBackDraws=imgCtx.ops.filter(op=>op[0]==='drawImage'&&op[1]===requests[0]);
-  assert.equal(postFlipBackDraws.length,8,'only the 1 picked slot flips face-up on a duplicate-id ring; the other 8 stay card-back');
-
-  // Restore cached module state for subsequent tests.
-  env.setWx({getWindowInfo:win,getSystemInfoSync:win});
-  for(const mod of ['assets','cardback','packview'])delete require.cache[require.resolve('../game/js/'+mod+'.js')];
+  assert.ok(!backTexts.includes('希腊弹')&&!backTexts.includes('每日角色'),'card-back zero text overlay');
+  assert.ok(!backTexts.some(x=>String(x).includes('For the one who doesn')),'motto never on blind card-back');
+  const cb=context();draw.init({width:750,height:1334,getContext:()=>cb.c});
+  require('../game/js/cardback.js').paint(20,20,160,240,16);
+  const skyStops=cb.ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
+  assert.ok(skyStops.includes('#152c52')&&skyStops.includes('#0e1d3b'),'fallback deep blue gradient');
+  assert.ok(backTexts.includes('开几包？'),'quantity page');
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{

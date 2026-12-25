@@ -213,41 +213,12 @@ function paintBorder(x, y, w, h, r, level, opts) {
   if (!level || level < 2 || !(w > 0 && h > 0)) return false;
   var o = opts || {};
   var c = draw.getCtx();
-  var lw = o.lineWidth || (level >= 3 ? 2.2 : 1.7);
-  var stops = level >= 3 ? LV3_STOPS : LV2_STOPS;
-
+  var lw = o.lineWidth || (level >= 3 ? 1.8 : 1.4);
   c.save();
-  // Lv3 轻柔斜向光带（裁在卡内，单次缓存线性渐变，零 shadowBlur）
-  if (level >= 3 && o.sheen !== false && w >= 40) {
-    c.save();
-    draw.roundRect(x, y, w, h, r || 0);
-    c.clip();
-    c.fillStyle = draw.gradient(x, y, x + w, y + h, LV3_SHEEN_STOPS);
-    c.fillRect(x, y, w, h);
-    c.restore();
-  }
-
-  // 主彩光外描边（收束宽度与存在感，衬托卡面而不抢视觉中心）
   draw.roundRect(x + lw * 0.5, y + lw * 0.5, Math.max(1, w - lw), Math.max(1, h - lw), Math.max(0, (r || 0) - lw * 0.35));
-  c.strokeStyle = draw.gradient(x, y, x + w, y + h, stops);
+  c.strokeStyle = draw.gradient(x, y, x + w, y + h, level >= 3 ? LV3_STOPS : LV2_STOPS);
   c.lineWidth = lw;
   c.stroke();
-
-  // 内圈高光细线
-  var inset = lw + 1;
-  if (w > inset * 2 + 4 && h > inset * 2 + 4) {
-    draw.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, (r || 0) - inset * 0.7));
-    c.strokeStyle = level >= 3 ? "rgba(255,248,220,0.48)" : "rgba(255,255,255,0.28)";
-    c.lineWidth = level >= 3 ? 0.85 : 0.6;
-    c.stroke();
-  }
-
-  // Lv3 边角星芒点缀
-  if (level >= 3 && o.sparkles !== false && w >= 60) {
-    var arm = Math.min(5.5, Math.max(3, w * 0.026));
-    paintSparkle(c, x + Math.max(10, (r || 12) * 0.8), y + Math.max(10, (r || 12) * 0.8), arm, "rgba(255,250,224,0.82)");
-    paintSparkle(c, x + w - Math.max(10, (r || 12) * 0.8), y + h - Math.max(10, (r || 12) * 0.8), arm * 0.85, "rgba(186,238,255,0.88)");
-  }
   c.restore();
   return true;
 }

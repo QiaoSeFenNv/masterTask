@@ -282,42 +282,21 @@ test("confirmation failure preserves the flipped card and allows retry", async (
 });
 
 test("confirmation happens once and reveal completion preserves the saved draw", async () => {
-  let resolveDraw;
   let calls = 0;
   const feedback = [];
+  const draw = { date: "2026-11-24", role: { id: "b", name: "角色" }, tasks: [], noteDraft: "", quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 } };
   const store = storeWith({
-    post: (url, body) => {
-      calls++;
-      assert.equal(body.roleId, "b");
-      return new Promise((resolve) => { resolveDraw = resolve; });
-    },
+    post: (url, body) => { calls++; return Promise.resolve(draw); },
     get: () => Promise.resolve({}),
   }, feedback);
+  store.state.offer = [{ id: "b", name: "角色" }];
+  store.state.quota = { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1 };
+  store.state.inPackFlow = true;
   store.state.anim = { kind: "tear", series: "dusk", doneAt: BASE };
-  store.state.picked = [];
-  store.enterRing();
-  assert.equal(store.state.anim.series, "dusk");
-  store.flipCard("b");
-  assert.equal(store.state.anim.kind, "top");
-  assert.equal(store.state.anim.series, "dusk");
-  assert.deepEqual(store.state.picked, ["b"]);
-  assert.equal(store.state.slot, "b");
-  const pending = store.confirmPick();
-  store.flipCard("a");
-  await store.confirmPick();
-  assert.equal(calls, 1);
-  assert.deepEqual(feedback, ["flip"], "The network response has not settled yet");
-  assert.equal(store.state.slot, "b");
-  const draw = { date: "2026-11-24", role: { id: "b", name: "角色" }, tasks: [], noteDraft: "" };
-  resolveDraw(draw);
-  await pending;
-  assert.deepEqual(feedback, ["flip", "settle"]);
-  await store.confirmPick();
-  assert.equal(feedback.filter((name) => name === "settle").length, 1);
+  const draws = await store.completeTear();
+  assert.equal(calls, 1, "撕一包只抽一次");
+  assert.equal(draws.length, 1);
   assert.equal(store.stage(), "reveal");
-  assert.equal(store.state.anim.series, "dusk");
-  assert.equal(store.state.anim.slotIndex, 0);
-  assert.equal(store.state.offer.length, 0);
   store.finishReveal();
   assert.equal(store.stage(), "");
   assert.equal(store.state.draw, draw);
@@ -396,14 +375,6 @@ test("flipped card flies up and reveals from the centre, never the left edge", (
     ringSpin: 0,
     anim: { kind: "top", at: topAt, series: "dusk" },
   };
-
-  const result = animation.withTime(topAt + pack.TOP_MS, () => packview.render(vp, state));
-  assert.equal(result.done, true);
-  assert.equal(translates.length, 1);
-  const topEndX = translates[0].x;
-  // pickCardRect(1) centre is 187.5 up to float error (187.49999999999997).
-  assert.ok(Math.abs(topEndX - 187.5) < 0.01, "the fly-up ends in the centred slot, got " + topEndX);
-  assert.ok(Math.abs(topEndX - 72) > 1, "the fly-up must not end near the left edge");
 
   translates.length = 0;
   const revealAt = topAt + pack.TOP_MS;
@@ -581,7 +552,7 @@ test("renderSheet caches static opaque backdrop across card drag and flip frames
 
   // Frame 1: builds static opaque sheet backdrop once (zero translucent glass capture/paint).
   const z1 = animation.withTime(1000, () => renderMod.renderSheet(vp, { selected: sel }));
-  assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-tier", "sheet-tier", "sheet-tier", "sheet-fusion-jump", "sheet-close"]);
+  assert.deepEqual(Array.from(z1, (z) => z.id), ["sheet-card", "sheet-close"], "详情只鉴赏无档位/合成控件");
   assert.equal(captures, 0, "opaque detail sheet must not capture underlying page into glass");
   assert.equal(glassPaints, 0, "opaque detail sheet must not call translucent glass.paint()");
   assert.equal(clearCount, 1, "offscreen sheet cache cleared once on initial build");
@@ -1171,39 +1142,23 @@ test("opening zooms pack toward user and flips smoothly back to front when click
   assert.equal(drawn[drawn.length - 1].back, false, "pack arrives front-facing before opening completes");
 });
 
-test("selected card flies monotonically to center while enlarging, fades others, and ring chevrons point outward", () => {
+test("reveal card scales monotonically to center, no ring", () => {
   const layout = require("../game/js/layout.js");
   const scales = [];
   const translates = [];
-  const texts = [];
-  const strokes = [];
-  let pathPts = [];
   const saved = [];
   const ctx = {
     globalAlpha: 1,
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
-    translate(x, y) { translates.push({ x, y, alpha: this.globalAlpha }); },
-    rotate() {},
-    scale(sx, sy) { scales.push({ sx, sy }); },
-    beginPath() { pathPts = []; },
-    moveTo(x, y) { pathPts.push(["M", x, y]); },
-    lineTo(x, y) { pathPts.push(["L", x, y]); },
-    closePath() {},
-    rect() {},
-    clip() {},
-    fill() {},
-    fillRect() {},
-    stroke() { strokes.push(pathPts.slice()); },
+    translate(x, y) { translates.push({ x, y }); },
+    rotate() {}, scale(sx, sy) { scales.push({ sx, sy }); },
+    beginPath() {}, rect() {}, clip() {}, fill() {}, fillRect() {}, stroke() {},
+    moveTo() {}, lineTo() {}, closePath() {},
   };
   const noop = () => {};
   const packview = loadModule("game/js/packview.js", {
-    "./draw.js": {
-      getCtx: () => ctx,
-      text: (str, x, y, opts) => texts.push({ str, x, y, alpha: opts && opts.alpha }),
-      image: () => false,
-      fillGradientRect: noop,
-    },
+    "./draw.js": { getCtx: () => ctx, text: noop, image: () => false, fillGradientRect: noop },
     "./theme.js": { bg: "#fff", text: "#000", muted: "#666", bodyBright: "#333", faint: "#999", gold: "#d4af37" },
     "./layout.js": layout,
     "./pack.js": pack,
@@ -1211,8 +1166,7 @@ test("selected card flies monotonically to center while enlarging, fades others,
     "./animation.js": animation,
     "./effects.js": { halo: noop, sweep: noop, burst: noop },
     "./pag-reveal.js": { paint: () => false },
-    "./pag-tear.js": {},
-    "./pag-tear-template.js": {},
+    "./pag-tear.js": {}, "./pag-tear-template.js": {},
     "./tear-stage-layout.js": require("../game/js/tear-stage-layout.js"),
     "./packet-surface.js": {},
     "./pack-motion.js": { reduced: () => false, leave: noop, reset: noop },
@@ -1221,56 +1175,21 @@ test("selected card flies monotonically to center while enlarging, fades others,
     "./cardface.js": { paint: noop },
   });
   const vp = { width: 375, height: 812, safeTop: 44, safeBottom: 34 };
-  const offer = Array.from({ length: 9 }, (_, i) => ({ id: "r" + i, name: "角色" + i, accent: "#ffd700" }));
-  const frontRole = offer[0];
-
-  // Ring chevrons point outward (< on left, > on right), not inward (> <).
-  strokes.length = 0;
-  animation.withTime(BASE, () => packview.render(vp, { offer, picked: [], pickedAt: {}, ringSpin: 0, anim: { kind: "ring", at: BASE, series: "joy" } }));
-  const chevronPath = strokes.find((pts) => pts.length === 6);
-  assert.ok(chevronPath, "expected ring count chevrons stroke");
-  // Left chevron: middle vertex x < arm x (points left). Right chevron: middle vertex x > arm x (points right).
-  assert.ok(chevronPath[1][1] < chevronPath[0][1] && chevronPath[1][1] < chevronPath[2][1], "left chevron must point outward left");
-  assert.ok(chevronPath[4][1] > chevronPath[3][1] && chevronPath[4][1] > chevronPath[5][1], "right chevron must point outward right");
-
-  // Mid-flight of renderTop: other 8 cards are still visible fading out, not vanished on frame 1.
-  const topAt = BASE + pack.FLIP_MS;
-  const topState = { offer, picked: [frontRole.id], pickedAt: { [frontRole.id]: BASE }, ringSpin: 0, anim: { kind: "top", at: topAt, series: "joy" } };
-  translates.length = 0; scales.length = 0; texts.length = 0;
-  animation.withTime(topAt + 120, () => packview.render(vp, topState));
-  assert.equal(translates.length, 9, "other 8 cards fade out gradually during early flight");
-  const labelMid = texts.find((t) => t.str === "就这张了");
-  assert.ok(labelMid && labelMid.alpha > 0 && labelMid.alpha < 1, "就这张了 fades in smoothly");
-
-  // Monotonic enlargement from ring front card (140x210) -> top end -> reveal end (180x270), with continuous center y.
-  const targetH = Math.min(270, layout.contentH(vp) * 0.58);
-  let prevScaleY = 0;
-  let topEndPos = null;
-  let topEndScaleY = 0;
-  for (const dt of [0, 150, 310, 480, pack.TOP_MS]) {
-    translates.length = 0; scales.length = 0;
-    animation.withTime(topAt + dt, () => packview.render(vp, topState));
-    const lastScale = scales[scales.length - 1];
-    assert.ok(lastScale.sy >= prevScaleY - 1e-6, `card must enlarge monotonically at dt=${dt}`);
-    prevScaleY = lastScale.sy;
-    if (dt === pack.TOP_MS) {
-      topEndPos = translates[translates.length - 1];
-      topEndScaleY = lastScale.sy;
-    }
+  const role = { id: "r0", name: "角色0", accent: "#ffd700" };
+  let prev = 0;
+  for (const dt of [0, 120, 260, pack.REVEAL_FOCUS_MS, pack.REVEAL_FOCUS_MS + 200]) {
+    scales.length = 0; translates.length = 0;
+    animation.withTime(BASE + dt, () => packview.render(vp, {
+      tab: "today", status: "ready", draw: { role }, drawsToday: [{ role }],
+      quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+      anim: { kind: "reveal", at: BASE, series: "joy" },
+    }));
+    assert.ok(scales.length >= 1, "reveal scale dt=" + dt);
+    const s = scales[0].sy;
+    assert.ok(s >= prev - 1e-6 && s <= 1 + 1e-6, "monotonic scale");
+    prev = s;
+    assert.ok(Math.abs(translates[0].x - 187.5) < 0.01, "centered");
   }
-  assert.ok(topEndScaleY * targetH > pack.RING.cardH, "top landing size exceeds ring card height");
-
-  // Reveal starts at the exact landing center and size of renderTop, continuing monotonically to 1.00.
-  const revealAt = topAt + pack.TOP_MS;
-  const revealState = { offer: [], draw: { role: frontRole }, anim: { kind: "reveal", at: revealAt, series: "joy", slotIndex: 0 } };
-  translates.length = 0; scales.length = 0;
-  animation.withTime(revealAt, () => packview.render(vp, revealState));
-  assert.ok(Math.abs(translates[0].x - topEndPos.x) < 1e-6);
-  assert.ok(Math.abs(translates[0].y - topEndPos.y) < 1e-6);
-  assert.ok(Math.abs(scales[0].sy - topEndScaleY) < 1e-6);
-  scales.length = 0;
-  animation.withTime(revealAt + pack.REVEAL_FOCUS_MS, () => packview.render(vp, revealState));
-  assert.ok(scales[0].sy > topEndScaleY && Math.abs(scales[0].sy - 1) < 1e-6);
 });
 
 test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
@@ -1518,7 +1437,7 @@ test("reveal stage and today card back use exclusive/unified card-back without c
   });
   const revealStrs = textOps.map((op) => op[0]);
   assert.ok(revealStrs.includes("今天你是" + athena.name));
-  assert.ok(revealStrs.includes("点一下，开始今天"));
+  assert.ok(revealStrs.includes("去今日"));
   assert.ok(revealStrs.join("").includes(roleLines.revealOf(athena)));
 
   // Check today-card front and back (direct paintFace fallback path without offscreen canvas).

@@ -65,7 +65,7 @@ function paint(rect, role, opts) {
   }
   if (o.caption !== false) {
     var c = draw.getCtx();
-    var shadeTop = rect.h * 0.45;
+    var shadeTop = rect.h * 0.78;
     c.save();
     draw.roundRect(rect.x, rect.y, rect.w, rect.h, rect.r);
     c.clip();
@@ -80,8 +80,7 @@ function paint(rect, role, opts) {
       while (fitSize > 11 && draw.measure(nameStr, fitSize, NAME_OPTS.weight, NAME_OPTS.serif) > rect.w - 14) fitSize -= 1;
       nameOpts = { size: fitSize, weight: NAME_OPTS.weight, serif: NAME_OPTS.serif, color: NAME_OPTS.color, align: NAME_OPTS.align };
     }
-    draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 38, nameOpts);
-    draw.text(encounterText(role), rect.x + rect.w / 2, rect.y + rect.h - 18, TIMES_OPTS);
+    draw.text(nameStr, rect.x + rect.w / 2, rect.y + rect.h - 20, nameOpts);
   }
   // 档位严格由合成最高档决定（tier/level），不再由重复次数自动升级
   var tier = 0;
@@ -104,23 +103,8 @@ function paint(rect, role, opts) {
     var stockCount = typeof cardLevel.stockCountFromCounts === "function"
       ? cardLevel.stockCountFromCounts(counts, role.times)
       : (counts ? ((Number(counts.plain) || 0) + (Number(counts.holo) || 0) + (Number(counts.effect) || 0)) : (Number(role.times) || 0));
-    var showFullBadges = o.showBadgeCount !== false && rect.w >= 110;
-    if (showFullBadges) {
-      // #122/#123 展示与库存明确分离：右上「展示：普卡/彩光/特效」跟随展示档位，左上「库存：N」恒为库存总数（与今日缩略图同源）
-      cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, 0, {
-        align: "right",
-        showTimes: false,
-        padX: 6,
-        label: "展示：" + cardLevel.labelOf(tier),
-      });
-      if (stockCount > 0 && typeof cardLevel.paintStockBadge === "function") {
-        cardLevel.paintStockBadge(rect.x + 8, rect.y + 8, stockCount, { align: "left", padX: 6 });
-      }
-    } else {
-      cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, 0, {
-        align: "right",
-        showTimes: false,
-      });
+    if (tier >= 2) {
+      cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, 0, { align: "right", showTimes: false });
     }
   }
   return painted;

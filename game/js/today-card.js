@@ -1131,12 +1131,12 @@ function render(vp,state,opts) {
     ? roleLines.videoHintOf(role) : '';
   var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role) : null;
   // #129 今日页仅当真有可合成目标时展示降级次级一行 ghost 入口；无可合成目标时不催促
-  var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
+  var fusionActionable = false; // 合成走底部「合成」入口，今日页不重复堆入口
   var rawQuota = showTaskArea && state && state.quota ? state.quota : null;
   var quota = rawQuota && typeof layout.normalizeQuota === 'function'
     ? layout.normalizeQuota(rawQuota, state && state.drawsToday)
     : rawQuota;
-  var showResume = Boolean(quota && Number(quota.remaining) > 0);
+  var showResume = Boolean(quota); // 抽卡页保留：用完也能进抽卡页看视频
   var adExhaustedFlag = Boolean(rawQuota && typeof layout.isAdExhausted === 'function'
     && layout.isAdExhausted(rawQuota, state && state.drawsToday));
   var showAd = Boolean(rawQuota && !adExhaustedFlag && (typeof layout.canWatchAd === 'function'
@@ -1144,7 +1144,7 @@ function render(vp,state,opts) {
     : ((Number(quota.adGrants) || 0) < (Number(quota.adMax) || 2) && (Number(quota.base) || 1) + (Number(quota.adGrants) || 0) < (Number(quota.cap) || 3))));
   var adExhausted = Boolean(quota && (adExhaustedFlag || !showAd));
   var quotaExhausted = Boolean(quota && !showResume && (adExhausted || !showAd));
-  var hasQuotaBar = showResume || showAd || quotaExhausted;
+  var hasQuotaBar = showResume;
   var panelX=layout.PAD, panelW=layout.innerW();
   var taskDateNow = (activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
   var holTag = (showTaskArea && quota && typeof layout.holidayBonusLabel === 'function')
@@ -1164,7 +1164,7 @@ function render(vp,state,opts) {
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
   var adNoteH = 0;
-  var pillRowH = adPrimaryToday ? 38 : ((showResume || showAd) ? 34 : (quotaExhausted ? 34 : 0));
+  var pillRowH = showResume ? 38 : 0;
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
@@ -1382,7 +1382,7 @@ function render(vp,state,opts) {
     c.restore();
   }
   // 正面显示合成最高档位标识（背面不叠任何文字）
-  if (!back && Math.cos(yaw) > 0.5 && options.hint !== false && !suppressHints && roleLevel >= 1) {
+  if (!back && Math.cos(yaw) > 0.5 && options.hint !== false && !suppressHints && roleLevel >= 2) {
     cardLevel.paintBadge(r.x + r.w - 10, r.y + 10, roleLevel, roleTimes, {
       align: 'right',
       showTimes: false,
@@ -1579,44 +1579,12 @@ function render(vp,state,opts) {
           if (by + barH <= panelY - 6 || (scroll <= 0 && adExhausted)) {
             c.save();
             c.globalAlpha *= middleAlpha;
-            if (showResume && adExhausted) {
-              var bgapDis = 12, rwDis = 148, awDis = 148;
-              var bxDis = (layout.W - rwDis - awDis - bgapDis) / 2;
-              paintTodayPill(c, bxDis, by, rwDis, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bxDis + rwDis + bgapDis, by, awDis, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: bxDis, y: bHitTop, w: rwDis, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-              }
-            } else if (showResume && showAd) {
-              var bgap = 12, rw = 148, aw = 148;
-              var bx0 = (layout.W - rw - aw - bgap) / 2;
-              paintTodayPill(c, bx0, by, rw, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bx0 + rw + bgap, by, aw, pillRowH, adText, adVar, !adLoading && pressedId === 'watch-ad', '', onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-                if (!adLoading) {
-                  extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-                }
-              }
-            } else if (showResume) {
-              var rwOnly = 184;
-              var rxOnly = (layout.W - rwOnly) / 2;
-              paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25) {
-                extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-              }
-            } else if (quotaExhausted || adExhausted) {
-              var exGap = 8, exW = 186, exAdW = 136;
-              var exStart = (layout.W - exW - exAdW - exGap) / 2;
-              paintTodayMutedPill(c, exStart, by, exW, pillRowH, '明天再来遇见新的自己', onDarkStage);
-              paintTodayPill(c, exStart + exW + exGap, by, exAdW, pillRowH, '今日视频已用完', 'disabled', false, '', onDarkStage);
-            } else if (showAd) {
-              var awOnly = 184;
-              var axOnly = (layout.W - awOnly) / 2;
-              paintTodayPill(c, axOnly, by, awOnly, pillRowH, adText, adVar, !adLoading && pressedId === 'watch-ad', '', onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25 && !adLoading) {
-                extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-              }
+            var rwOnly = 200;
+            var rxOnly = (layout.W - rwOnly) / 2;
+            var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '抽卡 · 看视频得机会');
+            paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, pressedId === 'resume-draw', '可用 ' + Math.max(0, Number(quota.remaining) || 0), onDarkStage);
+            if (bHitBot > bHitTop && middleAlpha > 0.25) {
+              extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
             }
             c.restore();
           }

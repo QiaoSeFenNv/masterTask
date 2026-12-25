@@ -380,7 +380,7 @@ test('Card level effects render Lv2/Lv3 rainbow borders & badges with zero shado
   assert.ok(zoneIds.includes('today-card'));
   assert.equal(res.zones.filter(z => z.id === 'today-thumb').length, 2, 'renders 2 mini thumbnails');
   assert.ok(zoneIds.includes('resume-draw'), 'exposes continue-draw button when remaining > 0');
-  assert.ok(zoneIds.includes('watch-ad'), 'exposes watch-ad button when adGrants < 2');
+  assert.ok(!zoneIds.includes('watch-ad'), '今日页只有一个抽卡主按钮，看视频在抽卡页');
   assert.equal(getShadowBlurWrites(), 0, 'today page renders with zero shadowBlur');
   todayCard.reset();
 });
@@ -419,10 +419,10 @@ test('Calendar data layer preserves multi-draw grouping while calendar tab UI is
   assert.equal(s4.badge, '+1', 'overflow count > 3 displays +N');
 
   // Calendar Tab UI is removed: only today & collection remain, and stale tab='calendar' safely falls back to today
-  assert.deepEqual(render.TABS.map(t => t.id), ['today', 'collection']);
+  assert.deepEqual(render.TABS.map(t => t.id), ['today', 'fusion', 'collection']);
   assert.equal(typeof render.renderCalendar, 'undefined');
   const tabRects = render.renderTabbar(vp, 'today');
-  assert.deepEqual(tabRects.map(t => t.id), ['today', 'collection']);
+  assert.deepEqual(tabRects.map(t => t.id), ['today', 'fusion', 'collection']);
 
   const prevTab = store.state.tab;
   store.setTab('calendar');
@@ -518,71 +518,41 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   assert.equal(store.state.quota.remaining, 3);
   assert.equal(store.state.quota.adGrants, 1);
 
-  // Tear once -> enter ring
+  // 选包 -> 数量(默认3) -> 选1包撕开一张揭晓，无环
   store.chooseSeries('joy');
+  assert.equal(store.stage(), 'quantity');
+  store.setDrawCount(1);
+  store.confirmDrawCount();
   store.enterTear();
   store.openPack();
-  store.enterRing();
-  assert.equal(store.stage(), 'ring');
-  assert.equal(store.state.offer.length, 9);
-
-  // Find two distinct slots holding the same roleId
-  const targetRoleId = store.state.offer[0].id;
-  const secondSlot = store.state.offer.findIndex((o, idx) => idx > 0 && o.id === targetRoleId);
-  assert.ok(secondSlot > 0, '9-slot Greek ring has duplicate role on another slot');
-
-  // Flip slot 0 -> confirm -> reveal -> finishReveal returns to ring!
-  store.flipCard(targetRoleId, 0);
-  await store.confirmPick();
+  const first = await store.completeTear();
+  assert.equal(first.length, 1);
   assert.equal(store.stage(), 'reveal');
   assert.equal(store.state.quota.remaining, 2);
   assert.equal(store.state.drawsToday.length, 1);
-  assert.ok(store.state.flippedSlots[0], 'slot 0 recorded as flipped');
-
   store.finishReveal();
-  assert.equal(store.stage(), 'ring', 'returns to ring while remaining > 0');
+  assert.equal(store.stage(), '', '揭晓后去今日');
 
-  // Same slot 0 cannot be flipped again
-  store.flipCard(targetRoleId, 0);
-  assert.equal(store.stage(), 'ring', 'already flipped slot is ignored');
-
-  // Different slot with SAME roleId succeeds as duplicate -> stays plain card material (no auto Lv2 upgrade)
-  store.flipCard(targetRoleId, secondSlot);
-  assert.equal(store.stage(), 'top');
-  await store.confirmPick();
-  assert.equal(store.state.drawsToday.length, 2);
-  assert.equal(store.state.draw.times, 2);
-  assert.equal(store.state.draw.level, 1, 'duplicate draw enters plain material inventory instead of auto Lv2');
-  const fusion = require('../game/js/fusion.js');
-  assert.equal(fusion.getRoleCounts(store.state.fusion, targetRoleId).plain, 2);
-  assert.equal(store.state.quota.remaining, 1);
-  store.finishReveal();
-  assert.equal(store.stage(), 'ring');
-
-  // Finish early -> enters Today page while keeping remaining=1
-  store.finishDrawing();
-  assert.equal(store.stage(), '');
-  assert.equal(store.state.quota.remaining, 1);
-  assert.equal(store.state.drawsToday.length, 2);
-
-  // Switch between today's drawn cards
-  store.selectTodayDraw(0);
-  assert.equal(store.state.activeDrawIndex, 0);
-  assert.equal(store.state.draw.seq, 1);
-
-  // Resume draw -> returns straight to ring without re-tearing pack!
-  const resumed = await store.resumeDraw();
-  assert.equal(resumed, true);
-  assert.equal(store.stage(), 'ring');
-
-  // Final draw exhausts quota -> offer cleared, finishReveal enters Today page
-  const thirdSlot = store.state.offer.findIndex((_, idx) => idx !== 0 && idx !== secondSlot);
-  store.flipCard(store.state.offer[thirdSlot].id, thirdSlot);
-  await store.confirmPick();
+  // 回抽卡页选2包一次多开，重复卡也是普卡材料
+  await store.resumeDraw();
+  assert.equal(store.stage(), 'pack');
+  store.chooseSeries('joy');
+  assert.equal(store.stage(), 'quantity');
+  store.confirmDrawCount();
+  store.enterTear();
+  store.openPack();
+  const multi = await store.completeTear();
+  assert.equal(multi.length, 2);
   assert.equal(store.state.quota.remaining, 0);
-  assert.equal(store.state.offer.length, 0);
   assert.equal(store.state.drawsToday.length, 3);
+  for (const d of multi) assert.equal(d.level, 1, '抽到永远普卡材料');
   store.finishReveal();
+  assert.equal(store.stage(), '');
+
+  // 额度用完抽卡页仍保留
+  await store.resumeDraw();
+  assert.equal(store.stage(), 'pack');
+  store.finishDrawing();
   assert.equal(store.stage(), '');
 });
 
@@ -721,8 +691,8 @@ test('Feedback #1, #6, #9: Today page shows role name below card (switches on sw
 
   // Feedback #6: Quota exhausted replaces watch-ad button with explicit hint (no watch-ad/resume zone)
   assert.ok(!topZones.includes('watch-ad'), 'watch-ad button hidden once adGrants reaches limit');
-  assert.ok(!topZones.includes('resume-draw'), 'resume-draw button hidden when remaining=0');
-  assert.ok(topTexts.some(t => t.includes('明天再来遇见新的自己') || t.includes('今日次数已用完')), 'displays explicit quota-exhausted tomorrow hint when 3 draws are used up');
+  assert.ok(topZones.includes('resume-draw'), '抽卡页保留：用完也能进抽卡页');
+  assert.ok(topTexts.includes('今日次数已用完'), '视频也用完时今日主按钮今日次数已用完');
 
   // Feedback #9 (multi-card switch): switching active card to psycheeros immediately switches displayed role name
   const switchedState = { ...exhaustedState, draw: d2, activeDrawIndex: 1 };

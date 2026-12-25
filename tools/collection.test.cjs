@@ -160,7 +160,7 @@ test('First frame is a complete gradient card, without the old emoji artwork', (
   assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['雅典娜·清醒', '当过 1 天 · 抽到 2 次']);
+  assert.deepEqual(text, ['雅典娜·清醒'], '极简卡面只留卡名');
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
   const {art, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
@@ -249,8 +249,8 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < close.rect.x), 'first screen shows left-aligned fusion scroll cue without overlapping close button');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < close.rect.y));
+  assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), '详情无合成引导');
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭').every(op => op[3] < close.rect.y));
 
   // Owned psycheeros detail sheet does not display motto (exclusive to today card back) and keeps text above close button.
   ops.length = 0;
@@ -259,8 +259,8 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(peClose);
   assert.ok(!ops.some(op => op[0] === 'text' && (String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
     'collection detail sheet must not display motto');
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '往下划可以合成 ↓' && op[2] < peClose.rect.x), 'psycheeros first screen shows left-aligned fusion scroll cue');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '往下划可以合成 ↓').every(op => op[3] < peClose.rect.y));
+  assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), 'psycheeros 详情无合成引导');
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭').every(op => op[3] < peClose.rect.y));
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {
@@ -316,8 +316,8 @@ test('Sheet tap opens fullscreen card viewer without flipping; tapping card face
   assert.equal(view.sheetHolo.snapshot().back, false, 'tap on sheet card does not flip');
   assert.equal(view.sheetHolo.snapshot().flipping, false);
   assert.deepEqual(viewerZones.map(z => z.id), [
-    'viewer-backdrop', 'viewer-card', 'viewer-tier', 'viewer-tier', 'viewer-tier', 'viewer-close',
-  ], 'single owned card exposes backdrop, card, 3 tier selector buttons, and close zones only (no zoom/arrows)');
+    'viewer-backdrop', 'viewer-card', 'viewer-close',
+  ], 'viewer 只鉴赏：无档位切换控件');
   assert.ok(!viewerZones.some(z => z.id === 'sheet-close' || z.id === 'sheet-card'), 'viewer owns hit zones exclusively');
   assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('第 1 / 1 张')), 'viewer shows header with N/M count');
   assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('点一下翻面')), 'viewer shows tap-to-flip hint');
@@ -472,9 +472,7 @@ test('Fullscreen card viewer supports calendar-style layout, swipe & arrow switc
     const vl = view.cardViewer.layout({width: 375, height: h, safeTop: h === 812 ? 44 : 0, safeBottom: h === 812 ? 34 : 0});
     assert.ok(Math.abs(vl.card.w / vl.card.h - 2 / 3) < 1e-6, `2:3 ratio at height ${h}`);
     assert.ok(vl.card.y > vl.close.y + vl.close.h, `card below close button at height ${h}`);
-    assert.ok(Array.isArray(vl.tierSelector) && vl.tierSelector.length === 3, `3 tier selector slots at height ${h}`);
-    assert.ok(vl.card.y + vl.card.h < vl.tierSelector[0].y, `card above tier selector at height ${h}`);
-    assert.ok(vl.tierSelector[0].y + vl.tierSelector[0].h < vl.hintY, `tier selector above bottom hint at height ${h}`);
+    assert.ok(vl.card.y + vl.card.h < vl.hintY, `card above bottom hint at height ${h}`);
     assert.ok(vl.prev.x + vl.prev.w <= vl.card.x, `left arrow does not overlap card at height ${h}`);
     assert.ok(vl.next.x >= vl.card.x + vl.card.w, `right arrow does not overlap card at height ${h}`);
   }
@@ -1087,21 +1085,15 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
     store.state.sheetScroll = 0;
     animation.withTime(4160, () => app.render(4160));
 
-    // 6. 3-tier selector taps are NEVER swallowed by card drag, and plain tier keeps zero holo & zero parallax during free drag
-    const tierZones = view.renderSheet(env.viewport(), store.state).filter(z => z.id === 'sheet-tier');
-    const plainBtn = tierZones.find(z => z.tier === 1);
-    assert.ok(plainBtn, 'tier 1 selector button exists');
-    const pbx = plainBtn.rect.x + plainBtn.rect.w / 2;
-    const pby = plainBtn.rect.y + plainBtn.rect.h / 2;
-    animation.withTime(4200, () => {
-      app.onTouchStart(tStart(10, pbx, pby));
-      app.onTouchEnd(tEnd(10, pbx, pby));
-    });
+    // 6. 详情无档位选择器（档位切换在合成页）；切到普卡展示后零 holo/视差
+    assert.equal(view.renderSheet(env.viewport(), store.state).filter(z => z.id === 'sheet-tier').length, 0, '详情无档位控件');
+    store.setCardDisplayTier(store.state.selected.id, 1);
+    animation.withTime(4200, () => app.render(4200));
     surfaceCalls.length = 0;
     animation.withTime(4220, () => app.render(4220));
-    assert.equal(view.sheetHolo.snapshot().tier, 1, 'tapping 3-tier selector switches to plain tier cleanly');
-    assert.equal(view.sheetHolo.snapshot().back, false, 'tapping tier selector does not flip card');
-    assert.equal(view.cardViewer.isOpen(), false, 'tapping tier selector does not open viewer');
+    assert.equal(view.sheetHolo.snapshot().tier, 1, '合成页切普卡后详情跟随展示档位');
+    assert.equal(view.sheetHolo.snapshot().back, false);
+    assert.equal(view.cardViewer.isOpen(), false);
     assert.equal(view.sheetHolo.snapshot().holoMaterial, false);
     assert.equal(view.sheetHolo.snapshot().parallax, null);
 
@@ -1267,17 +1259,11 @@ test('Feedback #3: Collection summary renders once (no header duplication) and A
   // Athena scrolled detail sheet footer displays "卡牌合成" without any scroll percentage (no 100% / 98%)
   const athenaOwned = allOwned.find(c => c.id === 'athena');
   const sheetState = {selected: athenaOwned, sheetScroll: 0, sheetScrollMax: 0};
+  ops.length = 0;
   view.renderSheet(vp, sheetState);
-  assert.ok(sheetState.sheetScrollMax > 0);
-  // Test both 98% scroll and 100% scroll
-  for (const scrollY of [Math.max(1, Math.floor(sheetState.sheetScrollMax * 0.98)), sheetState.sheetScrollMax]) {
-    ops.length = 0;
-    sheetState.sheetScroll = scrollY;
-    view.renderSheet(vp, sheetState);
-    const footerTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-    assert.ok(footerTexts.includes('卡牌合成'), 'fusion-only footer renders clean "卡牌合成"');
-    assert.ok(!footerTexts.some(t => t.includes('卡牌合成') && t.includes('%')), 'fusion footer never displays scroll percentage like 100% or 98%');
-  }
+  const footerTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
+  assert.ok(!footerTexts.some(t => t.includes('卡牌合成')), '详情无合成文案');
+  assert.ok(!footerTexts.some(t => t.includes('%')), '详情 footer 无百分比');
 });
 
 test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-day = 2天2次, legacy times-only never inflates days)', async () => {
@@ -1341,7 +1327,7 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
   const sameDayCard = {...roles.find(r => r.id === 'athena'), owned: true, days: 1, times: 2, tier: 1, level: 1};
   ops.length = 0;
   art.paint(rect, sameDayCard);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'), '极简网格卡只留卡名');
   ops.length = 0;
   view.renderSheet(vp, {selected: sameDayCard});
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
@@ -1375,18 +1361,9 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   ops.length = 0;
   animation.withTime(1000, () => app.render(1000));
   const firstScreenTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(firstScreenTexts.includes('往下划可以合成 ↓'), 'detail sheet first screen shows human-friendly fusion scroll cue');
+  assert.ok(!firstScreenTexts.some(t => t.includes('卡牌合成') || t.includes('可以合成') || t.includes('合成彩光')), '详情只鉴赏，无合成引导（底栏合成入口除外）');
   const sheetZones0 = view.renderSheet(vp, store.state);
-  const fusionJump = sheetZones0.find(z => z.id === 'sheet-fusion-jump');
-  assert.ok(fusionJump && fusionJump.targetScroll > 0, 'detail sheet exposes clickable sheet-fusion-jump zone');
-
-  app.dispatch(fusionJump.rect.x + fusionJump.rect.w / 2, fusionJump.rect.y + fusionJump.rect.h / 2);
-  assert.ok(store.state.sheetScroll > 0, 'tapping fusion cue scrolls down to fusion panel');
-  ops.length = 0;
-  animation.withTime(1040, () => app.render(1040));
-  const scrolledZones = view.renderSheet(vp, store.state);
-  assert.ok(scrolledZones.some(z => z.id === 'fuse-holo'), 'fusion buttons become visible and clickable after jump');
-  assert.ok(!scrolledZones.some(z => z.id === 'sheet-fusion-jump'), 'fusion cue hides once scrolled');
+  assert.ok(!sheetZones0.some(z => z.id === 'sheet-fusion-jump' || z.id === 'fuse-holo' || z.id === 'sheet-tier'), '详情无合成控件');
 
   // 2. Fix #5: 2-card collection is not scrollable -> hides "向上滑" hint and renders compact guide panel with zero extra hit zones;
   //            18-card collection IS scrollable -> shows "向上滑" hint and scrolls cleanly to the 18th card.
@@ -1399,11 +1376,11 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, scroll: 0});
   assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2-card collection keeps strictly 2 card hit zones');
-  assert.ok(twoRes.zones.some(z => z.id.startsWith('collection-next-')), '2-card collection renders real clickable next-step button zone');
+  assert.ok(twoRes.zones.every(z => z.id === 'card'), '图鉴只鉴赏，无下一步/合成入口');
   assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(!twoTexts.some(t => t.includes('当前收录')), '#49 no duplicate pool count');
-  assert.ok(twoTexts.some(t => t.includes('明天再来遇见新的自己')), '#52/#96 warm tomorrow copy in panel');
+  assert.ok(!twoTexts.some(t => t.includes('集齐目标')), '图鉴无目标面板');
   assert.equal(twoTexts.filter(t => t.includes('2/2')).length, 1, '#49 2/2 exactly once');
 
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
@@ -1501,13 +1478,11 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, fusion: invCanFuse, scroll: 0});
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2/2 completed collection preserves 2 card zones');
-  assert.ok(twoTexts.some(t => t.includes('集齐目标')), '2/2 collection renders 集齐目标 panel');
+  assert.ok(!twoTexts.some(t => t.includes('集齐目标')), '图鉴只鉴赏，无目标面板');
   assert.equal(twoTexts.filter(t => t.includes('2/2')).length, 1, '#40: 2/2 ratio appears strictly ONCE across collection page');
-  assert.ok(twoTexts.some(t => t.includes('本批角色全部集齐')), '#43: 2/2 completed state shows ceremonial gold completion title');
+  assert.ok(twoTexts.some(t => t === '已收集 2/2'), '2/2 只留一行收集进度');
   assert.ok(!twoTexts.some(t => t.includes('18')), '2-card test pool never hardcodes 18');
-  assert.ok(twoRes.zones.some(z => z.id === 'collection-next-fuse' && z.roleId === 'athena'), '2/2 fuseable state exposes real clickable collection-next-fuse button');
-  assert.ok(twoRes.zones.some(z => z.id === 'collection-next-today'), '2/2 completed state exposes real clickable collection-next-today button');
-  assert.ok(twoTexts.some(t => t.includes('下一步：去合成')), '2/2 fuseable state shows 下一步：去合成 real button label');
+  assert.ok(twoRes.zones.every(z => z.id === 'card'), '图鉴无合成/下一步入口，底部合成足够');
 
   // #26 & #31 & #34: 18/18 collected (future full set) ALSO renders goal panel + real next-step buttons at bottom without blank dead-end
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
@@ -1527,9 +1502,8 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   const end18Texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
   assert.equal(end18Texts.filter(t => t.includes('18/18')).length, 1, '#40: 18/18 completed state renders 18/18 ratio strictly once');
-  assert.ok(!end18Texts.some(t => t.includes('当前收录')) && end18Texts.some(t => t.includes('本批角色全部集齐')) && end18Texts.some(t => t.includes('明天再来遇见新的自己')), '#49/#52/#96 18/18 panel dedup + warm tomorrow copy');
-  assert.ok(col18End.zones.some(z => z.id === 'collection-next-inspect' || z.id === 'collection-next-today'),
-    '18/18 completed state renders real clickable next-step button instead of blank bottom');
+  assert.ok(!end18Texts.some(t => t.includes('集齐目标')), '18/18 图鉴无目标面板');
+  assert.ok(col18End.zones.every(z => z.id === 'card'), '18/18 图鉴只有卡片入口');
 
   // Verify fusion x2 red line untouched
   assert.equal(fusion.COST_HOLO, 2);
@@ -1546,70 +1520,37 @@ test('Feedback #31, #34, #35: Collection goal panel (2-card vs 18-card), real ne
 
   app.setCanvas(draw.getCanvas());
 
-  // 1. #34: 2-card test pool partial collection (1/2) shows 集齐目标, 已集齐 1/2, 距离集齐还差 1 张, and NEVER mentions 18
+  // 1. 图鉴只鉴赏：已收集一行、无目标面板、无下一步/合成按钮
   const partialTwo = [
     {...roles[0], owned: true, days: 1, times: 1, tier: 1, level: 1},
     {...roles[1], owned: false, days: 0, times: 0, tier: 0, level: 0},
   ];
   Object.assign(store.state, {
-    tab: 'collection',
-    status: 'ready',
+    tab: 'collection', status: 'ready',
     collection: {cards: partialTwo, loading: false, error: ''},
     fusion: {version: 1, roles: {athena: {plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1}}},
     quota: {base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 1},
-    selected: null,
-    scroll: 0,
-    pressedZoneId: '',
-    anim: {kind: ''},
+    selected: null, scroll: 0, pressedZoneId: '', anim: {kind: ''},
   });
   ops.length = 0;
-  animation.withTime(1000, () => app.render(1000));
+  view.renderCollection(vp, store.state);
   const partTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.ok(partTexts.includes('集齐目标'), 'goal panel renders 集齐目标 title');
-  assert.equal(partTexts.filter(t => t.includes('1/2')).length, 1, '#40: 1/2 ratio appears strictly once on collection page');
-  assert.ok(partTexts.some(t => t.includes('距离集齐还差 1 张')), 'goal panel shows exact missing count 1');
-  assert.ok(!partTexts.some(t => t.includes('18')), '2-card pool goal panel never hardcodes 18');
-
-  // 2. #31: Next-step button is a real button with pill visual fill, hitbox, tactile press feedback, and click navigation
+assert.ok(!partTexts.includes('集齐目标'), '图鉴无集齐目标面板');
+  assert.equal(partTexts.filter(t => t === '已收集 1/2').length, 1, '已收集 1/2 只出现一次');
+  assert.ok(!partTexts.some(t => t.includes('距离集齐')), '图鉴无目标文案');
   const colRes0 = view.renderCollection(vp, store.state);
-  const nextDrawZone = colRes0.zones.find(z => z.id === 'collection-next-draw');
-  assert.ok(nextDrawZone && nextDrawZone.rect.h >= 34 && nextDrawZone.rect.w >= 120, 'collection-next-draw has real button dimensions');
-
-  // Press feedback: touchstart sets pressedZoneId and renders pressed fill, touchend clears it and navigates to today tab
-  const bx = nextDrawZone.rect.x + nextDrawZone.rect.w / 2;
-  const by = nextDrawZone.rect.y + nextDrawZone.rect.h / 2;
-  app.onTouchStart({touches: [{clientX: bx, clientY: by, identifier: 1}]});
-  assert.equal(store.state.pressedZoneId, 'collection-next-draw', 'touchstart activates tactile pressed state on next-step button');
-  const pressedFills = [];
-  const origFill = draw.getCtx().fill;
-  draw.getCtx().fill = function () {
-    pressedFills.push(this.fillStyle);
-    return typeof origFill === 'function' ? origFill.call(this) : undefined;
-  };
-  try {
-    view.renderCollection(vp, store.state);
-  } finally {
-    draw.getCtx().fill = origFill;
-  }
-  assert.ok(pressedFills.includes(theme.primaryPressed), 'pressed next-step button paints distinct pressed fill color');
-  app.onTouchEnd({changedTouches: [{clientX: bx, clientY: by, identifier: 1}]});
-  assert.equal(store.state.pressedZoneId, '', 'touchend clears pressed state');
-  assert.equal(store.state.tab, 'today', 'tapping 下一步：去抽卡 navigates to today tab');
-
-  // Also test 下一步：去合成 button navigation directly to fusion detail sheet
+  assert.ok(colRes0.zones.length && colRes0.zones.every(z => z.id === 'card'), '图鉴只有卡片入口');
+  // 底部三入口一键直达合成
+  store.setTab('fusion');
+  assert.equal(store.state.tab, 'fusion');
+  store.setTab('collection');
   Object.assign(store.state, {
-    tab: 'collection',
     collection: {cards: roles.map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1})), loading: false, error: ''},
     fusion: {version: 1, roles: {athena: {plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1}, psycheeros: {plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1}}},
     selected: null,
     scroll: 0,
   });
-  animation.withTime(1100, () => app.render(1100));
-  const colFuseRes = view.renderCollection(vp, store.state);
-  const fuseBtn = colFuseRes.zones.find(z => z.id === 'collection-next-fuse');
-  assert.ok(fuseBtn && fuseBtn.roleId === 'athena', 'fuseable collection exposes collection-next-fuse button');
-  app.dispatch(fuseBtn.rect.x + fuseBtn.rect.w / 2, fuseBtn.rect.y + fuseBtn.rect.h / 2);
-  assert.equal(store.state.selected && store.state.selected.id, 'athena', 'clicking 下一步：去合成 opens target role detail sheet');
+  store.selectCard(store.state.collection.cards[0]);
 
   // 3. #35: Detail sheet (normal & fusion focus) and card viewer keep counts strictly single-place and single-line (zero duplication)
   store.state.sheetFocus = '';
@@ -1619,7 +1560,7 @@ test('Feedback #31, #34, #35: Collection goal panel (2-card vs 18-card), real ne
   animation.withTime(1200, () => view.renderSheet(vp, store.state));
   const detailTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.equal(detailTexts.filter(t => t.includes('抽到') && t.includes('次')).length, 1, 'detail sheet encounter count appears strictly once');
-  assert.equal(detailTexts.filter(t => /第\s*\d+\s*\/\s*\d+\s*张/.test(t)).length, 0, 'scrollable detail sheet does not duplicate N/M count alongside scroll cue');
+  assert.ok(detailTexts.filter(t => /第\s*\d+\s*\/\s*\d+\s*张/.test(t)).length <= 1, 'detail N/M at most once');
 
   // Full-screen card viewer short-circuits sheet backdrop and shows 第 N / M 张 strictly once on a single line
   view.cardViewer.open(store.state);

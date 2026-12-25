@@ -79,7 +79,7 @@ function resetTodayCardFront() {
 }
 var rolloverTimer = null;
 var ROLLOVER_CHECK_MS = 30000;
-var TAB_TITLES = { today: "今日角色", collection: "角色图鉴" };
+var TAB_TITLES = { today: "今日角色", fusion: "卡牌合成", collection: "角色图鉴" };
 var ENTRY_MS = 220;
 var entryKey = "";
 var entryAt = 0;
@@ -271,7 +271,7 @@ function paint() {
     } else if (anim.finishMode === "pag" && pagTear.status().mode !== "pag") {
       store.fallbackTearFinish();
     } else if (time - anim.doneAt >= anim.finishMs) {
-      store.enterRing();
+      store.completeTear();
     }
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
@@ -281,12 +281,12 @@ function paint() {
     resetTodayCardFront();
   }
   // 旧状态若出现已移除的 calendar tab，安全回落 today 不崩溃
-  if (st.tab !== "today" && st.tab !== "collection") {
+  if (st.tab !== "today" && st.tab !== "fusion" && st.tab !== "collection") {
     st.tab = "today";
   }
   var recoiling = store.tickTear(time);
   // 触摸与惯性统一用 Date.now，避免 RAF 时间戳原点不同。
-  var ringMoving = store.tickRing(Date.now(), packview.ringMotionReduced());
+  var ringMoving = false; // 无翻牌环
   syncRoleVideo(st);
   if (!todayCardActive(st)) todayCard.cancel();
   syncPag();
@@ -331,6 +331,7 @@ function paint() {
   } else {
     beginEntry();
     if (st.tab === "collection") result = view.renderCollection(v, st);
+    else if (st.tab === "fusion") result = view.renderFusion(v, st);
     else result = view.renderToday(v, st);
     draw.restore();
   }
@@ -431,7 +432,12 @@ var PRESSABLE_ZONES = {
   "share-card": true,
   "share-save": true,
   "share-close": true,
-  "ring-continue": true,
+  "draw-count": true,
+  "draw-count-confirm": true,
+  "draw-count-back": true,
+  "fusion-select": true,
+  "fuse-holo": true,
+  "fuse-effect": true,
   "fusion-celebrate-close": true,
   "ad-mock-cancel": true,
 };
@@ -1378,7 +1384,7 @@ function onTouchEnd(e) {
 /** 开卡包过场正在（或该）占屏时，内容区的点击只给过场用 */
 function packOwnsScreen(st) {
   var stg = store.stage();
-  return Boolean(st.offer && st.offer.length) && st.tab === "today" && Boolean(stg && stg !== "reveal");
+  return st.tab === "today" && Boolean(stg && stg !== "reveal");
 }
 
 function dispatch(x, y) {
@@ -1425,35 +1431,6 @@ function dispatch(x, y) {
     return;
   }
 
-  // 环形阶段优先响应底部按钮和导航栏，未命中按钮时再做环形卡片几何命中
-  if (st.tab === "today" && st.status === "ready" && store.stage() === "ring") {
-    if (z && (z.id === "watch-ad" || z.id === "finish-draw" || z.id === "tab" || z.id === "ring-continue")) {
-      if (z.id === "ring-continue") {
-        var flipped = st.flippedSlots || {};
-        for (var ri = 0; ri < (st.offer || []).length; ri++) {
-          if (!flipped[ri]) { store.flipCard(st.offer[ri].id, ri); break; }
-        }
-        return;
-      }
-      if (z.id === "watch-ad") { store.watchAdForQuota(); return; }
-      if (z.id === "finish-draw") { store.finishDrawing(); return; }
-      if (z.id === "tab") { store.setTab(z.tab); return; }
-    }
-    var ringPoint = entryPoint(x, y, "ring");
-    var hit = typeof packview.hitRingSlot === "function"
-      ? packview.hitRingSlot(env.viewport(), st, ringPoint.x, ringPoint.y)
-      : null;
-    if (hit) {
-      store.flipCard(hit.id, hit.index);
-      return;
-    }
-    var hitId = packview.hitRing(env.viewport(), st, ringPoint.x, ringPoint.y);
-    if (hitId) {
-      store.flipCard(hitId);
-      return;
-    }
-  }
-
   if (!z) return;
 
   if (z.id === "today-card" && todayCardActive(st)) {
@@ -1475,11 +1452,7 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "collection-next-draw") {
-    if (st.quota && st.quota.remaining > 0 && st.draw) {
-      store.resumeDraw();
-    } else {
-      store.setTab("today");
-    }
+    store.resumeDraw();
     requestFrame();
     return;
   }
@@ -1523,11 +1496,15 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
-  if (z.id === "sheet-tier" || z.id === "viewer-tier") {
+  if (z.id === "fusion-tier" || z.id === "sheet-tier" || z.id === "viewer-tier") {
     store.setCardDisplayTier(z.roleId, z.tier);
     requestFrame();
     return;
   }
+  if (z.id === "draw-count") { store.setDrawCount(z.count); requestFrame(); return; }
+  if (z.id === "draw-count-confirm") { store.confirmDrawCount(); requestFrame(); return; }
+  if (z.id === "draw-count-back") { store.backToPackPick(); requestFrame(); return; }
+  if (z.id === "fusion-select") { store.selectFusionRole(z.roleId); requestFrame(); return; }
   if (z.id === "resume-draw") {
     store.resumeDraw();
     return;
@@ -1639,7 +1616,7 @@ function dispatch(x, y) {
   if (z.id === "sheet-story-jump" || z.id === "sheet-fusion-jump") {
     var maxSheetS = store.state.sheetScrollMax || 0;
     var targetSheetS = typeof z.targetScroll === "number" ? z.targetScroll : 0;
-    store.state.sheetFocus = z.id === "sheet-fusion-jump" ? "fusion" : "";
+    store.state.sheetFocus = "";
     store.state.sheetAutoScrollTo = "";
     store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
     requestFrame();
