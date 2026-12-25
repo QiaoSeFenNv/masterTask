@@ -455,11 +455,12 @@ function renderDrawn(vp, state) {
     videoHint: !inReveal && !roleVideo.isActive()});
 }
 
-/** #75 外层状态提示与画布同源：揭晓屏只留开始/继续语义，今日屏只留翻面提示，绝不同屏打架 */
+/** #75/#130 外层状态提示与画布同源：同一手势同一说法，绝不同屏打架或矛盾 */
 function stageHintText(state, opts) {
   var o = opts || {};
   var st = state || {};
   if (st.confirmModal) return "请确认是否清空当前记录（点确认清空，或点取消返回）";
+  if (st.adMock) return "预览模拟播放中（倒计时结束后发放 +1，点取消不发放）";
   if (st.sharePreview) return "分享预览：保存或分享今日卡图";
   if (st.fusionCelebration) return "合成成功！点收下新卡返回图鉴详情";
   if (st.status !== "ready") return "等一下，翻翻今天的包…";
@@ -471,15 +472,14 @@ function stageHintText(state, opts) {
       var vc = typeof o.viewerCount === "number"
         ? o.viewerCount
         : (cardViewerController ? (cardViewerController.snapshot().count || 1) : 1);
-      return (vc > 1 ? "左右滑切卡 · " : "") + "划着看反光 · 点一下翻面";
+      return (vc > 1 ? "左右滑切卡 · " : "") + "按住看反光 · 点一下翻面";
     }
     if (st.selected && st.selected.id) {
       if (st.selected.owned === false) {
-        return st.sheetScrollMax > 0 ? "未拥有 · 向下滑查看详情与章节" : "未拥有 · 抽到后解锁立绘与详情";
+        return st.sheetScrollMax > 0 ? "未拥有 · 往下划查看详情与章节" : "未拥有 · 抽到后解锁立绘与详情";
       }
       var sheetVid = Boolean(o.sheetVideo);
-      return "自由拖动倾斜翻面 · 点一下大图欣赏" +
-        (st.sheetScrollMax > 0 ? " · 往下划可以合成与读故事" : "") +
+      return (st.sheetScrollMax > 0 ? "点一下看大图 · 往下划可以合成" : "拖动看立体 · 点一下看大图") +
         (sheetVid ? " · 长按3秒看角色动起来" : "");
     }
     return collectionHintText(Boolean(o.colScrollable));
@@ -499,11 +499,11 @@ function stageHintText(state, opts) {
     ? ("（还可翻 " + rem + " 次" + (holTag ? " · " + holTag : "") + "）")
     : (holTag ? ("（" + holTag + "）") : "");
   var hints = {
-    pack: "点一下拿起来，看看今天轮到谁" + remSuffix,
+    pack: "点一下拆包" + remSuffix,
     opening: "卡包就位，准备撕开",
     tear: "划一下，把包撕开",
     tearFinish: "开了，卡牌正在出来",
-    ring: "左右拨一拨，看中哪张点哪张" + remSuffix,
+    ring: "左右拨动，点一张翻开" + remSuffix,
     top: "就这张了",
     reveal: rem > 0 ? "点继续抽再翻一张，或看今日" : "点一下，开始今天",
   };
@@ -512,7 +512,7 @@ function stageHintText(state, opts) {
   }
   var multiToday = Boolean(o.multiToday);
   var todayVid = Boolean(o.todayVideo);
-  return (multiToday ? "左右滑切卡 · " : "") + "按住划划看反光 · 点一下翻面" + (todayVid ? " · 长按3秒看角色动起来" : "");
+  return (multiToday ? "左右滑切卡 · " : "") + "按住看反光 · 点一下翻面" + (todayVid ? " · 长按3秒看角色动起来" : "");
 }
 
 /* ==================== 图鉴 ==================== */
@@ -755,7 +755,7 @@ function renderCollection(vp, state) {
     weight: "600",
     color: allCollected ? (theme.ritualGoldDeep || theme.ritualGold || theme.text) : theme.text,
   });
-  draw.text(colScrollable ? "向上滑浏览，点开看详情" : "点开角色看卡背与合成", W - PAD, top + 16, {
+  draw.text(collectionHintText(colScrollable), W - PAD, top + 16, {
     size: 12.5,
     weight: "600",
     color: theme.muted,
@@ -955,8 +955,8 @@ function renderCollection(vp, state) {
 
 function collectionHintText(scrollable) {
   return scrollable
-    ? "向上滑浏览图鉴，点开角色看卡背与合成"
-    : "点开角色看卡背、故事与合成";
+    ? "往下划浏览图鉴 · 点开看详情"
+    : "点开卡片看详情";
 }
 
 /* ==================== 详情弹层 ==================== */
@@ -998,6 +998,8 @@ var viewerOpen = false;
 var viewerItems = [];
 var viewerIndex = 0;
 var viewerSwipeOffsetX = 0;
+var viewerSwipeRebound = null;
+var VIEWER_SWIPE_REBOUND_MS = 180;
 var viewerCardRectLast = null;
 var viewerGesture = null;
 var viewerLastState = null;
@@ -1128,6 +1130,15 @@ function startSheetPitchReturn(now, durationMs) {
 
 function sheetSample(time) {
   var t = time == null ? animation.now() : time;
+  if (viewerSwipeRebound) {
+    var vpSwipe = animation.progress(viewerSwipeRebound.at, viewerSwipeRebound.ms, t);
+    var vkSwipe = 1 - animation.easing.outCubic(vpSwipe);
+    viewerSwipeOffsetX = viewerSwipeRebound.from * vkSwipe;
+    if (vpSwipe >= 1) {
+      viewerSwipeOffsetX = 0;
+      viewerSwipeRebound = null;
+    }
+  }
   var p = sheetFlipProgressNow(t);
   sheetFlipLastP = p;
   sheetYaw = pack.flipYawOf(sheetFlipState, p);
@@ -1292,7 +1303,11 @@ function viewerLayout(vp) {
   var availTop = close.y + close.h + 14;
   var availBottom = selectorY - 12;
   var availH = Math.max(150, availBottom - availTop);
-  var maxW = Math.min(284, W - 88);
+  // #131 详情大图左右切换箭头严格在安全区内且与卡面保持 >=8px 净空，不压卡、不贴边
+  var safeL = Math.max(10, v.safeLeft || 0);
+  var safeR = Math.max(10, v.safeRight || 0);
+  var arrowW = 32, arrowH = 38, arrowGap = 8;
+  var maxW = Math.min(272, Math.max(160, W - 2 * (Math.max(safeL, safeR) + arrowW + arrowGap)));
   var cardW = maxW;
   var cardH = cardW * 1.5;
   if (cardH > availH) {
@@ -1307,17 +1322,25 @@ function viewerLayout(vp) {
     h: cardH,
     r: cardR,
   };
-  var arrowW = 36, arrowH = 44;
-  var arrowY = card.y + card.h / 2 - arrowH / 2;
+  var arrowY = Math.round(card.y + card.h / 2 - arrowH / 2);
+  var prevEnd = card.x - arrowGap;
+  var prevX = Math.round((safeL + prevEnd - arrowW) / 2);
+  if (prevX + arrowW > prevEnd) prevX = Math.floor(prevEnd - arrowW);
+  if (prevX < safeL) prevX = safeL;
+  var nextStart = card.x + card.w + arrowGap;
+  var nextEnd = W - safeR;
+  var nextX = Math.round((nextStart + nextEnd - arrowW) / 2);
+  if (nextX < nextStart) nextX = Math.ceil(nextStart);
+  if (nextX + arrowW > nextEnd) nextX = nextEnd - arrowW;
   var prev = {
-    x: Math.max(4, card.x - arrowW - 5),
+    x: prevX,
     y: arrowY,
     w: arrowW,
     h: arrowH,
     r: arrowW / 2,
   };
   var next = {
-    x: Math.min(W - arrowW - 4, card.x + card.w + 5),
+    x: nextX,
     y: arrowY,
     w: arrowW,
     h: arrowH,
@@ -1353,6 +1376,7 @@ function resetCardViewerState() {
   viewerItems = [];
   viewerIndex = 0;
   viewerSwipeOffsetX = 0;
+  viewerSwipeRebound = null;
   viewerCardRectLast = null;
   viewerGesture = null;
   viewerOriginId = "";
@@ -1361,6 +1385,7 @@ function resetCardViewerState() {
 
 function resetSheetCardForViewerSwitch(card) {
   viewerSwipeOffsetX = 0;
+  viewerSwipeRebound = null;
   viewerGesture = null;
   sheetDeviceTilt = false;
   sheetParallaxActive = false;
@@ -1468,11 +1493,22 @@ var cardViewerController = {
   },
   setSwipeOffset: function (dx) {
     if (!viewerOpen) return;
+    viewerSwipeRebound = null;
     var n = Number(dx);
-    viewerSwipeOffsetX = isFinite(n) ? Math.max(-110, Math.min(110, n)) : 0;
+    viewerSwipeOffsetX = isFinite(n) ? Math.max(-150, Math.min(150, n)) : 0;
   },
   clearSwipeOffset: function () {
+    viewerSwipeRebound = null;
     viewerSwipeOffsetX = 0;
+  },
+  reboundSwipeOffset: function () {
+    if (!viewerOpen || Math.abs(viewerSwipeOffsetX) <= 0.5 || sheetReducedMotion()) {
+      viewerSwipeRebound = null;
+      viewerSwipeOffsetX = 0;
+      return false;
+    }
+    viewerSwipeRebound = { from: viewerSwipeOffsetX, at: animation.now(), ms: VIEWER_SWIPE_REBOUND_MS };
+    return true;
   },
   begin: function (x, y) {
     if (!viewerOpen || sheetLocked || isSheetFlipAnimating(animation.now())) return false;
@@ -1508,6 +1544,7 @@ var cardViewerController = {
   cancel: function () {
     viewerGesture = null;
     viewerSwipeOffsetX = 0;
+    viewerSwipeRebound = null;
     sheetDeviceTilt = false;
     holoCard.reset(sheetHolo);
     sheetSnapFlipToTarget();
@@ -1538,7 +1575,7 @@ var cardViewerController = {
       tier: base.tier,
       swipeOffsetX: viewerSwipeOffsetX,
       dragging: Boolean(viewerGesture),
-      busy: base.busy,
+      busy: Boolean(base.busy || viewerSwipeRebound),
     };
   },
 };
@@ -2796,9 +2833,11 @@ function paintSheetBackdrop(vp, state, metrics) {
         }
       } else {
         var canVideo = roleVideo.canPlay(sel);
+        var hasFooterScrollCue = Boolean(m.maxScroll > 0 && scrollY === 0 && m.fusion && (m.fusionY + m.fusionH > bodyBottom));
+        // #130 一屏最多一处操作提示：首屏底部已有「往下划可以合成 ↓」时卡下不叠加第二句提示，消除矛盾/重复提示
         var flipHintY = cardBottom + 16;
-        if (flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text("拖动倾斜翻面 · 点一下大图欣赏", W / 2, flipHintY, {
+        if (!hasFooterScrollCue && flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
+          draw.text("拖动看立体 · 点一下看大图", W / 2, flipHintY, {
             size: 12.5, weight: "500", color: sheetMutedText, align: "center",
           });
         }
@@ -3121,6 +3160,10 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
     }
     if (img) {
       var fxInteractive = Boolean(sheetGesture || viewerGesture || holoCard.busy(sheetHolo) || isFlipSettling || isPitchSettling);
+      var sheetTiltMag = Math.min(1, Math.sqrt(sheetHolo.nx * sheetHolo.nx + sheetHolo.ny * sheetHolo.ny));
+      var sheetGlareAlpha = (!hasHoloFoil && !back && !isFlipSettling)
+        ? ((sheetGesture || viewerGesture) ? Math.max(0.08, sheetTiltMag * 0.22) : (holoCard.busy(sheetHolo) ? sheetTiltMag * 0.20 : 0))
+        : 0;
       var proj = sheetProjector ? sheetProjector.paintSurface(c, card, img, {
         yaw: sheetYaw,
         pitch: pPitch,
@@ -3128,6 +3171,9 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
         pPitch: pPitch,
         lightYaw: pYaw,
         lightPitch: pPitch,
+        glareX: sheetHolo.glareX,
+        glareY: sheetHolo.glareY,
+        glareAlpha: sheetGlareAlpha,
         back: back,
         radius: radius,
         hasHoloFoil: hasHoloFoil,
@@ -3325,20 +3371,25 @@ function paintCardViewer(vp, sel, metrics, state) {
     showFusionFx: false,
   });
 
-  // 多张已拥有卡时显示安静左右切换箭头
+  // 多张已拥有卡时显示安静左右切换箭头（#131 安全区内、不压卡、高清晰样式与今日页统一）
   if (totalCount > 1) {
-    fill(vl.prev, "#ffffff", vl.prev.r);
-    stroke(vl.prev, "rgba(14,42,46,0.14)", vl.prev.r, 1.0);
+    var arrowSt = (todayCard.SIDE_ARROW_STYLE && todayCard.SIDE_ARROW_STYLE.enabled) || {
+      fill: "#ffffff", border: "rgba(14,124,123,0.42)", borderWidth: 1.2, symbolColor: theme.text,
+    };
+    fill(vl.prev, arrowSt.fill, vl.prev.r);
+    stroke(vl.prev, arrowSt.border, vl.prev.r, arrowSt.borderWidth);
     draw.text("‹", vl.prev.x + vl.prev.w / 2, vl.prev.y + vl.prev.h / 2 + 8, {
       size: 22,
-      color: theme.text,
+      weight: "600",
+      color: arrowSt.symbolColor,
       align: "center",
     });
-    fill(vl.next, "#ffffff", vl.next.r);
-    stroke(vl.next, "rgba(14,42,46,0.14)", vl.next.r, 1.0);
+    fill(vl.next, arrowSt.fill, vl.next.r);
+    stroke(vl.next, arrowSt.border, vl.next.r, arrowSt.borderWidth);
     draw.text("›", vl.next.x + vl.next.w / 2, vl.next.y + vl.next.h / 2 + 8, {
       size: 22,
-      color: theme.text,
+      weight: "600",
+      color: arrowSt.symbolColor,
       align: "center",
     });
   }
@@ -3348,11 +3399,11 @@ function paintCardViewer(vp, sel, metrics, state) {
     ? paintTierSelector(vl.tierSelector, activeFusion, { zoneId: "viewer-tier", showCounts: false, onDark: false })
     : [];
 
-  // 底部交互提示文案（单条克制主提示）
+  // #130 底部交互提示文案（一屏唯一一处提示，与今日页同手势同说法）
   var isBack = Math.cos(sheetYaw) < 0;
   var hintText = isBack
     ? (totalCount > 1 ? "左右滑切卡 · 点一下翻回正面" : "点一下翻回正面")
-    : (totalCount > 1 ? "左右滑切卡 · 划着看反光 · 点一下翻面" : "划着看反光 · 点一下翻面");
+    : (totalCount > 1 ? "左右滑切卡 · 按住看反光 · 点一下翻面" : "按住看反光 · 点一下翻面");
   draw.text(hintText, W / 2, vl.hintY, {
     size: 12.5,
     weight: "500",
@@ -3940,6 +3991,104 @@ function renderFusionCelebration(vp, state) {
   ];
 }
 
+/* ==================== #121 激励视频预览模拟层（Canvas 层，克制倒计时 + 明确提示 + 可取消不发奖） ==================== */
+
+function renderAdMockOverlay(vp, state) {
+  var mock = state && state.adMock;
+  if (!mock || !mock.active) return [];
+  var c = draw.getCtx();
+  var zones = [];
+
+  c.save();
+  c.globalAlpha = 0.48;
+  c.fillStyle = theme.scrim;
+  c.fillRect(0, 0, W, vp.height);
+  c.restore();
+  zones.push({ id: "ad-mock-backdrop", rect: { x: 0, y: 0, w: W, h: vp.height } });
+
+  var boxW = Math.min(308, W - PAD * 2);
+  var boxH = 216;
+  var boxX = Math.round((W - boxW) / 2);
+  var boxY = Math.round((vp.height - boxH) / 2);
+
+  if (typeof draw.paintLightSurface === "function") {
+    draw.paintLightSurface(boxX, boxY, boxW, boxH, 18, {
+      colors: ["#ffffff", "#f6faf9"],
+      angle: 180,
+      borderColor: "rgba(14,124,123,0.22)",
+      borderWidth: 1.1,
+      innerGlow: "",
+      shadow: false,
+    });
+  } else {
+    fill({ x: boxX, y: boxY, w: boxW, h: boxH }, "#ffffff", 18);
+    stroke({ x: boxX, y: boxY, w: boxW, h: boxH }, "rgba(14,124,123,0.22)", 18, 1.1);
+  }
+  zones.push({ id: "ad-mock-card", rect: { x: boxX, y: boxY, w: boxW, h: boxH }, radius: 18 });
+
+  draw.text("激励视频（预览模拟）", W / 2, boxY + 32, {
+    size: 16,
+    weight: "600",
+    serif: true,
+    color: theme.text,
+    align: "center",
+  });
+
+  var sec = Math.max(1, Math.ceil((typeof mock.remainingMs === "number" ? mock.remainingMs : (mock.remainingSec || 3) * 1000) / 1000));
+  draw.text("模拟播放中 · 剩余 " + sec + " 秒", W / 2, boxY + 66, {
+    size: 15,
+    weight: "700",
+    color: theme.gold || "#0e7c7b",
+    align: "center",
+  });
+
+  var barX = boxX + 24;
+  var barW = boxW - 48;
+  var barY = boxY + 84;
+  var barH = 5;
+  var prog = Math.max(0, Math.min(1, Number(mock.progress) || 0));
+  fill({ x: barX, y: barY, w: barW, h: barH }, "rgba(14,42,46,0.08)", barH / 2);
+  if (prog > 0) {
+    fill({ x: barX, y: barY, w: Math.max(barH, barW * prog), h: barH }, theme.gold || "#0e7c7b", barH / 2);
+  }
+
+  var noticeText = mock.notice || "预览模拟，正式版为微信激励视频";
+  draw.text(noticeText, W / 2, boxY + 114, {
+    size: fitSingleLineSize(noticeText, boxW - 32, 12.5, 10.5, "500", false),
+    weight: "500",
+    color: theme.body,
+    align: "center",
+  });
+  draw.text("倒计时结束后发放 +1 次翻卡机会", W / 2, boxY + 136, {
+    size: 12,
+    weight: "400",
+    color: theme.muted,
+    align: "center",
+  });
+
+  var cancelW = 168;
+  var cancelH = 36;
+  var cancelRect = {
+    x: Math.round((W - cancelW) / 2),
+    y: boxY + boxH - cancelH - 20,
+    w: cancelW,
+    h: cancelH,
+    r: cancelH / 2,
+  };
+  var pressed = state && state.pressedZoneId === "ad-mock-cancel";
+  fill(cancelRect, pressed ? "rgba(14,124,123,0.10)" : "#ffffff", cancelRect.r);
+  stroke(cancelRect, "rgba(14,42,46,0.22)", cancelRect.r, 1);
+  draw.text("取消观看（不发放）", cancelRect.x + cancelRect.w / 2, cancelRect.y + cancelRect.h / 2 + 4.5, {
+    size: 12.5,
+    weight: "500",
+    color: theme.body,
+    align: "center",
+  });
+  zones.push({ id: "ad-mock-cancel", rect: cancelRect, radius: cancelRect.r });
+
+  return zones;
+}
+
 /* ==================== 提示条 ==================== */
 
 function toastRect(vp, state) {
@@ -4013,6 +4162,7 @@ module.exports = {
   renderSheet: renderSheet,
   renderFusionCelebration: renderFusionCelebration,
   renderConfirmModal: renderConfirmModal,
+  renderAdMockOverlay: renderAdMockOverlay,
   renderSharePreview: renderSharePreview,
   sheetHolo: sheetHoloController,
   cardViewer: cardViewerController,

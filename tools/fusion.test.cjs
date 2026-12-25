@@ -5611,8 +5611,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频再翻"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频再翻"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v128", "#116/SE128 config.js exports BUILD_TAG=v128 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v128</, "#116/SE128 web/index.html displays restrained visible v128 build tag");
+  assert.equal(config.BUILD_TAG, "v131", "#116/SE131 config.js exports BUILD_TAG=v131 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v131</, "#116/SE131 web/index.html displays restrained visible v131 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5714,10 +5714,10 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const app = require("../game/js/app.js");
   const roles = require("../shared/roles.json").roles;
 
-  // 1. Version tag synced to v128
-  assert.equal(config.BUILD_TAG, "v128", "SE128: config.BUILD_TAG === v128");
+  // 1. Version tag synced to v131
+  assert.equal(config.BUILD_TAG, "v131", "SE128/SE131: config.BUILD_TAG === v131");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v128</, "SE128: web/index.html build-tag === v128");
+  assert.match(html128, /id="build-tag"[^>]*>v131</, "SE128/SE131: web/index.html build-tag === v131");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5851,4 +5851,329 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   }
 
   assert.equal(getShadowBlurWrites(), 0, "SE128: zero shadowBlur writes");
+});
+
+test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-double-grant, unified stock count, display vs stock badges, raised swipe threshold/glare/damping, secondary fusion link, single consistent hints, and disabled arrow contrast/position", async () => {
+  const { getShadowBlurWrites } = makeCanvasSetup();
+  freshModules(["env", "api", "ad", "config", "theme", "layout", "starfield", "backdrop", "effects", "glass", "pack", "fusion", "card-level", "role-art", "today-card", "packview", "render", "store", "app"]);
+  const env = require("../game/js/env.js");
+  const api = require("../game/js/api.js");
+  const ad = require("../game/js/ad.js");
+  const config = require("../game/js/config.js");
+  const theme = require("../game/js/theme.js");
+  const layout = require("../game/js/layout.js");
+  const animMod = require("../game/js/animation.js");
+  const fusionMod = require("../game/js/fusion.js");
+  const cardLevel = require("../game/js/card-level.js");
+  const todayCard = require("../game/js/today-card.js");
+  const packview = require("../game/js/packview.js");
+  const render = require("../game/js/render.js");
+  const store = require("../game/js/store.js");
+  const app = require("../game/js/app.js");
+  const roles = require("../shared/roles.json").roles;
+
+  // 0. Version v131 synced everywhere
+  assert.equal(config.BUILD_TAG, "v131", "SE131: config.BUILD_TAG === v131");
+  const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
+  const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
+  const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
+  assert.match(html131, /id="build-tag"[^>]*>v131</, "SE131: web/index.html build-tag === v131");
+  assert.ok(main131.includes("'v131'"), "SE131: web/main.js fallback buildTag === v131");
+  assert.ok(build131.includes("'v131'"), "SE131: tools/build-web.cjs fallback buildTag === v131");
+
+  const makeCtxSpy = (events) => {
+    const stack = [];
+    return {
+      font: "12px sans-serif", fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+      globalAlpha: 1, textAlign: "left", textBaseline: "alphabetic", globalCompositeOperation: "source-over",
+      save() { stack.push({ globalAlpha: this.globalAlpha, fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, font: this.font }); },
+      restore() { const s = stack.pop(); if (s) Object.assign(this, s); },
+      setTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {}, setLineDash() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, arc() {}, ellipse() {}, rect() {}, clip() {},
+      stroke() { events.push({ op: "stroke", strokeStyle: String(this.strokeStyle), lineWidth: this.lineWidth, alpha: this.globalAlpha }); },
+      fill() { events.push({ op: "fill", fillStyle: String(this.fillStyle), alpha: this.globalAlpha }); },
+      clearRect() {}, drawImage() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      createRadialGradient() { return { addColorStop() {} }; },
+      measureText(t) { return { width: String(t || "").length * 8 }; },
+      fillRect(x, y, w, h) { events.push({ op: "fillRect", x, y, w, h, fillStyle: String(this.fillStyle), alpha: this.globalAlpha }); },
+      fillText(t, x, y) { events.push({ op: "fillText", text: String(t), x, y, color: String(this.fillStyle), font: String(this.font), alpha: this.globalAlpha }); },
+    };
+  };
+
+  const events = [];
+  const offEvents = [];
+  const mainCv = { width: 750, height: 1624, getContext: () => makeCtxSpy(events) };
+  const storageMap = Object.create(null);
+  const fakeWx = {
+    getStorageSync: (k) => storageMap[k] || "",
+    setStorageSync: (k, v) => { storageMap[k] = v; },
+    removeStorageSync: (k) => { delete storageMap[k]; },
+    login: (o) => o.success({ code: "se131" }),
+    request: () => {},
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, screenWidth: 375, screenHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778, right: 375 } }),
+    getSystemInfoSync: () => fakeWx.getWindowInfo(),
+    createCanvas: () => mainCv,
+    createOffscreenCanvas: (o) => ({ width: o.width, height: o.height, getContext: () => makeCtxSpy(offEvents) }),
+    showToast: () => {}, vibrateShort: () => {}, onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  };
+  env.setWx(fakeWx);
+  env.refreshMetrics();
+  app.setCanvas(mainCv);
+  const vp = env.viewport();
+
+  // === #121: Preview simulated rewarded video (countdown, no instant grant, cancel=no grant, no double grant, exhausted copy unchanged) ===
+  assert.ok(ad.MOCK_DURATION_MS >= 2500, "#121: preview mock duration defaults to multi-second countdown (3000ms)");
+  assert.ok(ad.MOCK_NOTICE.includes("预览模拟") && ad.MOCK_NOTICE.includes("微信激励视频"), "#121: clear disclosure notice");
+  let adGrantCalls = 0;
+  const origPost = api.post;
+  const origGet = api.get;
+  api.post = async (url) => {
+    if (url === "/api/draw/ad-grant") {
+      adGrantCalls++;
+      return { quota: { base: 1, adGrants: adGrantCalls, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: adGrantCalls } };
+    }
+    return {};
+  };
+  api.get = async () => ({ offer: roles, quota: { base: 1, adGrants: adGrantCalls, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: adGrantCalls } });
+  try {
+    const athena = roles.find((r) => r.id === "athena");
+    const psyche = roles.find((r) => r.id === "psycheeros");
+    const dAth1 = { date: "2026-12-25", seed: "s131-1", role: athena, tasks: [], seq: 1 };
+    Object.assign(store.state, {
+      tab: "today", status: "ready", date: "2026-12-25",
+      draw: dAth1, drawsToday: [dAth1], activeDrawIndex: 0, inPackFlow: false, offer: [],
+      quota: { base: 1, adGrants: 0, adMax: 2, holiday: 0, cap: 3, used: 1, remaining: 0 },
+      adBusy: false, adMock: null, selected: null, anim: { kind: "" },
+    });
+
+    // (a) Start simulated playback (90ms for fast deterministic test): must NOT grant immediately
+    const pWatch = store.watchAdForQuota({ mockDelayMs: 90, stayOnPage: true });
+    assert.equal(adGrantCalls, 0, "#121: clicking watch-ad does NOT grant +1 immediately");
+    assert.equal(store.state.adBusy, true, "#121: adBusy is true during countdown");
+    assert.ok(store.state.adMock && store.state.adMock.active, "#121: adMock active state exposed for UI countdown");
+
+    // Duplicate click while countdown runs -> rejected as busy, never double-grants
+    const dupRes = await store.watchAdForQuota({ mockDelayMs: 90, stayOnPage: true });
+    assert.equal(dupRes.ok, false);
+    assert.equal(dupRes.reason, "busy", "#121: duplicate tap during countdown blocked");
+    assert.equal(adGrantCalls, 0, "#121: still zero grants before countdown ends");
+
+    // Overlay renders honest preview disclosure & cancel button; no watch-ad zone while playing
+    events.length = 0;
+    const mockZones = render.renderAdMockOverlay(vp, store.state);
+    const mockTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(mockTexts.some((t) => t.includes("预览模拟，正式版为微信激励视频")), "#121: overlay clearly states preview mock vs real WeChat video");
+    assert.ok(mockTexts.some((t) => t.includes("剩余")), "#121: overlay displays countdown seconds");
+    assert.ok(mockZones.some((z) => z.id === "ad-mock-cancel"), "#121: overlay provides cancel button");
+
+    // Wait for completion -> grants strictly ONCE
+    const doneRes = await pWatch;
+    assert.equal(doneRes.ok, true, "#121: completes after countdown");
+    assert.equal(adGrantCalls, 1, "#121: grants strictly ONCE on countdown completion");
+    assert.equal(store.state.adMock, null, "#121: clears adMock after completion");
+    assert.equal(store.state.adBusy, false, "#121: clears adBusy after completion");
+
+    // (b) Cancel mid-countdown -> NO grant even after original duration elapses
+    const pCancel = store.watchAdForQuota({ mockDelayMs: 120, stayOnPage: true });
+    assert.equal(store.state.adMock && store.state.adMock.active, true);
+    assert.equal(store.cancelAdMock(), true, "#121: cancelAdMock cancels active mock session");
+    const cancelRes = await pCancel;
+    assert.equal(cancelRes.ok, false);
+    assert.equal(cancelRes.reason, "cancelled", "#121: cancel resolves as cancelled");
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(adGrantCalls, 1, "#121: cancelled simulation NEVER fires delayed grant");
+    assert.equal(store.state.adMock, null);
+    assert.equal(store.state.adBusy, false);
+
+    // (c) Exhausted video state copy stays unchanged ("今日视频已用完")
+    store.state.quota = { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 };
+    events.length = 0;
+    const exToday = todayCard.render(vp, store.state);
+    const exTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(exTexts.includes("今日视频已用完"), "#121: exhausted copy unchanged");
+    assert.ok(!exToday.zones.some((z) => z.id === "watch-ad"), "#121: exhausted state omits watch-ad zone");
+  } finally {
+    api.post = origPost;
+    api.get = origGet;
+    ad.resetCache();
+  }
+
+  // === #122 & #123: Unified stock count across Today & Collection, and Display Tier vs Stock separation ===
+  const athena = roles.find((r) => r.id === "athena");
+  const psyche = roles.find((r) => r.id === "psycheeros");
+  const dA1 = { date: "2026-12-25", seed: "u-1", role: athena, tasks: [], seq: 1 };
+  const dP1 = { date: "2026-12-25", seed: "u-2", role: psyche, tasks: [], seq: 2 };
+  const dA2 = { date: "2026-12-25", seed: "u-3", role: athena, tasks: [], seq: 3 };
+
+  // Case 1: 2 plain athena + 1 plain psyche -> Today thumb ×2, Today badge 库存×2, Collection 库存：2
+  const inv2 = { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } };
+  const colCards2 = [
+    { ...athena, owned: true, times: 2, days: 1, tier: 1, displayTier: 1, fusionCounts: fusionMod.getRoleCounts(inv2, "athena") },
+    { ...psyche, owned: true, times: 1, days: 1, tier: 1, displayTier: 1, fusionCounts: fusionMod.getRoleCounts(inv2, "psycheeros") },
+  ];
+  Object.assign(store.state, {
+    tab: "today", status: "ready", date: "2026-12-25",
+    draw: dA2, drawsToday: [dA1, dP1, dA2], activeDrawIndex: 2, inPackFlow: false,
+    fusion: inv2, collection: { cards: colCards2, loading: false, error: "" },
+    quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
+    selected: null, scroll: 0, anim: { kind: "" },
+  });
+  events.length = 0;
+  todayCard.render(vp, store.state);
+  const todayTexts2 = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(todayTexts2.includes("×2") && todayTexts2.some((t) => t.includes("库存×2")), "#122: Today thumb & badge show unified stock 2");
+
+  events.length = 0;
+  render.renderCollection(vp, store.state);
+  const colTexts2 = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(colTexts2.includes("库存：2") && colTexts2.includes("库存：1"), "#122: Collection shows matching stock totals 库存：2 and 库存：1");
+  assert.equal(cardLevel.stockCountOf(store.state, "athena", 2), 2, "#122: stockCountOf unified source === 2");
+
+  // Case 2: Fuse 2 plain -> 1 holo (drawsToday still has 2 athena draws, but stock total is now 1!) -> BOTH Today & Collection reflect stock=1
+  const fused = fusionMod.fuse(inv2, "athena", "holo");
+  assert.equal(fused.ok, true);
+  store.state.fusion = fused.inventory;
+  events.length = 0;
+  todayCard.render(vp, store.state);
+  const todayAfterFuse = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(!todayAfterFuse.includes("×2") && !todayAfterFuse.some((t) => t.includes("库存×2")), "#122: After fusing 2 plain->1 holo, Today no longer falsely displays ×2");
+  events.length = 0;
+  render.renderCollection(vp, store.state);
+  const colAfterFuse = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(!colAfterFuse.includes("库存：2") && colAfterFuse.filter((t) => t === "库存：1").length === 2, "#122: Collection also shows 库存：1 matching Today");
+
+  // Case 3 (#123): Athena has plain:1, holo:1, effect:1 (stock total=3). Switching displayTier 3->2->1 changes ONLY 展示 badge, NEVER 库存：3!
+  const inv3 = { version: 1, roles: { athena: { plain: 1, holo: 1, effect: 1, seenTimes: 7, displayTier: 3 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } };
+  store.state.fusion = inv3;
+  store.state.collection.cards = [
+    { ...athena, owned: true, times: 7, days: 2, tier: 3, displayTier: 3, fusionCounts: fusionMod.getRoleCounts(inv3, "athena") },
+    { ...psyche, owned: true, times: 1, days: 1, tier: 1, displayTier: 1, fusionCounts: fusionMod.getRoleCounts(inv3, "psycheeros") },
+  ];
+  for (const [tierNum, expectedLabel] of [[3, "展示：特效"], [2, "展示：彩光"], [1, "展示：普卡"]]) {
+    const sw = store.setCardDisplayTier("athena", tierNum);
+    assert.equal(sw.ok, true);
+    const countsAfter = fusionMod.getRoleCounts(store.state.fusion, "athena");
+    assert.equal(countsAfter.total, 3, `#123 tier=${tierNum}: total inventory count strictly unchanged (3)`);
+    assert.equal(countsAfter.plain, 1);
+    assert.equal(countsAfter.holo, 1);
+    assert.equal(countsAfter.effect, 1);
+    events.length = 0;
+    render.renderCollection(vp, store.state);
+    const cTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+    assert.ok(cTexts.includes(expectedLabel), `#123 tier=${tierNum}: collection badge updates to ${expectedLabel}`);
+    assert.ok(cTexts.includes("库存：3"), `#123 tier=${tierNum}: collection stock badge stays 库存：3`);
+  }
+
+  // === #128: Raised swipe thresholds, pointer-following damping, press-and-drag glare on plain cards ===
+  assert.ok(app.TODAY_SWIPE_ENGAGE_PX >= 36, `#128: engage threshold raised (${app.TODAY_SWIPE_ENGAGE_PX} >= 36)`);
+  assert.ok(app.TODAY_SWIPE_CARD_ENGAGE_PX >= 60, `#128: on-card engage threshold raised (${app.TODAY_SWIPE_CARD_ENGAGE_PX} >= 60)`);
+  assert.ok(app.TODAY_SWIPE_COMMIT_PX >= 70, `#128: commit threshold raised (${app.TODAY_SWIPE_COMMIT_PX} >= 70)`);
+  assert.ok(app.SWIPE_FOLLOW_RATIO >= 0.75 && app.SWIPE_FOLLOW_RATIO <= 0.95, `#128: follow ratio close to pointer (${app.SWIPE_FOLLOW_RATIO})`);
+  assert.equal(app.shouldEngageSwipe(28, 0, false), false, "#128: 28px small jitter does not engage swipe");
+  assert.equal(app.shouldEngageSwipe(55, 0, true), false, "#128: 55px hold/drag on card stays in glare/tilt, does not engage swipe");
+  assert.equal(app.shouldCommitSwipe(65, 0), false, "#128: 65px does not commit card switch");
+  assert.equal(app.shouldCommitSwipe(82, 5), true, "#128: 82px horizontal swipe commits switch");
+  assert.equal(app.shouldCommitSwipe(82, 75), false, "#128: steep diagonal drag does not switch");
+  assert.ok(Math.abs(app.computeSwipeOffset(100, false) - 85) < 0.01, "#128: 100px drag maps smoothly to 85px");
+  assert.ok(app.computeSwipeOffset(100, true) > 0 && app.computeSwipeOffset(100, true) <= 28, "#128: edge drag has soft bounded damping");
+
+  // Plain tier 1 card on Today page: pressing produces restrained glare, releasing returns glareAlpha to 0 & stops RAF
+  todayCard.reset();
+  Object.assign(store.state, {
+    tab: "today", status: "ready", draw: dA1, drawsToday: [dA1], activeDrawIndex: 0, inPackFlow: false,
+    fusion: { version: 1, roles: { athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } },
+    selected: null, scroll: 0, anim: { kind: "" }, toast: "", toastAt: 0,
+  });
+  const T0 = Date.now() + 5000;
+  animMod.withTime(T0, () => app.render(T0));
+  assert.equal(todayCard.snapshot().glareAlpha, 0, "#128: idle plain card has zero glare");
+  assert.equal(app.render(T0 + 1500), false, "#128: idle plain card stops RAF");
+  const rPlain = todayCard.rect(vp);
+  const px0 = rPlain.x + rPlain.w / 2, py0 = rPlain.y + rPlain.h / 2;
+  animMod.withTime(T0 + 1600, () => {
+    app.onTouchStart({ touches: [{ identifier: 9, clientX: px0, clientY: py0 }] });
+    app.onTouchMove({ touches: [{ identifier: 9, clientX: px0 + 26, clientY: py0 - 12 }] });
+    app.render(T0 + 1616);
+  });
+  const pressedSnap = todayCard.snapshot();
+  assert.ok(pressedSnap.glareAlpha > 0 && pressedSnap.glareAlpha <= 0.25, `#128: pressing plain card renders restrained glare (${pressedSnap.glareAlpha})`);
+  assert.equal(pressedSnap.holoMaterial, false, "#128: plain card glare never activates rainbow holo foil");
+  animMod.withTime(T0 + 1650, () => app.onTouchEnd({ touches: [], changedTouches: [{ identifier: 9, clientX: px0 + 26, clientY: py0 - 12 }] }));
+  animMod.withTime(T0 + 2200, () => app.render(T0 + 2200));
+  assert.equal(todayCard.snapshot().glareAlpha, 0, "#128: glare disappears completely after release");
+  assert.equal(app.render(T0 + 2300), false, "#128: RAF stops after release settles");
+
+  // === #129: Secondary fusion entry on Today page (compact slim ghost when actionable, absent when non-actionable) ===
+  store.state.fusion = { version: 1, roles: { athena: { plain: 2, holo: 0, effect: 0, seenTimes: 2, displayTier: 1 } } };
+  const fuseRes = todayCard.render(vp, store.state);
+  const fuseZone = fuseRes.zones.find((z) => z.id === "go-collection-fusion");
+  assert.ok(fuseZone, "#129: actionable fusion entry stays reachable");
+  assert.ok(fuseZone.rect.h <= 26, `#129: secondary fusion chip is compact slim height (${fuseZone.rect.h} <= 26)`);
+  assert.ok(fuseZone.rect.w < layout.innerW(), `#129: secondary fusion chip is not a full-width banner (${fuseZone.rect.w} < ${layout.innerW()})`);
+
+  // Non-actionable (1 holo, 0 plain, 0 effect): no nagging fusion hint on Today page
+  store.state.fusion = { version: 1, roles: { athena: { plain: 0, holo: 1, effect: 0, seenTimes: 2, displayTier: 2 } } };
+  events.length = 0;
+  const noFuseRes = todayCard.render(vp, store.state);
+  const noFuseTexts = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  assert.ok(!noFuseRes.zones.some((z) => z.id === "go-collection-fusion"), "#129: no fusion CTA when not fuseable");
+  assert.ok(!noFuseTexts.some((t) => t.includes("集齐") && t.includes("合成")), "#129: no nagging fusion progress text on Today page");
+
+  // === #130: Hint copy consistency & at most ONE hint per screen ===
+  const forbiddenHints = ["按住划划看反光", "划着看反光", "划着转转", "拖动倾斜翻面", "向上滑", "向下滑"];
+  // Today first screen (scroll=0)
+  events.length = 0;
+  todayCard.render(vp, store.state);
+  const tdHintTexts0 = events.filter((e) => e.op === "fillText").map((e) => e.text);
+  const tdHintMatches0 = tdHintTexts0.filter((t) => /翻面|往下划|看反光/.test(t));
+  assert.equal(tdHintMatches0.length, 1, `#130: Today scroll=0 renders strictly 1 hint (got ${JSON.stringify(tdHintMatches0)})`);
+  for (const bad of forbiddenHints) assert.ok(!tdHintTexts0.some((t) => t.includes(bad)), `#130: Today omits inconsistent hint "${bad}"`);
+
+  // Detail sheet first screen (scroll=0)
+  store.state.tab = "collection";
+  store.state.selected = store.state.collection.cards[0];
+  store.state.sheetScroll = 0;
+  events.length = 0;
+  offEvents.length = 0;
+  render.renderSheet(vp, store.state);
+  const shTexts0 = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
+  const shHintMatches0 = shTexts0.filter((t) => /翻面|往下划|看大图|看立体/.test(t));
+  assert.equal(shHintMatches0.length, 1, `#130: Detail sheet scroll=0 renders strictly 1 hint (got ${JSON.stringify(shHintMatches0)})`);
+  for (const bad of forbiddenHints) assert.ok(!shTexts0.some((t) => t.includes(bad)), `#130: Detail sheet omits inconsistent hint "${bad}"`);
+
+  // === #131: Disabled arrow contrast & safe-area non-overlapping position (Today & Viewer) ===
+  const stArrow = todayCard.SIDE_ARROW_STYLE;
+  assert.ok(stArrow && stArrow.disabled && stArrow.enabled, "#131: SIDE_ARROW_STYLE exported");
+  assert.notEqual(stArrow.disabled.fill, stArrow.enabled.fill, "#131: disabled arrow fill distinct from enabled");
+  assert.notEqual(stArrow.disabled.symbolColor, stArrow.enabled.symbolColor, "#131: disabled symbol color distinct from enabled");
+
+  store.state.tab = "today";
+  store.state.selected = null;
+  store.state.draw = dA2;
+  store.state.drawsToday = [dA1, dP1, dA2];
+  store.state.activeDrawIndex = 2; // unique index 0 -> prev disabled, next enabled
+  events.length = 0;
+  const multiRes131 = todayCard.render(vp, store.state);
+  const prevSymEv = events.find((e) => e.op === "fillText" && e.text === "‹");
+  const nextSymEv = events.find((e) => e.op === "fillText" && e.text === "›");
+  assert.ok(prevSymEv && nextSymEv, "#131: both prev and next arrows drawn on Today multi-card");
+  assert.equal(prevSymEv.alpha, 1, "#131: disabled arrow drawn at full alpha (not faded to 0.28 invisibility)");
+  assert.equal(prevSymEv.color, stArrow.disabled.symbolColor, "#131: disabled left arrow uses distinct readable muted color");
+  assert.equal(nextSymEv.color, stArrow.enabled.symbolColor, "#131: enabled right arrow uses active ink color");
+  const cardZone131 = multiRes131.zones.find((z) => z.id === "today-card").rect;
+  const actualCardR = { x: cardZone131.x + 10, y: cardZone131.y + 10, w: cardZone131.w - 20, h: cardZone131.h - 20 };
+  const arrowLayout = todayCard.computeSideArrowRects(vp, actualCardR);
+  assert.ok(arrowLayout.prev.x >= 10, `#131: Today prev arrow inside left safe area (${arrowLayout.prev.x} >= 10)`);
+  assert.ok(arrowLayout.prev.x + arrowLayout.prev.w <= actualCardR.x - 8, `#131: Today prev arrow (${arrowLayout.prev.x + arrowLayout.prev.w}) never overlaps card (${actualCardR.x})`);
+  assert.ok(arrowLayout.next.x >= actualCardR.x + actualCardR.w + 8, `#131: Today next arrow (${arrowLayout.next.x}) never overlaps card (${actualCardR.x + actualCardR.w})`);
+  assert.ok(arrowLayout.next.x + arrowLayout.next.w <= layout.W - 10, "#131: Today next arrow inside right safe area");
+
+  const vl131 = render.cardViewer.layout(vp);
+  assert.ok(vl131.prev.x >= 10, `#131: Viewer prev arrow inside left safe area (${vl131.prev.x} >= 10)`);
+  assert.ok(vl131.prev.x + vl131.prev.w <= vl131.card.x - 8, "#131: Viewer prev arrow never overlaps card");
+  assert.ok(vl131.next.x >= vl131.card.x + vl131.card.w + 8, "#131: Viewer next arrow never overlaps card");
+  assert.ok(vl131.next.x + vl131.next.w <= layout.W - 10, "#131: Viewer next arrow inside right safe area");
+
+  assert.equal(getShadowBlurWrites(), 0, "SE131: zero shadowBlur writes");
 });

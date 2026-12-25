@@ -32,7 +32,7 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v128';
+const buildTag = (config && config.BUILD_TAG) || 'v131';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) buildTagEl.textContent = buildTag;
 const game = app.start();
@@ -74,30 +74,32 @@ function updateHint() {
       ? layoutMod.holidayBonusLabel(state.date || (state.draw && state.draw.date), state.quota, state.drawsToday)
       : '';
     const remSuffix = rem > 0 ? ('（还可翻 ' + rem + ' 次' + (holTag ? ' · ' + holTag : '') + '）') : (holTag ? ('（' + holTag + '）') : '');
-    const hints = {pack: '点一下拿起来，看看今天轮到谁' + remSuffix, opening: '卡包就位，准备撕开',
-      tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨一拨，看中哪张点哪张' + remSuffix,
+    const hints = {pack: '点一下拆包' + remSuffix, opening: '卡包就位，准备撕开',
+      tear: '划一下，把包撕开', tearFinish: '开了，卡牌正在出来', ring: '左右拨动，点一张翻开' + remSuffix,
       top: '就这张了', reveal: rem > 0 ? '点继续抽再翻一张，或看今日' : '点一下，开始今天'};
     const collectionListHint = typeof renderView.collectionHintText === 'function'
       ? renderView.collectionHintText(colScrollable)
-      : (colScrollable ? '向上滑看图鉴，点开角色查看卡背与故事' : '点开角色查看卡背、故事与合成');
+      : (colScrollable ? '往下划浏览图鉴 · 点开看详情' : '点开卡片看详情');
     const sheetHint = viewerOpen
-      ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '划着看反光 · 点一下翻面')
+      ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面')
       : (state.selected && state.selected.id
         ? (state.selected.owned === false
-          ? (state.sheetScrollMax > 0 ? '未拥有 · 向下滑查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
-          : '自由拖动倾斜翻面 · 点一下大图欣赏' + (state.sheetScrollMax > 0 ? ' · 往下划可以合成与读故事' : '') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
+          ? (state.sheetScrollMax > 0 ? '未拥有 · 往下划查看详情与章节' : '未拥有 · 抽到后解锁立绘与详情')
+          : (state.sheetScrollMax > 0 ? '点一下看大图 · 往下划可以合成' : '拖动看立体 · 点一下看大图') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))
         : collectionListHint);
-    const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住划划看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
+    const todayHint = (multiToday ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面' + (todayVideo ? ' · 长按3秒看角色动起来' : '');
     status.textContent = state.confirmModal
       ? '请确认是否清空当前记录（点确认清空，或点取消返回）'
-      : (state.sharePreview
-        ? '分享预览：保存或分享今日卡图'
-        : (state.fusionCelebration
-          ? '合成成功！点收下新卡返回图鉴详情'
-          : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
-          (state.tab === 'collection'
-            ? sheetHint
-            : (stage ? hints[stage] : '') || todayHint))));
+      : (state.adMock
+        ? '预览模拟播放中（倒计时结束后发放 +1，点取消不发放）'
+        : (state.sharePreview
+          ? '分享预览：保存或分享今日卡图'
+          : (state.fusionCelebration
+            ? '合成成功！点收下新卡返回图鉴详情'
+            : (state.status !== 'ready' ? '等一下，翻翻今天的包…' :
+            (state.tab === 'collection'
+              ? sheetHint
+              : (stage ? hints[stage] : '') || todayHint)))));
   }
   const endSentence = text => {
     const s = String(text || '').trim().replace(/。+$/, '。');
@@ -115,6 +117,11 @@ window.addEventListener('keydown', event => {
     if (game.store.state.confirmModal) {
       event.preventDefault();
       game.store.closeConfirm();
+      return;
+    }
+    if (game.store.state.adMock) {
+      event.preventDefault();
+      if (typeof game.store.cancelAdMock === 'function') game.store.cancelAdMock();
       return;
     }
     if (game.store.state.fusionCelebration) {

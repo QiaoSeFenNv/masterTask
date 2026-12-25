@@ -32,8 +32,36 @@ try {
 } catch (_) {
   story = { storyForRole: function () { return null; } };
 }
-var TODAY_SWIPE_ENGAGE_PX = 24;
-var TODAY_SWIPE_COMMIT_PX = 56;
+// #128 滑动切换阈值提高防误切（小幅抖动/按住不误切），跟手阻尼适中（0.85 贴近指针位移，边界 0.30 柔阻）
+var TODAY_SWIPE_ENGAGE_PX = 40;
+var TODAY_SWIPE_CARD_ENGAGE_PX = 64;
+var TODAY_SWIPE_COMMIT_PX = 76;
+var SWIPE_ENGAGE_RATIO = 1.45;
+var SWIPE_COMMIT_RATIO = 1.25;
+var SWIPE_FOLLOW_RATIO = 0.85;
+var SWIPE_EDGE_RATIO = 0.30;
+var SWIPE_MAX_OFFSET_PX = 148;
+var SWIPE_EDGE_MAX_PX = 28;
+
+function computeSwipeOffset(dx, atEdge) {
+  var n = Number(dx);
+  if (!isFinite(n)) return 0;
+  if (atEdge) {
+    return Math.max(-SWIPE_EDGE_MAX_PX, Math.min(SWIPE_EDGE_MAX_PX, n * SWIPE_EDGE_RATIO));
+  }
+  return Math.max(-SWIPE_MAX_OFFSET_PX, Math.min(SWIPE_MAX_OFFSET_PX, n * SWIPE_FOLLOW_RATIO));
+}
+function shouldEngageSwipe(dx, dy, onCard) {
+  var ax = Math.abs(Number(dx) || 0);
+  var ay = Math.abs(Number(dy) || 0);
+  var threshold = onCard ? TODAY_SWIPE_CARD_ENGAGE_PX : TODAY_SWIPE_ENGAGE_PX;
+  return ax >= threshold && ax > ay * SWIPE_ENGAGE_RATIO;
+}
+function shouldCommitSwipe(dx, dy) {
+  var ax = Math.abs(Number(dx) || 0);
+  var ay = Math.abs(Number(dy) || 0);
+  return ax >= TODAY_SWIPE_COMMIT_PX && ax > ay * SWIPE_COMMIT_RATIO;
+}
 
 var canvas = null;
 var zones = [];
@@ -367,6 +395,9 @@ function paint() {
   if (st.sharePreview && typeof view.renderSharePreview === "function") {
     zones = view.renderSharePreview(v, st);
   }
+  if (st.adMock && typeof view.renderAdMockOverlay === "function") {
+    zones = view.renderAdMockOverlay(v, st);
+  }
   if (st.confirmModal) {
     zones = view.renderConfirmModal(v, st);
   }
@@ -402,6 +433,7 @@ var PRESSABLE_ZONES = {
   "share-close": true,
   "ring-continue": true,
   "fusion-celebrate-close": true,
+  "ad-mock-cancel": true,
 };
 
 function setPressedZone(id) {
@@ -485,7 +517,7 @@ function todaySwipeVisualOffset(st, dx) {
     ? todayCard.activeUniqueIndex(list, st)
     : (typeof st.activeDrawIndex === "number" ? st.activeDrawIndex : 0);
   var atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= list.length - 1);
-  return atEdge ? Math.max(-22, Math.min(22, dx * 0.25)) : Math.max(-105, Math.min(105, dx * 0.65));
+  return computeSwipeOffset(dx, atEdge);
 }
 
 function isViewerOpen() {
@@ -678,6 +710,23 @@ function onTouchStart(e) {
     };
     return;
   }
+  if (store.state.adMock) {
+    var at = firstTouch(e);
+    if (!at) return;
+    var ap = toDesign(at);
+    var az = topZoneAt(ap.x, ap.y);
+    drag = {
+      adMock: true,
+      pressedZone: az && PRESSABLE_ZONES[az.id] ? az : null,
+      startX: ap.x,
+      startY: ap.y,
+      lastX: ap.x,
+      lastY: ap.y,
+      moved: false,
+    };
+    setPressedZone(drag.pressedZone ? drag.pressedZone.id : "");
+    return;
+  }
   if (store.state.fusionCelebration) {
     var ft = firstTouch(e);
     if (!ft) return;
@@ -852,7 +901,7 @@ function cardTouch(e, ending) {
   return null;
 }
 function onMouseMove(e) {
-  if(drag || roleVideo.isActive() || store.state.confirmModal || store.state.fusionCelebration) return;
+  if(drag || roleVideo.isActive() || store.state.confirmModal || store.state.adMock || store.state.fusionCelebration) return;
   var p=toDesign({clientX:e.clientX==null?e.x:e.clientX,clientY:e.clientY==null?e.y:e.clientY});
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   if(packview.hover(env.viewport(),store.state,localPack.x,localPack.y)) {requestFrame();return;}
@@ -888,6 +937,19 @@ function onTouchMove(e) {
     if (Math.abs(cp.x - drag.startX) > 10 || Math.abs(cp.y - drag.startY) > 10) drag.moved = true;
     return;
   }
+  if (drag.adMock) {
+    var atm = firstTouch(e);
+    if (!atm) return;
+    var apm = toDesign(atm);
+    drag.lastX = apm.x;
+    drag.lastY = apm.y;
+    if (Math.abs(apm.x - drag.startX) > 10 || Math.abs(apm.y - drag.startY) > 10) {
+      drag.moved = true;
+      drag.pressedZone = null;
+      setPressedZone("");
+    }
+    return;
+  }
   if (drag.fusionCelebration) {
     var ftm = firstTouch(e);
     if (!ftm) return;
@@ -918,16 +980,16 @@ function onTouchMove(e) {
     var canSwitch = view.cardViewer.snapshot().count > 1;
     if (drag.mode === "card") {
       if (drag.swiping) {
-        view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
+        view.cardViewer.setSwipeOffset(computeSwipeOffset(vdx, false));
         requestFrame();
         return;
       }
-      // 小位移留在卡面看反光/2.5D视差，大位移横向划动切换上一张/下一张
-      if (canSwitch && Math.abs(vdx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(vdx) > Math.abs(vdy) * 1.35) {
+      // #128 小位移留在卡面看反光/2.5D视差，超过高阈值横向划动才切卡（跟手阻尼 0.85）
+      if (canSwitch && shouldEngageSwipe(vdx, vdy, true)) {
         view.cardViewer.end(true, false);
         drag.swiping = true;
         drag.moved = true;
-        view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
+        view.cardViewer.setSwipeOffset(computeSwipeOffset(vdx, false));
         requestFrame();
         return;
       }
@@ -936,10 +998,10 @@ function onTouchMove(e) {
       requestFrame();
       return;
     }
-    if (drag.swiping || (drag.canSwipe && canSwitch && Math.abs(vdx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(vdx) > Math.abs(vdy) * 1.35)) {
+    if (drag.swiping || (drag.canSwipe && canSwitch && shouldEngageSwipe(vdx, vdy, false))) {
       drag.swiping = true;
       drag.moved = true;
-      view.cardViewer.setSwipeOffset(Math.max(-105, Math.min(105, vdx * 0.65)));
+      view.cardViewer.setSwipeOffset(computeSwipeOffset(vdx, false));
       requestFrame();
       return;
     }
@@ -980,10 +1042,9 @@ function onTouchMove(e) {
       if (longPressTimer !== null) clearLongPress(true);
       drag.cardMode = "free";
     }
-    // 今日多张：小位移留在卡面看反光视差，大位移横向划动切换上一张/下一张
+    // #128 今日多张：小位移/按住留在卡面看反光视差，大位移横向划动才进入切卡
     if (drag.card === todayCard && todayCanSwipe(store.state)) {
-      var hAbsX = Math.abs(dx), hAbsY = Math.abs(dy);
-      if (hAbsX >= TODAY_SWIPE_COMMIT_PX && hAbsX > hAbsY * 1.35) {
+      if (shouldEngageSwipe(dx, dy, true)) {
         drag.card.end(true);
         drag.card = null;
         drag.todaySwipe = true;
@@ -1010,7 +1071,7 @@ function onTouchMove(e) {
       }
     }
   }
-  if (drag.todaySwipe || (todayCanSwipe(store.state) && !(e && e.scrollOnly) && Math.abs(dx) >= TODAY_SWIPE_ENGAGE_PX && Math.abs(dx) > Math.abs(dy) * 1.35)) {
+  if (drag.todaySwipe || (todayCanSwipe(store.state) && !(e && e.scrollOnly) && shouldEngageSwipe(dx, dy, false))) {
     drag.todaySwipe = true;
     drag.moved = true;
     if (typeof todayCard.setSwipeOffset === "function") {
@@ -1114,6 +1175,15 @@ function onTouchEnd(e) {
     if ((!e || !e.canceled) && !cWasDrag) dispatch(cPoint.x, cPoint.y);
     return;
   }
+  if (drag.adMock) {
+    var aWasDrag = drag.moved;
+    var atEnd = firstTouch(e);
+    var aPoint = atEnd ? toDesign(atEnd) : { x: drag.lastX, y: drag.lastY };
+    drag = null;
+    setPressedZone("");
+    if ((!e || !e.canceled) && !aWasDrag) dispatch(aPoint.x, aPoint.y);
+    return;
+  }
   if (drag.fusionCelebration) {
     var fWasDrag = drag.moved;
     var ftEnd = firstTouch(e);
@@ -1152,10 +1222,14 @@ function onTouchEnd(e) {
     var vWasDrag = drag.moved;
     drag = null;
     if (vWasSwiping) {
-      view.cardViewer.clearSwipeOffset();
-      if (Math.abs(vTotalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(vTotalDx) > Math.abs(vTotalDy) * 1.15) {
+      if (shouldCommitSwipe(vTotalDx, vTotalDy)) {
+        view.cardViewer.clearSwipeOffset();
         if (vTotalDx < 0) stepViewerCard(1);
         else stepViewerCard(-1);
+      } else if (typeof view.cardViewer.reboundSwipeOffset === "function") {
+        view.cardViewer.reboundSwipeOffset();
+      } else {
+        view.cardViewer.clearSwipeOffset();
       }
       requestFrame();
       return;
@@ -1223,10 +1297,16 @@ function onTouchEnd(e) {
     return;
   }
   if (wasTodaySwipe) {
-    if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
-    if (todayCanSwipe(store.state) && Math.abs(totalDx) >= TODAY_SWIPE_COMMIT_PX && Math.abs(totalDx) > Math.abs(totalDy) * 1.15) {
-      if (totalDx < 0) stepTodayCard(1);
-      else stepTodayCard(-1);
+    var didStep = false;
+    if (todayCanSwipe(store.state) && shouldCommitSwipe(totalDx, totalDy)) {
+      didStep = totalDx < 0 ? stepTodayCard(1) : stepTodayCard(-1);
+    }
+    if (didStep) {
+      if (typeof todayCard.clearSwipeOffset === "function") todayCard.clearSwipeOffset();
+    } else if (typeof todayCard.reboundSwipeOffset === "function") {
+      todayCard.reboundSwipeOffset();
+    } else if (typeof todayCard.clearSwipeOffset === "function") {
+      todayCard.clearSwipeOffset();
     }
     requestFrame();
     return;
@@ -1297,6 +1377,15 @@ function dispatch(x, y) {
       requestFrame();
     } else if (z && (z.id === "confirm-cancel" || z.id === "confirm-backdrop")) {
       store.resolveConfirm(false);
+      requestFrame();
+    }
+    return;
+  }
+
+  // #121 激励视频预览模拟层独占点击：期间防重入/防点穿，仅「取消观看（不发放）」可提前退出且不发奖
+  if (st.adMock) {
+    if (z && z.id === "ad-mock-cancel") {
+      if (typeof store.cancelAdMock === "function") store.cancelAdMock();
       requestFrame();
     }
     return;
@@ -1589,7 +1678,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { stopRolloverWatcher(); setPressedZone(""); clearLongPress(false); drag = null; roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { stopRolloverWatcher(); setPressedZone(""); clearLongPress(false); drag = null; if (typeof store.cancelAdMock === "function") store.cancelAdMock(); roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); startRolloverWatcher(); if (typeof store.refreshIfDayRolled === "function") store.refreshIfDayRolled({ forceFetch: true }); });
 
   if (w && typeof w.onTouchStart === "function") {
@@ -1694,4 +1783,12 @@ module.exports = {
   onTouchStart: onTouchStart,
   onTouchMove: onTouchMove,
   onTouchEnd: onTouchEnd,
+  TODAY_SWIPE_ENGAGE_PX: TODAY_SWIPE_ENGAGE_PX,
+  TODAY_SWIPE_CARD_ENGAGE_PX: TODAY_SWIPE_CARD_ENGAGE_PX,
+  TODAY_SWIPE_COMMIT_PX: TODAY_SWIPE_COMMIT_PX,
+  SWIPE_FOLLOW_RATIO: SWIPE_FOLLOW_RATIO,
+  SWIPE_EDGE_RATIO: SWIPE_EDGE_RATIO,
+  computeSwipeOffset: computeSwipeOffset,
+  shouldEngageSwipe: shouldEngageSwipe,
+  shouldCommitSwipe: shouldCommitSwipe,
 };

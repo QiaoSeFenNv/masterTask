@@ -135,6 +135,7 @@ var state = {
   inPackFlow: false, // 是否处于开包/环上翻卡流程中（多抽时已抽过仍留在环上）
   packTorn: false, // 本次会话是否已撕过今天的包
   adBusy: false, // 激励视频播放/领奖进行中
+  adMock: null, // #121 预览版模拟播放态 { active, startedAt, durationMs, remainingMs, remainingSec, progress, notice }
   ringSpin: 0, // 环角度，单位为弧度
   ringMotion: null, // 仅记录玩家拖动产生的速度
   slot: "", // 本次翻开待落定的 roleId
@@ -1159,30 +1160,53 @@ function nextTodayDraw() {
   return stepTodayDraw(1);
 }
 
-/** 看激励视频领取 +1 次抽卡机会 */
+/** #121 取消预览模拟激励视频（不发放 +1，立即清除播放态） */
+function cancelAdMock() {
+  var ad = require("./ad.js");
+  var cancelled = typeof ad.cancelMockAd === "function" ? ad.cancelMockAd("cancelled") : false;
+  if (state.adMock || cancelled) {
+    state.adMock = null;
+    state.adBusy = false;
+    emit();
+    return true;
+  }
+  return false;
+}
+
+/** 看激励视频领取 +1 次抽卡机会（#121 预览走倒计时模拟，未到时/取消不发奖，期间防重入防双发） */
 function watchAdForQuota(opts) {
-  if (state.adBusy) return Promise.resolve({ ok: false, reason: "busy" });
+  if (state.adBusy || state.adMock) return Promise.resolve({ ok: false, reason: "busy" });
   if (state.quota && !canWatchAd(state.quota, state.drawsToday)) {
     state.quota = normalizeQuotaState(state.quota, state.drawsToday);
     emit();
-    toast("今日视频次数已用完");
+    toast("今日视频已用完");
     return Promise.resolve({ ok: false, reason: "limit" });
   }
   var ad = require("./ad.js");
   var wasInPack = state.inPackFlow || !state.draw;
+  var grantedOnce = false;
   state.adBusy = true;
   emit();
+  var adOpts = Object.assign({}, opts || {}, {
+    onProgress: function (info) {
+      state.adMock = info || null;
+      emit();
+    },
+  });
   return ad
-    .showRewardedAd(opts)
+    .showRewardedAd(adOpts)
     .then(function (res) {
-      if (!res || !res.completed) {
+      state.adMock = null;
+      if (!res || !res.completed || grantedOnce) {
         state.adBusy = false;
         emit();
         if (res && res.message) toast(res.message);
         return { ok: false, reason: (res && res.reason) || "incomplete" };
       }
+      grantedOnce = true;
       return api.post("/api/draw/ad-grant", {}).then(function (data) {
         state.adBusy = false;
+        state.adMock = null;
         if (data && data.quota) {
           state.quota = normalizeQuotaState(data.quota, state.drawsToday);
         } else if (state.quota) {
@@ -1214,6 +1238,7 @@ function watchAdForQuota(opts) {
       });
     })
     .catch(function (err) {
+      state.adMock = null;
       state.adBusy = false;
       var isAdLimit = Boolean(err && err.code === "AD_LIMIT");
       if (isAdLimit) {
@@ -1644,6 +1669,7 @@ module.exports = {
   prevTodayDraw: prevTodayDraw,
   nextTodayDraw: nextTodayDraw,
   watchAdForQuota: watchAdForQuota,
+  cancelAdMock: cancelAdMock,
   canWatchAd: canWatchAd,
   levelOf: levelOf,
   normalizeTab: normalizeTab,

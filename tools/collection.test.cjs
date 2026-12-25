@@ -1393,8 +1393,8 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   store.closeSelected();
   const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 1, tier: 1, level: 1}));
   assert.equal(layout.isCollectionScrollable(twoCards.length, vp), false, '2 cards fit in viewport without scrolling');
-  assert.ok(!view.collectionHintText(false).includes('向上滑'), 'non-scrollable collection hides 向上滑 copy');
-  assert.ok(view.collectionHintText(true).includes('向上滑'), 'scrollable collection shows 向上滑 copy');
+  assert.ok(!view.collectionHintText(false).includes('往下划'), 'non-scrollable collection hides scroll hint copy');
+  assert.ok(view.collectionHintText(true).includes('往下划'), 'scrollable collection shows unified 往下划 copy');
 
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, scroll: 0});

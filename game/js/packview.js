@@ -524,13 +524,16 @@ function renderSeriesPick(vp, state, options) {
       var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
       paintActionPill(btnX, disY, btnW, btnH, "今日视频已用完", "disabled", opacity * 0.94, false);
     } else {
-      // #39/#55 按钮主次与标签稳定：看视频再翻（watch-ad）全状态恒为 ghost 且主标签与尺寸不随配额状态改字抖动
+      // #39/#55/#121 按钮主次与标签稳定：看视频再翻（watch-ad）全状态恒为 ghost；模拟播放/加载期间禁重复点击
       var freeUsedUp = q.remaining <= 0;
       var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
-      var label = state.adBusy ? "视频加载中…" : "看视频再翻";
-      var adVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
-      paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, state && state.pressedZoneId === "watch-ad");
-      zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
+      var adBusyPack = Boolean(state && (state.adBusy || state.adMock));
+      var label = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+      var adVariant = adBusyPack ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
+      paintActionPill(btnX, btnY, btnW, btnH, label, adVariant, freeUsedUp ? opacity : opacity * 0.92, !adBusyPack && state && state.pressedZoneId === "watch-ad");
+      if (!adBusyPack) {
+        zones.push({id:"watch-ad",rect:{x:btnX,y:btnY,w:btnW,h:btnH},radius:btnH/2});
+      }
     }
   }
   return {zones:zones,contentH:layout.contentH(vp)};
@@ -3060,8 +3063,12 @@ function renderRing(vp, state, anim) {
         paintActionPill(adXDis, adYDis, adWDis, adHDis, "今日视频已用完", "disabled", 0.94, false);
       } else if (showAdBtn) {
         var adW2 = 104, adH2 = 26, adX2 = W - 18 - adW2, adY2 = top + 30;
-        paintActionPill(adX2, adY2, adW2, adH2, state.adBusy ? "视频加载中…" : "看视频再翻", theme.buttonVariant("watch-ad"), 0.95, pressedId === "watch-ad");
-        zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
+        var ringAdBusy = Boolean(state && (state.adBusy || state.adMock));
+        var ringAdTxt = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+        paintActionPill(adX2, adY2, adW2, adH2, ringAdTxt, ringAdBusy ? "disabled" : theme.buttonVariant("watch-ad"), 0.95, !ringAdBusy && pressedId === "watch-ad");
+        if (!ringAdBusy) {
+          zones.push({ id: "watch-ad", rect: { x: adX2, y: adY2, w: adW2, h: adH2 }, radius: adH2 / 2 });
+        }
       }
       if (showFinishBtn) {
         paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
@@ -3080,9 +3087,12 @@ function renderRing(vp, state, anim) {
         paintActionPill(dx, actionBtnY, dw, actionBtnH, "今日视频已用完", "disabled", 0.94, false);
       }
     } else if (showAdBtn) {
-      var adLabel = state.adBusy ? "视频加载中…" : "看视频再翻";
-      paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, theme.buttonVariant("ring-watch-ad"), 1, pressedId === "watch-ad");
-      zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
+      var ringAdBusy2 = Boolean(state && (state.adBusy || state.adMock));
+      var adLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
+      paintActionPill(startX, actionBtnY, priW, actionBtnH, adLabel, ringAdBusy2 ? "disabled" : theme.buttonVariant("ring-watch-ad"), 1, !ringAdBusy2 && pressedId === "watch-ad");
+      if (!ringAdBusy2) {
+        zones.push({ id: "watch-ad", rect: { x: startX, y: actionBtnY, w: priW, h: actionBtnH }, radius: actionBtnH / 2 });
+      }
       if (showFinishBtn) {
         paintActionPill(startX + priW + gap, actionBtnY, secW, actionBtnH, "看今日", theme.buttonVariant("ring-finish"), 1, pressedId === "finish-draw");
         zones.push({ id: "finish-draw", rect: { x: startX + priW + gap, y: actionBtnY, w: secW, h: actionBtnH }, radius: actionBtnH / 2 });
@@ -3434,8 +3444,9 @@ function renderReveal(vp, state, anim) {
   var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
   paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", true);
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
-  var revAdVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost";
-  var revAdLabel = state && state.adBusy ? "视频加载中…" : "看视频再翻";
+  var revAdBusy = Boolean(state && (state.adBusy || state.adMock));
+  var revAdVar = revAdBusy ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
+  var revAdLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频再翻");
   if (moreRemaining > 0) {
     // #39/#55/#84/#101 按钮层级与标签恒定：主按钮恒为「继续抽」+ 计数 badge 角标；次按钮恒为「看今日」；视频用完时右侧按钮直接为灰置「今日视频已用完」
     var btnH = revBtnH;
@@ -3485,17 +3496,19 @@ function renderReveal(vp, state, anim) {
       var startXAd = Math.round((W - startWAd - adWRev - rGapAd) / 2);
       var adXRev = startXAd + startWAd + rGapAd;
       paintActionPill(startXAd, startBtnY, startWAd, startBtnH, "点一下，开始今天", startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
-      paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, pressedId === "watch-ad", "", true);
+      paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, !revAdBusy && pressedId === "watch-ad", "", true);
       zones.push({
         id: "reveal-continue",
         rect: { x: startXAd, y: startBtnY, w: startWAd, h: startBtnH },
         radius: startBtnH / 2,
       });
-      zones.push({
-        id: "watch-ad",
-        rect: { x: adXRev, y: startBtnY, w: adWRev, h: startBtnH },
-        radius: startBtnH / 2,
-      });
+      if (!revAdBusy) {
+        zones.push({
+          id: "watch-ad",
+          rect: { x: adXRev, y: startBtnY, w: adWRev, h: startBtnH },
+          radius: startBtnH / 2,
+        });
+      }
     } else {
       var startBtnW = 196;
       var startBtnX = Math.round((W - startBtnW) / 2);

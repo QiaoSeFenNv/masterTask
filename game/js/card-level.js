@@ -107,6 +107,74 @@ function tierOfState(state, roleId, fallbackTier) {
 }
 
 /**
+ * #122 统一库存总数口径（普卡 + 彩光 + 特效），与展示档位完全独立。
+ * 供今日页缩略图/多卡角标、图鉴卡片、详情面板共用同一数据源。
+ */
+function stockCountFromCounts(counts, fallbackCount) {
+  if (counts && typeof counts === "object") {
+    var total = (Number(counts.plain) || 0) + (Number(counts.holo) || 0) + (Number(counts.effect) || 0);
+    var seen = Number(counts.seenTimes) || 0;
+    if (total > 0 || seen > 0) return Math.max(0, Math.floor(total));
+  }
+  var fb = Math.floor(Number(fallbackCount) || 0);
+  return fb > 0 ? fb : 0;
+}
+
+function stockCountOf(state, roleOrId, fallbackCount) {
+  var id = typeof roleOrId === "string"
+    ? roleOrId.trim()
+    : (roleOrId && (roleOrId.id || roleOrId.roleId) ? String(roleOrId.id || roleOrId.roleId).trim() : "");
+  if (state && state.fusion && id) {
+    var c = fusion.getRoleCounts(state.fusion, id);
+    if (c.total > 0 || c.seenTimes > 0) return c.total;
+  }
+  if (roleOrId && typeof roleOrId === "object" && roleOrId.fusionCounts) {
+    var fromCard = stockCountFromCounts(roleOrId.fusionCounts, 0);
+    if (fromCard > 0) return fromCard;
+  }
+  return stockCountFromCounts(null, fallbackCount);
+}
+
+/**
+ * #123 独立库存角标（如「库存：2」），与展示档位解耦：切换普/彩光/特效仅改展示角标，绝不改库存数。
+ */
+function paintStockBadge(x, y, stockCount, opts) {
+  var n = Math.max(0, Math.floor(Number(stockCount) || 0));
+  if (n <= 0) return null;
+  var o = opts || {};
+  var label = typeof o.label === "string" && o.label ? o.label : ("库存：" + n);
+  var fontSize = o.fontSize || 9.5;
+  var h = o.height || 18;
+  var padX = o.padX || 6;
+  var textW = typeof draw.measure === "function" ? draw.measure(label, fontSize, "600") : label.length * fontSize * 0.65;
+  var w = Math.ceil(textW + padX * 2);
+  var bx = x;
+  if (o.align === "right") bx = x - w;
+  else if (o.align === "center") bx = x - w / 2;
+  var by = y;
+  var r = h / 2;
+
+  var c = draw.getCtx();
+  c.save();
+  draw.roundRect(bx, by, w, h, r);
+  c.fillStyle = "rgba(18,24,32,0.74)";
+  c.fill();
+  draw.roundRect(bx + 0.5, by + 0.5, w - 1, h - 1, Math.max(0, r - 0.5));
+  c.strokeStyle = "rgba(255,255,255,0.28)";
+  c.lineWidth = 0.8;
+  c.stroke();
+  c.restore();
+
+  draw.text(label, bx + w / 2, by + h / 2 + fontSize * 0.35, {
+    size: fontSize,
+    weight: "600",
+    color: "rgba(255,255,255,0.92)",
+    align: "center",
+  });
+  return { x: bx, y: by, w: w, h: h };
+}
+
+/**
  * 解析图鉴侧展示档位：优先跟随用户在 state.fusion 中选择的 displayTier（未选或未解锁回退最高档）。
  * 今日页严禁调用此函数，保持使用 tierOfState。
  */
@@ -277,10 +345,13 @@ module.exports = {
   labelOf: labelOf,
   parallaxBoostOf: parallaxBoostOf,
   timesOf: timesOf,
+  stockCountFromCounts: stockCountFromCounts,
+  stockCountOf: stockCountOf,
   tierOfState: tierOfState,
   displayTierOfState: displayTierOfState,
   paintBorder: paintBorder,
   paintBadge: paintBadge,
+  paintStockBadge: paintStockBadge,
   calendarStackLayout: calendarStackLayout,
   LV2_STOPS: LV2_STOPS,
   LV3_STOPS: LV3_STOPS,

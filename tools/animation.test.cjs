@@ -1530,7 +1530,7 @@ test("reveal stage and today card back use exclusive/unified card-back without c
     textOps.length = 0;
     const topRes = animation.withTime(BASE, () => todayCard.render(vp, state));
     const frontStrs = textOps.map((op) => op[0]);
-    assert.ok(frontStrs.includes("按住划划看反光 · 点一下翻面"), `missing front hint for ${role.id}`);
+    assert.ok(frontStrs.some((s) => s.includes("按住看反光 · 点一下翻面")), `missing unified front hint for ${role.id}`);
     assert.ok(!frontStrs.join("").includes(roleLines.todayOf(role)), `first screen (scroll=0) keeps task panel below fold for ${role.id}`);
     assert.equal(topRes.zones.find((z) => z.id === "today-task"), undefined, `no task hit zone on first screen for ${role.id}`);
     const maxScroll = Math.max(0, topRes.contentH - layout.contentH(vp));

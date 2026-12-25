@@ -126,6 +126,50 @@ var STAGE_BOT_FEATHER_STOPS = [[0,'rgba(7,26,34,0)'],[.30,'rgba(14,58,66,0.10)']
 var STAGE_SEAM_SHEEN_STOPS = [[0,'rgba(229,190,103,0)'],[.22,'rgba(229,190,103,0.14)'],[.5,'rgba(245,216,138,0.26)'],[.78,'rgba(229,190,103,0.14)'],[1,'rgba(229,190,103,0)']];
 var LIGHT_WHITE_STOPS = [[0,'rgba(255,255,255,0)'],[.45,'#ffffff'],[.65,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']];
 var LIGHT_BLACK_STOPS = [[0,'rgba(0,0,0,0)'],[.65,'rgba(0,0,0,0)'],[1,'#000000']];
+var TOUCH_GLARE_STOPS = [[0,'rgba(255,255,255,0)'],[.34,'rgba(255,255,255,0.22)'],[.50,'rgba(255,255,255,0.62)'],[.66,'rgba(255,255,255,0.22)'],[1,'rgba(255,255,255,0)']];
+var SWIPE_REBOUND_MS = 180;
+var SIDE_ARROW_W = 30;
+var SIDE_ARROW_H = 30;
+var SIDE_ARROW_GAP = 8;
+var SIDE_ARROW_SAFE = 10;
+/** #131 左右切换箭头可点/禁用样式常量（禁用态满不透明度+清晰柔灰底/边/字，对比度足够可辨认是禁用、不隐身也不像可点） */
+var SIDE_ARROW_STYLE = {
+  enabled: {
+    fill: '#ffffff',
+    border: 'rgba(14,124,123,0.42)',
+    borderWidth: 1.2,
+    symbolColor: '#182226',
+  },
+  disabled: {
+    fill: '#eceff0',
+    border: 'rgba(48,66,72,0.24)',
+    borderWidth: 1.0,
+    symbolColor: '#687980',
+  },
+};
+/** #131 计算左右切换箭头几何（安全区内、不压卡、不挡内容） */
+function computeSideArrowRects(vp, cardRect, opts) {
+  var o = opts || EMPTY_OPTS;
+  var aw = o.w || SIDE_ARROW_W;
+  var ah = o.h || SIDE_ARROW_H;
+  var gap = o.gap != null ? o.gap : SIDE_ARROW_GAP;
+  var safeL = Math.max(SIDE_ARROW_SAFE, (vp && vp.safeLeft) || 0);
+  var safeR = Math.max(SIDE_ARROW_SAFE, (vp && vp.safeRight) || 0);
+  var arrowY = Math.round(cardRect.y + cardRect.h / 2 - ah / 2);
+  var leftAvailEnd = cardRect.x - gap;
+  var leftX = Math.round((safeL + leftAvailEnd - aw) / 2);
+  if (leftX + aw > leftAvailEnd) leftX = Math.floor(leftAvailEnd - aw);
+  if (leftX < safeL) leftX = safeL;
+  var rightAvailStart = cardRect.x + cardRect.w + gap;
+  var rightAvailEnd = layout.W - safeR;
+  var rightX = Math.round((rightAvailStart + rightAvailEnd - aw) / 2);
+  if (rightX < rightAvailStart) rightX = Math.ceil(rightAvailStart);
+  if (rightX + aw > rightAvailEnd) rightX = rightAvailEnd - aw;
+  return {
+    prev: { x: leftX, y: arrowY, w: aw, h: ah, r: Math.min(aw, ah) / 2 },
+    next: { x: rightX, y: arrowY, w: aw, h: ah, r: Math.min(aw, ah) / 2 },
+  };
+}
 var CORNER_ARC = (function () {
   var list = [];
   for (var corner = 0; corner < 4; corner++) {
@@ -257,6 +301,23 @@ function createProjector() {
     }
     c.restore();
   }
+  /** #128 克制的按住/拖拽高光带（纯白柔光、缓存渐变零分配、仅按住/拖拽时跟随指针，松手消失、静止停帧零消耗） */
+  function paintTouchGlare(c, r, glareX, glareY, glareAlpha) {
+    if (!(glareAlpha > 0.004) || !r || !r.w || !r.h) return;
+    var gx = r.x + r.w * (glareX == null ? 0.5 : glareX);
+    var gy = r.y + r.h * (glareY == null ? 0.5 : glareY);
+    var bandW = Math.max(48, r.w * 0.58);
+    var bandH = Math.max(r.w, r.h) * 2.2;
+    var prevAlpha = c.globalAlpha;
+    c.save();
+    c.translate(gx, gy);
+    c.rotate(-0.42);
+    c.scale(bandW, 1);
+    c.globalAlpha = prevAlpha * Math.min(0.28, glareAlpha);
+    c.fillStyle = draw.gradient(-0.5, 0, 0.5, 0, TOUCH_GLARE_STOPS);
+    c.fillRect(-0.5, -bandH * 0.5, 1, bandH);
+    c.restore();
+  }
   /** Affine triangles of a small mesh approximate a projective texture without WebGL. */
   function triangle(c, image, a, b, d, ux, uy, vx, vy, wx, wy) {
     var det = (vx - ux) * (wy - uy) - (wx - ux) * (vy - uy);
@@ -339,6 +400,9 @@ function createProjector() {
     }
     if (!o.showingHolo) {
       paintLight(c, r, o.lightYaw != null ? o.lightYaw : yaw, o.lightPitch != null ? o.lightPitch : pitch);
+      if (o.glareAlpha > 0.004) {
+        paintTouchGlare(c, r, o.glareX, o.glareY, o.glareAlpha);
+      }
     }
     c.restore();
     return { drawn: true, points: points, outline: outline, cy: cy, sy: sy, cx: cx, sx: sx, midX: midX, midY: midY };
@@ -358,7 +422,7 @@ var showTodayLine=Boolean(config && config.showTodayLine);
 var material=holo ? holoCard.createRenderer() : null, holoEnabled=false;
 var parallaxRenderer=parallaxCard.createRenderer({width:TW,height:TH,radius:18});
 var projector=createProjector();
-var deviceTiltActive=false, lastParallaxActive=false, currentLevel=1, currentAthenaFx=false, swipeOffsetX=0;
+var deviceTiltActive=false, lastParallaxActive=false, currentLevel=1, currentAthenaFx=false, swipeOffsetX=0, swipeRebound=null;
 var key = '', role = null, yaw = 0, pitch = 0, gesture = null, motion = null;
 var textures = [null, null], frontImage = null, backImage = null, frontLevel = 1, ratio = 0, bounds = null;
 function releaseTexture(index) {
@@ -405,13 +469,19 @@ function sync(state) {
   var next = activeDraw && activeRole ? activeDraw.date + ':' + activeRole.id + ':' + (activeDraw.seed || '') + activePart : '';
   if (next !== key) {
     key = next; role = activeRole;
-    yaw = 0; pitch = 0; gesture = null; motion = null; swipeOffsetX = 0; releaseTextures(); ratio = 0;
+    yaw = 0; pitch = 0; gesture = null; motion = null; swipeOffsetX = 0; swipeRebound = null; releaseTextures(); ratio = 0;
     deviceTiltActive = false; lastParallaxActive = false; currentAthenaFx = false;
     parallaxRenderer.release();
     if(holo) {holoCard.reset(holo);material.release();}
   }
 }
 function sample(time) {
+  if (swipeRebound) {
+    var sp = animation.progress(swipeRebound.at, swipeRebound.ms, time);
+    var sk = 1 - animation.easing.outCubic(sp);
+    swipeOffsetX = swipeRebound.from * sk;
+    if (sp >= 1) { swipeOffsetX = 0; swipeRebound = null; }
+  }
   if (!motion) return;
   var p = animation.progress(motion.at, motion.ms, time);
   var k = animation.easing.outCubic(p);
@@ -462,6 +532,7 @@ function flip() {
 function cancel() {
   deviceTiltActive = false;
   swipeOffsetX = 0;
+  swipeRebound = null;
   if(holo) holoCard.reset(holo);
   gesture = null; motion = null;
   yaw = Math.round(yaw / PI) * PI % (2 * PI); pitch = 0;
@@ -469,22 +540,34 @@ function cancel() {
 function faceFront() {
   deviceTiltActive = false;
   swipeOffsetX = 0;
+  swipeRebound = null;
   if(holo) holoCard.reset(holo);
   gesture = null; motion = null;
   yaw = 0; pitch = 0;
 }
 function reset() {
-  key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;swipeOffsetX=0;
+  key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;swipeOffsetX=0;swipeRebound=null;
   deviceTiltActive=false;lastParallaxActive=false;currentLevel=1;currentAthenaFx=false;
   releaseTextures();parallaxRenderer.release();ratio=0;bounds=null;holoEnabled=false;
   if(holo) {holoCard.reset(holo);material.release();}
 }
 function setSwipeOffset(dx) {
+  swipeRebound = null;
   var n = Number(dx);
-  swipeOffsetX = isFinite(n) ? Math.max(-110, Math.min(110, n)) : 0;
+  swipeOffsetX = isFinite(n) ? Math.max(-150, Math.min(150, n)) : 0;
 }
 function clearSwipeOffset() {
+  swipeRebound = null;
   swipeOffsetX = 0;
+}
+function reboundSwipeOffset() {
+  if (Math.abs(swipeOffsetX) <= 0.5 || reducedMotion()) {
+    swipeRebound = null;
+    swipeOffsetX = 0;
+    return false;
+  }
+  swipeRebound = { from: swipeOffsetX, at: animation.now(), ms: SWIPE_REBOUND_MS };
+  return true;
 }
 function parallaxAllowed() {
   return Boolean(role && parallaxCard.hasRole(role) && fusion.shouldUseParallax(role, currentLevel, 'today'));
@@ -516,6 +599,13 @@ function parallaxInput(back) {
     ny: Math.max(-1, Math.min(1, -Math.sin(pitch) * 1.35)),
   };
 }
+function touchGlareAlphaNow(isBack, showingHolo) {
+  if (showingHolo || isBack || motion) return 0;
+  var tiltMag = holo ? Math.min(1, Math.sqrt(holo.nx * holo.nx + holo.ny * holo.ny)) : 0;
+  if (gesture) return Math.max(0.08, tiltMag * 0.22);
+  if (holo && holoCard.busy(holo)) return tiltMag * 0.20;
+  return 0;
+}
 function snapshot() {
   sample(animation.now());
   var isBack = Math.cos(yaw) < 0;
@@ -529,7 +619,9 @@ function snapshot() {
   return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, tier:currentLevel,
     athenaFx:Boolean(currentAthenaFx && !isBack),
     holoMaterial:foilActive,
-    busy:Boolean(motion || fxBusy || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
+    swipeOffsetX:swipeOffsetX,
+    glareAlpha:touchGlareAlphaNow(isBack, foilActive),
+    busy:Boolean(motion || swipeRebound || fxBusy || (holoEnabled && holoCard.busy(holo))), dragging:Boolean(gesture),
     holo:holo ? {enabled:holoEnabled,materialActive:foilActive,nx:holo.nx,ny:holo.ny,tiltX:holo.tiltX,tiltY:holo.tiltY,
       glareX:holo.glareX,glareY:holo.glareY,holoOpacity:holo.holoOpacity,holoAngle:holo.holoAngle,
       quality:holo.quality,active:holo.target.active} : null,
@@ -970,19 +1062,36 @@ function paintTodayOrdinalBadge(c, x, y, label) {
   });
   c.restore();
 }
-function paintSideArrow(c, x, y, w, h, symbol, enabled, onDark) {
-  var r = Math.min(w, h) / 2;
+/** #129 次级小字一行 ghost 合成入口（不抢主卡与主按钮焦点，零投影，仍完整可达） */
+function paintSecondaryFusionLink(c, x, y, w, h, label, pressed) {
+  var r = h / 2;
+  var py = pressed ? y + 1 : y;
   c.save();
-  c.globalAlpha *= enabled ? 0.94 : 0.28;
-  draw.roundRect(x, y, w, h, r);
-  c.fillStyle = onDark ? 'rgba(255,255,255,0.86)' : 'rgba(255,255,255,0.82)';
+  draw.roundRect(x, py, w, h, r);
+  c.fillStyle = pressed ? 'rgba(14,124,123,0.10)' : 'rgba(14,124,123,0.035)';
   c.fill();
-  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
-    onDark ? 'rgba(244,210,126,0.72)' : 'rgba(0,0,0,0.10)', 1);
+  draw.strokeRoundRect(x + 0.5, py + 0.5, w - 1, h - 1, Math.max(0, r - 0.5),
+    pressed ? 'rgba(14,124,123,0.44)' : 'rgba(14,124,123,0.24)', 0.9);
+  draw.text(label, x + w / 2, py + h / 2 + 4, {
+    size: 11.5,
+    weight: '500',
+    color: '#096362',
+    align: 'center',
+  });
+  c.restore();
+}
+function paintSideArrow(c, x, y, w, h, symbol, enabled) {
+  var r = Math.min(w, h) / 2;
+  var st = enabled ? SIDE_ARROW_STYLE.enabled : SIDE_ARROW_STYLE.disabled;
+  c.save();
+  draw.roundRect(x, y, w, h, r);
+  c.fillStyle = st.fill;
+  c.fill();
+  draw.strokeRoundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5), st.border, st.borderWidth);
   draw.text(symbol, x + w / 2, y + h / 2 + 5.5, {
     size: 16,
-    weight: '600',
-    color: onDark ? '#0f262a' : theme.text,
+    weight: enabled ? '600' : '500',
+    color: st.symbolColor,
     align: 'center',
   });
   c.restore();
@@ -1021,6 +1130,8 @@ function render(vp,state,opts) {
   var videoHint=showTodayLine && options.videoHint!==false && !suppressHints && role && role.owned!==false
     ? roleLines.videoHintOf(role) : '';
   var fusionHint = showTaskArea && state && state.fusion ? fusion.fusionHintFor(state.fusion, role.id) : null;
+  // #129 今日页仅当真有可合成目标时展示降级次级一行 ghost 入口；无可合成目标时不催促
+  var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
   var rawQuota = showTaskArea && state && state.quota ? state.quota : null;
   var quota = rawQuota && typeof layout.normalizeQuota === 'function'
     ? layout.normalizeQuota(rawQuota, state && state.drawsToday)
@@ -1047,9 +1158,8 @@ function render(vp,state,opts) {
   var nameOffset = showNameLabel ? 22 : 0;
   var hintOffset = showNameLabel ? 19 : 22;
   var videoGap=videoHint ? 15 : 0;
-  var fusionActionable = Boolean(fusionHint && fusionHint.actionable);
-  var fusionHintGap = fusionHint ? (fusionActionable ? 8 : 16) : 0;
-  var fusionHintH = fusionActionable ? 32 : 0;
+  var fusionHintGap = fusionActionable ? 6 : 0;
+  var fusionHintH = fusionActionable ? 24 : 0;
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
@@ -1059,25 +1169,32 @@ function render(vp,state,opts) {
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
   var cueReserve = (showScrollCue && viewH >= 390) ? (cueGap + cueH) : 0;
-  // #95/#101 实测兜底：确保今日页首屏 scroll=0 下（含短屏/多卡缩略条/可合成提示/节日徽标全开），
-  // 灰置按钮「今日视频已用完」始终严格落在 contentBottom（底栏上沿）以内、绝不被裁切或压进底栏。
-  if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionHint || showScrollCue || holTag)) {
-    var belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
+  // #95/#101/#131 实测兜底：确保今日页首屏 scroll=0 下灰置按钮不压底栏，且多卡时左右箭头在安全区内绝不压卡。
+  if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionActionable || showScrollCue || holTag)) {
+    var belowCardH = nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
     if (adExhausted && viewH - belowCardH - 12 < 84) {
       // 极短视口优先压缩下方间距并收回 cueReserve，保证卡面与灰按钮+说明同屏完整可见
       cueReserve = 0;
-      belowCardH = nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + 6;
+      belowCardH = nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + 6;
     }
     var hardCardFloor = Math.max(48, Math.min(84, viewH - belowCardH - 8));
     var minCardFloor = Math.min(150, Math.max(hardCardFloor, viewH - belowCardH - 8));
     var maxCardH = Math.max(minCardFloor, Math.min(baseRect.h, viewH - belowCardH - 12));
     var adjW = maxCardH * TW / TH;
+    if (hasMultiDraws) {
+      var safeSide = Math.max(SIDE_ARROW_SAFE, (vp && vp.safeLeft) || 0, (vp && vp.safeRight) || 0);
+      var maxMultiW = Math.max(110, layout.W - 2 * (safeSide + SIDE_ARROW_W + SIDE_ARROW_GAP + 2));
+      if (adjW > maxMultiW) {
+        adjW = maxMultiW;
+        maxCardH = adjW * TH / TW;
+      }
+    }
     var blockH = maxCardH + belowCardH - 6;
     var startY = contentTop + Math.max(4, Math.min(14, (viewH - blockH) / 2));
     baseRect = { x: (layout.W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
   }
   var panelGap=16, panelBottomPad=18;
-  var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + hintOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueGap + cueH;
+  var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueGap + cueH;
   var basePanelY=Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
   var totalContentH=viewH;
   if (taskMetrics) {
@@ -1199,16 +1316,20 @@ function render(vp,state,opts) {
     ? parallaxRenderer.surface(role, parallaxLayers, parX, parY,
         {border:'rgba(180,174,162,0.32)',borderWidth:1,innerFrame:true,level:effLevel,parallaxBoost:cardLevel.parallaxBoostOf(effLevel)})
     : surface(back, effLevel);
-  // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面手势但绝无彩光
+  // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面与克制按住反光，绝无彩光
   var showingHolo=hasHoloFoil && !back && !motion;
   if(showingHolo && image) image=material.surface(image,holo,effLevel);
+  var glareAlpha = touchGlareAlphaNow(back, showingHolo);
   var proj = projector.paintSurface(c, r, image, {
     yaw: yaw,
     pitch: pitch,
     pYaw: pYaw,
     pPitch: pPitch,
-    lightYaw: yaw,
-    lightPitch: pitch,
+    lightYaw: pYaw,
+    lightPitch: pPitch,
+    glareX: holo ? holo.glareX : 0.5,
+    glareY: holo ? holo.glareY : 0.5,
+    glareAlpha: glareAlpha,
     back: back,
     radius: 18 * r.w / TW,
     hasHoloFoil: hasHoloFoil,
@@ -1267,37 +1388,40 @@ function render(vp,state,opts) {
       showTimes: false,
     });
   }
-  if (showTaskArea && (hasMultiDraws || todayCount > 1) && !back && Math.cos(yaw) > 0.5 && options.hint !== false && !suppressHints) {
+  // #122 统一库存总数口径（与图鉴库存完全同源：普卡 + 彩光 + 特效）
+  var activeStock = typeof cardLevel.stockCountOf === 'function'
+    ? cardLevel.stockCountOf(state, role.id, todayCount)
+    : todayCount;
+  if (showTaskArea && (hasMultiDraws || activeStock > 1) && !back && Math.cos(yaw) > 0.5 && options.hint !== false && !suppressHints) {
     var ordLabel = '';
-    if (hasMultiDraws && todayCount > 1) {
-      ordLabel = (activeIdx + 1) + '/' + uniqueDraws.length + ' · ×' + todayCount;
+    if (hasMultiDraws && activeStock > 1) {
+      ordLabel = (activeIdx + 1) + '/' + uniqueDraws.length + ' · 库存×' + activeStock;
     } else if (hasMultiDraws) {
       ordLabel = (activeIdx + 1) + '/' + uniqueDraws.length;
     } else {
-      ordLabel = '×' + todayCount;
+      ordLabel = '库存×' + activeStock;
     }
     paintTodayOrdinalBadge(c, r.x + 10, r.y + 10, ordLabel);
   }
   var extraZones=[];
   var taskZone=null;
   if (hasMultiDraws && options.hint !== false && !suppressHints && holo && taskMetrics) {
-    var arrowW = 28, arrowH = 28;
-    var arrowY = r.y + r.h / 2 - arrowH / 2;
-    if (arrowY + arrowH > contentTop && arrowY < contentBottom) {
-      var leftX = Math.max(6, Math.min(layout.PAD - 6, r.x - arrowW - 8));
-      var rightX = Math.min(layout.W - arrowW - 6, Math.max(layout.W - layout.PAD - arrowW + 6, r.x + r.w + 8));
+    var arrowRects = computeSideArrowRects(vp, { x: baseRect.x, y: r.y, w: r.w, h: r.h });
+    var prevR = arrowRects.prev;
+    var nextR = arrowRects.next;
+    if (prevR.y + prevR.h > contentTop && prevR.y < contentBottom) {
       var canPrev = activeIdx > 0;
       var canNext = activeIdx < uniqueDraws.length - 1;
-      paintSideArrow(c, leftX, arrowY, arrowW, arrowH, '‹', canPrev, onDarkStage);
-      paintSideArrow(c, rightX, arrowY, arrowW, arrowH, '›', canNext, onDarkStage);
-      var aHitTop = Math.max(contentTop, arrowY - 6);
-      var aHitBot = Math.min(contentBottom, arrowY + arrowH + 6);
+      paintSideArrow(c, prevR.x, prevR.y, prevR.w, prevR.h, '‹', canPrev);
+      paintSideArrow(c, nextR.x, nextR.y, nextR.w, nextR.h, '›', canNext);
+      var aHitTop = Math.max(contentTop, prevR.y - 6);
+      var aHitBot = Math.min(contentBottom, prevR.y + prevR.h + 6);
       if (aHitBot > aHitTop) {
         if (canPrev) {
-          extraZones.push({ id: 'today-prev', rect: { x: Math.max(0, leftX - 4), y: aHitTop, w: arrowW + 8, h: aHitBot - aHitTop }, radius: arrowH / 2 });
+          extraZones.push({ id: 'today-prev', rect: { x: Math.max(0, prevR.x - 4), y: aHitTop, w: prevR.w + 8, h: aHitBot - aHitTop }, radius: prevR.r });
         }
         if (canNext) {
-          extraZones.push({ id: 'today-next', rect: { x: rightX - 4, y: aHitTop, w: arrowW + 8, h: aHitBot - aHitTop }, radius: arrowH / 2 });
+          extraZones.push({ id: 'today-next', rect: { x: nextR.x - 4, y: aHitTop, w: nextR.w + 8, h: aHitBot - aHitTop }, radius: nextR.r });
         }
       }
     }
@@ -1311,60 +1435,60 @@ function render(vp,state,opts) {
             size: 16, weight: '600', serif: true, color: onDarkStage ? (theme.stageGoldText || '#ffe69e') : theme.text, align: 'center',
           });
         }
-        var hintY = (showNameLabel ? nameY : r.y + r.h) + hintOffset;
-        var frontHint = hasMultiDraws
-          ? '左右滑切卡 · 按住看反光 · 点一下翻面'
-          : '按住划划看反光 · 点一下翻面';
-        draw.text(back ? '点一下翻回正面' : frontHint, layout.W/2, hintY, {
-          size: 13,
-          color: onDarkStage ? 'rgba(245,243,236,0.92)' : theme.muted,
-          align: 'center',
-        });
+        var panelY = basePanelY - scroll;
+        var cueAlpha = (showScrollCue && maxScroll > 0)
+          ? (panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36)))
+          : 0;
+        // #130 一屏最多一处操作提示 + 统一手势说法：
+        // - 首屏可滚动（cueAlpha > 0.02）时，仅底部展示唯一一句合并提示（含按住看反光/点一下翻面/往下划/滚轮）；
+        // - 滚到下方或不可滚动时，仅在卡下展示唯一一句翻转提示（不重复第二处提示）。
+        var useBottomSingleHint = cueAlpha > 0.02;
+        var cursorY = showNameLabel ? nameY : (r.y + r.h);
+        if (!useBottomSingleHint) {
+          var hintY = cursorY + hintOffset;
+          var frontHint = hasMultiDraws
+            ? '左右滑切卡 · 按住看反光 · 点一下翻面'
+            : '按住看反光 · 点一下翻面';
+          draw.text(back ? '点一下翻回正面' : frontHint, layout.W/2, hintY, {
+            size: 12.5,
+            color: onDarkStage ? 'rgba(245,243,236,0.92)' : theme.muted,
+            align: 'center',
+          });
+          cursorY = hintY;
+        }
         if (videoHint) {
-          draw.text(videoHint, layout.W/2, hintY+videoGap, {
+          draw.text(videoHint, layout.W/2, cursorY + videoGap, {
             size: 12,
             color: onDarkStage ? (theme.stageKickerText || '#f5d88a') : theme.gold,
             align: 'center',
           });
+          cursorY += videoGap;
         }
-        var cursorY = hintY + videoGap;
-        var panelY = basePanelY - scroll;
         var middleAlpha = scroll <= 0 ? 1 : Math.max(0, Math.min(1, 1 - scroll / Math.max(36, maxScroll * 0.45)));
         var showMiddle = middleAlpha > 0.05;
         var pressedId = state && state.pressedZoneId;
-        if (fusionHint && showMiddle) {
-          if (fusionActionable) {
-            var fBtnY = cursorY + fusionHintGap;
-            if (fBtnY + fusionHintH <= panelY - 6 && fBtnY < contentBottom && fBtnY + fusionHintH > contentTop) {
-              var fusionVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('go-collection-fusion') : 'ghost';
-              c.save();
-              c.globalAlpha *= middleAlpha;
-              paintTodayPill(c, panelX, fBtnY, panelW, fusionHintH, fusionHint.text, fusionVar, pressedId === 'go-collection-fusion', '', onDarkStage);
-              c.restore();
-              var fhTop = Math.max(contentTop, fBtnY);
-              var fhBot = Math.min(contentBottom, fBtnY + fusionHintH);
-              if (fhBot > fhTop && middleAlpha > 0.25) {
-                extraZones.push({
-                  id: 'go-collection-fusion',
-                  roleId: role.id,
-                  rect: { x: panelX, y: fhTop, w: panelW, h: fhBot - fhTop },
-                  radius: fusionHintH / 2,
-                });
-              }
-            }
-            cursorY = fBtnY + fusionHintH;
-          } else {
-            cursorY += fusionHintGap;
-            if (cursorY <= panelY - 8) {
-              draw.text(fusionHint.text, layout.W / 2, cursorY, {
-                size: 12,
-                weight: '500',
-                color: onDarkStage ? (theme.stageMutedText || '#cde2e0') : theme.muted,
-                align: 'center',
-                alpha: middleAlpha,
+        if (fusionActionable && showMiddle) {
+          var fBtnY = cursorY + fusionHintGap;
+          if (fBtnY + fusionHintH <= panelY - 6 && fBtnY < contentBottom && fBtnY + fusionHintH > contentTop) {
+            var fTextW = typeof draw.measure === 'function' ? draw.measure(fusionHint.text, 11.5, '500', false) : (fusionHint.text.length * 11.5);
+            var fBtnW = Math.min(panelW, Math.max(168, Math.ceil(fTextW + 24)));
+            var fBtnX = Math.round((layout.W - fBtnW) / 2);
+            c.save();
+            c.globalAlpha *= middleAlpha;
+            paintSecondaryFusionLink(c, fBtnX, fBtnY, fBtnW, fusionHintH, fusionHint.text, pressedId === 'go-collection-fusion');
+            c.restore();
+            var fhTop = Math.max(contentTop, fBtnY);
+            var fhBot = Math.min(contentBottom, fBtnY + fusionHintH);
+            if (fhBot > fhTop && middleAlpha > 0.25) {
+              extraZones.push({
+                id: 'go-collection-fusion',
+                roleId: role.id,
+                rect: { x: fBtnX, y: fhTop, w: fBtnW, h: fhBot - fhTop },
+                radius: fusionHintH / 2,
               });
             }
           }
+          cursorY = fBtnY + fusionHintH;
         }
         if (hasMultiDraws && showMiddle) {
           var tw = 34, th = 50, tgap = 10;
@@ -1388,8 +1512,12 @@ function render(vp,state,opts) {
               if (itemLv >= 2) {
                 cardLevel.paintBorder(tx, ty, tw, th, 6, itemLv, { lineWidth: 1.5, sparkles: false, sheen: false });
               }
-              if (item.count > 1) {
-                var countLabel = '×' + item.count;
+              // #122 缩略图 ×N 统一使用库存总数口径，与图鉴「库存：N」一致
+              var itemStock = typeof cardLevel.stockCountOf === 'function'
+                ? cardLevel.stockCountOf(state, itemDraw.role.id, item.count)
+                : item.count;
+              if (itemStock > 1) {
+                var countLabel = '×' + itemStock;
                 var bw = countLabel.length >= 3 ? 20 : 16;
                 var bh = 11;
                 var bx = tx + tw - bw - 2;
@@ -1435,15 +1563,16 @@ function render(vp,state,opts) {
           cursorY = holY + holBadgeH;
         }
         if (hasQuotaBar && showMiddle) {
-          // #39/#55/#77/#95/#101 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）可点时恒为 ghost；
-          // 视频次数用完时按钮本身文案直接为「今日视频已用完」（灰置不可点、不挂 watch-ad zone、不再重复第二行小字），scroll=0 时严格钳制在 contentBottom 以内。
+          // #39/#55/#77/#95/#101/#121 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）可点时恒为 ghost；
+          // 播放模拟中禁用重复点击；视频次数用完时按钮本身文案直接为「今日视频已用完」（灰置不可点、不挂 watch-ad zone）。
           var by = cursorY + barGap;
           if (scroll <= 0 && adExhausted && by + barH > contentBottom - 4) {
             by = Math.max(contentTop + 4, contentBottom - barH - 4);
           }
-          var adText = state.adBusy ? '视频加载中…' : '看视频再翻';
+          var adLoading = Boolean(state && (state.adBusy || state.adMock));
+          var adText = state && state.adMock ? '模拟播放中…' : (state && state.adBusy ? '视频加载中…' : '看视频再翻');
           var resumeVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary';
-          var adVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost';
+          var adVar = adLoading ? 'disabled' : (typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost');
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
           var bHitBot = Math.min(contentBottom, by + pillRowH);
@@ -1462,10 +1591,12 @@ function render(vp,state,opts) {
               var bgap = 12, rw = 148, aw = 148;
               var bx0 = (layout.W - rw - aw - bgap) / 2;
               paintTodayPill(c, bx0, by, rw, pillRowH, '继续抽', resumeVar, pressedId === 'resume-draw', resumeBadge, onDarkStage);
-              paintTodayPill(c, bx0 + rw + bgap, by, aw, pillRowH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
+              paintTodayPill(c, bx0 + rw + bgap, by, aw, pillRowH, adText, adVar, !adLoading && pressedId === 'watch-ad', '', onDarkStage);
               if (bHitBot > bHitTop && middleAlpha > 0.25) {
                 extraZones.push({ id: 'resume-draw', rect: { x: bx0, y: bHitTop, w: rw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
-                extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
+                if (!adLoading) {
+                  extraZones.push({ id: 'watch-ad', rect: { x: bx0 + rw + bgap, y: bHitTop, w: aw, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
+                }
               }
             } else if (showResume) {
               var rwOnly = 184;
@@ -1482,8 +1613,8 @@ function render(vp,state,opts) {
             } else if (showAd) {
               var awOnly = 184;
               var axOnly = (layout.W - awOnly) / 2;
-              paintTodayPill(c, axOnly, by, awOnly, pillRowH, adText, adVar, pressedId === 'watch-ad', '', onDarkStage);
-              if (bHitBot > bHitTop && middleAlpha > 0.25) {
+              paintTodayPill(c, axOnly, by, awOnly, pillRowH, adText, adVar, !adLoading && pressedId === 'watch-ad', '', onDarkStage);
+              if (bHitBot > bHitTop && middleAlpha > 0.25 && !adLoading) {
                 extraZones.push({ id: 'watch-ad', rect: { x: axOnly, y: bHitTop, w: awOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
               }
             }
@@ -1491,19 +1622,27 @@ function render(vp,state,opts) {
           }
           cursorY = by + barH;
         }
-        if (showScrollCue && maxScroll > 0) {
-          var cueAlpha = panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36));
-          if (cueAlpha > 0.02) {
-            var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
-            if (cueY > contentTop && cueY <= contentBottom - 4) {
-              draw.text('往下划看今日任务（支持滚轮）↓', layout.W / 2, cueY, {
-                size: 12,
-                weight: '500',
-                color: theme.muted,
-                align: 'center',
-                alpha: cueAlpha * 0.88,
-              });
+        if (useBottomSingleHint) {
+          var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
+          if (cueY > contentTop && cueY <= contentBottom - 4) {
+            var unifiedFirstHint = back
+              ? '点一下翻回正面 · 往下划看今日任务（滚轮）↓'
+              : (hasMultiDraws
+                ? '左右滑切卡 · 点一下翻面 · 往下划看今日任务（滚轮）↓'
+                : '按住看反光 · 点一下翻面 · 往下划看今日任务（滚轮）↓');
+            var cueSize = 11.5;
+            if (typeof draw.measure === 'function') {
+              while (cueSize > 10 && draw.measure(unifiedFirstHint, cueSize, '500', false) > layout.innerW()) {
+                cueSize = Math.max(10, Math.round((cueSize - 0.5) * 10) / 10);
+              }
             }
+            draw.text(unifiedFirstHint, layout.W / 2, cueY, {
+              size: cueSize,
+              weight: '500',
+              color: theme.muted,
+              align: 'center',
+              alpha: cueAlpha,
+            });
           }
         }
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {
@@ -1517,8 +1656,8 @@ function render(vp,state,opts) {
         }
       } else {
         var plainHintY=r.y+r.h+(showTodayLine ? hintOffset : 42);
-        draw.text(back ? '点一下翻回正面' : '按住划划看反光 · 点一下翻面', layout.W/2, plainHintY, {
-          size: 13,
+        draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', layout.W/2, plainHintY, {
+          size: 12.5,
           color: onDarkStage ? (theme.stageBodyText || '#f5f3ec') : theme.muted,
           align: 'center',
         });
@@ -1531,7 +1670,7 @@ function render(vp,state,opts) {
         }
       }
     } else {
-      draw.text('划着转转 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:13, color:theme.muted, align:'center'});
+      draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', layout.W/2, r.y+r.h+48, {size:12.5, color:theme.muted, align:'center'});
     }
   }
   if (clipped) draw.restore();
@@ -1552,7 +1691,7 @@ function render(vp,state,opts) {
   if (taskZone) zones.push(taskZone);
   return {zones:zones,contentH:totalContentH};
 }
-return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,faceFront:faceFront,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,setTilt:setTilt,clearTilt:clearTilt,setSwipeOffset:setSwipeOffset,clearSwipeOffset:clearSwipeOffset,TURN_MS:TURN_MS};
+return {render:render,sync:sync,begin:begin,move:move,end:end,flip:flip,cancel:cancel,faceFront:faceFront,reset:reset,snapshot:snapshot,rect:rect,hover:hover,leave:leave,setTilt:setTilt,clearTilt:clearTilt,setSwipeOffset:setSwipeOffset,clearSwipeOffset:clearSwipeOffset,reboundSwipeOffset:reboundSwipeOffset,TURN_MS:TURN_MS};
 
 }
 module.exports=createViewer({holo:true,showTodayLine:true});
@@ -1565,3 +1704,5 @@ module.exports.setTaskDone=setTaskDone;
 module.exports.toggleTaskDone=toggleTaskDone;
 module.exports.dedupeDrawsToday=dedupeDrawsToday;
 module.exports.activeUniqueIndex=activeUniqueIndex;
+module.exports.SIDE_ARROW_STYLE=SIDE_ARROW_STYLE;
+module.exports.computeSideArrowRects=computeSideArrowRects;

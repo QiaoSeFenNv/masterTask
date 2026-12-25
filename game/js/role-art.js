@@ -101,16 +101,27 @@ function paint(rect, role, opts) {
   }
   if (o.showLevel && tier >= 1) {
     var counts = o.counts || role.fusionCounts || null;
-    var badgeCount = 0;
-    if (counts) {
-      badgeCount = tier >= 3 ? (counts.effect || 1) : (tier === 2 ? counts.holo : counts.plain);
-    } else if (role.times > 0) {
-      badgeCount = role.times;
+    var stockCount = typeof cardLevel.stockCountFromCounts === "function"
+      ? cardLevel.stockCountFromCounts(counts, role.times)
+      : (counts ? ((Number(counts.plain) || 0) + (Number(counts.holo) || 0) + (Number(counts.effect) || 0)) : (Number(role.times) || 0));
+    var showFullBadges = o.showBadgeCount !== false && rect.w >= 110;
+    if (showFullBadges) {
+      // #122/#123 展示与库存明确分离：右上「展示：普卡/彩光/特效」跟随展示档位，左上「库存：N」恒为库存总数（与今日缩略图同源）
+      cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, 0, {
+        align: "right",
+        showTimes: false,
+        padX: 6,
+        label: "展示：" + cardLevel.labelOf(tier),
+      });
+      if (stockCount > 0 && typeof cardLevel.paintStockBadge === "function") {
+        cardLevel.paintStockBadge(rect.x + 8, rect.y + 8, stockCount, { align: "left", padX: 6 });
+      }
+    } else {
+      cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, 0, {
+        align: "right",
+        showTimes: false,
+      });
     }
-    cardLevel.paintBadge(rect.x + rect.w - 8, rect.y + 8, tier, badgeCount, {
-      align: "right",
-      showTimes: o.showBadgeCount === false ? false : (tier < 3 && badgeCount > 0),
-    });
   }
   return painted;
 }

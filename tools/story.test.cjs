@@ -376,7 +376,7 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
     drawsToday: [d1, d2, d3],
     activeDrawIndex: 2,
     roleTimes: { athena: 3, psycheeros: 1 },
-    fusion: { version: 1, roles: { athena: { plain: 0, holo: 0, effect: 1, seenTimes: 3 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1 } } },
+    fusion: { version: 1, roles: { athena: { plain: 1, holo: 0, effect: 1, seenTimes: 5 }, psycheeros: { plain: 1, holo: 0, effect: 0, seenTimes: 1 } } },
     scroll: 0,
   });
 
@@ -512,7 +512,7 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   assert.ok(!allDupIds.includes("today-thumb"), "all-duplicate draws render no thumbnail strip");
   assert.ok(!allDupIds.includes("today-prev") && !allDupIds.includes("today-next"), "all-duplicate draws render no prev/next arrows");
   const allDupTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(allDupTexts.some((t) => t === "×2"), "all-duplicate single card shows ×2 badge");
+  assert.ok(allDupTexts.some((t) => t.includes("×2")), "all-duplicate single card shows unified stock ×2 badge");
   assert.ok(allDupTexts.some((t) => t === "普卡"), "unsynthesized duplicate stays 普卡 tier");
   const fusion = require("../game/js/fusion.js");
   const expectedHint = fusion.fusionHintFor(store.state.fusion, "athena");
