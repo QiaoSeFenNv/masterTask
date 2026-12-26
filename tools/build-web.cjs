@@ -11,6 +11,7 @@ async function copyAthenaSample(output = OUTPUT) {
   await fs.mkdir(output, {recursive: true});
   for (const name of ['athena3d.html', 'pack3d.html', 'athena-sample.jpg'])
     await fs.copyFile(path.join(WEB, name), path.join(output, name));
+  await fs.cp(path.join(WEB, 'vendor'), path.join(output, 'vendor'), {recursive: true});
   return output;
 }
 async function build() {

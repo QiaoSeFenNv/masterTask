@@ -49,8 +49,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -427,7 +427,7 @@
     }
     start().catch(error => {
       console.error('Three.js 卡包样张加载失败', error); loading.classList.add('error');
-      loading.textContent = '3D 样张加载失败，请确认浏览器支持 WebGL，且能访问 unpkg.com 后刷新。';
+      loading.textContent = '3D 样张加载失败，请确认浏览器支持 WebGL，后刷新。';
       status.textContent = '暂时无法展示卡包';
     });
   </script>
