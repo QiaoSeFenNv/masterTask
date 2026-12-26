@@ -118,6 +118,7 @@ var state = {
   fusionRoleId: "", // 合成页当前选中的卡
   drawCount: 1, // 本次撕包数量（1..可用机会，默认全部）
   selectedPacks: [], // 同一系列中本次选中的实体卡包槽位
+  pack3dActive: false, // Host activates only after a successful WebGL render
   packCarousel: null, // 连续轮播槽位与吸附；数量页往返保留中间包
   revealDraws: [], // 本次撕包揭晓的全部卡（多包合并展示）
   revealIndex: 0,
@@ -630,7 +631,7 @@ function pausePackCarousel() {
 }
 function tickPackCarousel(time) {
   var c = state.packCarousel;
-  if (state.anim.kind !== "packPick" || !c) return false;
+  if (state.anim.kind !== "packPick" || !c || state.pack3dActive) return false;
   if (state.tab !== "today" || !canOpenPack()) {
     c.auto = null;
     return false;
@@ -720,6 +721,7 @@ function beginOpening(seriesId) {
     series: seriesId,
     packIndex: state.selectedPacks[0],
     fromQuantity: prev.kind === "quantity",
+    from3dRect: prev.kind === "packPick" && state.packCarousel ? state.packCarousel.from3dRect : null,
     fromCarouselOffset: prev.kind === "packPick" && state.packCarousel
       ? Math.round(state.packCarousel.position) - state.packCarousel.position : 0,
     flipFrom: curFlip,
@@ -1871,6 +1873,7 @@ module.exports = {
   pausePackCarousel: pausePackCarousel,
   togglePack: togglePack,
   availableChances: availableChances,
+  canOpenPack: canOpenPack,
   setDrawCount: setDrawCount,
   confirmDrawCount: confirmDrawCount,
   backToPackPick: backToPackPick,

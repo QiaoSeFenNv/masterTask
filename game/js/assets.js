@@ -27,6 +27,7 @@ var rolePreloadInFlight = 0;
 var pumpingPreload = false;
 
 var PACK_IDS = ["joy"];
+var packSurfaces = {};
 var SOUND_FILES = {tear:"sfx/tear.wav",flip:"sfx/flip.wav",settle:"sfx/settle.wav"};
 var sounds = {};
 
@@ -201,9 +202,18 @@ function get(key) {
 
 /** 卡包外表（9:16 竖图，远端 greek-psyche-eros.jpg） */
 function pack(seriesId) {
+  if (packSurfaces[seriesId]) return packSurfaces[seriesId];
   var key = "pack:" + seriesId;
   if (hasAsset(key)) load(key);
   return get(key);
+}
+
+/** Keep the locally printed 3D pouch face through opening and PAG tearing. */
+function setPackSurface(seriesId, front, back) {
+  if (!front || !front.width || !front.height) return;
+  front._pack3dFace = true;
+  front._pack3dBack = back;
+  packSurfaces[seriesId] = front;
 }
 
 /** 统一希腊卡背（2:3 竖图，远端 CARD_BASE_URL/card-back-greek.jpg）；加载中或失败返回 null 退回渐变占位。 */
@@ -233,6 +243,7 @@ function cardBackFor(roleId) {
 
 /** Transparent satin highlights for seals and folds; the original art stays separate. */
 function foil(seriesId) {
+  if (packSurfaces[seriesId]) return null; // Silver seals are already in the shared face.
   if (PACK_IDS.indexOf(seriesId) < 0) return null;
   var key = "foil:shared";
   load(key);
@@ -472,6 +483,8 @@ module.exports = {
   releaseSounds: releaseSounds,
   SOUND_FILES: SOUND_FILES,
   pack: pack,
+  setPackSurface: setPackSurface,
+  hasPackSurface: function (seriesId) { return Boolean(packSurfaces[seriesId]); },
   cardBack: cardBack,
   cardBackFor: cardBackFor,
   foil: foil,

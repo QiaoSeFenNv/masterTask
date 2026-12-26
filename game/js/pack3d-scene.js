@@ -1,0 +1,383 @@
+/** Shared Three.js pouch scene. All canvas, artwork, timing and context services are injected by the host. */
+function createPackScene(THREE, canvas, opts) {
+  opts = opts || {};
+  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.22;
+  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .065;
+  const AUTO_SECONDS = 7.5, CONFIRM_MS = opts.confirmMs == null ? 280 : Math.max(0, opts.confirmMs);
+  const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n));
+  const smooth = (a, b, n) => { const t = clamp((n - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const renderer = new THREE.WebGLRenderer({canvas, context: opts.context, alpha: true, antialias: true, powerPreference: 'high-performance'});
+  renderer.setPixelRatio(clamp(opts.pixelRatio || 1, 1, 2));
+  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  else renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, .1, 40);
+  const textures = [], materials = [], geometries = [];
+  let environment = null;
+  try {
+  if (opts.environment) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileCubemapShader();
+    environment = pmrem.fromScene(opts.environment, .04);
+    scene.environment = environment.texture;
+    pmrem.dispose();
+  }
+  // r108 has no PMREM/scene.environment. Give native foil the same studio
+  // reflections explicitly through envMap, using six small local canvas faces.
+  let reflectionMap = environment && environment.texture;
+  if (!reflectionMap) {
+    const faces = [];
+    for (let i = 0; i < 6; i++) {
+      const {image, c} = surface(128, 128);
+      const studio = c.createLinearGradient(0, 0, 128, 128);
+      studio.addColorStop(0, '#cad5d8'); studio.addColorStop(.35, '#fafcfb');
+      studio.addColorStop(.52, '#8d9b9f'); studio.addColorStop(1, '#d9e1e3');
+      c.fillStyle = studio; c.fillRect(0, 0, 128, 128);
+      c.fillStyle = '#ffffff'; c.fillRect(i % 2 ? 72 : 18, 8, i < 2 ? 18 : 34, 112);
+      faces.push(image);
+    }
+    reflectionMap = new THREE.CubeTexture(faces); reflectionMap.needsUpdate = true;
+    if (THREE.SRGBColorSpace) reflectionMap.colorSpace = THREE.SRGBColorSpace;
+    else reflectionMap.encoding = THREE.sRGBEncoding;
+    textures.push(reflectionMap); scene.environment = reflectionMap;
+  }
+  scene.add(new THREE.HemisphereLight(0xfaffff, 0xa6b7bc, 1.55));
+  const key = new THREE.DirectionalLight(0xfffaf0, 2.4);
+  key.position.set(-3.5, 5.5, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xe8f5ff, 2.8);
+  rim.position.set(4, 3, -2); scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xffffff, .8);
+  fill.position.set(0, 1, 5); scene.add(fill);
+
+  function surface(w, h) {
+    const image = opts.createCanvas(w, h); image.width = w; image.height = h;
+    return {image, c: image.getContext('2d')};
+  }
+  function texture(image, color = true) {
+    const t = new THREE.CanvasTexture(image);
+    if (color && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    else if (color) t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    textures.push(t); return t;
+  }
+  const serif = '"Songti SC", "Noto Serif CJK SC", SimSun, serif';
+  const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
+  function gold(c, y = 0, h = 1024) {
+    const g = c.createLinearGradient(0, y, 512, y + h);
+    g.addColorStop(0, '#f4df9f'); g.addColorStop(.28, '#c09b53');
+    g.addColorStop(.52, '#f3dea1'); g.addColorStop(1, '#b58d43'); return g;
+  }
+  function foilBands(c) {
+    for (const y of [0, 984]) {
+      const band = c.createLinearGradient(0, y, 512, y + 40);
+      band.addColorStop(0, '#74888e'); band.addColorStop(.17, '#f5fbfc');
+      band.addColorStop(.36, '#a4b7bd'); band.addColorStop(.54, '#edf6f8');
+      band.addColorStop(.75, '#72868e'); band.addColorStop(1, '#cfdee2');
+      c.fillStyle = band; c.fillRect(0, y, 512, 40);
+      for (let x = 0; x < 512; x += 4) {
+        c.fillStyle = '#ffffff66'; c.fillRect(x, y + 3, 1, 34);
+        c.fillStyle = '#324c5c44'; c.fillRect(x + 1, y + 3, 1, 34);
+      }
+      c.fillStyle = '#f8ffffbb'; c.fillRect(0, y + 1, 512, 1);
+      c.fillStyle = '#50697677'; c.fillRect(0, y + 38, 512, 2);
+    }
+  }
+  function makeFace(back = false) {
+    const {image, c} = surface(512, 1024);
+    const base = c.createLinearGradient(0, 0, 512, 1024);
+    base.addColorStop(0, '#155669'); base.addColorStop(.48, '#26758a'); base.addColorStop(1, '#113e51');
+    c.fillStyle = base; c.fillRect(0, 0, 512, 1024);
+    c.textAlign = 'center';
+    if (back) {
+      c.strokeStyle = '#c6e0e54d'; c.lineWidth = 2; c.strokeRect(38, 86, 436, 850);
+      c.fillStyle = '#f4e1af'; c.font = `bold 48px ${serif}`; c.fillText('每日角色', 256, 218);
+      c.font = `24px ${sans}`; c.fillText('希腊神话 · 第一弹', 256, 266);
+      c.font = `30px ${serif}`; c.fillText('选一个属于今天的故事', 256, 522);
+      c.font = `22px ${sans}`; c.fillText('每天抽一张，扮演这个角色', 256, 576);
+      c.font = `18px ${sans}`; c.fillText('G R E E K   M Y T H O L O G Y', 256, 862);
+      // The folded fin seam is printed under the physical foil reflections.
+      const fold = c.createLinearGradient(246, 0, 269, 0);
+      fold.addColorStop(0, '#061f3300'); fold.addColorStop(.46, '#effcff33');
+      fold.addColorStop(.51, '#061f3366'); fold.addColorStop(1, '#061f3300');
+      c.fillStyle = fold; c.fillRect(246, 40, 23, 944);
+    } else {
+      // Branded header, full-width hero, lower set title and specification strip.
+      // Crop only the illustration: the source's old titles/frame stay outside.
+      if (opts.art) {
+        const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
+        const cropH = sh * .515, cropW = Math.min(sw * .91, cropH * 496 / 674);
+        c.drawImage(opts.art, sw * .045 + (sw * .91 - cropW) * .22, sh * .25, cropW, cropH, 8, 208, 496, 674);
+      } else {
+        const sky = c.createLinearGradient(0, 208, 0, 882);
+        sky.addColorStop(0, '#cee6e6'); sky.addColorStop(.5, '#9fbdbe'); sky.addColorStop(1, '#587c82');
+        c.fillStyle = sky; c.fillRect(8, 208, 496, 674);
+        c.fillStyle = '#f8e4b7'; c.beginPath(); c.arc(256, 420, 85, 0, Math.PI * 2); c.fill();
+        for (let x = 44; x < 490; x += 74) { c.fillStyle = '#e4d6b8'; c.fillRect(x, 606, 24, 276); }
+        c.fillRect(28, 584, 456, 22);
+      }
+      c.fillStyle = '#ecfaff'; c.fillRect(8, 202, 496, 4);
+      c.fillStyle = gold(c); c.fillRect(8, 208, 496, 3);
+      c.font = `bold 60px ${serif}`; c.lineWidth = 7; c.strokeStyle = '#0a3043';
+      c.strokeText('每日角色', 256, 129); c.fillStyle = '#f8e7b8'; c.fillText('每日角色', 256, 129);
+      c.font = `18px ${sans}`; c.fillStyle = '#e0f1f3'; c.fillText('D A I L Y   R O L E S', 256, 166);
+      c.fillStyle = '#082a3de6'; c.fillRect(431, 57, 59, 30);
+      c.fillStyle = '#ffffff'; c.font = `bold 18px ${sans}`; c.fillText('01', 461, 79);
+      const shade = c.createLinearGradient(0, 709, 0, 883);
+      shade.addColorStop(0, '#082b3500'); shade.addColorStop(.6, '#082b3577'); shade.addColorStop(1, '#082b35ee');
+      c.fillStyle = shade; c.fillRect(8, 709, 496, 174);
+      c.font = `bold 53px ${serif}`; c.strokeStyle = '#082b35'; c.lineWidth = 8;
+      c.strokeText('希腊神话', 256, 794); c.fillStyle = '#fff0c8'; c.fillText('希腊神话', 256, 794);
+      c.font = `bold 27px ${sans}`; c.fillText('第 一 弹', 256, 837);
+      c.fillStyle = '#082b3599'; c.fillRect(76, 887, 360, 39);
+      c.strokeStyle = '#d6c38b'; c.lineWidth = 1.5; c.strokeRect(76, 887, 360, 39);
+      c.font = `22px ${serif}`; c.fillStyle = '#fff4d7'; c.fillText('雅典娜 · 勇气的回响', 256, 915);
+      c.font = `18px ${sans}`; c.fillStyle = '#d9edf0'; c.fillText('角色卡包  ·  一包一张  ·  每日一抽', 256, 961);
+    }
+    const edge = c.createLinearGradient(0, 0, 512, 0);
+    edge.addColorStop(0, '#fcffffa6'); edge.addColorStop(.018, '#103a5266');
+    edge.addColorStop(.055, '#ffffff00'); edge.addColorStop(.93, '#ffffff00');
+    edge.addColorStop(.983, '#0d294b88'); edge.addColorStop(1, '#eefaff88');
+    c.fillStyle = edge; c.fillRect(0, 40, 512, 944);
+    foilBands(c); return texture(image);
+  }
+  const frontMap = makeFace(), backMap = makeFace(true);
+  // Green = roughness, blue = metalness. Seals expose silver laminate while
+  // the illustration stays readable under its glossy clear coating.
+  const {image: finishImage, c: finishC} = surface(128, 256);
+  finishC.fillStyle = 'rgb(0,77,92)'; finishC.fillRect(0, 0, 128, 256);
+  finishC.fillStyle = 'rgb(0,46,250)'; finishC.fillRect(0, 0, 128, 10); finishC.fillRect(0, 246, 128, 10);
+  finishC.fillRect(0, 0, 2, 256); finishC.fillRect(126, 0, 2, 256);
+  const finishMap = texture(finishImage, false);
+  const {image: foilImage, c: foilC} = surface(128, 256);
+  foilC.fillStyle = '#808080'; foilC.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 85; i++) {
+    foilC.strokeStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.055)`; foilC.lineWidth = .7;
+    foilC.beginPath(); foilC.moveTo((i * 47) % 128, 0); foilC.bezierCurveTo((i * 31) % 128, 70, (i * 61) % 128, 190, (i * 43) % 128, 256); foilC.stroke();
+  }
+  const foilBump = texture(foilImage, false);
+  const geometry = new (THREE.BoxBufferGeometry || THREE.BoxGeometry)(PACK_W, PACK_H, DEPTH, 64, 96, 2);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    let x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const u = x / PACK_W + .5, v = y / PACK_H + .5;
+    // Both skins swell out; edges and heat seals stay pinched. Real side walls
+    // connect the skins. Rounded XY corners avoid a rigid box silhouette.
+    const pillow = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), .7);
+    const seal = smooth(.045, .12, v) * (1 - smooth(.88, .955, v));
+    z *= .22 + pillow * seal * 2.35;
+    const shoulder = Math.exp(-Math.pow((u - .06) * 21, 2)) + Math.exp(-Math.pow((u - .94) * 21, 2));
+    z += Math.sign(z) * shoulder * seal * .004 * Math.sin(y * 21 + x * 13);
+    if (v < .065 || v > .935) z += Math.sign(z) * .0018 * Math.cos(x * 190);
+    if (v < .008 || v > .992) y += Math.sign(y) * .004 * Math.cos(u * Math.PI * 64);
+    const r = .065, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
+    if (cx > 0 && cy > 0) {
+      const length = Math.hypot(cx, cy);
+      x = Math.sign(x) * (PACK_W / 2 - r + cx / length * r);
+      y = Math.sign(y) * (PACK_H / 2 - r + cy / length * r);
+    }
+    positions.setXYZ(i, x, y, z);
+  }
+  geometry.computeVertexNormals(); geometry.computeBoundingSphere(); geometry.computeBoundingBox(); geometries.push(geometry);
+  function material(options) { const m = new THREE.MeshPhysicalMaterial(options); materials.push(m); return m; }
+  const packs = [];
+  for (let i = 0; i < COUNT; i++) {
+    const foil = material({color: 0xd4e0e4, metalness: 1, roughness: .19, clearcoat: 1, clearcoatRoughness: .12, envMap: reflectionMap, envMapIntensity: 1.25, bumpMap: foilBump, bumpScale: .005, transparent: true});
+    const front = material({map: frontMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: 1, clearcoatRoughness: .14, envMap: reflectionMap, envMapIntensity: .95, bumpMap: foilBump, bumpScale: .004, transparent: true});
+    const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: 1, clearcoatRoughness: .16, envMap: reflectionMap, envMapIntensity: 1, bumpMap: foilBump, bumpScale: .004, transparent: true});
+    const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
+    mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back});
+  }
+  const {image: shadowImage, c: shadowC} = surface(256, 256);
+  const shadowGradient = shadowC.createRadialGradient(128, 128, 0, 128, 128, 126);
+  shadowGradient.addColorStop(0, '#354f6352'); shadowGradient.addColorStop(.25, '#354f6333');
+  shadowGradient.addColorStop(.6, '#354f6310'); shadowGradient.addColorStop(1, '#354f6300');
+  shadowC.fillStyle = shadowGradient; shadowC.fillRect(0, 0, 256, 256);
+  const shadowMap = texture(shadowImage);
+  const shadowGeometry = new THREE.PlaneGeometry(2.7, 1.5); geometries.push(shadowGeometry);
+  const shadowMaterial = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false, toneMapped: false}); materials.push(shadowMaterial);
+  const shadows = packs.map(() => {
+    const mesh = new THREE.Mesh(shadowGeometry, shadowMaterial.clone()); materials.push(mesh.material);
+    mesh.rotation.x = -Math.PI / 2; mesh.position.y = -1.73; scene.add(mesh); return mesh;
+  });
+  const {image: glowImage, c: glowC} = surface(128, 128);
+  const glowGradient = glowC.createRadialGradient(64, 64, 4, 64, 64, 64);
+  glowGradient.addColorStop(0, '#fff5dca6'); glowGradient.addColorStop(.48, '#fff5dc80');
+  glowGradient.addColorStop(.75, '#eafaff33'); glowGradient.addColorStop(1, '#eafaff00');
+  glowC.fillStyle = glowGradient; glowC.fillRect(0, 0, 128, 128);
+  const glowGeometry = new THREE.PlaneGeometry(3.4, 4.9); geometries.push(glowGeometry);
+  const glowMaterial = new THREE.MeshBasicMaterial({map: texture(glowImage), transparent: true, depthWrite: false, toneMapped: false}); materials.push(glowMaterial);
+  const glow = new THREE.Mesh(glowGeometry, glowMaterial); glow.visible = false; scene.add(glow);
+  let angle = -(opts.position || 0) * STEP, target = null, dragging = null, selected = false;
+  let enabled = opts.enabled !== false;
+  let auto = enabled && opts.autoRotate !== false, suspended = false, disposed = false, frame = null, lastTime = null;
+  let confirmAt = null, confirmFrom = angle, confirmTo = angle, confirmPending = false, suspendedAt = 0;
+  let width = 1, height = 1, current = 0, lastState = '';
+  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  function notify() {
+    const state = `${current}/${selected}/${auto}/${Boolean(dragging)}/${target !== null}`;
+    if (state !== lastState) { lastState = state; opts.onState?.({index: current, selected, auto, dragging: Boolean(dragging), settling: target !== null}); }
+  }
+  function layout(now) {
+    current = ((Math.round(-angle / STEP) % COUNT) + COUNT) % COUNT;
+    const confirmation = selected ? smooth(0, 1, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1) : 0;
+    glow.visible = selected; glow.position.set(0, 0, RADIUS - .14);
+    glow.material.opacity = confirmation * .8;
+    for (let i = 0; i < COUNT; i++) {
+      const pack = packs[i], a = wrap(angle + i * STEP), depth = Math.cos(a);
+      // Cull the entire back semicircle, including every top edge and shadow.
+      // Fade only the last sliver on the FRONT side of the depth boundary.
+      const visible = depth > .025, opacity = smooth(.025, .22, depth) * (i === current ? 1 : 1 - confirmation * .85);
+      pack.mesh.visible = shadows[i].visible = visible;
+      if (!visible) continue;
+      const scale = .86 + .14 * Math.max(0, depth) + (i === current ? confirmation * .075 : 0);
+      pack.mesh.position.set(Math.sin(a) * RADIUS, -.045 * (1 - depth), depth * RADIUS + (i === current ? confirmation * .1 : 0));
+      pack.mesh.rotation.set(0, a * .92, 0); pack.mesh.scale.setScalar(scale);
+      const brightness = .78 + .22 * Math.pow(Math.max(0, depth), 1.3);
+      pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
+      pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
+      pack.front.opacity = pack.back.opacity = pack.foil.opacity = opacity;
+      shadows[i].position.x = pack.mesh.position.x; shadows[i].position.z = pack.mesh.position.z;
+      shadows[i].material.opacity = opacity * (.65 + .35 * depth); shadows[i].scale.setScalar(scale);
+    }
+    scene.updateMatrixWorld(true);
+    opts.onPose?.({position: -angle / STEP, index: current, auto, dragging: Boolean(dragging), settling: target !== null});
+    notify();
+  }
+  function requestRender() {
+    if (frame === null && !suspended && !disposed) frame = opts.requestFrame(now => {
+      try { tick(now); } catch (error) {
+        dispose(); opts.onError?.(error);
+      }
+    });
+  }
+  function tick(now) {
+    frame = null; if (disposed || suspended) return;
+    // Use elapsed time even on a slow device; suspension resets lastTime.
+    const dt = lastTime === null ? 0 : Math.max(0, (now - lastTime) / 1000); lastTime = now;
+    if (auto && !dragging && target === null) angle -= STEP * dt / AUTO_SECONDS;
+    if (target !== null && !dragging) {
+      angle += (target - angle) * (1 - Math.exp(-dt * 15));
+      if (Math.abs(target - angle) < .00025) { angle = target; target = null; }
+    }
+    if (confirmPending) angle = confirmFrom + (confirmTo - confirmFrom) * smooth(0, .5, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1);
+    layout(now); renderer.render(scene, camera);
+    // Commit only AFTER the enlarged packet has actually been rendered. The
+    // flow can now dispose WebGL and hand its exact bounds to the tear stage.
+    if (confirmPending && now - confirmAt >= CONFIRM_MS) {
+      confirmPending = false; opts.onSelect?.(current, {rect: projectedRect(packs[current].mesh)});
+    }
+    if (auto || target !== null || confirmPending) requestRender(); else lastTime = null;
+  }
+  function resize(w, h, focusHeight = .8) {
+    if (disposed) return;
+    width = Math.max(1, w); height = Math.max(1, h);
+    renderer.setSize(width, height, false); camera.aspect = width / height;
+    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight, .6, .88));
+    // Portrait fits the two half-visible neighbors, including very narrow phones.
+    const fitWidth = 3.5 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    camera.position.set(0, .24, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.04, RADIUS);
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+    layout(opts.now()); renderer.render(scene, camera); requestRender();
+  }
+  function projectedRect(mesh) {
+    const box = geometry.boundingBox, point = new THREE.Vector3();
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      point.set(x, y, z).applyMatrix4(mesh.matrixWorld).project(camera);
+      const px = (point.x + 1) * width / 2, py = (1 - point.y) * height / 2;
+      left = Math.min(left, px); top = Math.min(top, py); right = Math.max(right, px); bottom = Math.max(bottom, py);
+    }
+    return {x: left, y: top, w: right - left, h: bottom - top};
+  }
+  function stopAuto() { auto = false; notify(); }
+  function hit(x, y) {
+    layout(opts.now()); pointer.set(x / width * 2 - 1, 1 - y / height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(packs.filter(p => p.mesh.visible).map(p => p.mesh), false)[0];
+    return hit ? hit.object.userData.index : null;
+  }
+  function snapToIndex(index) { target = angle - wrap(angle + index * STEP); requestRender(); notify(); }
+  function select() {
+    if (disposed || !enabled || selected || dragging || target !== null) return;
+    auto = false; selected = true; confirmAt = opts.now(); confirmFrom = angle; confirmTo = Math.round(angle / STEP) * STEP;
+    confirmPending = CONFIRM_MS > 0;
+    if (!confirmPending) angle = confirmTo;
+    layout(opts.now()); requestRender(); notify();
+    if (!confirmPending) opts.onSelect?.(current, {rect: projectedRect(packs[current].mesh)});
+  }
+  function pointerDown(x, y, id = 0) {
+    if (disposed || suspended || !enabled || dragging || selected) return false;
+    const pressed = hit(x, y), settling = target !== null;
+    if (pressed === null) return false;
+    stopAuto(); target = null;
+    dragging = {id, x, y, angle, pressed, settling, moved: false, vertical: false}; notify(); requestRender(); return true;
+  }
+  function pointerMove(x, y, id = 0) {
+    if (disposed || suspended || !enabled || !dragging || dragging.id !== id) return false;
+    const dx = x - dragging.x, dy = y - dragging.y;
+    if (Math.hypot(dx, dy) > 7) dragging.moved = true;
+    if (dragging.moved && Math.abs(dy) > Math.abs(dx) * 1.35) dragging.vertical = true;
+    if (!dragging.vertical) angle = dragging.angle + dx / Math.max(120, Math.min(width * .44, 240)) * STEP;
+    requestRender(); return true;
+  }
+  function pointerUp(x, y, id = 0, cancelled = false) {
+    if (disposed || !dragging || dragging.id !== id) return;
+    pointerMove(x, y, id);
+    const drag = dragging; dragging = null;
+    const released = cancelled ? null : hit(x, y);
+    if (enabled && !cancelled && !drag.settling && !drag.moved && drag.pressed !== null && released === drag.pressed) {
+      if (drag.pressed === current) select(); else snapToIndex(drag.pressed);
+    } else { target = Math.round(angle / STEP) * STEP; requestRender(); }
+    notify();
+  }
+  function setAuto(value) {
+    if (disposed) return;
+    const nextAuto = enabled && Boolean(value);
+    if (auto === nextAuto) return;
+    auto = nextAuto; selected = false; confirmPending = false; confirmAt = null;
+    if (!auto && !dragging) target = Math.round(angle / STEP) * STEP;
+    lastTime = null; notify(); requestRender();
+  }
+  function setSuspended(value) {
+    if (disposed) return;
+    if (suspended === Boolean(value)) return;
+    if (value && dragging) pointerUp(dragging.x, dragging.y, dragging.id, true);
+    if (value) suspendedAt = opts.now();
+    else if (confirmAt !== null) confirmAt += opts.now() - suspendedAt;
+    suspended = Boolean(value); lastTime = null;
+    if (suspended && frame !== null) { opts.cancelFrame(frame); frame = null; }
+    if (!suspended) requestRender();
+  }
+  function setEnabled(value) {
+    if (disposed || enabled === Boolean(value)) return;
+    if (!value && dragging) pointerUp(dragging.x, dragging.y, dragging.id, true);
+    enabled = Boolean(value);
+    if (!enabled) { auto = false; target = null; selected = false; confirmPending = false; confirmAt = null; }
+    lastTime = null; layout(opts.now()); requestRender();
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed = true; dragging = null; confirmPending = false;
+    if (frame !== null) opts.cancelFrame(frame); frame = null;
+    textures.forEach(t => t.dispose()); materials.forEach(m => m.dispose()); geometries.forEach(g => g.dispose());
+    environment?.dispose(); renderer.dispose();
+  }
+  resize(opts.width, opts.height, opts.focusHeight);
+  opts.onSurface?.({front: frontMap.image, back: backMap.image});
+  return {
+    pointerDown, pointerMove, pointerUp, resize, setAuto, setSuspended, setEnabled,
+    step(direction) { if (disposed || suspended || !enabled || dragging || confirmPending) return; selected = false; stopAuto(); snapToIndex((current + direction + COUNT) % COUNT); },
+    selectCurrent() { if (disposed || suspended || !enabled) return; stopAuto(); select(); },
+    snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls, parameters: {radius: RADIUS, width: PACK_W, height: PACK_H, depth: DEPTH, autoSeconds: AUTO_SECONDS, confirmMs: CONFIRM_MS, fov: camera.fov}, packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, yaw: p.mesh.rotation.y, scale: p.mesh.scale.x, rect: projectedRect(p.mesh)}))}; },
+    dispose
+  };
+  } catch (error) {
+    textures.forEach(t => t.dispose()); materials.forEach(m => m.dispose()); geometries.forEach(g => g.dispose());
+    environment?.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); throw error;
+  }
+}
+module.exports = {createPackScene};

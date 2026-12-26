@@ -218,6 +218,13 @@ function paint(c,image,rect,series,options) {
   c.save();c.translate(rect.x,rect.y);c.scale(rect.w/width,rect.h/height);
   if(options.shadow!==false){c.save();c.translate(width/2+2.2,height*.56+6.5);c.scale(.72,1.06);var shadow=c.createRadialGradient(0,0,0,0,0,height*.57);shadow.addColorStop(0,'rgba(14,40,64,.22)');shadow.addColorStop(.58,'rgba(20,52,80,.09)');shadow.addColorStop(1,'rgba(20,52,80,0)');c.fillStyle=shadow;c.fillRect(-height*.57,-height*.57,height*1.14,height*1.14);c.restore();}
   if(options.shadowOnly){c.restore();return;}c.save();face();c.clip();
+  if(image && image._pack3dFace){
+    // The 3D host supplies a complete printed face, including its silver heat
+    // seals. Opening, hand tearing and PAG crop this exact same local canvas.
+    var printed=options.back && image._pack3dBack ? image._pack3dBack : image;
+    if(!options.materialOnly)c.drawImage(printed,0,0,width,height);
+    c.restore();c.restore();return;
+  }
   if(options.back){
     var topH=height*.08,botY=height*.90,bodyH=botY-topH,cx=width/2;
     var sans='-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';

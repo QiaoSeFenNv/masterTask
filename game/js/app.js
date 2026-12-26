@@ -1,3 +1,5 @@
+var pack3DHost = null;
+function setPack3DHost(host) { pack3DHost = host; }
 /**
  * 小游戏启动器。
  * - 建全屏 canvas,按设备像素比设像素尺寸
@@ -391,6 +393,7 @@ function paint() {
       lastRevealContinueRect = revCont;
     }
   }
+  if (packStage === "packPick" && pack3DHost && st.pack3dActive) pack3DHost.paint(draw.getCtx());
   // #44 合成结果全屏庆祝屏（绘于详情弹层之上、确认弹窗之下，关闭后回图鉴/详情）
   if (st.fusionCelebration && typeof view.renderFusionCelebration === "function") {
     zones = view.renderFusionCelebration(v, st);
@@ -708,6 +711,7 @@ function findTouchById(list, id) {
 }
 
 function onTouchStart(e) {
+  if (pack3DHost && pack3DHost.touchStart(e)) return;
   if (typeof store.refreshIfDayRolled === "function") {
     store.refreshIfDayRolled();
   }
@@ -988,6 +992,7 @@ function movePackCarousel(point, scrollOnly) {
 }
 
 function onTouchMove(e) {
+  if (pack3DHost && pack3DHost.touchMove(e)) return;
   if (drag && drag.packCarousel) {
     var carouselTouch = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.touches, drag.primaryId);
     if (!carouselTouch) return;
@@ -1240,6 +1245,7 @@ function onTouchMove(e) {
 }
 
 function onTouchEnd(e) {
+  if (pack3DHost && pack3DHost.touchEnd(e)) return;
   if (!drag) return;
   if (drag.packCarousel) {
     var carouselEnd = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);
@@ -1858,6 +1864,7 @@ function start() {
 }
 
 module.exports = {
+  setPack3DHost: setPack3DHost,
   start: start,
   setCanvas: setCanvas,
   resize: resize,

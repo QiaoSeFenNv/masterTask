@@ -1,4 +1,4 @@
-/**
- * 扁平入口。微信小游戏以 game.js 为起点,这里只负责拉起 app.js。
- */
-require("./js/app.js").start();
+/** Primary Canvas game with a lazy, optional Three.js mini-game host. */
+var app = require('./js/app.js');
+var game = app.start();
+require('./js/pack3d-host-wx.js').installWxPack3D({wx: require('./js/env.js').getWx(), game: game, app: app});

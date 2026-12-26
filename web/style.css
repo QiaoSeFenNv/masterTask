@@ -186,3 +186,8 @@ button.primary { background: linear-gradient(180deg, #118a89 0%, var(--teal) 56%
   button { min-height: 36px; padding: 0 9px; }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+/* The WebGL hit surface covers only the pack area; existing header, return and nav remain reachable. */
+.pack3d-layer { position: absolute; left: 0; width: 100%; z-index: 4; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.pack3d-layer[hidden] { display: none; }
+.pack3d-layer.dragging { cursor: grabbing; }

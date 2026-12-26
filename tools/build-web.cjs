@@ -11,7 +11,13 @@ async function copyAthenaSample(output = OUTPUT) {
   await fs.mkdir(output, {recursive: true});
   for (const name of ['athena3d.html', 'pack3d.html', 'athena-sample.jpg'])
     await fs.copyFile(path.join(WEB, name), path.join(output, name));
+  // The sample imports an ESM build of the same canonical CommonJS scene used by the game.
+  const sceneSource = await fs.readFile(path.join(ROOT, 'game/js/pack3d-scene.js'), 'utf8');
+  await fs.writeFile(path.join(output, 'pack3d-scene.js'), sceneSource.replace('module.exports = {createPackScene};', 'export {createPackScene};'));
   await fs.cp(path.join(WEB, 'vendor'), path.join(output, 'vendor'), {recursive: true});
+  // Resolve the addon locally without an inline import map in the production CSP.
+  const roomFile = path.join(output, 'vendor/three/examples/jsm/environments/RoomEnvironment.js');
+  await fs.writeFile(roomFile, (await fs.readFile(roomFile, 'utf8')).replace("from 'three'", "from '../../../three.module.js'"));
   return output;
 }
 async function build() {
@@ -66,10 +72,10 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v144');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v145');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
-  for (const name of ['style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
+  for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
     await fs.copyFile(path.join(WEB, name), path.join(OUTPUT, name));
   // #116 给 dist/index.html 与 dist/main.js 的脚本/样式引用附加构建版本 query，避免刷新命中旧 bundle 缓存
   const indexHtml = (await fs.readFile(path.join(WEB, 'index.html'), 'utf8'))
@@ -79,7 +85,8 @@ export function requireGame(requested, parent = '') {
   const mainJs = (await fs.readFile(path.join(WEB, 'main.js'), 'utf8'))
     .replace('./game.bundle.js', './game.bundle.js?v=' + buildVer)
     .replace('./preview-api.js', './preview-api.js?v=' + buildVer)
-    .replace('./wx-bridge.js', './wx-bridge.js?v=' + buildVer);
+    .replace('./wx-bridge.js', './wx-bridge.js?v=' + buildVer)
+    .replace('./pack3d-host.js', './pack3d-host.js?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'main.js'), mainJs);
   // Copy only local packaged image assets (bg/foil); remote pack cover and role portraits are loaded from CARD_BASE_URL.
   for (const name of Object.values(require('../game/js/assets.js').FILES)) {
@@ -102,7 +109,7 @@ export function requireGame(requested, parent = '') {
     sdk: 'libpag-miniprogram@4.3.51', bundleSha256,
     dataMode: 'browser-local-preview',
     pages: {today:'3d-double-sided-card',calendar:'card-grid-3d-viewer',collection:'oil-painted-cards'},
-    pack: 'foil-pouch-pag-tear',
+    pack: 'threejs-pouch-carousel-pag-tear-with-2d-fallback',
   }, null, 2) + '\n');
   console.log('Built Web preview: web/dist (' + roles.roles.length + ' roles; production Canvas and PAG modules).');
   return OUTPUT;

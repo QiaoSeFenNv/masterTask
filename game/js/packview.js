@@ -730,7 +730,7 @@ function renderPackPick(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   draw.text("选一个卡包", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
   var carousel = state.packCarousel;
-  draw.text(carousel && carousel.auto ? "自动轮播 · 按住或滑动暂停" : "左右滑动 · 点中间卡包", W / 2, top + 42,
+  draw.text(carousel && carousel.auto ? "左右滑动，选一个喜欢的卡包" : "点侧包转到中间 · 点中间包打开", W / 2, top + 42,
     { size: 12, color: theme.muted, align: "center" });
   var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
   var enabled = state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting && (!q || q.remaining > 0);
@@ -739,6 +739,7 @@ function renderPackPick(vp, state) {
   var interactive = enabled && !(carousel && (carousel.dragging || (carousel.snap && now() < carousel.snap.at + carousel.snap.ms)));
   var centerSlot = Math.round(position);
   var zones = [], s = pack.seriesOf(state.anim.series), center;
+  if (!state.pack3dActive) {
   for (var index = 0; index < packFlow.PACK_COUNT; index++) {
     var p = carouselPackets[index];
     if (!p) { p = carouselPackets[index] = { rect: {}, pose: {} }; carouselOrder.push(p); }
@@ -765,7 +766,8 @@ function renderPackPick(vp, state) {
     }
   }
   c.restore();
-  draw.text((packFlow.packIndex(Math.round(position)) + 1) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
+  }
+  draw.text("0" + (packFlow.packIndex(Math.round(position)) + 1) + " / 0" + packFlow.PACK_COUNT, W / 2, bottom - 54,
     { size: 11, color: theme.muted, align: "center" });
   paintActionPill((W - 120) / 2, bottom - 38, 120, 32, "返回", "ghost", 1, false);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 38, w: 120, h: 32 }, radius: 16 });
@@ -802,10 +804,10 @@ function renderQuantity(vp, state, anim) {
 function renderOpening(vp, state, anim) {
   packMotion.leave();
   var at = anim.at, s = pack.seriesOf(anim.series), index = pack.SERIES.indexOf(s);
-  renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
+  if (!(typeof assets.hasPackSurface === "function" && assets.hasPackSurface(s.id))) renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
   var from = anim.fromQuantity
     ? packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), anim.packIndex || 0, true)
-    : packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
+    : anim.from3dRect || packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
   var target = pack.tearRect(layout.contentTop(vp),vp);
   var rect = {x:animation.tween(from.x,target.x,at,pack.OPEN_MS,"inOutCubic"),
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
@@ -3720,10 +3722,28 @@ function renderReveal(vp, state, anim) {
 
 /* ---------------- 入口 ---------------- */
 
+var pickerBackdrop = {ctx: null, bottom: 0, paper: null, light: null};
+function paintPickerBackdrop(vp) {
+  var c = draw.getCtx(), bottom = layout.contentBottom(vp);
+  if (pickerBackdrop.ctx !== c || pickerBackdrop.bottom !== bottom) {
+    pickerBackdrop.ctx = c; pickerBackdrop.bottom = bottom;
+    var paper = c.createLinearGradient(0, 0, 0, bottom);
+    paper.addColorStop(0, "#f8fbfc"); paper.addColorStop(.55, "#ffffff"); paper.addColorStop(1, "#eaf2f6");
+    pickerBackdrop.paper = paper;
+    var light = c.createRadialGradient(W / 2, bottom * .48, 12, W / 2, bottom * .48, bottom * .55);
+    light.addColorStop(0, "rgba(255,255,255,.95)"); light.addColorStop(1, "rgba(255,255,255,0)");
+    pickerBackdrop.light = light;
+  }
+  c.save(); c.globalAlpha = 1;
+  c.fillStyle = pickerBackdrop.paper; c.fillRect(0, 0, W, bottom);
+  c.fillStyle = pickerBackdrop.light; c.fillRect(0, 0, W, bottom); c.restore();
+}
+
 /** 按阶段画，返回 { zones, contentH, done } */
 function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
+  if (kind === "packPick" || ((kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") && typeof assets.hasPackSurface === "function" && assets.hasPackSurface(anim.series))) paintPickerBackdrop(vp);
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
   if (kind === "packPick") return renderPackPick(vp, state);
   if (kind === "quantity") return renderQuantity(vp, state, anim);
@@ -3738,7 +3758,7 @@ function render(vp, state) {
 function busy(state) {
   var anim = state.anim || {};
   if (anim.kind === "quantity") return false;
-  if (anim.kind === "packPick") return state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting &&
+  if (anim.kind === "packPick") return !state.pack3dActive && state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting &&
     (!state.quota || state.quota.remaining > 0) &&
     !(state.packCarousel && state.packCarousel.auto && packMotion.reduced()) && packFlow.carouselBusy(state.packCarousel, now());
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;

@@ -1,6 +1,7 @@
 import {requireGame} from './game.bundle.js';
 import {createPreviewAPI} from './preview-api.js';
 import {installWechatBridge} from './wx-bridge.js';
+import {installPack3DHost} from './pack3d-host.js';
 
 const canvas = document.querySelector('#game');
 const surface = document.querySelector('#screen');
@@ -32,12 +33,13 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v144';
+const buildTag = (config && config.BUILD_TAG) || 'v145';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) buildTagEl.textContent = buildTag;
 const game = app.start();
 // Also exposes the production modules for repeatable browser integration checks.
-globalThis.rolesPreview = {game, requireGame, buildTag};
+const pack3d = installPack3DHost({game, requireGame, surface});
+globalThis.rolesPreview = {game, requireGame, buildTag, pack3d};
 function updateHint() {
   const state = game.store.state;
   const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');
