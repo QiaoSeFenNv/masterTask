@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f3ed">
+  <meta name="description" content="每日角色 · Three.js 真3D卡包轮播样张 v144。">
+  <title>选一个卡包 · Three.js 真3D样张 v144</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="./athena-sample.jpg" as="image">
+  <style>
+    :root {
+      color-scheme: light; --paper: #f5f3ed; --ink: #103b49; --muted: #52706f; --gold: #a18143;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 280px; }
+    button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, canvas:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+    ::selection { background: #d6b779; color: #082b35; }
+    .page {
+      min-height: 100svh; overflow: clip; padding: 24px 0 max(16px, env(safe-area-inset-bottom));
+      background: radial-gradient(ellipse at 50% 42%, #fffefa 0, #fffefa00 54%),
+        radial-gradient(ellipse at 50% 82%, #e4eeeb 0, #e4eeeb00 65%), linear-gradient(#f8f6f1, #eef2ee);
+    }
+    .heading, .controls, .footer { width: min(960px, calc(100% - 48px)); margin-inline: auto; text-align: center; }
+    .eyebrow { margin: 0; color: var(--gold); font: 11px Georgia, serif; letter-spacing: .24em; }
+    h1 { margin: 12px 0 8px; font: 400 32px/1.3 "Songti SC", "Noto Serif CJK SC", SimSun, serif; letter-spacing: .08em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+    .stage { position: relative; width: min(960px, 100%); height: 62svh; min-height: 344px; max-height: 820px; margin: 8px auto 0; }
+    .stage::before { content: ""; position: absolute; inset: 8% 12% 16%; border-radius: 50%; background: radial-gradient(ellipse, #fffdf7c0, #fffdf700 72%); pointer-events: none; }
+    canvas { position: relative; display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; outline: none; }
+    canvas.dragging { cursor: grabbing; }
+    .loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 13px; line-height: 1.8; color: var(--muted); pointer-events: none; }
+    .loading[hidden] { display: none; }
+    .loading.error { padding: 32px; color: #7b4930; }
+    .status { min-height: 24px; margin: 0; font-size: 14px; letter-spacing: .08em; }
+    .hint { margin: 8px 0 12px; font-size: 11px; color: var(--muted); letter-spacing: .08em; }
+    .transport { display: inline-flex; align-items: center; gap: 24px; }
+    .counter { min-width: 48px; color: var(--gold); font: 12px Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+    .auto { padding: 8px 16px; border: 1px solid #b7c8c1; border-radius: 24px; background: #fffaf580; cursor: pointer; font-size: 11px; }
+    .auto:hover { background: #fffdf9; border-color: #76928b; }
+    .auto:disabled { opacity: .5; cursor: wait; }
+    .footer { max-width: 960px; padding-top: 24px; color: var(--muted); font-size: 10px; line-height: 1.8; text-wrap: pretty; }
+    .footer p { max-width: 76ch; margin: 0 auto; }
+    @media (min-width: 600px) { .page { padding-top: 32px; } h1 { font-size: 36px; } .footer { font-size: 11px; } }
+    @media (min-width: 900px) { .page { padding-top: 40px; } .stage { margin-top: 12px; } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="page">
+    <header class="heading">
+      <p class="eyebrow">DAILY ROLES · GREEK MYTHOLOGY</p>
+      <h1>选一个卡包</h1>
+      <p class="subtitle">Three.js 真3D样张 v144</p>
+    </header>
+    <div class="stage" id="stage">
+      <canvas id="packs" tabindex="0" role="img" aria-label="六包真3D环形轮播。左右拖动或按方向键切换，点击中间卡包或按回车选中。"></canvas>
+      <div class="loading" id="loading" role="status">正在准备卡包与光影…</div>
+    </div>
+    <div class="controls">
+      <p class="status" id="status" role="status" aria-live="polite">选一个属于今天的故事</p>
+      <p class="hint">左右拖动 · 点击中间卡包</p>
+      <div class="transport">
+        <span class="counter" id="counter">01 / 06</span>
+        <button class="auto" id="auto" type="button" aria-pressed="true" disabled>暂停自动旋转</button>
+      </div>
+    </div>
+    <footer class="footer">
+      <p>微信小游戏移植：正式版将 three 打进分包，使用 threejs-miniprogram 适配层；wx.createCanvas 获取 WebGL context，映射触摸事件，图片使用 wx.createImage。复用 createPackScene 场景核心，浏览器仅作为宿主。</p>
+    </footer>
+  </main>
+  <script type="module">
+    // Platform-independent core. The host supplies canvas/image creation, clock,
+    // RAF, dimensions, an optional WebGL context and the environment scene.
+    // No DOM, browser event or remote-image dependency lives in createPackScene.
+    export function createPackScene(THREE, canvas, opts) {
+      const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.06;
+      const PACK_W = 1.68, PACK_H = 3.4, DEPTH = .12;
+      const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n));
+      const smooth = (a, b, n) => { const t = clamp((n - a) / (b - a)); return t * t * (3 - 2 * t); };
+      const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const renderer = new THREE.WebGLRenderer({canvas, context: opts.context, alpha: true, antialias: true, powerPreference: 'high-performance'});
+      renderer.setPixelRatio(clamp(opts.pixelRatio || 1, 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.setClearColor(0x000000, 0);
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(32, 1, .1, 40);
+      const textures = [], materials = [], geometries = [];
+      let environment = null;
+      if (opts.environment) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileCubemapShader();
+        environment = pmrem.fromScene(opts.environment, .04);
+        scene.environment = environment.texture;
+        pmrem.dispose();
+      }
+      scene.add(new THREE.HemisphereLight(0xfffbec, 0x648d90, 1.8));
+      const key = new THREE.DirectionalLight(0xfff1d7, 2.8);
+      key.position.set(-3.5, 5.5, 6); scene.add(key);
+      const rim = new THREE.DirectionalLight(0xd9f5ff, 3.6);
+      rim.position.set(4, 3, -2); scene.add(rim);
+      const fill = new THREE.DirectionalLight(0xffffff, .8);
+      fill.position.set(0, 1, 5); scene.add(fill);
+
+      function surface(w, h) {
+        const image = opts.createCanvas(w, h); image.width = w; image.height = h;
+        return {image, c: image.getContext('2d')};
+      }
+      function texture(image, color = true) {
+        const t = new THREE.CanvasTexture(image);
+        if (color) t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        textures.push(t); return t;
+      }
+      const serif = '"Songti SC", "Noto Serif CJK SC", SimSun, serif';
+      const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
+      function gold(c, y = 0, h = 1024) {
+        const g = c.createLinearGradient(0, y, 512, y + h);
+        g.addColorStop(0, '#f4df9f'); g.addColorStop(.28, '#c09b53');
+        g.addColorStop(.52, '#f3dea1'); g.addColorStop(1, '#b58d43'); return g;
+      }
+      function arch(c, x, y, w, h) {
+        c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y + w / 2);
+        c.bezierCurveTo(x, y - w / 6, x + w, y - w / 6, x + w, y + w / 2);
+        c.lineTo(x + w, y + h); c.closePath();
+      }
+      function olive(c, cx, cy, scale = 1) {
+        c.save(); c.translate(cx, cy); c.scale(scale, scale);
+        c.strokeStyle = gold(c); c.fillStyle = gold(c); c.lineWidth = 2;
+        for (const side of [-1, 1]) {
+          c.beginPath(); c.moveTo(0, 115); c.bezierCurveTo(side * 110, 72, side * 115, -48, side * 45, -125); c.stroke();
+          for (let i = 0; i < 10; i++) {
+            const t = i / 9, a = -.95 + t * 1.95;
+            const x = side * (40 + 50 * Math.cos(a)), y = -112 + t * 211;
+            c.save(); c.translate(x, y); c.rotate(side * (-.6 + t * .9));
+            c.beginPath(); c.ellipse(0, 0, 6, 19, side * .45, 0, Math.PI * 2); c.fill(); c.restore();
+          }
+        }
+        c.restore();
+      }
+      function foilBands(c) {
+        for (const y of [14, 958]) {
+          const band = c.createLinearGradient(0, y, 0, y + 52);
+          band.addColorStop(0, '#46625c'); band.addColorStop(.12, '#a6ac87');
+          band.addColorStop(.35, '#526e68'); band.addColorStop(.65, '#304e50'); band.addColorStop(1, '#7e8b75');
+          c.fillStyle = band; c.fillRect(0, y, 512, 52);
+          for (let x = 4; x < 512; x += 5) {
+            c.fillStyle = x % 10 ? '#e9dcad27' : '#082b3544'; c.fillRect(x, y + 3, 1, 46);
+          }
+          c.fillStyle = '#dec68f77'; c.fillRect(0, y + 2, 512, 1); c.fillRect(0, y + 50, 512, 1);
+        }
+      }
+      function makeFace(back = false) {
+        const {image, c} = surface(512, 1024);
+        const base = c.createLinearGradient(0, 0, 512, 1024);
+        base.addColorStop(0, back ? '#082b35' : '#103b49');
+        base.addColorStop(.5, back ? '#143b41' : '#22646b'); base.addColorStop(1, '#082b35');
+        c.fillStyle = base; c.fillRect(0, 0, 512, 1024);
+        // Fine printed rays and a narrow frame are ink, never a thick silver rim.
+        c.strokeStyle = '#b8ceb00a'; c.lineWidth = 1;
+        for (let i = 0; i < 36; i++) {
+          const a = i / 36 * Math.PI * 2;
+          c.beginPath(); c.moveTo(256, 510); c.lineTo(256 + Math.cos(a) * 1100, 510 + Math.sin(a) * 1100); c.stroke();
+        }
+        c.strokeStyle = '#d6b77999'; c.lineWidth = 1.5; c.strokeRect(26, 82, 460, 855);
+        c.strokeStyle = '#d6b77940'; c.strokeRect(32, 88, 448, 843);
+        c.textAlign = 'center'; c.fillStyle = gold(c); c.font = `18px ${sans}`;
+        c.fillText('D A I L Y   R O L E S', 256, 127);
+        c.font = `bold 54px ${serif}`; c.fillText('每日角色', 256, 208);
+        c.font = `23px ${serif}`; c.fillText('希腊神话 · 第一弹', 256, 252);
+        if (back) {
+          olive(c, 256, 532, 1.55);
+          c.fillStyle = gold(c); c.font = `32px ${serif}`; c.fillText('今日的故事', 256, 534);
+          c.font = `22px ${serif}`; c.fillText('从这里开始', 256, 572);
+          c.font = `16px ${sans}`; c.fillText('G R E E K   M Y T H O L O G Y', 256, 810);
+        } else {
+          arch(c, 60, 292, 392, 500); c.fillStyle = '#d6b779'; c.fill();
+          c.save(); arch(c, 65, 297, 382, 490); c.clip();
+          if (opts.art) {
+            // Crop the same-origin artwork to its main visual, excluding its old card titles.
+            const sw = opts.art.width || opts.art.naturalWidth, sh = opts.art.height || opts.art.naturalHeight;
+            c.drawImage(opts.art, sw * .045, sh * .235, sw * .91, sh * .515, 65, 297, 382, 490);
+          } else {
+            const sky = c.createLinearGradient(0, 297, 0, 787);
+            sky.addColorStop(0, '#c5e1dd'); sky.addColorStop(1, '#718e85'); c.fillStyle = sky; c.fillRect(65, 297, 382, 490);
+            c.fillStyle = '#f8e4b7'; c.beginPath(); c.arc(264, 420, 68, 0, Math.PI * 2); c.fill();
+            for (let x = 96; x < 440; x += 64) { c.fillStyle = '#e4d6b8'; c.fillRect(x, 592, 20, 195); }
+            c.fillRect(82, 575, 348, 18); olive(c, 256, 609, .6);
+          }
+          const shade = c.createLinearGradient(0, 700, 0, 787); shade.addColorStop(0, '#082b3500'); shade.addColorStop(1, '#082b35c0');
+          c.fillStyle = shade; c.fillRect(65, 700, 382, 87); c.restore();
+          c.fillStyle = gold(c); c.font = `22px ${serif}`; c.fillText('雅典娜 · 勇气的回响', 256, 835);
+        }
+        c.fillStyle = '#e9d6a8'; c.font = `22px ${sans}`; c.fillText('18张 · 每日一抽', 256, 903);
+        foilBands(c); return texture(image);
+      }
+      const frontMap = makeFace(), backMap = makeFace(true);
+      const {image: foilImage, c: foilC} = surface(128, 256);
+      foilC.fillStyle = '#808080'; foilC.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 85; i++) {
+        foilC.strokeStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.055)`; foilC.lineWidth = .7;
+        foilC.beginPath(); foilC.moveTo((i * 47) % 128, 0); foilC.bezierCurveTo((i * 31) % 128, 70, (i * 61) % 128, 190, (i * 43) % 128, 256); foilC.stroke();
+      }
+      const foilBump = texture(foilImage, false);
+      const geometry = new THREE.BoxGeometry(PACK_W, PACK_H, DEPTH, 40, 72, 2);
+      const positions = geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        let x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+        const u = x / PACK_W + .5, v = y / PACK_H + .5;
+        // Both skins swell out; edges and heat seals stay pinched. Real side walls
+        // connect the skins. Rounded XY corners avoid a rigid box silhouette.
+        const pillow = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), .7);
+        const seal = smooth(.045, .12, v) * (1 - smooth(.88, .955, v));
+        z *= 1 + pillow * seal * 2.2;
+        if (v < .065 || v > .935) z += Math.sign(z) * .003 * Math.cos(x * 145);
+        const r = .065, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
+        if (cx > 0 && cy > 0) {
+          const length = Math.hypot(cx, cy);
+          x = Math.sign(x) * (PACK_W / 2 - r + cx / length * r);
+          y = Math.sign(y) * (PACK_H / 2 - r + cy / length * r);
+        }
+        positions.setXYZ(i, x, y, z);
+      }
+      geometry.computeVertexNormals(); geometry.computeBoundingSphere(); geometries.push(geometry);
+      function material(options) { const m = new THREE.MeshPhysicalMaterial(options); materials.push(m); return m; }
+      const packs = [];
+      for (let i = 0; i < COUNT; i++) {
+        const foil = material({color: 0x8e9c87, metalness: .94, roughness: .26, clearcoat: 1, clearcoatRoughness: .2, envMapIntensity: 1.25, bumpMap: foilBump, bumpScale: .012, transparent: true});
+        const front = material({map: frontMap, metalness: .48, roughness: .46, clearcoat: .8, clearcoatRoughness: .36, envMapIntensity: .6, bumpMap: foilBump, bumpScale: .008, transparent: true});
+        const back = material({map: backMap, metalness: .56, roughness: .42, clearcoat: .8, clearcoatRoughness: .34, envMapIntensity: .7, bumpMap: foilBump, bumpScale: .01, transparent: true});
+        const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
+        mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back});
+      }
+      const {image: shadowImage, c: shadowC} = surface(256, 256);
+      const shadowGradient = shadowC.createRadialGradient(128, 128, 0, 128, 128, 126);
+      shadowGradient.addColorStop(0, '#1d424547'); shadowGradient.addColorStop(.3, '#1d424532');
+      shadowGradient.addColorStop(.65, '#1d424515'); shadowGradient.addColorStop(1, '#1d424500');
+      shadowC.fillStyle = shadowGradient; shadowC.fillRect(0, 0, 256, 256);
+      const shadowMap = texture(shadowImage);
+      const shadowGeometry = new THREE.PlaneGeometry(3.3, 1.7); geometries.push(shadowGeometry);
+      const shadowMaterial = new THREE.MeshBasicMaterial({map: shadowMap, transparent: true, depthWrite: false, toneMapped: false}); materials.push(shadowMaterial);
+      const shadows = packs.map(() => {
+        const mesh = new THREE.Mesh(shadowGeometry, shadowMaterial.clone()); materials.push(mesh.material);
+        mesh.rotation.x = -Math.PI / 2; mesh.position.y = -1.77; scene.add(mesh); return mesh;
+      });
+
+      let angle = 0, target = null, dragging = null, selected = false;
+      let auto = opts.autoRotate !== false, suspended = false, disposed = false, frame = null, lastTime = null, pulseAt = null;
+      let width = 1, height = 1, current = 0, lastState = '';
+      const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+      function notify() {
+        const state = `${current}/${selected}/${auto}/${Boolean(dragging)}/${target !== null}`;
+        if (state !== lastState) { lastState = state; opts.onState?.({index: current, selected, auto, dragging: Boolean(dragging), settling: target !== null}); }
+      }
+      function layout(now) {
+        current = ((Math.round(-angle / STEP) % COUNT) + COUNT) % COUNT;
+        const pulse = pulseAt === null ? 0 : Math.sin(clamp((now - pulseAt) / 480) * Math.PI) * .065;
+        if (pulseAt !== null && now - pulseAt >= 480) pulseAt = null;
+        for (let i = 0; i < COUNT; i++) {
+          const pack = packs[i], a = wrap(angle + i * STEP), depth = Math.cos(a);
+          // Cull the entire back semicircle, including every top edge and shadow.
+          // Fade only the last sliver on the FRONT side of the depth boundary.
+          const visible = depth > .025, opacity = smooth(.025, .22, depth);
+          pack.mesh.visible = shadows[i].visible = visible;
+          if (!visible) continue;
+          const scale = .91 + .09 * Math.max(0, depth) + (i === current ? pulse : 0);
+          pack.mesh.position.set(Math.sin(a) * RADIUS, -.12 * (1 - depth), depth * RADIUS);
+          pack.mesh.rotation.set(-.025, -.09 + Math.sin(a) * .34, 0); pack.mesh.scale.setScalar(scale);
+          const brightness = .62 + .38 * Math.pow(Math.max(0, depth), 1.3);
+          pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
+          pack.foil.color.setRGB(.56 * brightness, .61 * brightness, .53 * brightness);
+          pack.front.opacity = pack.back.opacity = pack.foil.opacity = opacity;
+          shadows[i].position.x = pack.mesh.position.x; shadows[i].position.z = pack.mesh.position.z;
+          shadows[i].material.opacity = opacity * (.65 + .35 * depth); shadows[i].scale.setScalar(scale);
+        }
+        scene.updateMatrixWorld(true); notify();
+      }
+      function requestRender() {
+        if (frame === null && !suspended && !disposed) frame = opts.requestFrame(tick);
+      }
+      function tick(now) {
+        frame = null; if (disposed || suspended) return;
+        // Use elapsed time even on a slow device; suspension resets lastTime.
+        const dt = lastTime === null ? 0 : Math.max(0, (now - lastTime) / 1000); lastTime = now;
+        if (auto && !dragging && target === null) angle -= STEP * dt / 2.4;
+        if (target !== null && !dragging) {
+          angle += (target - angle) * (1 - Math.exp(-dt * 13));
+          if (Math.abs(target - angle) < .00025) { angle = target; target = null; }
+        }
+        layout(now); renderer.render(scene, camera);
+        if (auto || target !== null || pulseAt !== null) requestRender(); else lastTime = null;
+      }
+      function resize(w, h, focusHeight = .86) {
+        width = Math.max(1, w); height = Math.max(1, h);
+        renderer.setSize(width, height, false); camera.aspect = width / height;
+        const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight, .6, .88));
+        // Portrait fits the two half-visible neighbors, including very narrow phones.
+        const fitWidth = 3.2 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+        camera.position.set(0, .28, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.04, RADIUS);
+        camera.updateProjectionMatrix(); layout(opts.now()); requestRender();
+      }
+      function stopAuto() { auto = false; selected = false; notify(); }
+      function hit(x, y) {
+        layout(opts.now()); pointer.set(x / width * 2 - 1, 1 - y / height * 2);
+        raycaster.setFromCamera(pointer, camera);
+        const hit = raycaster.intersectObjects(packs.filter(p => p.mesh.visible).map(p => p.mesh), false)[0];
+        return hit ? hit.object.userData.index : null;
+      }
+      function snapToIndex(index) { target = angle - wrap(angle + index * STEP); requestRender(); notify(); }
+      function select() { auto = false; selected = true; target = Math.round(angle / STEP) * STEP; pulseAt = opts.now(); requestRender(); notify(); }
+      function pointerDown(x, y, id = 0) {
+        if (dragging) return false;
+        const pressed = hit(x, y); stopAuto(); target = null;
+        dragging = {id, x, y, angle, pressed, moved: false, vertical: false}; notify(); requestRender(); return true;
+      }
+      function pointerMove(x, y, id = 0) {
+        if (!dragging || dragging.id !== id) return false;
+        const dx = x - dragging.x, dy = y - dragging.y;
+        if (Math.hypot(dx, dy) > 7) dragging.moved = true;
+        if (dragging.moved && Math.abs(dy) > Math.abs(dx) * 1.35) dragging.vertical = true;
+        if (!dragging.vertical) angle = dragging.angle + dx / Math.max(120, Math.min(width * .44, 240)) * STEP;
+        requestRender(); return true;
+      }
+      function pointerUp(x, y, id = 0, cancelled = false) {
+        if (!dragging || dragging.id !== id) return;
+        const drag = dragging; dragging = null;
+        const released = cancelled ? null : hit(x, y);
+        if (!cancelled && !drag.moved && drag.pressed !== null && released === drag.pressed) {
+          if (drag.pressed === current) select(); else snapToIndex(drag.pressed);
+        } else { target = Math.round(angle / STEP) * STEP; requestRender(); }
+        notify();
+      }
+      function setAuto(value) {
+        auto = Boolean(value); selected = false;
+        if (!auto && !dragging) target = Math.round(angle / STEP) * STEP;
+        lastTime = null; notify(); requestRender();
+      }
+      function setSuspended(value) {
+        suspended = Boolean(value); lastTime = null;
+        if (suspended && frame !== null) { opts.cancelFrame(frame); frame = null; }
+        if (!suspended) requestRender();
+      }
+      resize(opts.width, opts.height, opts.focusHeight);
+      return {
+        pointerDown, pointerMove, pointerUp, resize, setAuto, setSuspended,
+        step(direction) { stopAuto(); snapToIndex((current + direction + COUNT) % COUNT); },
+        selectCurrent() { stopAuto(); select(); },
+        snapshot() { return {angle, index: current, selected, auto, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls, packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, scale: p.mesh.scale.x}))}; },
+        dispose() {
+          disposed = true; if (frame !== null) opts.cancelFrame(frame); frame = null;
+          textures.forEach(t => t.dispose()); materials.forEach(m => m.dispose()); geometries.forEach(g => g.dispose());
+          environment?.dispose(); renderer.dispose();
+        }
+      };
+    }
+
+    // Browser host. A WeChat host supplies wx.createCanvas / wx.createImage and
+    // sends canvas-local wx.onTouchStart/Move/End/Cancel coordinates to this API.
+    const canvas = document.querySelector('#packs'), stage = document.querySelector('#stage');
+    const loading = document.querySelector('#loading'), status = document.querySelector('#status');
+    const counter = document.querySelector('#counter'), autoButton = document.querySelector('#auto');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    async function start() {
+      const [THREE, {RoomEnvironment}] = await Promise.all([import('three'), import('three/addons/environments/RoomEnvironment.js')]);
+      const art = new Image(); art.src = './athena-sample.jpg';
+      try { await art.decode(); } catch (error) { console.warn('本地包面图未能加载，使用程序化主视觉。', error); }
+      const environment = new RoomEnvironment();
+      const dimensions = () => ({width: stage.clientWidth, height: stage.clientHeight, focusHeight: innerHeight * .55 / stage.clientHeight});
+      let state;
+      const packScene = createPackScene(THREE, canvas, {
+        ...dimensions(), art: art.naturalWidth ? art : null, environment, pixelRatio: devicePixelRatio,
+        autoRotate: !motion.matches, createCanvas: () => document.createElement('canvas'),
+        now: () => performance.now(), requestFrame: callback => requestAnimationFrame(callback), cancelFrame: id => cancelAnimationFrame(id),
+        onState(next) {
+          state = next; counter.textContent = `${String(next.index + 1).padStart(2, '0')} / 06`;
+          status.textContent = next.selected ? '已选中' : next.dragging ? '松手，卡包会自动就位' : next.settling ? '卡包就位中…' : '选一个属于今天的故事';
+          autoButton.textContent = next.auto ? '暂停自动旋转' : '开始自动旋转'; autoButton.setAttribute('aria-pressed', String(next.auto));
+        }
+      });
+      environment.dispose(); loading.hidden = true; autoButton.disabled = false;
+      const point = event => { const r = canvas.getBoundingClientRect(); return {x: event.clientX - r.left, y: event.clientY - r.top}; };
+      let activePointer = null;
+      canvas.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        const p = point(event);
+        if (packScene.pointerDown(p.x, p.y, event.pointerId)) {
+          activePointer = event.pointerId; canvas.setPointerCapture(event.pointerId); canvas.classList.add('dragging');
+        }
+      });
+      canvas.addEventListener('pointermove', event => { const p = point(event); packScene.pointerMove(p.x, p.y, event.pointerId); });
+      function finish(event, cancelled = false) {
+        if (activePointer !== event.pointerId) return;
+        const p = point(event); packScene.pointerUp(p.x, p.y, event.pointerId, cancelled);
+        activePointer = null; canvas.classList.remove('dragging');
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      }
+      canvas.addEventListener('pointerup', event => finish(event));
+      canvas.addEventListener('pointercancel', event => finish(event, true));
+      canvas.addEventListener('lostpointercapture', event => finish(event, true));
+      canvas.addEventListener('keydown', event => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); packScene.step(event.key === 'ArrowRight' ? 1 : -1); }
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); packScene.selectCurrent(); }
+      });
+      autoButton.addEventListener('click', () => packScene.setAuto(!state.auto));
+      const observer = new ResizeObserver(() => { const d = dimensions(); packScene.resize(d.width, d.height, d.focusHeight); }); observer.observe(stage);
+      document.addEventListener('visibilitychange', () => packScene.setSuspended(document.hidden));
+      motion.addEventListener('change', event => { if (event.matches) packScene.setAuto(false); });
+      addEventListener('pagehide', () => packScene.setSuspended(true));
+      addEventListener('pageshow', () => packScene.setSuspended(document.hidden));
+      canvas.addEventListener('webglcontextlost', event => {
+        event.preventDefault(); packScene.setSuspended(true); loading.hidden = false; loading.classList.add('error');
+        loading.textContent = 'WebGL 上下文已暂停，请刷新恢复样张。'; autoButton.disabled = true;
+      });
+      // Read-only diagnostics for real-browser geometry, interaction and idle-RAF checks.
+      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v144'};
+    }
+    start().catch(error => {
+      console.error('Three.js 卡包样张加载失败', error); loading.classList.add('error');
+      loading.textContent = '3D 样张加载失败，请确认浏览器支持 WebGL，且能访问 unpkg.com 后刷新。';
+      status.textContent = '暂时无法展示卡包';
+    });
+  </script>
+</body>
+</html>

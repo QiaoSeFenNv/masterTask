@@ -9,7 +9,7 @@ const OUTPUT = path.join(WEB, 'dist');
 // Also supports the sample by itself in checkouts without the generated PAG/game assets.
 async function copyAthenaSample(output = OUTPUT) {
   await fs.mkdir(output, {recursive: true});
-  for (const name of ['athena3d.html', 'athena-sample.jpg'])
+  for (const name of ['athena3d.html', 'pack3d.html', 'athena-sample.jpg'])
     await fs.copyFile(path.join(WEB, name), path.join(output, name));
   return output;
 }
@@ -65,7 +65,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v143');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v144');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
