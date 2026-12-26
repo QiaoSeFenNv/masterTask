@@ -44,6 +44,20 @@ function createServer() {
         res.setHeader('Pragma', 'no-cache');
       }
       res.setHeader('Content-Type', MIME[extension]);
+      // This single-file sample needs its exact inline blocks; retain the default CSP elsewhere.
+      if (address === '/athena3d.html' || address === '/pack3d.html') {
+        if (!entry.sampleCsp) {
+          const html = entry.raw.toString('utf8');
+          const hashes = tag => Array.from(html.matchAll(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'gi')),
+            match => "'sha256-" + crypto.createHash('sha256').update(match[1]).digest('base64') + "'").join(' ');
+          entry.sampleCsp = CSP.replace("script-src 'self' 'wasm-unsafe-eval'", "script-src 'self' " + hashes('script'))
+            .replace("style-src 'self'", "style-src 'self' " + hashes('style'));
+          if (address === '/pack3d.html')
+            entry.sampleCsp = entry.sampleCsp.replace("script-src 'self'", "script-src 'self' https://unpkg.com")
+              .replace("connect-src 'self'", "connect-src 'self' https://unpkg.com");
+        }
+        res.setHeader('Content-Security-Policy', entry.sampleCsp);
+      }
       res.setHeader('ETag', entry.etag);
       if (!isAppShell && req.headers['if-none-match'] === entry.etag) { res.writeHead(304); res.end(); return; }
       let body = entry.raw;
