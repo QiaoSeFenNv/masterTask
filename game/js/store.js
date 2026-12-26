@@ -9,6 +9,7 @@ var pack = require("./pack.js");
 var sfx = require("./sfx.js");
 var animation = require("./animation.js");
 var fusion = require("./fusion.js");
+var packFlow = require("./pack-flow.js");
 
 var ROLE_DATES_KEY = "roles.roleDates.v1";
 
@@ -115,7 +116,9 @@ var state = {
   tab: "today", // today | fusion | collection
   fusionRoleId: "", // 合成页当前选中的卡
   drawCount: 1, // 本次撕包数量（1..可用机会，默认全部）
+  selectedPacks: [], // 同一系列中本次选中的实体卡包槽位
   revealDraws: [], // 本次撕包揭晓的全部卡（多包合并展示）
+  revealIndex: 0,
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
   error: "",
   date: "",
@@ -435,7 +438,9 @@ function applyTodayResponse(res, opts) {
   state.packTorn = false;
   state.inPackFlow = normalizedList.length === 0;
   state.drawCount = state.quota && state.quota.remaining > 0 ? state.quota.remaining : 1;
+  state.selectedPacks = [];
   state.revealDraws = [];
+  state.revealIndex = 0;
   stopRing();
   state.ringSpin = 0;
   state.slot = "";
@@ -598,20 +603,31 @@ function findOffer(roleId) {
 function availableChances() {
   return state.quota && typeof state.quota.remaining === "number" ? Math.max(0, state.quota.remaining) : (state.draw ? 0 : 1);
 }
+function canOpenPack() {
+  return !state.adBusy && !state.adMock && !state.shifting && availableChances() > 0;
+}
 function chooseSeries(seriesId) {
-  if (state.anim.kind !== "pack") return;
+  if (state.anim.kind !== "pack" || state.adBusy || state.adMock || state.shifting) return;
   var s = pack.seriesOf(seriesId);
+  if (!canOpenPack()) { toast("今日次数已用完，看视频得机会"); return; }
+  state.selectedPacks = [];
+  state.anim = { kind: "packPick", at: animation.now(), series: s.id };
+  emit();
+}
+function choosePack(index) {
+  if (state.anim.kind !== "packPick" || !canOpenPack()) return;
+  if (!Number.isInteger(index) || index < 0 || index >= packFlow.PACK_COUNT) return;
   var chances = availableChances();
-  if (chances <= 0) { toast("今日次数已用完，看视频得机会"); return; }
+  state.selectedPacks = [index];
   if (chances > 1) {
     // 攒了多次：先选数量（默认全部，确认按钮防误触），只有 1 次时不加这一步
-    state.drawCount = chances;
-    state.anim = { kind: "quantity", at: animation.now(), series: s.id };
+    setDrawCount(chances);
+    state.anim = { kind: "quantity", at: animation.now(), series: state.anim.series };
     emit();
     return;
   }
   state.drawCount = 1;
-  beginOpening(s.id);
+  beginOpening(state.anim.series);
 }
 function beginOpening(seriesId) {
   var now = animation.now();
@@ -621,6 +637,8 @@ function beginOpening(seriesId) {
     kind: "opening",
     at: now,
     series: seriesId,
+    packIndex: state.selectedPacks[0],
+    fromQuantity: prev.kind === "quantity",
     flipFrom: curFlip,
     flipTo: 0,
     flipAt: curFlip > 0.001 ? now : 0,
@@ -628,18 +646,48 @@ function beginOpening(seriesId) {
   emit();
 }
 function setDrawCount(n) {
+  if (!canOpenPack()) return state.drawCount;
   var chances = availableChances();
-  var v = Math.max(1, Math.min(chances || 1, Math.floor(Number(n) || 1)));
-  if (v !== state.drawCount) { state.drawCount = v; emit(); }
+  var v = Math.max(1, Math.min(chances, packFlow.PACK_COUNT, Math.floor(Number(n) || 1)));
+  var selected = state.selectedPacks.slice(0, v);
+  for (var i = 0; selected.length < v && i < packFlow.PACK_COUNT; i++) {
+    if (selected.indexOf(i) < 0) selected.push(i);
+  }
+  state.selectedPacks = selected;
+  state.drawCount = v;
+  emit();
   return v;
 }
+function togglePack(index) {
+  if (state.anim.kind !== "quantity" || !canOpenPack()) return;
+  if (!Number.isInteger(index) || index < 0 || index >= packFlow.PACK_COUNT) return;
+  var selected = state.selectedPacks.slice();
+  var at = selected.indexOf(index);
+  if (at >= 0) {
+    if (selected.length === 1) return;
+    selected.splice(at, 1);
+  } else {
+    if (selected.length >= availableChances()) { toast("最多选 " + availableChances() + " 包"); return; }
+    selected.push(index);
+  }
+  state.selectedPacks = selected;
+  state.drawCount = selected.length;
+  emit();
+}
 function confirmDrawCount() {
-  if (state.anim.kind !== "quantity") return;
+  if (state.anim.kind !== "quantity" || !canOpenPack()) return;
   setDrawCount(state.drawCount);
   beginOpening(state.anim.series);
 }
 function backToPackPick() {
-  if (state.anim.kind !== "quantity") return;
+  if (state.adBusy || state.shifting) return;
+  if (state.anim.kind === "quantity") {
+    state.selectedPacks = [];
+    state.anim = { kind: "packPick", at: animation.now(), series: state.anim.series };
+    emit();
+    return;
+  }
+  if (state.anim.kind !== "packPick") return;
   state.anim = { kind: "pack", at: animation.now(), series: state.anim.series };
   emit();
 }
@@ -655,7 +703,7 @@ function selectFusionRole(roleId) {
 /** Move the selected packet into place before accepting tear gestures. */
 function enterTear() {
   var a = state.anim;
-  if (!a || a.kind !== "opening") return;
+  if (!a || a.kind !== "opening" || !canOpenPack()) return;
   state.anim = {kind:"tear",at:a.at+pack.OPEN_MS,series:a.series,p:0,doneAt:0,recoilAt:0,tilt:0,tiltAt:0,tearDirection:1,flipAt:0,flipFrom:0,flipTo:0};
   emit();
 }
@@ -666,7 +714,7 @@ function enterTear() {
  */
 function swipeTear(dx,direction) {
   var a = state.anim;
-  if (!a || a.kind !== "tear" || a.doneAt || !isFinite(dx)) return;
+  if (!a || a.kind !== "tear" || a.doneAt || !isFinite(dx) || !canOpenPack()) return;
   if ((a.p || 0) === 0 && (a.flipAt || a.flipTo || a.flipFrom)) { a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0; } // 撕开只撕正面，翻面先回正面
   a.recoilAt = 0; // 手又动了，取消回弹
   a.p = pack.clamp01((a.p || 0) + dx / pack.TEAR_SWIPE);
@@ -777,7 +825,7 @@ function endFlipDrag() {
 /** 双击卡包：直接拆包（等同于一次划满的撕开），从正面开始撕 */
 function openPack() {
   var a = state.anim;
-  if (!a || a.kind !== "tear" || a.doneAt) return;
+  if (!a || a.kind !== "tear" || a.doneAt || !canOpenPack()) return;
   a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0;
   a.p = 1;
   a.doneAt = animation.now();
@@ -835,12 +883,12 @@ function applyDrawResult(d) {
 function completeTear() {
   if (state.anim.kind !== "tear" && state.anim.kind !== "tearFinish") return Promise.resolve([]);
   if (!state.anim.doneAt) return Promise.resolve([]);
-  if (state.shifting) return Promise.resolve([]);
+  if (!canOpenPack()) return Promise.resolve([]);
   state.packTorn = true;
   stopRing();
   state.ringSpin = 0;
   var series = state.anim.series;
-  var count = Math.max(1, Math.min(state.drawCount || 1, availableChances() || 1));
+  var count = Math.min(state.drawCount || 1, availableChances());
   state.shifting = true;
   emit();
   var collected = [];
@@ -851,10 +899,13 @@ function completeTear() {
       state.offer = (res.offer || []).slice(0, 9);
     });
   return ensureOffer.then(function () {
+    count = Math.min(count, availableChances());
+    if (count <= 0) throw { message: "今日次数已用完，看视频得机会" };
     if (!state.offer.length) throw { message: "今天还没有可抽的角色卡" };
     for (var i = 0; i < count; i++) {
       (function () {
         chain = chain.then(function () {
+          if (availableChances() <= 0) throw { message: "今日次数已用完" };
           var slot = state.offer[Math.floor(Math.random() * state.offer.length)];
           return api.post("/api/draw", { roleId: slot.id }).then(function (d) {
             var norm = applyDrawResult(d);
@@ -869,7 +920,8 @@ function completeTear() {
     if (!collected.length) throw { message: "没抽出来，再试一次" };
     state.revealDraws = collected;
     state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
-    state.draw = collected[collected.length - 1];
+    state.revealIndex = 0;
+    state.draw = collected[0];
     if (state.draw && state.draw.role) state.lastRoleId = state.draw.role.id;
     state.inPackFlow = false;
     state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length };
@@ -883,7 +935,8 @@ function completeTear() {
     if (collected.length) {
       state.revealDraws = collected;
       state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
-      state.draw = collected[collected.length - 1];
+      state.revealIndex = 0;
+      state.draw = collected[0];
       state.inPackFlow = false;
       state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length };
       emit();
@@ -1171,11 +1224,26 @@ function confirmPick() {
 /** 揭晓后去今日看全部（多卡合并 ×N）；剩余机会保留在抽卡页。 */
 function finishReveal() {
   if (state.anim.kind !== "reveal") return;
+  if (state.revealDraws.length) state.draw = state.revealDraws[state.revealDraws.length - 1];
+  state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
   state.inPackFlow = false;
   state.anim = { kind: "", at: 0, series: "" };
   state.revealDraws = [];
+  state.revealIndex = 0;
   state.scroll = 0;
   emit();
+}
+/** 一次撕开后逐张看卡，最后一张才回今日。 */
+function advanceReveal() {
+  if (state.anim.kind !== "reveal" || state.adBusy || state.adMock) return false;
+  var next = state.revealIndex + 1;
+  if (next >= state.revealDraws.length) { finishReveal(); return false; }
+  state.revealIndex = next;
+  state.draw = state.revealDraws[next];
+  if (state.draw && state.draw.role) state.lastRoleId = state.draw.role.id;
+  state.anim = Object.assign({}, state.anim, { at: animation.now() });
+  emit();
+  return true;
 }
 function finishDrawing() {
   stopRing();
@@ -1190,6 +1258,9 @@ function resumeDraw() {
   state.selected = null;
   state.scroll = 0;
   state.inPackFlow = true;
+  state.selectedPacks = [];
+  state.revealDraws = [];
+  state.revealIndex = 0;
   state.drawCount = availableChances() || 1;
   state.anim = { kind: "pack", at: animation.now(), series: (state.anim && state.anim.series) || "joy" };
   emit();
@@ -1275,7 +1346,7 @@ function cancelAdMock() {
 
 /** 看激励视频领取 +1 次抽卡机会（#121 开始播放绝不预扣，满 3 秒完播才发奖 +1；取消完整无副作用可重看；连点/重入不双发） */
 function watchAdForQuota(opts) {
-  if (state.adBusy || state.adMock) return Promise.resolve({ ok: false, reason: "busy" });
+  if (state.adBusy || state.adMock || state.shifting) return Promise.resolve({ ok: false, reason: "busy" });
   if (state.quota && !canWatchAd(state.quota, state.drawsToday)) {
     state.quota = normalizeQuotaState(state.quota, state.drawsToday);
     emit();
@@ -1283,7 +1354,6 @@ function watchAdForQuota(opts) {
     return Promise.resolve({ ok: false, reason: "limit" });
   }
   var ad = require("./ad.js");
-  var wasInPack = state.inPackFlow || !state.draw;
   var mySeq = ++adSessionSeq;
   var grantedOnce = false;
   state.adBusy = true;
@@ -1311,10 +1381,7 @@ function watchAdForQuota(opts) {
       }
       grantedOnce = true;
       return api.post("/api/draw/ad-grant", {}).then(function (data) {
-        if (mySeq === adSessionSeq) {
-          state.adBusy = false;
-          state.adMock = null;
-        }
+        if (mySeq !== adSessionSeq) return { ok: false, reason: "cancelled" };
         if (data && data.quota) {
           state.quota = normalizeQuotaState(data.quota, state.drawsToday);
         } else if (state.quota) {
@@ -1323,29 +1390,18 @@ function watchAdForQuota(opts) {
           var nextRem = Math.max(0, curNorm.remaining + 1);
           state.quota = normalizeQuotaState(Object.assign({}, curNorm, { adGrants: nextGrants, remaining: nextRem }), state.drawsToday);
         }
-        toast("已获得 +1 次抽卡机会");
-        emit();
-        if ((!wasInPack || state.anim.kind === "reveal" || state.anim.kind === "quantity") && state.quota && state.quota.remaining > 0) {
-          if (opts && opts.stayOnPage) {
-            if (!state.offer || !state.offer.length) {
-              return api.get("/api/draw/today").then(function (tRes) {
-                var raw = (tRes && tRes.offer) || [];
-                state.offer = raw.length > 9 ? raw.slice(0, 9) : raw;
-                if (tRes && tRes.quota) state.quota = normalizeQuotaState(tRes.quota, state.drawsToday);
-                emit();
-                return { ok: true, quota: state.quota };
-              });
-            }
-            return { ok: true, quota: state.quota };
-          }
-          return resumeDraw().then(function () {
-            return { ok: true, quota: state.quota };
-          });
-        }
-        return { ok: true, quota: state.quota };
+        // SE137：只有完整观看且领奖成功才回抽卡入口，重新选包；取消不推进任何开包状态。
+        return resumeDraw().then(function () {
+          state.adBusy = false;
+          state.adMock = null;
+          toast("已获得 +1 次抽卡机会");
+          emit();
+          return { ok: true, quota: state.quota };
+        });
       });
     })
     .catch(function (err) {
+      if (mySeq !== adSessionSeq) return { ok: false, reason: "cancelled" };
       if (mySeq === adSessionSeq) {
         state.adMock = null;
         state.adBusy = false;
@@ -1715,12 +1771,15 @@ module.exports = {
   refreshIfDayRolled: refreshIfDayRolled,
   loadStats: loadStats,
   chooseSeries: chooseSeries,
+  choosePack: choosePack,
+  togglePack: togglePack,
   availableChances: availableChances,
   setDrawCount: setDrawCount,
   confirmDrawCount: confirmDrawCount,
   backToPackPick: backToPackPick,
   selectFusionRole: selectFusionRole,
   completeTear: completeTear,
+  advanceReveal: advanceReveal,
   enterTear: enterTear,
   swipeTear: swipeTear,
   tiltTear: tiltTear,

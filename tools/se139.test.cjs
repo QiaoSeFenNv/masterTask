@@ -25,7 +25,7 @@ function makeCtx(events) {
   };
 }
 
-test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-多张揭晓无环", async () => {
+test("SE139 v140: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-多张揭晓无环", async () => {
   fresh(["env","api","ad","config","theme","layout","starfield","backdrop","effects","glass","pack","fusion","card-level","role-art","today-card","packview","render","store","app","draw","animation","assets","cardface","cardback","holo-card","parallax-card","role-lines","role-video","story","share-card","athena-fx","sfx","bg","pag-reveal","pag-tear"]);
   const env = require("../game/js/env.js");
   const config = require("../game/js/config.js");
@@ -38,7 +38,7 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v139");
+  assert.equal(config.BUILD_TAG, "v140");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -84,6 +84,8 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
 
   // 选包->数量（默认全部3）->选1包扣1剩2
   store.chooseSeries("joy");
+  assert.equal(store.state.anim.kind, "packPick", "先显示多个实体卡包");
+  store.choosePack(0);
   assert.equal(store.state.anim.kind, "quantity");
   events.length = 0;
   zones = packview.render(vp, store.state).zones;
@@ -104,6 +106,8 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   await store.watchAdForQuota({ mockDelayMs: 30 });
   assert.equal(store.state.quota.remaining, 3);
   store.chooseSeries("joy");
+  assert.equal(store.state.anim.kind, "packPick", "先显示多个实体卡包");
+  store.choosePack(0);
   assert.equal(store.state.anim.kind, "quantity");
   store.confirmDrawCount(); store.enterTear(); store.openPack();
   const multi = await store.completeTear();
@@ -112,8 +116,13 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   assert.equal(store.state.quota.remaining, 0, "一次扣3");
   events.length = 0;
   packview.render(vp, store.state);
-  assert.ok(texts().some(t => t === "开了 3 包"));
-  for (const d of multi) assert.ok(texts().includes(d.role.name), "135 多张揭晓全名完整: " + d.role.name);
+  assert.ok(texts().some(t => t === "第 1 / 3 张"));
+  for (let i = 0; i < multi.length; i++) {
+    events.length = 0;
+    packview.render(vp, store.state);
+    assert.ok(texts().some(t => t.includes(multi[i].role.name)), "135 逐张揭晓全名完整: " + multi[i].role.name);
+    if (i < multi.length - 1) assert.equal(store.advanceReveal(), true);
+  }
   assert.ok(!texts().some(t => t.includes("…") && t.includes("普绪克")), "长卡名不截断");
   store.finishReveal();
   assert.equal(store.state.drawsToday.length, 4, "今日多卡保留（合并×N由今日页 dedupe）");
@@ -131,6 +140,8 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   store.state.inPackFlow = true;
   store.state.anim = { kind: "pack", at: 0, series: "joy" };
   store.chooseSeries("joy");
+  assert.equal(store.state.anim.kind, "packPick", "先显示多个实体卡包");
+  store.choosePack(0);
   assert.equal(store.state.anim.kind, "opening", "1次无数量步");
   store.finishDrawing();
 
@@ -146,6 +157,7 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const psyche = roles.find(r => r.id === "psycheeros");
   store.state.fusion = { version: 1, roles: { psycheeros: { plain: 2, holo: 0, effect: 0, seenTimes: 3, displayTier: 1 }, athena: { plain: 1, holo: 0, effect: 0, seenTimes: 1, displayTier: 1 } } };
   store.setTab("fusion"); store.selectFusionRole("psycheeros");
+  await store.loadCollection();
   events.length = 0;
   const fz = render.renderFusion(vp, store.state).zones;
   assert.ok(fz.some(z => z.id === "fuse-holo"), "合成页有合成按钮");
@@ -185,7 +197,7 @@ test("SE139 v139: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v139<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v140<"));
 
   // 短屏自检：quantity/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");

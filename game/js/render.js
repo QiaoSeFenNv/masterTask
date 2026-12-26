@@ -519,12 +519,13 @@ function stageHintText(state, opts) {
     : (holTag ? ("（" + holTag + "）") : "");
   var hints = {
     pack: "点卡包开始" + remSuffix,
+    packPick: "选一个卡包",
     quantity: "选开几包，确认后一次撕开",
     opening: "卡包就位，准备撕开",
     tear: "划一下，把包撕开",
     tearFinish: "开了，卡牌正在出来",
     top: "就这张了",
-    reveal: "点去今日看全部",
+    reveal: st.revealDraws && (st.revealIndex || 0) + 1 < st.revealDraws.length ? "点一下看下一张" : "点去今日看全部",
   };
   if (stage && Object.prototype.hasOwnProperty.call(hints, stage)) {
     return hints[stage];
@@ -2779,7 +2780,23 @@ function paintSheetBackdrop(vp, state, metrics) {
   var footerRightEdge = close.x - 8;
   var darkPillBg = "#ffffff";
   var darkPillBorder = "rgba(14,42,46,0.14)";
-  if (m.maxScroll > 0 && scrollY > 0) {
+  // 居中大卡之后，简介入口可能在首屏之外；固定底栏仍可直接展开/读故事。
+  var pinActions = Boolean(sel.id && sel.owned !== false && !m.introExpanded &&
+    m.actionRowTop + 12 - scrollY > bodyBottom - 2 &&
+    ((m.introLayout && m.introLayout.needsExpand) || m.hasStoryJump));
+  if (pinActions) {
+    if (m.introLayout && m.introLayout.needsExpand) {
+      draw.text("展开全文 ▾", PAD, close.y + 19.5, { size: 11.5, weight: "600", color: sheetKickerText });
+      zones.push({ id: "sheet-intro-toggle", rect: { x: PAD, y: close.y, w: m.hasStoryJump ? 88 : 132, h: 30 }, radius: 8 });
+    }
+    if (m.hasStoryJump) {
+      var pinnedJumpW = 168;
+      draw.text("阅读完整故事 · " + m.unlock.totalCount + "章 ↓", footerRightEdge, close.y + 19.5,
+        { size: 11.5, weight: "600", color: sheetKickerText, align: "right" });
+      zones.push({ id: "sheet-story-jump", targetScroll: Math.max(0, m.storyStartY - m.bodyTop - 4),
+        rect: { x: footerRightEdge - pinnedJumpW, y: close.y, w: pinnedJumpW, h: 30 }, radius: 8 });
+    }
+  } else if (m.maxScroll > 0 && scrollY > 0) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
     var progLabel = m.unlock

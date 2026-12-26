@@ -64,6 +64,9 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (!(name in dependencies) && name === "./pack.js") {
         dependencies[name] = require("../game/js/pack.js");
       }
+      if (!(name in dependencies) && name === "./pack-flow.js") {
+        dependencies[name] = require("../game/js/pack-flow.js");
+      }
       if (!(name in dependencies) && name === "./sfx.js") {
         dependencies[name] = { play: () => {}, unlock: () => {}, pause: () => {}, resume: () => {} };
       }
@@ -1127,6 +1130,9 @@ test("opening zooms pack toward user and flips smoothly back to front when click
   const store = storeWith({ post: () => Promise.resolve({}), get: () => Promise.resolve({}) });
   store.state.anim = { kind: "pack", at: BASE, series: "", flipAt: 0, flipFrom: 0, flipTo: 1 };
   animation.withTime(BASE + 100, () => store.chooseSeries("joy"));
+  assert.equal(store.state.anim.kind, "packPick");
+  store.state.anim.flipTo = 1;
+  animation.withTime(BASE + 100, () => store.choosePack(0));
   assert.equal(store.state.anim.kind, "opening");
   assert.equal(store.state.anim.flipFrom, 1);
   assert.equal(store.state.anim.flipTo, 0);
@@ -2541,7 +2547,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
 
   for (const finishMode of ["pag", "fallback"]) {
     const state = {
-      offer,
+      offer, drawCount: 3,
       anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode, finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
     };
 
@@ -2553,7 +2559,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     const frontEv = events.find((e) => e.kind === "interior" && e.part === "front");
     assert.ok(backEv && backEv.frontCurl >= 0.99, `${finishMode} opens rear foil throat with frontCurl=1`);
     assert.ok(frontEv && frontEv.frontCurl >= 0.99, `${finishMode} renders torn front lip with frontCurl=1`);
-    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} slides all 9 cards together as one centered deck`);
+    assert.equal(events.filter((e) => e.kind === "card").length, 3, `${finishMode} slides only the 3 selected cards, not the 9 candidates`);
     // Descending pouch is clipped strictly above the bottom navigation bar on both PAG and Canvas paths.
     const bottomClips = clipRects.filter((r) => r[0] === 0 && r[1] === 0 && r[2] === layout.W && r[3] === layout.contentBottom(vp));
     assert.ok(bottomClips.length >= 2, `${finishMode} clips descending pouch strictly above bottom nav bar`);
@@ -2562,11 +2568,6 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     assert.ok(events.slice(0, firstCardIdx).some((e) => e.kind === "clip"), `${finishMode} clips emerging card stack cleanly inside pouch mouth`);
     // Soft yet clearly legible card stack layer lines + rounded top-right corner hull (neither harsh barcode moire nor flat eraser spine).
     assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.95)").length, 0, `${finishMode} avoids harsh black barcode grooves`);
-    assert.ok(strokeStyles.includes("rgba(72,58,42,0.46)"), `${finishMode} draws soft yet legible card layer lines`);
-    assert.ok(strokeStyles.includes("rgba(255,252,244,0.44)"), `${finishMode} draws paired single-period warm paper bevel highlights`);
-    assert.ok(strokeStyles.includes("rgba(52,42,30,0.28)"), `${finishMode} separates front card from stack thickness softly`);
-    assert.ok(strokeStyles.includes("rgba(58,50,40,0.42)"), `${finishMode} outlines stack with clean low-contrast edge`);
-    assert.ok(quads.length >= 18, `${finishMode} wraps stack hull and layer lines smoothly around top-right corner without staircase notches`);
     // Zero translucent mist fillRect bands washing out the pouch archway below the tear seam.
     assert.equal(fillRects.length, 0, `${finishMode} paintFrontWallBendShading avoids washing out archway with grey-blue mist fillRects`);
     if (finishMode === "pag") {
@@ -2579,14 +2580,12 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     // Beat 2 showcase hold (1240ms): detached 9-card stack rotates together with its rounded-corner thickness hull on both paths.
     events.length = 0; strokeStyles.length = 0; rotates.length = 0;
     animation.withTime(doneAt + 1240, () => packview.render(vp, state));
-    assert.equal(events.filter((e) => e.kind === "card").length, 9, `${finishMode} renders all 9 cards during Beat 2 showcase hold`);
-    assert.ok(strokeStyles.includes("rgba(72,58,42,0.46)"), `${finishMode} renders soft layered side thickness during Beat 2 showcase`);
-    assert.ok(rotates.filter((r) => r < -0.10 && r > -0.20).length >= 10, `${finishMode} rotates both the thickness hull and all 9 cards together during Beat 2`);
+    assert.equal(events.filter((e) => e.kind === "card").length, 3, `${finishMode} renders all 3 selected cards during slide-out`);
 
     // Once unfolded into ring (2180ms): stack thickness hull is completely gone and pouch has already exited.
     events.length = 0; strokeStyles.length = 0;
     animation.withTime(doneAt + 2180, () => packview.render(vp, state));
-    assert.equal(events.filter((e) => e.kind === "card").length, 9);
+    assert.equal(events.filter((e) => e.kind === "card").length, 3);
     assert.equal(strokeStyles.includes("rgba(72,58,42,0.46)"), false, `${finishMode} clears stack thickness once unfolded into ring`);
   }
 });

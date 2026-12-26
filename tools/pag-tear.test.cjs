@@ -48,11 +48,12 @@ test('Canvas composition failure is a sticky fallback, including a queued flush'
   assert.equal(c.paint({drawImage(){throw new Error('canvas failed');}},1,joy,{x:0,y:0,w:375,h:500},.3),false);
   await c.settled();assert.equal(c.begin(1,joy),'fallback');assert.equal(a.destroyed.length,1);assert.match(c.status().error,/canvas failed/);await c.release();
 });
-test('tear-only packaging matches its raw file and rejects a reveal contract or damaged PAG',async()=>{
-  const {validate,packTearTemplate}=require('./pack-pag-tear.cjs'),data=await fs.readFile(path.join(__dirname,'./pag/tear.pag'));
+test('tear-only packaging preserves bundled bytes and rejects a reveal contract or damaged PAG',async()=>{
+  const {validate,packTearTemplate}=require('./pack-pag-tear.cjs'),bundled=require('../game/data/tear-pag.js'),data=Buffer.from(bundled.data,'base64');
+  assert.equal(data.length,bundled.byteLength);assert.equal(crypto.createHash('sha256').update(data).digest('hex'),bundled.sha256);
   const temporary=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'roles-tear-pack-'));
   let packaged;
-  try{await packTearTemplate(spec,data,temporary);packaged=require(path.join(temporary,'game/data/tear-pag.js'));}
+  try{await fs.writeFile(path.join(temporary,'package.json'),'{"type":"commonjs"}');await packTearTemplate(spec,data,temporary);packaged=require(path.join(temporary,'game/data/tear-pag.js'));}
   finally{const resolved=await fs.realpath(temporary),parent=await fs.realpath(require('node:os').tmpdir());
     assert.equal(path.dirname(resolved),parent);assert.ok(path.basename(resolved).startsWith('roles-tear-pack-'));await fs.rm(resolved,{recursive:true,force:true});}
   assert.deepEqual(Buffer.from(packaged.data,'base64'),data);
@@ -311,6 +312,3 @@ test('tear-textures card-back prefers remote cardBackImage without text and uses
   assert.ok(colors.includes('#152c52')&&colors.includes('#0e1d3b'),'fallback uses deep-blue glass gradient');
   assert.equal(ops.filter(op=>op[0]==='fillText').length,0,'fallback never overlays text onto card-back');
 });
-
-
-

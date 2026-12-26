@@ -520,6 +520,7 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
 
   // 选包 -> 数量(默认3) -> 选1包撕开一张揭晓，无环
   store.chooseSeries('joy');
+  store.choosePack(0);
   assert.equal(store.stage(), 'quantity');
   store.setDrawCount(1);
   store.confirmDrawCount();
@@ -537,6 +538,7 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   await store.resumeDraw();
   assert.equal(store.stage(), 'pack');
   store.chooseSeries('joy');
+  store.choosePack(1);
   assert.equal(store.stage(), 'quantity');
   store.confirmDrawCount();
   store.enterTear();

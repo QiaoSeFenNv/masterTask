@@ -40,6 +40,7 @@ function freshModules(names) {
 async function tearDraw(store, count) {
   if (!store.state.inPackFlow || store.state.anim.kind !== "pack") await store.resumeDraw();
   store.chooseSeries("joy");
+  store.choosePack(0);
   if (store.state.anim.kind === "quantity") { store.setDrawCount(count || 1); store.confirmDrawCount(); }
   store.enterTear(); store.openPack();
   await store.completeTear();
@@ -1910,7 +1911,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
         anim: { kind: "pack", at: 4500, series: "joy" },
       }));
     });
-    assert.ok(packRes.zones.some((z) => z.id === "series"), "选包 zone");
+    assert.equal(packRes.zones.some((z) => z.id === "series"), rem > 0, "SE137 只有可用机会才能选包");
     assert.ok(packRes.zones.some((z) => z.id === "watch-ad"), "看视频 zone");
     assert.ok(!packRes.zones.some((z) => z.id === "ring-continue"), "无环");
     assert.ok(packFills.includes(theme.ghostFill), "看视频 ghost");
@@ -3323,8 +3324,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
     assert.ok(!pkEx.draws.some((d) => d.text === "看视频得机会" || d.text === "今日视频次数已用完"), `#101 pack (${tag}): no indirect 看视频得机会 or duplicate note`);
     assert.ok(!pkEx.res.zones.some((z) => z.id === "watch-ad"), `#84 pack (${tag}): no clickable watch-ad zone when exhausted`);
     assert.ok(pkBtn.y >= cTop && pkBtn.y <= cBot - 2, `#84/#101 pack (${tag}): button stays inside contentBottom (${pkBtn.y} <= ${cBot - 2})`);
-    assert.ok(pkSeriesZone && pkSeriesZone.rect.y + pkSeriesZone.rect.h <= pkBtn.y - 14,
-      `#84 pack (${tag}): packet caption zone does not overlap disabled video button`);
+    assert.equal(pkSeriesZone, undefined, `SE137 pack (${tag}): exhausted packs have no clickable zone`);
 
     const pkAv = captureTextDraws(() => animation.withTime(1050, () => packview.render(testVp, {
       tab: "today", status: "ready", date: "2026-12-24", offer: offer9, inPackFlow: true,
@@ -4765,7 +4765,7 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
     assert.ok(cr.w >= 220 && cr.h >= 330, `#108 (${vp108.name}): sheet card enlarged (${cr.w}x${cr.h} >= 220x330 vs legacy 200x300)`);
     assert.ok(Math.abs(cr.w / cr.h - 2 / 3) < 0.015, `#108 (${vp108.name}): exact 2:3 ratio`);
     assert.ok(cr.y >= sh.y + 8, `#108 (${vp108.name}): card top stays inside sheet`);
-    assert.ok(tierBottom <= bodyBottom - 4, `#108 (${vp108.name}): tier selector (${tierBottom}) clears bodyBottom (${bodyBottom}) without overlapping close button`);
+    assert.ok(cr.y + cr.h <= bodyBottom - 4, `SE139 (${vp108.name}): centered card clears close bar; detail has no tier selector`);
   }
 
   // === #109: Larger, steadier share preview bottom dock & primary button ===
@@ -5093,8 +5093,8 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
       const collapsedZones = render.renderSheet(dvp, store.state);
       const expandText = detailSpy.events.find((e) => e.op === "fillText" && e.text === "展开全文 ▾");
       assert.ok(expandText, `#112 ${vpCfg.name}/${roleCfg.label}: collapsed renders 展开全文 ▾`);
-      assert.ok(expandText.y >= bodyTop + 8 && expandText.y <= bodyBottom - 1,
-        `#112 ${vpCfg.name}/${roleCfg.label}: collapsed 展开全文 ▾ y=${expandText.y} strictly inside [${bodyTop + 8}, ${bodyBottom - 1}]`);
+      assert.ok(expandText.y >= bodyTop + 8 && expandText.y <= sh.y + sh.h - 16,
+        `SE139 ${vpCfg.name}/${roleCfg.label}: collapsed 展开全文 ▾ stays visible in body or fixed footer`);
       assert.ok(collapsedZones.some((z) => z.id === "sheet-intro-toggle"), `#112 ${vpCfg.name}/${roleCfg.label}: collapsed has clickable toggle zone`);
 
       // 2) Expanded state: full text readable, zero overlap between tier / text / 收起 pill / fusion panel
@@ -5428,8 +5428,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v139", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v139</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
+  assert.equal(config.BUILD_TAG, "v140", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v140</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5459,7 +5459,7 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   assert.equal(sh118.h, 520, "#118/#104 sheetRect height preserved at 520");
   assert.ok(cr118.w >= 232 && cr118.h >= 348, `#118 detail sheet card enlarged beyond 220x330 (${cr118.w}x${cr118.h})`);
   assert.ok(Math.abs(cr118.w / cr118.h - 2 / 3) < 0.01, "#118 detail sheet card preserves exact 2:3 ratio");
-  assert.ok(cr118.y + cr118.h + 24 + 38 <= sh118.y + sh118.h - 46 - 8 - 4, "#118 tier row clears close bar cleanly");
+  assert.ok(cr118.y + cr118.h <= sh118.y + sh118.h - 46 - 8 - 4, "SE139 centered card clears close bar; detail has no tier row");
 
   // === #119: Premium bright outer web chrome aligned with gold-teal light surfaces ===
   const webCss119 = fs.readFileSync(path.join(ROOT, "web/style.css"), "utf8");
@@ -5532,9 +5532,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles;
 
   // 1. Version tag synced to v132
-  assert.equal(config.BUILD_TAG, "v139", "SE128/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v140", "SE128/SE132: config.BUILD_TAG === v132");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v139</, "SE128/SE132: web/index.html build-tag === v132");
+  assert.match(html128, /id="build-tag"[^>]*>v140</, "SE128/SE132: web/index.html build-tag === v132");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5690,13 +5690,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles;
 
   // 0. Version v132 synced everywhere
-  assert.equal(config.BUILD_TAG, "v139", "SE131/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v140", "SE131/SE132: config.BUILD_TAG === v132");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v139</, "SE131/SE132: web/index.html build-tag === v132");
-  assert.ok(main131.includes("'v139'"), "SE131/SE132: web/main.js fallback buildTag === v132");
-  assert.ok(build131.includes("'v139'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
+  assert.match(html131, /id="build-tag"[^>]*>v140</, "SE131/SE132: web/index.html build-tag === v132");
+  assert.ok(main131.includes("'v140'"), "SE131/SE132: web/main.js fallback buildTag === v132");
+  assert.ok(build131.includes("'v140'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6013,7 +6013,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v132 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v139", "SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v140", "SE132: config.BUILD_TAG === v132");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

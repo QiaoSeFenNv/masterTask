@@ -366,11 +366,13 @@ function sheetCardRect(vp) {
   var topPad = 8;
   var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
   // 留足下方档位行(24+38) + 首屏简讯与展开/故事入口净空，避免压底栏或裁切
-  var maxHBySheet = Math.max(180, bodyBottomOff - topPad - 110);
+  var maxHBySheet = Math.max(0, bodyBottomOff - topPad - 110);
   var maxH = Math.min(348, maxHBySheet);
   var w = Math.min(232, Math.round(maxH * 2 / 3));
   var h = Math.round(w * 3 / 2);
-  return { x: Math.round((W - w) / 2), y: sheet.y + topPad, w: w, h: h, r: 20 };
+  var bodyTop = sheet.y + 4;
+  var bodyBottom = sheet.y + bodyBottomOff;
+  return { x: Math.round((W - w) / 2), y: bodyTop + (bodyBottom - bodyTop - h) / 2, w: w, h: h, r: 20 };
 }
 
 /** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */

@@ -261,7 +261,9 @@ function paint() {
   var time = animation.now();
   var anim = st.anim || {};
   // 所有阶段在画之前推进；一帧内的状态和命中区始终对应同一画面。
-  if (anim.kind === "opening" && time - anim.at >= pack.OPEN_MS) {
+  if (st.adBusy || st.adMock) {
+    // 播放与领奖期间不推进开包或揭晓，原生广告同样独占交互。
+  } else if (anim.kind === "opening" && time - anim.at >= pack.OPEN_MS) {
     store.enterTear();
   } else if ((anim.kind === "tear" || anim.kind === "tearFinish") && anim.doneAt) {
     // 一帧最多推进一次状态，不读刚写完的快照。尺寸不门控 PAG：舞台每帧
@@ -276,10 +278,12 @@ function paint() {
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
   } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
-    lastAutoRevealEndAt = time;
-    store.finishReveal();
-    resetTodayCardFront();
+    if (!store.advanceReveal()) {
+      lastAutoRevealEndAt = time;
+      resetTodayCardFront();
+    }
   }
+  anim = st.anim || {};
   // 旧状态若出现已移除的 calendar tab，安全回落 today 不崩溃
   if (st.tab !== "today" && st.tab !== "fusion" && st.tab !== "collection") {
     st.tab = "today";
@@ -315,6 +319,7 @@ function paint() {
   // 使深青揭晓舞台连底平滑交叉溶入今日卡，彻底消除第三翻后全屏白闪帧。
   var revealLeavingToToday = Boolean(
     packStage === "reveal" &&
+    (!st.revealDraws || (st.revealIndex || 0) + 1 >= st.revealDraws.length) &&
     !st.inPackFlow &&
     st.draw &&
     anim && anim.kind === "reveal" &&
@@ -1411,6 +1416,7 @@ function dispatch(x, y) {
     }
     return;
   }
+  if (st.adBusy) return;
 
   if (st.sharePreview) {
     if (z && z.id === "share-save") {
@@ -1504,6 +1510,12 @@ function dispatch(x, y) {
   if (z.id === "draw-count") { store.setDrawCount(z.count); requestFrame(); return; }
   if (z.id === "draw-count-confirm") { store.confirmDrawCount(); requestFrame(); return; }
   if (z.id === "draw-count-back") { store.backToPackPick(); requestFrame(); return; }
+  if (z.id === "pack-pick-back") { store.backToPackPick(); requestFrame(); return; }
+  if (z.id === "pack-option") {
+    if (st.anim.kind === "quantity") store.togglePack(z.packIndex);
+    else store.choosePack(z.packIndex);
+    requestFrame(); return;
+  }
   if (z.id === "fusion-select") { store.selectFusionRole(z.roleId); requestFrame(); return; }
   if (z.id === "resume-draw") {
     store.resumeDraw();
@@ -1551,8 +1563,7 @@ function dispatch(x, y) {
     // #71 显式点击「点一下，开始今天 / 继续抽」按钮立即响应，不吞点、不翻卡背
     lastAutoRevealEndAt = 0;
     lastRevealContinueRect = null;
-    store.finishReveal();
-    resetTodayCardFront();
+    if (!store.advanceReveal()) resetTodayCardFront();
     requestFrame();
     return;
   }
@@ -1560,8 +1571,7 @@ function dispatch(x, y) {
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) {
       lastAutoRevealEndAt = 0;
       lastRevealContinueRect = null;
-      store.finishReveal();
-      resetTodayCardFront();
+      if (!store.advanceReveal()) resetTodayCardFront();
       requestFrame();
     }
     return;

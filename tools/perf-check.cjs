@@ -357,6 +357,16 @@ function runAll() {
   }));
 
   // 2. Ring idle (stationary, not sliding, not flipping)
+  for (const kind of ["packPick", "quantity"]) {
+    results.push(measureScenario(kind + "-idle", ({ store, roles }) => {
+      Object.assign(store.state, {
+        tab: "today", status: "ready", date: "2026-12-26", offer: roles,
+        inPackFlow: true, draw: null, drawsToday: [], drawCount: 3, selectedPacks: [0, 2, 5],
+        quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 3 },
+        anim: { kind, at: 1000, series: "joy" },
+      });
+    }));
+  }
   results.push(measureScenario("ring-idle", ({ store, roles }) => {
     const offer9 = Array.from({ length: 9 }, (_, i) => roles[i % roles.length]);
     Object.assign(store.state, {
