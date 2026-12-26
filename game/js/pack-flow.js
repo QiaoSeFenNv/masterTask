@@ -3,6 +3,8 @@ var PACK_COUNT = 6;
 var CAROUSEL_STEP = 375 / 2;
 var CAROUSEL_SNAP_MS = 260;
 var CAROUSEL_AUTO_MS = 1600; // 每包 1.6 秒，连续展示，不在首尾取模跳位
+var CAROUSEL_ANGLE = Math.PI * 2 / PACK_COUNT;
+var CAROUSEL_PERSPECTIVE = 0.32;
 function clamp(n) { return Math.max(0, Math.min(1, n)); }
 function packIndex(slot) { return ((slot % PACK_COUNT) + PACK_COUNT) % PACK_COUNT; }
 function createCarousel(index, time) {
@@ -23,14 +25,34 @@ function carouselPosition(carousel, time) {
 function carouselBusy(carousel, time) {
   return Boolean(carousel && (carousel.auto || carousel.dragging || (carousel.snap && time < carousel.snap.at + carousel.snap.ms)));
 }
-/** 相邻包中心恰在屏幕边缘，静止时各露一半；远包只在进入视野时画。 */
-function carouselRect(top, bottom, offsetFromCenter) {
-  var distance = Math.min(1, Math.abs(offsetFromCenter));
+/** 六个实体槽位绕圆柱连续投影；正面包保留原来的尺寸与精确中心。 */
+function carouselRect(top, bottom, offsetFromCenter, out) {
+  var angle = offsetFromCenter * CAROUSEL_ANGLE;
+  var depth = Math.cos(angle), scale = 1 / (1 + CAROUSEL_PERSPECTIVE * (1 - depth));
   var h = Math.max(48, Math.min(336, bottom - top - 132));
-  var scale = 1 - 0.22 * distance;
-  var w = h / 2 * scale;
-  var cy = (top + 60 + bottom - 72) / 2 + 12 * distance;
-  return { x: 187.5 + offsetFromCenter * CAROUSEL_STEP - w / 2, y: cy - h * scale / 2, w: w, h: h * scale };
+  var frontY = (top + 60 + bottom - 72) / 2 - h / 2;
+  // 在整槽处，相邻包的中心落在正面包边沿，由前包遮住约一半。
+  var radius = h / 4 * (1 + CAROUSEL_PERSPECTIVE * 0.5) / Math.sin(CAROUSEL_ANGLE);
+  var lift = Math.max(0, Math.min(h * 0.18, frontY - top - 52));
+  var w = h / 2 * scale * (0.46 + 0.54 * Math.abs(depth));
+  out = out || {};
+  out.x = 187.5 + Math.sin(angle) * radius * scale - w / 2;
+  out.y = frontY - lift * (1 - depth) / 2;
+  out.w = w; out.h = h * scale;
+  return out;
+}
+/** 与 rect 分开，opening/quantity/PAG 继续只接收 x/y/w/h。 */
+function carouselPose(offsetFromCenter, out) {
+  out = out || {};
+  out.angle = offsetFromCenter * CAROUSEL_ANGLE;
+  out.depth = Math.cos(out.angle);
+  out.turn = Math.sin(out.angle);
+  out.scale = 1 / (1 + CAROUSEL_PERSPECTIVE * (1 - out.depth));
+  out.skew = -0.12 * out.turn;
+  out.thickness = 0.009 + 0.048 * out.turn;
+  out.sheen = 0.28 + 0.34 * out.turn;
+  out.light = 0.62 + 0.38 * Math.max(0, Math.cos(out.angle - 0.35));
+  return out;
 }
 function pickerRect(top, bottom, index, quantity) {
   var gridTop = top + 60;
@@ -57,5 +79,5 @@ module.exports = {
   PACK_COUNT: PACK_COUNT, pickerRect: pickerRect, sampleSlide: sampleSlide,
   CAROUSEL_STEP: CAROUSEL_STEP, CAROUSEL_SNAP_MS: CAROUSEL_SNAP_MS, CAROUSEL_AUTO_MS: CAROUSEL_AUTO_MS,
   packIndex: packIndex, createCarousel: createCarousel,
-  carouselPosition: carouselPosition, carouselBusy: carouselBusy, carouselRect: carouselRect,
+  carouselPosition: carouselPosition, carouselBusy: carouselBusy, carouselRect: carouselRect, carouselPose: carouselPose,
 };

@@ -441,11 +441,13 @@ var revealParallax = {
 /* ---------------- 阶段一：卡包展示 ---------------- */
 
 /** A shared packet surface for the picker and its movement into the tear stage. */
-function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle) {
+function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle, carouselPose) {
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
   var pose = packMotion.sample(s.id);
-  if (flipP !== 0) {
+  if (carouselPose) {
+    paintCarouselPacket(c, assets.pack(s.id), rect, s, carouselPose);
+  } else if (flipP !== 0) {
     paintFlippedPacket(c, assets.pack(s.id), rect, s, flipP, {pose: pose});
   } else {
     packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:pose});
@@ -550,6 +552,180 @@ function paintPackOptions(vp, state, quantity) {
   }
   return zones;
 }
+// 轮播专用材质；原 packetSurface 的撕包、数量网格与 PAG 默认绘制不变。
+var carouselTextures = null;
+var carouselPackets = [], carouselOrder = [];
+var carouselFolds = [
+  [3, 30, 27, 48, 5, 40], [135, 31, 114, 53, 133, 43],
+  [4, 78, 15, 118, 5, 104], [135, 125, 124, 162, 134, 148],
+  [4, 179, 17, 213, 5, 201], [5, 244, 36, 225, 9, 236],
+  [134, 246, 105, 224, 131, 234],
+];
+function carouselBitmap(w, h) {
+  var wx = require("./env.js").getWx();
+  if (!wx) return null;
+  if (typeof wx.createOffscreenCanvas === "function") return wx.createOffscreenCanvas({ type: "2d", width: w, height: h });
+  if (typeof wx.createCanvas === "function") {
+    var canvas = wx.createCanvas();
+    if (canvas) { canvas.width = w; canvas.height = h; }
+    return canvas;
+  }
+  return null;
+}
+function carouselGradient(c, x0, y0, x1, y1, stops) {
+  var g = c.createLinearGradient(x0, y0, x1, y1);
+  for (var i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+  return g;
+}
+function paintCarouselFoil(c, raster) {
+  // 枕形体积只提亮中部和折面，保留封面人物的色彩。
+  c.fillStyle = raster ? carouselGradient(c, 0, 0, 139, 0, [
+    [0, "rgba(8,35,43,.48)"], [.07, "rgba(8,35,43,.20)"],
+    [.30, "rgba(240,248,240,.12)"], [.55, "rgba(240,248,240,.03)"],
+    [.80, "rgba(8,35,43,.06)"], [1, "rgba(8,35,43,.42)"],
+  ]) : "rgba(230,241,233,.04)";
+  c.fillRect(0, 22, 139, 228);
+  for (var f = 0; f < carouselFolds.length; f++) {
+    var fold = carouselFolds[f];
+    c.beginPath(); c.moveTo(fold[0], fold[1]); c.lineTo(fold[2], fold[3]); c.lineTo(fold[4], fold[5]); c.closePath();
+    c.fillStyle = "rgba(10,38,46,.26)"; c.fill();
+    c.beginPath(); c.moveTo(fold[0] + 1, fold[1] - 1); c.lineTo(fold[2], fold[3] - 1);
+    c.strokeStyle = "rgba(238,250,244,.40)"; c.lineWidth = .65; c.stroke();
+  }
+  c.fillStyle = raster ? carouselGradient(c, 0, 220, 0, 251, [
+    [0, "rgba(232,248,242,0)"], [.55, "rgba(10,38,46,.18)"],
+    [.78, "rgba(230,248,242,.28)"], [1, "rgba(230,248,242,.06)"],
+  ]) : "rgba(230,248,242,.10)";
+  c.fillRect(3, 220, 133, 31);
+  for (var side = 0; side < 2; side++) {
+    var sx = side ? 136 : 0;
+    c.fillStyle = raster ? carouselGradient(c, sx, 0, sx + 3, 0, [
+      [0, "#526f76"], [.38, "#dbe9e5"], [.62, "#829a9e"], [1, "#294c56"],
+    ]) : "#829a9e";
+    c.fillRect(sx, 22, 3, 229);
+    c.beginPath();
+    for (var sy = 23; sy < 250; sy += 2.8) c.rect(sx + .2, sy, 2.6, .6);
+    c.fillStyle = "rgba(241,250,244,.50)"; c.fill();
+    c.fillStyle = "rgba(7,34,42,.56)"; c.fillRect(side ? 135.4 : 3, 22, .7, 229);
+  }
+  for (var band = 0; band < 2; band++) {
+    var by = band ? 250 : 0, bh = band ? 28 : 22;
+    c.fillStyle = raster ? carouselGradient(c, 0, by, 0, by + bh, [
+      [0, "#8ca5a9"], [.18, "#e8f0ee"], [.34, "#9db5b7"],
+      [.52, "#5b7980"], [.75, "#cddeda"], [1, "#6c8588"],
+    ]) : "#a6bfbd";
+    c.fillRect(0, by, 139, bh);
+    // 热压细齿以约 3px 的显示间距成对压暗/提亮。
+    for (var pass = 0; pass < 2; pass++) {
+      c.beginPath();
+      for (var x = 2; x < 137; x += 2.7) c.rect(x + pass * .9, by + 2, pass ? .7 : .9, bh - 4);
+      c.fillStyle = pass ? "rgba(248,255,248,.58)" : "rgba(17,49,58,.48)"; c.fill();
+    }
+    var creaseY = band ? by : bh - 1.5;
+    c.fillStyle = "rgba(5,30,40,.62)"; c.fillRect(0, creaseY, 139, 1.2);
+    c.fillStyle = "rgba(237,250,238,.78)"; c.fillRect(0, creaseY + (band ? 1.4 : -1), 139, .65);
+    c.fillStyle = "rgba(5,30,40,.18)"; c.fillRect(3, band ? by - 2.4 : bh, 133, 2.4);
+  }
+}
+function getCarouselTextures() {
+  if (carouselTextures) return carouselTextures;
+  var foil = carouselBitmap(417, 834), beam = carouselBitmap(96, 2);
+  var side = carouselBitmap(16, 278), shadow = carouselBitmap(256, 64);
+  carouselTextures = { foil: foil, beam: beam, side: side, shadow: shadow };
+  if (foil) { var fc = foil.getContext("2d"); fc.scale(3, 3); paintCarouselFoil(fc, true); }
+  if (beam) {
+    var bc = beam.getContext("2d");
+    bc.fillStyle = carouselGradient(bc, 0, 0, 96, 0, [
+      [0, "rgba(238,253,249,0)"], [.22, "rgba(230,250,247,.08)"],
+      [.46, "rgba(245,255,247,.30)"], [.52, "rgba(255,255,247,.52)"],
+      [.59, "rgba(220,245,244,.18)"], [1, "rgba(220,245,244,0)"],
+    ]); bc.fillRect(0, 0, 96, 2);
+  }
+  if (side) {
+    var sc = side.getContext("2d");
+    sc.fillStyle = carouselGradient(sc, 0, 0, 16, 0, [[0, "#e8f0ee"], [.18, "#9ab2b4"], [.50, "#45656e"], [.83, "#223f4b"], [1, "#97b0b5"]]);
+    sc.fillRect(0, 0, 16, 278);
+    sc.beginPath(); for (var y = 2; y < 277; y += 2.8) sc.rect(0, y, 16, .7);
+    sc.fillStyle = "rgba(236,250,241,.42)"; sc.fill();
+  }
+  if (shadow) {
+    var gc = shadow.getContext("2d"); gc.translate(128, 32); gc.scale(128, 32);
+    var g = gc.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, "rgba(13,49,51,.26)"); g.addColorStop(.4, "rgba(13,49,51,.12)"); g.addColorStop(1, "rgba(13,49,51,0)");
+    gc.fillStyle = g; gc.fillRect(-1, -1, 2, 2);
+  }
+  return carouselTextures;
+}
+function traceCarouselFace(c) {
+  // 上下真正的切齿轮廓；左右封边保留柔和的枕形肩部。
+  c.beginPath(); c.moveTo(0, 4);
+  c.quadraticCurveTo(0, 1.2, 4, 1.2);
+  for (var x = 4; x < 135; x += 3.5) { c.lineTo(x + 1.75, 0); c.lineTo(Math.min(135, x + 3.5), 1.3); }
+  c.quadraticCurveTo(139, 1.3, 139, 5); c.lineTo(139, 273); c.quadraticCurveTo(139, 276.7, 135, 276.7);
+  for (var bx = 135; bx > 4; bx -= 3.5) { c.lineTo(bx - 1.75, 278); c.lineTo(Math.max(4, bx - 3.5), 276.7); }
+  c.quadraticCurveTo(0, 276.7, 0, 273); c.lineTo(0, 4); c.closePath();
+}
+function paintCarouselPacket(c, image, r, s, pose) {
+  var tex = getCarouselTextures();
+  c.save();
+  c.translate(r.x + r.w / 2, r.y + r.h / 2);
+  // 已由圆柱投影压缩宽度，再加连续斜边；四角仍位于同一个 rect 内。
+  c.transform(1, pose.skew, 0, 1 - Math.abs(pose.skew) * r.w / r.h, 0, 0);
+  c.translate(-r.x - r.w / 2, -r.y - r.h / 2);
+  c.save(); c.translate(r.x, r.y); c.scale(r.w / 139, r.h / 278);
+  var thickness = pose.thickness * 139 / (0.46 + 0.54 * Math.abs(pose.depth));
+  var edge = thickness >= 0 ? 139 : 0;
+  c.beginPath(); c.moveTo(edge, 2); c.lineTo(edge + thickness, 6);
+  c.lineTo(edge + thickness * .85, 273); c.lineTo(edge, 277); c.closePath();
+  c.save(); c.clip();
+  if (tex.side) c.drawImage(tex.side, Math.min(edge, edge + thickness), 0, Math.abs(thickness), 278);
+  else { c.fillStyle = "#56747c"; c.fillRect(Math.min(edge, edge + thickness), 0, Math.abs(thickness), 278); }
+  c.restore(); c.strokeStyle = "rgba(220,241,235,.64)"; c.lineWidth = .55; c.stroke();
+  traceCarouselFace(c); c.restore(); c.clip();
+  packetSurface.draw(c, image, r, s, { shadow: false, softTilt: false });
+  c.save(); c.translate(r.x, r.y); c.scale(r.w / 139, r.h / 278);
+  if (tex.foil) c.drawImage(tex.foil, 0, 0, 139, 278); else paintCarouselFoil(c, false);
+  c.save(); c.globalAlpha *= pose.light;
+  c.translate(139 * pose.sheen, 139); c.rotate(-.24);
+  if (tex.beam) c.drawImage(tex.beam, -19, -210, 38, 420);
+  else { c.fillStyle = "rgba(242,255,246,.20)"; c.fillRect(-9, -210, 18, 420); c.fillStyle = "rgba(250,255,247,.24)"; c.fillRect(-2, -210, 4, 420); }
+  c.restore();
+  var rear = (1 - pose.depth) / 2;
+  c.fillStyle = "rgba(14,44,53," + (rear * .24) + ")"; c.fillRect(0, 0, 139, 278);
+  c.fillStyle = "rgba(225,237,230," + (rear * .10) + ")"; c.fillRect(0, 0, 139, 278);
+  traceCarouselFace(c); c.strokeStyle = "rgba(237,252,244,.72)"; c.lineWidth = .7; c.stroke();
+  c.restore(); c.restore();
+}
+function paintCarouselStand(c, top, bottom) {
+  var front = packFlow.carouselRect(top, bottom, 0), back = packFlow.carouselRect(top, bottom, 3);
+  var cy = (front.y + front.h + back.y + back.h) / 2 + 7;
+  var ry = (front.y + front.h - back.y - back.h) / 2 + 3;
+  var rx = front.w * .65 + 24;
+  c.save(); c.beginPath(); c.ellipse(W / 2, cy, rx, ry, 0, 0, Math.PI * 2);
+  c.fillStyle = "rgba(74,113,108,.025)"; c.fill();
+  c.strokeStyle = "rgba(74,113,108,.14)"; c.lineWidth = 1.1; c.stroke(); c.restore();
+}
+function paintCarouselShadow(c, p) {
+  var r = p.rect, tex = getCarouselTextures(), width = r.w * 1.30 + 12;
+  c.save(); c.globalAlpha *= .30 + .70 * (p.pose.depth + 1) / 2;
+  if (tex.shadow) c.drawImage(tex.shadow, r.x + (r.w - width) / 2, r.y + r.h - 1, width, 16 * p.pose.scale);
+  else { c.beginPath(); c.ellipse(r.x + r.w / 2, r.y + r.h + 5, width / 2, 4 * p.pose.scale, 0, 0, Math.PI * 2); c.fillStyle = "rgba(13,49,51,.10)"; c.fill(); }
+  c.restore();
+}
+/** 侧包只把露出的最大矩形交给点击；后排作为展示，不抢前排命中。 */
+function carouselSideHit(r, center) {
+  var left = Math.max(0, r.x), right = Math.min(W, r.x + r.w);
+  var x0 = Math.max(left, center.x), x1 = Math.min(right, center.x + center.w);
+  var y0 = Math.max(r.y, center.y), y1 = Math.min(r.y + r.h, center.y + center.h);
+  if (x1 <= x0 || y1 <= y0) return { x: left, y: r.y, w: right - left, h: r.h };
+  var hit = { x: left, y: r.y, w: right - left, h: Math.max(0, y0 - r.y) };
+  var area = hit.w * hit.h;
+  var bottomH = r.y + r.h - y1, leftW = x0 - left, rightW = right - x1;
+  if ((right - left) * bottomH > area) { hit = { x: left, y: y1, w: right - left, h: bottomH }; area = hit.w * hit.h; }
+  if (leftW * r.h > area) { hit = { x: left, y: r.y, w: leftW, h: r.h }; area = hit.w * hit.h; }
+  if (rightW * r.h > area) hit = { x: x1, y: r.y, w: rightW, h: r.h };
+  return hit.w > 0 && hit.h > 0 ? hit : null;
+}
 function renderPackPick(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   draw.text("选一个卡包", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
@@ -562,26 +738,30 @@ function renderPackPick(vp, state) {
     ? packFlow.carouselPosition(carousel, now()) : (carousel ? carousel.position : 0);
   var interactive = enabled && !(carousel && (carousel.dragging || (carousel.snap && now() < carousel.snap.at + carousel.snap.ms)));
   var centerSlot = Math.round(position);
-  var zones = [], packets = [], s = pack.seriesOf(state.anim.series);
-  for (var slot = Math.floor(position) - 2; slot <= Math.ceil(position) + 2; slot++) {
-    var offset = slot - position;
-    var rect = packFlow.carouselRect(top, bottom, offset);
-    if (rect.x + rect.w <= 0 || rect.x >= W) continue;
-    packets.push({ slot: slot, offset: offset, rect: rect });
+  var zones = [], s = pack.seriesOf(state.anim.series), center;
+  for (var index = 0; index < packFlow.PACK_COUNT; index++) {
+    var p = carouselPackets[index];
+    if (!p) { p = carouselPackets[index] = { rect: {}, pose: {} }; carouselOrder.push(p); }
+    p.slot = index + Math.round((position - index) / packFlow.PACK_COUNT) * packFlow.PACK_COUNT;
+    p.offset = p.slot - position;
+    packFlow.carouselRect(top, bottom, p.offset, p.rect);
+    packFlow.carouselPose(p.offset, p.pose);
+    if (p.slot === centerSlot) center = p;
   }
-  // 近包最后画；命中区同序，中间可选区优先于两侧。
-  packets.sort(function (a, b) { return Math.abs(b.offset) - Math.abs(a.offset); });
+  // 后排先画，正面最后；半槽等深时，当前可选的中间包最后画。
+  carouselOrder.sort(function (a, b) { return a.pose.depth - b.pose.depth || (a.slot === centerSlot ? 1 : b.slot === centerSlot ? -1 : a.slot - b.slot); });
   var c = draw.getCtx();
   c.save();
-  c.beginPath(); c.rect(0, top + 54, W, bottom - top - 96); c.clip();
-  for (var i = 0; i < packets.length; i++) {
-    var p = packets[i], r = p.rect;
-    paintSeriesPacket(s, r, 1 - 0.24 * Math.min(1, Math.abs(p.offset)), 0, 0, "", false);
-    if (interactive) {
-      var left = Math.max(0, r.x), right = Math.min(W, r.x + r.w);
-      zones.push({ id: p.slot === centerSlot ? "pack-option" : "pack-side",
-        packIndex: packFlow.packIndex(p.slot), carouselSlot: p.slot,
-        rect: { x: left, y: r.y, w: right - left, h: r.h } });
+  c.beginPath(); c.rect(0, top + 50, W, bottom - top - 98); c.clip();
+  paintCarouselStand(c, top, bottom);
+  for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) paintCarouselShadow(c, carouselOrder[shadowIndex]);
+  for (var i = 0; i < carouselOrder.length; i++) {
+    var packet = carouselOrder[i], r = packet.rect;
+    paintSeriesPacket(s, r, 1, 0, 0, "", false, packet.pose);
+    if (interactive && Math.abs(packet.slot - centerSlot) <= 1) {
+      var hit = packet === center ? { x: r.x, y: r.y, w: r.w, h: r.h } : carouselSideHit(r, center.rect);
+      if (hit) zones.push({ id: packet === center ? "pack-option" : "pack-side",
+        packIndex: packFlow.packIndex(packet.slot), carouselSlot: packet.slot, rect: hit });
     }
   }
   c.restore();
