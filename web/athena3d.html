@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b18">
+  <meta name="description" content="雅典娜勇气卡：走进卡中的小世界，转动光影，唤醒一池倒影。">
+  <title>雅典娜 · 卡中小世界</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="./athena-sample.jpg" as="image">
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #101b18;
+      --paper: #f4ead3;
+      --gold: #d9b77a;
+      --olive: #78885b;
+      --muted: #b2bdab;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--ink);
+      color: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 280px; }
+    button { font: inherit; color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; }
+    ::selection { background: var(--gold); color: var(--ink); }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: #54634d; border-radius: 8px; }
+    .page {
+      position: relative;
+      min-height: 100svh;
+      isolation: isolate;
+      overflow: clip;
+      background: radial-gradient(ellipse at 76% 38%, #304235 0, transparent 48%),
+        radial-gradient(ellipse at 0 100%, #243329 0, transparent 55%), var(--ink);
+    }
+    .page::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+      opacity: .14;
+      background-image: repeating-linear-gradient(0deg, transparent 0 3px, #e9dcaf0c 3px 4px);
+    }
+    .header, .exhibition, .footer { width: min(1200px, calc(100% - 96px)); margin-inline: auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding-block: 32px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-seal {
+      display: grid; place-items: center; width: 40px; height: 40px;
+      border: 1px solid #d9b77a70; border-radius: 50%; color: var(--gold);
+      font: 22px Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+    }
+    .brand-name { font-size: 14px; letter-spacing: .16em; }
+    .brand-en { margin-top: 4px; color: var(--muted); font: 9px Georgia, serif; letter-spacing: .2em; }
+    .edition { color: var(--muted); font: 11px Georgia, serif; letter-spacing: .16em; }
+    .exhibition {
+      display: grid; grid-template-columns: 5fr 7fr; align-items: center;
+      min-height: calc(100svh - 184px); padding-block: 24px 64px; gap: 48px;
+    }
+    .intro { z-index: 1; padding-bottom: 32px; }
+    .eyebrow { display: flex; align-items: center; gap: 12px; color: var(--gold); font-size: 11px; letter-spacing: .24em; }
+    .eyebrow::before { content: ""; width: 32px; height: 1px; background: var(--gold); }
+    .intro h1 {
+      margin: 24px 0; font: 400 clamp(36px, 4.5vw, 64px)/1.32 Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+      letter-spacing: .035em;
+    }
+    .intro h1 em { font-style: normal; color: var(--gold); }
+    .intro p { max-width: 32ch; color: var(--muted); font-size: 14px; line-height: 2; margin: 0 0 32px; }
+    .enter-button {
+      border: 1px solid #d9b77a80; border-radius: 2px; background: #d9b77a0b;
+      padding: 16px 24px; display: inline-flex; align-items: center; gap: 32px;
+      color: var(--paper); cursor: pointer; transition: background .2s, border-color .2s;
+    }
+    .enter-button:hover { background: #d9b77a20; border-color: var(--gold); }
+    .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+    .intro-note { margin-top: 16px; font-size: 11px; color: var(--muted); letter-spacing: .08em; }
+    .card-slot { display: grid; place-items: center; position: relative; padding-bottom: 48px; }
+    .card-slot::before {
+      content: ""; position: absolute; width: 110%; aspect-ratio: 1;
+      border: 1px solid #d9b77a13; border-radius: 50%; pointer-events: none;
+      background: radial-gradient(ellipse, #bac48212, transparent 60%);
+    }
+    .scene {
+      --card-h: min(65svh, 600px);
+      --rx: 0deg; --ry: 0deg; --px: 0px; --py: 0px;
+      --light-x: 50%; --light-y: 45%; --holo-angle: 125deg;
+      width: calc(var(--card-h) * .5713); height: var(--card-h);
+      position: relative; perspective: 1400px; z-index: 1;
+    }
+    .card-wrap { position: absolute; inset: 0; transform-style: preserve-3d; }
+    .card {
+      appearance: none; display: block; position: relative; width: 100%; height: 100%;
+      padding: 0; border: 0; border-radius: 16px; background: #9a783f;
+      transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry));
+      box-shadow: 0 32px 64px #0008, 0 0 32px #d9b77a12;
+      cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none;
+      will-change: transform;
+    }
+    .js-ready .card { cursor: grab; }
+    .card.dragging { cursor: grabbing; }
+    .card::before {
+      content: ""; position: absolute; inset: -3px; border-radius: 18px;
+      background: linear-gradient(110deg, #e3c993, #756037 22%, #d8b77a 55%, #7c5632);
+      transform: translateZ(-5px); box-shadow: 0 0 0 1px #e2c68b80;
+    }
+    .layer { position: absolute; inset: 0; border-radius: 16px; pointer-events: none; backface-visibility: hidden; }
+    .image-base { width: 100%; height: 100%; display: block; object-fit: fill; transform: translateZ(0); }
+    /* Every art plane uses this same local image, with a separate crop, scale and depth. */
+    .image-bg, .image-mid, .image-hero, .image-rock, .image-front, .reflection-image {
+      background: url("./athena-sample.jpg") center / 100% 100% no-repeat;
+    }
+    .image-bg {
+      transform: translate3d(calc(var(--px) * -.28), calc(var(--py) * -.28), 6px) scale(1.015);
+      filter: blur(1.1px); clip-path: inset(1% 1% 1% 1% round 12px);
+      mask-image: linear-gradient(transparent 15%, #000 26%, #000 67%, transparent 79%);
+    }
+    .image-mid {
+      transform: translate3d(calc(var(--px) * .12), calc(var(--py) * .12), 17px);
+      clip-path: polygon(58% 37%, 98% 26%, 98% 71%, 55% 71%);
+      mask-image: linear-gradient(transparent 30%, #000 44%, #000 62%, transparent 72%);
+    }
+    .image-hero {
+      transform: translate3d(calc(var(--px) * .48), calc(var(--py) * .48), 38px) scale(1.006);
+      clip-path: polygon(5% 25%, 10% 22%, 24% 22%, 33% 19%, 49% 17%, 57% 21%,
+        55% 28%, 65% 31%, 67% 35%, 62% 40%, 59% 43%, 57% 46%, 54% 49%,
+        60% 55%, 59% 61%, 48% 64%, 40% 61%, 34% 65%, 20% 69%, 15% 68%,
+        19% 62%, 21% 60%, 15% 58%, 9% 55%, 3% 49%, 2% 43%, 6% 37%, 11% 33%);
+    }
+    .image-rock {
+      transform: translate3d(calc(var(--px) * .64), calc(var(--py) * .64), 48px);
+      clip-path: polygon(61% 21%, 68% 19%, 76% 19%, 80% 22%, 82% 26%,
+        81% 30%, 77% 34%, 70% 36%, 63% 35%, 57% 32%, 54% 28%, 56% 24%);
+    }
+    .image-front {
+      transform: translate3d(calc(var(--px) * .78), calc(var(--py) * .78), 58px) scale(1.008);
+      clip-path: inset(58% 2% 22% 2%);
+      mask-image: linear-gradient(transparent 57%, #000 66%, #000 74%, transparent 78%);
+    }
+    .holo {
+      transform: translateZ(64px); mix-blend-mode: screen; opacity: .25;
+      background: repeating-linear-gradient(var(--holo-angle), #e9ce7533 0%, #83daba26 12%,
+        transparent 24%, #fff8dc48 32%, transparent 43%, #82ba9a2e 58%);
+      background-size: 250% 250%; animation: holo-drift 9s ease-in-out infinite alternate;
+      mask-image: linear-gradient(115deg, transparent 8%, #0008 36%, #000 65%, transparent 94%);
+    }
+    .glare {
+      transform: translate3d(calc(var(--px) * .9), calc(var(--py) * .9), 72px);
+      background: radial-gradient(ellipse at var(--light-x) var(--light-y), #fff7d76b, #e9cf8730 12%, transparent 47%);
+      mix-blend-mode: screen; opacity: .55;
+    }
+    .sweep { transform: translateZ(76px); overflow: hidden; }
+    .sweep::after {
+      content: ""; position: absolute; inset: -65%;
+      background: linear-gradient(115deg, transparent 39%, #fbe7a518 44%, #fff7d65e 49%, #fbe7a521 53%, transparent 59%);
+      animation: sweep 7s ease-in-out infinite; mix-blend-mode: screen;
+    }
+    .rim {
+      transform: translateZ(80px); border: 1px solid #ffe4a288;
+      box-shadow: inset 0 0 8px #e6bc6e5c, 0 0 12px #d9b77a28;
+      animation: rim-breathe 4s ease-in-out infinite;
+    }
+    /* Owl seal in the supplied artwork: its eyes are at 90.1% / 38.2% vertically. */
+    .owl-light { transform: translate3d(calc(var(--px) * .9), calc(var(--py) * .9), 82px); }
+    .owl-eye {
+      position: absolute; top: 90.15%; left: 91.3%; width: 1.2%; aspect-ratio: 1;
+      border-radius: 50%; background: #fff8cc; box-shadow: 0 0 5px 2px #ffdf87, 0 0 15px 5px #e9c57388;
+      animation: eye-breathe 3.2s ease-in-out infinite;
+    }
+    .owl-eye + .owl-eye { left: 92.9%; animation-delay: .15s; }
+    .owl-eye.top-eye { top: 3.5%; left: 89.9%; width: .85%; animation-delay: .4s; }
+    .owl-eye.top-eye + .owl-eye.top-eye { left: 91.8%; animation-delay: .5s; }
+    .card-particles { transform: translateZ(92px); }
+    .mote {
+      position: absolute; width: 3px; height: 3px; background: #fff2b6; border-radius: 50%;
+      box-shadow: 0 0 8px #eaca7e; animation: mote-float var(--duration) ease-in-out var(--delay) infinite;
+    }
+    .olive-leaves { position: absolute; inset: -8% -15%; pointer-events: none; overflow: hidden; }
+    .leaf {
+      position: absolute; top: -12%; width: var(--size); height: calc(var(--size) * .38);
+      border-radius: 0 100% 0 100%;
+      background: linear-gradient(155deg, #c3c78a, #78885b 46%, #43563b 49%, #a0af70 54%, #667c48);
+      box-shadow: 0 1px 3px #0004;
+      animation: leaf-fall var(--duration) linear var(--delay) infinite;
+    }
+    .reflection {
+      position: absolute; top: calc(100% + 16px); left: -6%; width: 112%; height: 30%;
+      overflow: hidden; pointer-events: none; opacity: .3;
+      transform: rotateY(var(--ry)); transform-origin: center top;
+      mask-image: linear-gradient(#000a, #0005 36%, transparent 96%);
+    }
+    .reflection-image {
+      position: absolute; top: 0; left: 6%; width: 88%; height: var(--card-h);
+      transform: scaleY(-1); filter: blur(2px) saturate(.65);
+      animation: water-reflect 5s ease-in-out infinite;
+    }
+    .water-texture {
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent 0 5px, #bed6ab35 6px, transparent 7px 13px);
+      animation: water-flow 3s linear infinite;
+    }
+    .ripple {
+      position: absolute; left: 50%; top: 25%; width: 18%; height: 16%;
+      border: 1px solid #d8e4ba90; border-radius: 50%;
+      animation: ripple 4s ease-out infinite;
+    }
+    .ripple:nth-of-type(4) { animation-delay: -1.3s; }
+    .ripple:nth-of-type(5) { animation-delay: -2.6s; }
+    .waterline {
+      position: absolute; top: calc(100% + 14px); left: -16%; width: 132%; height: 1px;
+      background: linear-gradient(90deg, transparent, #d9b77a50, transparent); pointer-events: none;
+    }
+    .card-caption {
+      display: flex; justify-content: center; gap: 24px; position: absolute; top: calc(100% + 80px);
+      width: 100%; color: var(--muted); font-size: 10px; letter-spacing: .13em;
+    }
+    .card-caption span:first-child { color: var(--gold); }
+    .footer {
+      border-top: 1px solid #d9b77a26; padding-block: 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      color: var(--muted); font-size: 11px; letter-spacing: .06em;
+    }
+    .footer-quote { font-family: Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif; }
+    .motion-toggle { border: 0; padding: 8px 0; background: none; color: var(--muted); cursor: pointer; }
+    .motion-toggle:hover { color: var(--paper); }
+    .motion-toggle[aria-pressed="true"] { color: var(--gold); }
+    .interactive-control { visibility: hidden; }
+    .js-ready .interactive-control { visibility: visible; }
+    .world {
+      width: min(1200px, calc(100% - 32px)); height: calc(100svh - 32px);
+      max-width: none; max-height: none; padding: 0; border: 1px solid #d9b77a40; border-radius: 8px;
+      color: var(--paper); background: radial-gradient(ellipse at 50% 42%, #3a4b36, #14221c 65%, #101b18);
+    }
+    .world[open] { display: flex; flex-direction: column; }
+    .world:modal { overscroll-behavior: contain; }
+    .world::backdrop { background: #07100eeb; backdrop-filter: blur(12px); overflow: hidden; overscroll-behavior: contain; }
+    .world-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; z-index: 2; }
+    .world-title { margin: 0; color: var(--gold); font: 16px Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif; letter-spacing: .12em; }
+    .world-close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #d9b77a40; border-radius: 50%; background: #101b1880; cursor: pointer; }
+    .world-close:hover { border-color: var(--gold); }
+    .world-stage { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; padding: 0 32px 64px; }
+    .world-stage::before {
+      content: ""; position: absolute; width: min(80%, 720px); aspect-ratio: 1;
+      border: 1px solid #d9b77a16; border-radius: 50%; pointer-events: none;
+      box-shadow: 0 0 120px #b5c07615, inset 0 0 100px #b5c0760a;
+    }
+    .world .scene { --card-h: min(75svh, calc((100vw - 112px) / .5713), 840px); }
+    .world .card { cursor: grab; }
+    .world .card-caption { display: none; }
+    .world-hint { margin: 0; padding: 16px; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .1em; }
+    .world-controls { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .tilt-button { width: 36px; height: 32px; background: #d9b77a0b; border: 1px solid #d9b77a30; cursor: pointer; border-radius: 2px; }
+    .tilt-button:hover { background: #d9b77a28; }
+    .world-footer { z-index: 2; padding-bottom: 12px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .scene.arriving { animation: arrive .65s cubic-bezier(.16, 1, .3, 1); }
+    .motion-paused *, .motion-paused *::before, .motion-paused *::after { animation-play-state: paused !important; }
+    @keyframes holo-drift { from { background-position: 10% 20%; } to { background-position: 90% 80%; } }
+    @keyframes sweep { 0%, 15% { transform: translateX(-55%); opacity: 0; } 32% { opacity: 1; } 58%, 100% { transform: translateX(55%); opacity: 0; } }
+    @keyframes eye-breathe { 0%, 100% { opacity: .2; transform: scale(.8); } 50% { opacity: .95; transform: scale(1.25); } }
+    @keyframes rim-breathe { 0%, 100% { box-shadow: inset 0 0 8px #e6bc6e40, 0 0 12px #d9b77a18; } 50% { box-shadow: inset 0 0 12px #e6bc6e70, 0 0 24px #d9b77a45; } }
+    @keyframes mote-float { 0%, 100% { opacity: .1; transform: translate3d(0, 8px, 0); } 50% { opacity: .8; transform: translate3d(8px, -16px, 0); } }
+    @keyframes leaf-fall { 0% { opacity: 0; transform: translate3d(0, -24px, 0) rotate(-20deg); } 12% { opacity: .8; } 50% { transform: translate3d(28px, calc(var(--card-h) * .5), 0) rotate(140deg); } 85% { opacity: .65; } 100% { opacity: 0; transform: translate3d(-20px, calc(var(--card-h) * 1.24), 0) rotate(300deg); } }
+    @keyframes water-reflect { 0%, 100% { transform: scaleY(-1) skewX(-1deg) translateX(-2px); } 50% { transform: scaleY(-1) skewX(1.5deg) translateX(3px); } }
+    @keyframes water-flow { to { transform: translateY(13px); } }
+    @keyframes ripple { from { transform: translate(-50%, -50%) scale(.2); opacity: .8; } to { transform: translate(-50%, -50%) scale(6, 2.5); opacity: 0; } }
+    @keyframes arrive { from { opacity: .2; transform: scale(.82) translateY(16px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    @media (min-width: 1600px) { .scene { --card-h: min(67svh, 720px); } }
+    @media (max-width: 760px) {
+      .header, .exhibition, .footer { width: calc(100% - 40px); }
+      .header { padding-block: 24px; }
+      .edition { font-size: 9px; letter-spacing: .08em; }
+      .exhibition { grid-template-columns: 1fr; gap: 40px; padding-block: 16px 96px; }
+      .intro { padding-bottom: 0; }
+      .intro h1 { font-size: clamp(32px, 8vw, 48px); margin-block: 16px; }
+      .intro h1 br:nth-of-type(2) { display: none; }
+      .intro p { margin-bottom: 24px; max-width: 40ch; font-size: 13px; }
+      .enter-button { padding: 12px 20px; gap: 24px; font-size: 13px; }
+      .scene { --card-h: min(64svh, calc((100vw - 80px) / .5713), 600px); }
+      .card-slot { padding-bottom: 16px; }
+      .footer { align-items: flex-start; font-size: 10px; }
+      .footer-quote { max-width: 17ch; line-height: 1.8; }
+      .world { height: calc(100svh - 16px); width: calc(100% - 16px); }
+      .world-header { padding: 8px 16px; }
+      .world-title { font-size: 14px; }
+      .world-stage { padding: 0 24px 32px; }
+      .world .scene { --card-h: min(69svh, calc((100vw - 80px) / .5713), 840px); }
+      .world-hint { padding: 12px; font-size: 10px; }
+    }
+    @media (max-height: 600px) and (min-width: 761px) {
+      .world .scene { --card-h: 62svh; }
+      .world-header { padding-block: 4px; }
+      .world-stage { padding-bottom: 8px; }
+      .world-hint { padding-block: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="brand"><span class="brand-seal" aria-hidden="true">雅</span><div><div class="brand-name">卡中小世界</div><div class="brand-en">A WORLD WITHIN A CARD</div></div></div>
+      <span class="edition">ATHENA / No. 02</span>
+    </header>
+    <main class="exhibition">
+      <section class="intro" aria-labelledby="page-title">
+        <div class="eyebrow">雅典娜 · 勇气卡</div>
+        <h1 id="page-title">一张卡，<br>一个<em>会呼吸</em><br>的小世界。</h1>
+        <p>让光穿过橄榄叶，让故事浮出水面。<br>轻触卡面，走近雅典娜的勇气。</p>
+        <button class="enter-button interactive-control" id="enter-world" type="button" aria-haspopup="dialog" aria-controls="world">
+          走进小世界
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12h15m-6-6 6 6-6 6"/></svg>
+        </button>
+        <div class="intro-note" id="page-hint">移动鼠标探索光影 · 点击卡面放大</div>
+        <noscript><p>请启用 JavaScript，以放大卡面和拖动探索小世界。</p></noscript>
+      </section>
+      <div class="card-slot" id="card-slot">
+        <div class="scene" id="scene">
+          <div class="card-wrap">
+            <button class="card" id="athena-card" type="button" aria-label="雅典娜勇气卡，点击进入小世界；使用方向键转动卡面" aria-haspopup="dialog" aria-controls="world" aria-describedby="page-hint">
+              <img class="layer image-base" id="sample-image" src="./athena-sample.jpg" width="617" height="1080" alt="雅典娜举起巨石，橄榄叶与城堡环绕的勇气卡" fetchpriority="high" draggable="false">
+              <span class="layer image-bg" aria-hidden="true"></span>
+              <span class="layer image-mid" aria-hidden="true"></span>
+              <span class="layer image-hero" aria-hidden="true"></span>
+              <span class="layer image-rock" aria-hidden="true"></span>
+              <span class="layer image-front" aria-hidden="true"></span>
+              <span class="layer holo" aria-hidden="true"></span>
+              <span class="layer glare" aria-hidden="true"></span>
+              <span class="layer sweep" aria-hidden="true"></span>
+              <span class="layer rim" aria-hidden="true"></span>
+              <span class="layer owl-light" aria-hidden="true"><span class="owl-eye"></span><span class="owl-eye"></span><span class="owl-eye top-eye"></span><span class="owl-eye top-eye"></span></span>
+              <span class="layer card-particles" id="motes" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="olive-leaves" id="leaves" aria-hidden="true"></div>
+          <div class="waterline" aria-hidden="true"></div>
+          <div class="reflection" aria-hidden="true"><div class="reflection-image"></div><div class="water-texture"></div><i class="ripple"></i><i class="ripple"></i><i class="ripple"></i></div>
+          <div class="card-caption" aria-hidden="true"><span>THE COURAGE CARD</span><span>轻触 · 探索</span></div>
+        </div>
+      </div>
+    </main>
+    <footer class="footer">
+      <span class="footer-quote">即使心有恐惧，仍向前一步。</span>
+      <button class="motion-toggle interactive-control" id="motion-toggle" type="button" aria-pressed="false">暂停自动动画</button>
+      <span>收藏一份勇气 / 02</span>
+    </footer>
+  </div>
+  <dialog class="world" id="world" aria-labelledby="world-title" aria-describedby="world-hint" closedby="any">
+    <header class="world-header">
+      <h1 class="world-title" id="world-title">雅典娜的勇气小世界</h1>
+      <form method="dialog"><button class="world-close" type="submit" aria-label="返回卡面" autofocus><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    </header>
+    <div class="world-stage" id="world-stage"></div>
+    <div class="world-footer">
+      <p class="world-hint" id="world-hint">拖动卡面，转动光影 · 方向键也可以探索 · Esc 返回</p>
+      <div class="world-controls" aria-label="无需拖动即可转动卡面">
+        <button class="tilt-button" type="button" data-tilt="left" aria-label="向左转动">←</button>
+        <button class="tilt-button" type="button" data-tilt="up" aria-label="向上转动">↑</button>
+        <button class="tilt-button" type="button" data-tilt="reset" aria-label="卡面回正">·</button>
+        <button class="tilt-button" type="button" data-tilt="down" aria-label="向下转动">↓</button>
+        <button class="tilt-button" type="button" data-tilt="right" aria-label="向右转动">→</button>
+        <button class="motion-toggle" id="world-motion-toggle" type="button" aria-pressed="false">暂停自动动画</button>
+      </div>
+    </div>
+  </dialog>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+  <script>
+    (() => {
+      'use strict';
+      const scene = document.getElementById('scene');
+      const card = document.getElementById('athena-card');
+      const slot = document.getElementById('card-slot');
+      const world = document.getElementById('world');
+      const stage = document.getElementById('world-stage');
+      const announcement = document.getElementById('announcement');
+      const motionButtons = [document.getElementById('motion-toggle'), document.getElementById('world-motion-toggle')];
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+      const state = { x: 0, y: 0, targetX: 0, targetY: 0, pointerId: null, dragged: false,
+        downX: 0, downY: 0, startX: 0, startY: 0, hovering: false, heldUntil: 0,
+        paused: reducedMotion.matches, inView: true, frame: 0, lastTime: 0 };
+      const clamp = (value, min = -1, max = 1) => Math.max(min, Math.min(max, value));
+      // The input surface is stable; never measure a rotated card while dragging it.
+      let bounds = scene.getBoundingClientRect();
+      function measure() { bounds = scene.getBoundingClientRect(); }
+      new ResizeObserver(measure).observe(scene);
+      window.addEventListener('resize', measure);
+      window.addEventListener('scroll', measure, { passive: true });
+
+      function makeParticles(container, className, count) {
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < count; i++) {
+          const particle = document.createElement('span');
+          particle.className = className;
+          particle.style.left = (8 + (i * 37 % 86)) + '%';
+          particle.style.setProperty('--duration', (className === 'leaf' ? 9 + i % 7 : 3 + i % 4) + 's');
+          particle.style.setProperty('--delay', (-i * 1.37) + 's');
+          if (className === 'leaf') particle.style.setProperty('--size', (12 + i % 5 * 3) + 'px');
+          else particle.style.top = (20 + i * 19 % 64) + '%';
+          fragment.appendChild(particle);
+        }
+        container.appendChild(fragment);
+      }
+      makeParticles(document.getElementById('leaves'), 'leaf', 12);
+      makeParticles(document.getElementById('motes'), 'mote', 16);
+
+      function paint() {
+        scene.style.setProperty('--rx', (-state.y * 12).toFixed(3) + 'deg');
+        scene.style.setProperty('--ry', (state.x * 15).toFixed(3) + 'deg');
+        scene.style.setProperty('--px', (state.x * 10).toFixed(3) + 'px');
+        scene.style.setProperty('--py', (state.y * 8).toFixed(3) + 'px');
+        scene.style.setProperty('--light-x', (50 + state.x * 35).toFixed(2) + '%');
+        scene.style.setProperty('--light-y', (45 + state.y * 30).toFixed(2) + '%');
+        scene.style.setProperty('--holo-angle', (125 + state.x * 35 - state.y * 20).toFixed(2) + 'deg');
+      }
+      function animate(time) {
+        state.frame = 0;
+        const delta = Math.min(64, state.lastTime ? time - state.lastTime : 16);
+        state.lastTime = time;
+        const idle = !state.paused && !state.hovering && state.pointerId === null && time > state.heldUntil;
+        if (idle) {
+          state.targetX = Math.sin(time * .00048) * .2;
+          state.targetY = Math.cos(time * .00037) * .13;
+        }
+        const ease = reducedMotion.matches ? 1 : 1 - Math.exp(-delta / 95);
+        state.x += (state.targetX - state.x) * ease;
+        state.y += (state.targetY - state.y) * ease;
+        paint();
+        const unsettled = Math.abs(state.targetX - state.x) + Math.abs(state.targetY - state.y) > .001;
+        const waitingToIdle = !state.paused && !state.hovering && state.pointerId === null;
+        if (idle || unsettled || waitingToIdle) wake();
+      }
+      function wake() {
+        if (!state.frame && !document.hidden && state.inView) state.frame = requestAnimationFrame(animate);
+      }
+      function resetPose() {
+        state.targetX = 0; state.targetY = 0; state.heldUntil = performance.now() + 1100;
+        wake();
+      }
+      function stopPointer() {
+        const pointerId = state.pointerId;
+        state.pointerId = null; state.hovering = false;
+        card.classList.remove('dragging');
+        if (pointerId !== null && card.hasPointerCapture(pointerId)) card.releasePointerCapture(pointerId);
+      }
+      function openWorld() {
+        if (world.open) return;
+        stopPointer();
+        // Reserve the original slot while the same scene moves into the native modal.
+        slot.style.minHeight = (slot.getBoundingClientRect().height) + 'px';
+        stage.appendChild(scene);
+        card.setAttribute('aria-label', '拖动雅典娜勇气卡，或使用方向键转动卡面');
+        card.setAttribute('aria-describedby', 'world-hint');
+        card.removeAttribute('aria-haspopup');
+        world.showModal();
+        state.inView = true;
+        scene.classList.add('arriving');
+        measure(); resetPose();
+        announcement.textContent = '已进入雅典娜的小世界。拖动卡面或使用方向按钮探索。';
+      }
+      world.addEventListener('close', () => {
+        stopPointer();
+        slot.appendChild(scene);
+        slot.style.removeProperty('min-height');
+        scene.classList.remove('arriving');
+        card.setAttribute('aria-label', '雅典娜勇气卡，点击进入小世界；使用方向键转动卡面');
+        card.setAttribute('aria-describedby', 'page-hint');
+        card.setAttribute('aria-haspopup', 'dialog');
+        world.returnValue = '';
+        measure(); resetPose();
+        announcement.textContent = '已返回卡面。';
+      });
+      scene.addEventListener('animationend', (event) => {
+        if (event.animationName === 'arrive') { scene.classList.remove('arriving'); measure(); }
+      });
+      // Safari can still close with Esc / its back gesture; add only missing light dismissal.
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        let pressedOutside = false;
+        const outside = event => {
+          const rect = world.getBoundingClientRect();
+          return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+        };
+        world.addEventListener('pointerdown', event => { pressedOutside = outside(event); });
+        world.addEventListener('pointerup', event => { if (pressedOutside && outside(event)) world.close(); });
+      }
+      document.getElementById('enter-world').addEventListener('click', openWorld);
+      card.addEventListener('click', event => {
+        // A completed drag generates a click in some browsers. Only a tap opens the world.
+        if (state.dragged && event.detail !== 0) { state.dragged = false; event.preventDefault(); return; }
+        if (!world.open) openWorld();
+      });
+      card.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0 || state.pointerId !== null) return;
+        measure();
+        state.pointerId = event.pointerId; state.dragged = false;
+        state.downX = event.clientX; state.downY = event.clientY;
+        state.startX = state.targetX; state.startY = state.targetY;
+        card.setPointerCapture(event.pointerId);
+      });
+      card.addEventListener('pointermove', event => {
+        if (state.pointerId !== null) {
+          if (event.pointerId !== state.pointerId) return;
+          const dx = event.clientX - state.downX, dy = event.clientY - state.downY;
+          if (Math.hypot(dx, dy) > 5) state.dragged = true;
+          if (!state.dragged) return;
+          card.classList.add('dragging');
+          state.targetX = clamp(state.startX + dx / Math.max(1, bounds.width) * 2);
+          state.targetY = clamp(state.startY + dy / Math.max(1, bounds.height) * 2);
+        } else if (event.pointerType === 'mouse' && finePointer.matches) {
+          state.hovering = true;
+          state.targetX = clamp((event.clientX - bounds.left) / Math.max(1, bounds.width) * 2 - 1);
+          state.targetY = clamp((event.clientY - bounds.top) / Math.max(1, bounds.height) * 2 - 1);
+        } else return;
+        wake();
+      });
+      card.addEventListener('pointerup', event => {
+        if (event.pointerId !== state.pointerId) return;
+        stopPointer(); resetPose();
+      });
+      card.addEventListener('pointercancel', () => {
+        state.dragged = true; stopPointer(); resetPose();
+      });
+      card.addEventListener('lostpointercapture', () => {
+        if (state.pointerId !== null) { state.dragged = true; stopPointer(); resetPose(); }
+      });
+      card.addEventListener('pointerleave', () => {
+        if (state.pointerId === null) { state.hovering = false; resetPose(); }
+      });
+      function tilt(direction) {
+        state.hovering = false;
+        if (direction === 'left') state.targetX = clamp(state.targetX - .25);
+        if (direction === 'right') state.targetX = clamp(state.targetX + .25);
+        if (direction === 'up') state.targetY = clamp(state.targetY - .25);
+        if (direction === 'down') state.targetY = clamp(state.targetY + .25);
+        if (direction === 'reset') { state.targetX = 0; state.targetY = 0; }
+        state.heldUntil = performance.now() + 3000;
+        announcement.textContent = ({ left: '卡面向左转动', right: '卡面向右转动', up: '卡面向上转动', down: '卡面向下转动', reset: '卡面已回正' })[direction];
+        wake();
+      }
+      card.addEventListener('keydown', event => {
+        const direction = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'reset' })[event.key];
+        if (direction) { event.preventDefault(); tilt(direction); }
+      });
+      document.querySelectorAll('[data-tilt]').forEach(button => button.addEventListener('click', () => tilt(button.dataset.tilt)));
+      function syncMotion() {
+        document.body.classList.toggle('motion-paused', state.paused);
+        motionButtons.forEach(button => {
+          button.setAttribute('aria-pressed', String(state.paused));
+          button.textContent = state.paused ? '开启自动动画' : '暂停自动动画';
+        });
+        if (state.paused) resetPose(); else wake();
+      }
+      motionButtons.forEach(button => button.addEventListener('click', () => { state.paused = !state.paused; syncMotion(); }));
+      reducedMotion.addEventListener('change', () => { state.paused = reducedMotion.matches; syncMotion(); });
+      function syncActivity() {
+        const inactive = document.hidden || !state.inView;
+        scene.classList.toggle('motion-paused', inactive);
+        if (inactive) { cancelAnimationFrame(state.frame); state.frame = 0; state.lastTime = 0; }
+        else wake();
+      }
+      new IntersectionObserver(entries => {
+        state.inView = world.open || entries[0].isIntersecting;
+        syncActivity();
+      }).observe(scene);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { stopPointer(); resetPose(); }
+        syncActivity();
+      });
+      window.addEventListener('blur', () => { stopPointer(); resetPose(); });
+      if (!finePointer.matches) document.getElementById('page-hint').textContent = '轻触卡面放大 · 用手指拖动探索光影';
+      const image = document.getElementById('sample-image');
+      function imageError() {
+        document.getElementById('page-hint').textContent = '样图加载失败，请确认 athena-sample.jpg 与本页位于同一目录。';
+        announcement.textContent = '样图加载失败。';
+      }
+      image.addEventListener('error', imageError);
+      if (image.complete && image.naturalWidth === 0) imageError();
+      document.documentElement.classList.add('js-ready');
+      syncMotion(); wake();
+    })();
+  </script>
+</body>
+</html>

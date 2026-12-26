@@ -1224,6 +1224,7 @@ function confirmPick() {
 /** 揭晓后去今日看全部（多卡合并 ×N）；剩余机会保留在抽卡页。 */
 function finishReveal() {
   if (state.anim.kind !== "reveal") return;
+  if (state.revealIndex + 1 < state.revealDraws.length) return;
   if (state.revealDraws.length) state.draw = state.revealDraws[state.revealDraws.length - 1];
   state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
   state.inPackFlow = false;
@@ -1246,6 +1247,7 @@ function advanceReveal() {
   return true;
 }
 function finishDrawing() {
+  if (state.anim.kind === "reveal") { advanceReveal(); return; }
   stopRing();
   state.inPackFlow = false;
   state.anim = { kind: "", at: 0, series: "" };
@@ -1253,7 +1255,7 @@ function finishDrawing() {
   emit();
 }
 /** 进抽卡页：额度用完/还有都保留此页（选包 + 看视频得机会都在这里）。 */
-function resumeDraw() {
+function resumeDraw(opts) {
   state.tab = "today";
   state.selected = null;
   state.scroll = 0;
@@ -1262,7 +1264,7 @@ function resumeDraw() {
   state.revealDraws = [];
   state.revealIndex = 0;
   state.drawCount = availableChances() || 1;
-  state.anim = { kind: "pack", at: animation.now(), series: (state.anim && state.anim.series) || "joy" };
+  state.anim = { kind: opts && opts.pickPack ? "packPick" : "pack", at: animation.now(), series: (state.anim && state.anim.series) || "joy" };
   emit();
   if (!state.offer || !state.offer.length) {
     return api.get("/api/draw/today").then(function (res) {
@@ -1390,8 +1392,8 @@ function watchAdForQuota(opts) {
           var nextRem = Math.max(0, curNorm.remaining + 1);
           state.quota = normalizeQuotaState(Object.assign({}, curNorm, { adGrants: nextGrants, remaining: nextRem }), state.drawsToday);
         }
-        // SE137：只有完整观看且领奖成功才回抽卡入口，重新选包；取消不推进任何开包状态。
-        return resumeDraw().then(function () {
+        // SE137：完整观看且领奖成功后直接回多包选择；取消不推进开包状态。
+        return resumeDraw({ pickPack: true }).then(function () {
           state.adBusy = false;
           state.adMock = null;
           toast("已获得 +1 次抽卡机会");

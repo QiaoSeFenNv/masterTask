@@ -6,6 +6,13 @@ const crypto = require('node:crypto');
 const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const OUTPUT = path.join(WEB, 'dist');
+// Also supports the sample by itself in checkouts without the generated PAG/game assets.
+async function copyAthenaSample(output = OUTPUT) {
+  await fs.mkdir(output, {recursive: true});
+  for (const name of ['athena3d.html', 'athena-sample.jpg'])
+    await fs.copyFile(path.join(WEB, name), path.join(output, name));
+  return output;
+}
 async function build() {
   // Repackage the existing tear asset; generated Base64 is never required in a fresh clone.
   await require("./pack-pag-tear.cjs").packTearTemplate(
@@ -19,6 +26,7 @@ async function build() {
   await fs.rm(OUTPUT, {recursive: true, force: true});
   await fs.mkdir(path.join(OUTPUT, 'assets'), {recursive: true});
   await fs.mkdir(path.join(OUTPUT, 'vendor', 'pag'), {recursive: true});
+  await copyAthenaSample();
   const modules = [];
   const jsRoot = path.join(ROOT, 'game/js');
   for (const name of (await fs.readdir(jsRoot)).filter(name => name.endsWith('.js')).sort()) {
@@ -57,7 +65,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v140');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v141');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
@@ -98,7 +106,7 @@ export function requireGame(requested, parent = '') {
   console.log('Built Web preview: web/dist (' + roles.roles.length + ' roles; production Canvas and PAG modules).');
   return OUTPUT;
 }
-if (require.main === module) build().then(() => {
+if (require.main === module) (process.argv.includes('--athena-only') ? copyAthenaSample() : build()).then(() => {
   if (process.argv.includes('--serve')) require('./serve-web.cjs').start();
 }).catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = {build, OUTPUT};
+module.exports = {build, copyAthenaSample, OUTPUT};

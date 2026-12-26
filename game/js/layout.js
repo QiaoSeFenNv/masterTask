@@ -351,13 +351,8 @@ function sheetRect(vp) {
   var safeBottom = Math.max(0, vp.safeBottom || 0);
   var bottom = Math.max(0, vp.height - safeBottom - 20);
   var minY = Math.min(safeTop, bottom);
-  var h = 520;
-  var y = bottom - h;
-  if (y < minY) {
-    y = minY;
-    h = Math.max(0, bottom - y);
-  }
-  return { x: 0, y: y, w: W, h: h };
+  // 详情覆盖整个安全可见区，卡片按完整主体居中，避免大屏上半空白。
+  return { x: 0, y: minY, w: W, h: Math.max(0, bottom - minY) };
 }
 
 /** #108/#118 Large 2:3 appreciation card inside the detail sheet, enlarged to 232x348 cleanly without clipping or overlapping tier/fusion/story/close rows. */

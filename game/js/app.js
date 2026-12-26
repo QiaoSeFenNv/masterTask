@@ -277,7 +277,8 @@ function paint() {
     }
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
-  } else if (anim.kind === "reveal" && time - anim.at >= pack.REVEAL_MS) {
+  } else if (anim.kind === "reveal" && (!st.revealDraws || st.revealDraws.length <= 1) && time - anim.at >= pack.REVEAL_MS) {
+    // 多包等待逐张点击确认，不能因计时结束跳过尚未看过的卡。
     if (!store.advanceReveal()) {
       lastAutoRevealEndAt = time;
       resetTodayCardFront();
@@ -319,7 +320,7 @@ function paint() {
   // 使深青揭晓舞台连底平滑交叉溶入今日卡，彻底消除第三翻后全屏白闪帧。
   var revealLeavingToToday = Boolean(
     packStage === "reveal" &&
-    (!st.revealDraws || (st.revealIndex || 0) + 1 >= st.revealDraws.length) &&
+    (!st.revealDraws || st.revealDraws.length <= 1) &&
     !st.inPackFlow &&
     st.draw &&
     anim && anim.kind === "reveal" &&

@@ -3300,9 +3300,8 @@ function renderReveal(vp, state, anim) {
   var revealCount = state.revealDraws && state.revealDraws.length || 1;
   var hasNext = (state.revealIndex || 0) + 1 < revealCount;
   var continueLabel = hasNext ? "下一张" : "去今日";
-  // #63 尾段平滑溶出：仅最后一次进今日页时整块舞台连底一起交叉淡出（底层今日卡已在 app.js 同帧就位），绝不再出现先淡掉卡面留全屏白底的闪帧；
-  // 仍有剩余次数回环时保持舞台满透明度直到切回环形。
-  var fade = hasNext || moreRemaining > 0
+  // 单包尾段与今日页交叉淡出；多包逐张等点击，最后一张也保持可见直到确认。
+  var fade = revealCount > 1 || moreRemaining > 0
     ? 1
     : animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
   var titleIn = animation.tween(0, 1, anim.at + 40, 220, "outCubic");

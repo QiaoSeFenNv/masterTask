@@ -453,11 +453,11 @@ test("env.js prefers wx.getWindowInfo and falls back to wx.getSystemInfoSync", (
   assert.deepEqual({ ...m }, { width: 360, height: 640, pixelRatio: 2, safeTop: 24, safeBottom: 0, safeRight: 0 });
 });
 
-test("layout.sheetRect clamps ultra-short viewports without altering normal screens", () => {
+test("layout.sheetRect fills the safe visible area on normal screens and clamps ultra-short viewports", () => {
   const layout = require("../game/js/layout.js");
-  // Normal screens keep exact legacy geometry.
-  assert.deepEqual(layout.sheetRect({ width: 375, height: 812, safeTop: 44, safeBottom: 34 }), { x: 0, y: 238, w: 375, h: 520 });
-  assert.deepEqual(layout.sheetRect({ width: 375, height: 667, safeTop: 20, safeBottom: 0 }), { x: 0, y: 127, w: 375, h: 520 });
+  // Normal screens start at safeTop so the appreciation card centers in the full visible body.
+  assert.deepEqual(layout.sheetRect({ width: 375, height: 812, safeTop: 44, safeBottom: 34 }), { x: 0, y: 44, w: 375, h: 714 });
+  assert.deepEqual(layout.sheetRect({ width: 375, height: 667, safeTop: 20, safeBottom: 0 }), { x: 0, y: 20, w: 375, h: 627 });
   assert.deepEqual(layout.sheetRect({ width: 375, height: 540, safeTop: 0, safeBottom: 0 }), { x: 0, y: 0, w: 375, h: 520 });
 
   // Short / ultra-short viewports clamp y >= safeTop >= 0 and keep close control inside viewport.

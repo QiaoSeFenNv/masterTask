@@ -25,7 +25,7 @@ function makeCtx(events) {
   };
 }
 
-test("SE139 v140: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-多张揭晓无环", async () => {
+test("SE139 v141: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-多张揭晓无环", async () => {
   fresh(["env","api","ad","config","theme","layout","starfield","backdrop","effects","glass","pack","fusion","card-level","role-art","today-card","packview","render","store","app","draw","animation","assets","cardface","cardback","holo-card","parallax-card","role-lines","role-video","story","share-card","athena-fx","sfx","bg","pag-reveal","pag-tear"]);
   const env = require("../game/js/env.js");
   const config = require("../game/js/config.js");
@@ -38,7 +38,7 @@ test("SE139 v140: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v140");
+  assert.equal(config.BUILD_TAG, "v141");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -76,11 +76,11 @@ test("SE139 v140: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   assert.equal(store.state.quota.remaining, 2, "取消不发放");
   await store.watchAdForQuota({ mockDelayMs: 30 });
   assert.equal(store.state.quota.remaining, 3, "视频后与已有机会合并攒3次");
-  assert.equal(store.stage(), "pack", "视频后回抽卡页重新撕包");
+  assert.equal(store.stage(), "packPick", "视频后直接回多包选择");
   events.length = 0;
   let zones = packview.render(vp, store.state).zones;
-  assert.ok(zones.some(z => z.id === "watch-ad"), "抽卡页有看视频入口");
-  assert.ok(texts().some(t => t.includes("可用机会 3 次")));
+  assert.equal(zones.filter(z => z.id === "pack-option").length, 6, "多包选择不能省略");
+  assert.ok(texts().includes("选一个卡包"));
 
   // 选包->数量（默认全部3）->选1包扣1剩2
   store.chooseSeries("joy");
@@ -197,7 +197,7 @@ test("SE139 v140: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v140<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v141<"));
 
   // 短屏自检：quantity/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");

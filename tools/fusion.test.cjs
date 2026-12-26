@@ -43,8 +43,8 @@ async function tearDraw(store, count) {
   store.choosePack(0);
   if (store.state.anim.kind === "quantity") { store.setDrawCount(count || 1); store.confirmDrawCount(); }
   store.enterTear(); store.openPack();
-  await store.completeTear();
-  store.finishReveal();
+  const revealed = await store.completeTear();
+  for (let i = 0; i < revealed.length; i++) store.advanceReveal();
 }
 function makeCanvasSetup(extraWx = {}) {
   const ops = [];
@@ -4761,7 +4761,8 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
     const bodyBottom = closeY - 8;
     const tierTop = cr.y + cr.h + 24;
     const tierBottom = tierTop + 38;
-    assert.equal(sh.h, 520, `#108/#104 (${vp108.name}): sheetRect height preserved`);
+    assert.equal(sh.y, vp108.safeTop, `SE141/139 (${vp108.name}): detail starts at safeTop`);
+    assert.equal(sh.h, vp108.height - vp108.safeTop - vp108.safeBottom - 20, `SE141/139 (${vp108.name}): sheet fills the safe visible area`);
     assert.ok(cr.w >= 220 && cr.h >= 330, `#108 (${vp108.name}): sheet card enlarged (${cr.w}x${cr.h} >= 220x330 vs legacy 200x300)`);
     assert.ok(Math.abs(cr.w / cr.h - 2 / 3) < 0.015, `#108 (${vp108.name}): exact 2:3 ratio`);
     assert.ok(cr.y >= sh.y + 8, `#108 (${vp108.name}): card top stays inside sheet`);
@@ -5069,7 +5070,7 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
     const bodyBottom = sh.y + sh.h - 46 - 8;
 
     // #104/#108 card size untouched
-    assert.equal(sh.h, 520, `#112/#104 (${vpCfg.name}): sheetRect height stays 520`);
+    assert.equal(sh.h, dvp.height - dvp.safeTop - dvp.safeBottom - 20, `SE141/139 (${vpCfg.name}): sheet fills the safe visible area`);
     assert.ok(cr.w >= 220 && cr.h >= 330, `#112/#108 (${vpCfg.name}): detail card size preserved (${cr.w}x${cr.h})`);
 
     for (const roleCfg of [
@@ -5428,8 +5429,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v140", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v140</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
+  assert.equal(config.BUILD_TAG, "v141", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v141</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5456,7 +5457,7 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   // === #118: Enlarged detail card (232x348 > legacy 220x330) with zero clip/overlap ===
   const sh118 = layout.sheetRect(vp);
   const cr118 = layout.sheetCardRect(vp);
-  assert.equal(sh118.h, 520, "#118/#104 sheetRect height preserved at 520");
+  assert.equal(sh118.h, vp.height - vp.safeTop - vp.safeBottom - 20, "SE141/139 sheet fills the safe visible area");
   assert.ok(cr118.w >= 232 && cr118.h >= 348, `#118 detail sheet card enlarged beyond 220x330 (${cr118.w}x${cr118.h})`);
   assert.ok(Math.abs(cr118.w / cr118.h - 2 / 3) < 0.01, "#118 detail sheet card preserves exact 2:3 ratio");
   assert.ok(cr118.y + cr118.h <= sh118.y + sh118.h - 46 - 8 - 4, "SE139 centered card clears close bar; detail has no tier row");
@@ -5532,9 +5533,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles;
 
   // 1. Version tag synced to v132
-  assert.equal(config.BUILD_TAG, "v140", "SE128/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v141", "SE128/SE132: config.BUILD_TAG === v132");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v140</, "SE128/SE132: web/index.html build-tag === v132");
+  assert.match(html128, /id="build-tag"[^>]*>v141</, "SE128/SE132: web/index.html build-tag === v132");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5690,13 +5691,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles;
 
   // 0. Version v132 synced everywhere
-  assert.equal(config.BUILD_TAG, "v140", "SE131/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v141", "SE131/SE132: config.BUILD_TAG === v132");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v140</, "SE131/SE132: web/index.html build-tag === v132");
-  assert.ok(main131.includes("'v140'"), "SE131/SE132: web/main.js fallback buildTag === v132");
-  assert.ok(build131.includes("'v140'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
+  assert.match(html131, /id="build-tag"[^>]*>v141</, "SE131/SE132: web/index.html build-tag === v132");
+  assert.ok(main131.includes("'v141'"), "SE131/SE132: web/main.js fallback buildTag === v132");
+  assert.ok(build131.includes("'v141'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6013,7 +6014,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v132 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v140", "SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v141", "SE132: config.BUILD_TAG === v132");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

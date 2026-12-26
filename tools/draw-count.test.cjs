@@ -517,6 +517,7 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   assert.equal(adRes.ok, true);
   assert.equal(store.state.quota.remaining, 3);
   assert.equal(store.state.quota.adGrants, 1);
+  assert.equal(store.stage(), 'packPick', '视频完播直接回多包选择');
 
   // 选包 -> 数量(默认3) -> 选1包撕开一张揭晓，无环
   store.chooseSeries('joy');
@@ -548,6 +549,7 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   assert.equal(store.state.quota.remaining, 0);
   assert.equal(store.state.drawsToday.length, 3);
   for (const d of multi) assert.equal(d.level, 1, '抽到永远普卡材料');
+  store.advanceReveal();
   store.finishReveal();
   assert.equal(store.stage(), '');
 
