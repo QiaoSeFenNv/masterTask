@@ -67,6 +67,11 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (!(name in dependencies) && name === "./pack-flow.js") {
         dependencies[name] = require("../game/js/pack-flow.js");
       }
+      if (!(name in dependencies) && name === "./pack-motion.js") {
+        dependencies[name] = loadModule("game/js/pack-motion.js", {
+          "./animation.js": dependencies["./animation.js"] || animation,
+        }, globals);
+      }
       if (!(name in dependencies) && name === "./sfx.js") {
         dependencies[name] = { play: () => {}, unlock: () => {}, pause: () => {}, resume: () => {} };
       }

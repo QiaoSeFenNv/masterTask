@@ -32,7 +32,7 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v141';
+const buildTag = (config && config.BUILD_TAG) || 'v142';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) buildTagEl.textContent = buildTag;
 const game = app.start();

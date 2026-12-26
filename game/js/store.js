@@ -10,6 +10,7 @@ var sfx = require("./sfx.js");
 var animation = require("./animation.js");
 var fusion = require("./fusion.js");
 var packFlow = require("./pack-flow.js");
+var packMotion = require("./pack-motion.js");
 
 var ROLE_DATES_KEY = "roles.roleDates.v1";
 
@@ -117,6 +118,7 @@ var state = {
   fusionRoleId: "", // 合成页当前选中的卡
   drawCount: 1, // 本次撕包数量（1..可用机会，默认全部）
   selectedPacks: [], // 同一系列中本次选中的实体卡包槽位
+  packCarousel: null, // 连续轮播槽位与吸附；数量页往返保留中间包
   revealDraws: [], // 本次撕包揭晓的全部卡（多包合并展示）
   revealIndex: 0,
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
@@ -611,12 +613,91 @@ function chooseSeries(seriesId) {
   var s = pack.seriesOf(seriesId);
   if (!canOpenPack()) { toast("今日次数已用完，看视频得机会"); return; }
   state.selectedPacks = [];
+  state.packCarousel = newPackCarousel(0);
   state.anim = { kind: "packPick", at: animation.now(), series: s.id };
   emit();
+}
+function newPackCarousel(index) {
+  return packFlow.createCarousel(index, packMotion.reduced() ? null : animation.now());
+}
+/** 按下即冻结当前画面；接管后保持静止，直到重新进入选包页。 */
+function pausePackCarousel() {
+  var c = state.packCarousel;
+  if (!c) return;
+  c.position = packFlow.carouselPosition(c, animation.now());
+  c.index = packFlow.packIndex(Math.round(c.position));
+  c.auto = null;
+}
+function tickPackCarousel(time) {
+  var c = state.packCarousel;
+  if (state.anim.kind !== "packPick" || !c) return false;
+  if (state.tab !== "today" || !canOpenPack()) {
+    c.auto = null;
+    return false;
+  }
+  if (packMotion.reduced()) c.auto = null;
+  c.position = packFlow.carouselPosition(c, time);
+  c.index = packFlow.packIndex(Math.round(c.position));
+  if (c.snap && time >= c.snap.at + c.snap.ms) {
+    c.position = c.snap.to;
+    c.index = packFlow.packIndex(c.position);
+    c.snap = null;
+  }
+  return packFlow.carouselBusy(c, time);
+}
+function beginPackCarousel() {
+  if (state.anim.kind !== "packPick" || !canOpenPack()) return null;
+  if (!state.packCarousel) state.packCarousel = packFlow.createCarousel(0);
+  tickPackCarousel(animation.now());
+  var c = state.packCarousel;
+  c.auto = null;
+  c.snap = null; // 按下时从当前画面接管，不跳回上次中心
+  c.dragging = true;
+  emit();
+  return c.position;
+}
+function dragPackCarousel(position) {
+  var c = state.packCarousel;
+  if (state.anim.kind !== "packPick" || !canOpenPack() || !c || !c.dragging || !isFinite(position)) return;
+  c.position = position;
+  emit();
+}
+function snapPackCarousel(slot) {
+  var c = state.packCarousel;
+  if (state.anim.kind !== "packPick" || !c || !isFinite(slot)) return;
+  var time = animation.now();
+  c.position = packFlow.carouselPosition(c, time);
+  c.auto = null;
+  c.dragging = false;
+  var target = Math.round(slot);
+  if (Math.abs(c.position - target) < 0.000001) {
+    c.position = target;
+    c.index = packFlow.packIndex(target);
+    c.snap = null;
+  } else {
+    c.snap = { from: c.position, to: target, at: time, ms: packFlow.CAROUSEL_SNAP_MS };
+  }
+  emit();
+}
+function centerPack(index, slot) {
+  if (state.anim.kind !== "packPick" || !canOpenPack()) return;
+  if (!Number.isInteger(index) || index < 0 || index >= packFlow.PACK_COUNT) return;
+  if (!state.packCarousel) state.packCarousel = packFlow.createCarousel(0);
+  var position = packFlow.carouselPosition(state.packCarousel, animation.now());
+  // 明确槽位来自侧包命中区；直接调用时取首尾循环的最短路径。
+  var target = Number.isInteger(slot) && packFlow.packIndex(slot) === index ? slot :
+    index + Math.round((position - index) / packFlow.PACK_COUNT) * packFlow.PACK_COUNT;
+  snapPackCarousel(target);
 }
 function choosePack(index) {
   if (state.anim.kind !== "packPick" || !canOpenPack()) return;
   if (!Number.isInteger(index) || index < 0 || index >= packFlow.PACK_COUNT) return;
+  if (!state.packCarousel) state.packCarousel = packFlow.createCarousel(0);
+  tickPackCarousel(animation.now());
+  var c = state.packCarousel;
+  if (c.dragging || c.snap) return;
+  if (index !== c.index) { centerPack(index); return; }
+  pausePackCarousel();
   var chances = availableChances();
   state.selectedPacks = [index];
   if (chances > 1) {
@@ -639,6 +720,8 @@ function beginOpening(seriesId) {
     series: seriesId,
     packIndex: state.selectedPacks[0],
     fromQuantity: prev.kind === "quantity",
+    fromCarouselOffset: prev.kind === "packPick" && state.packCarousel
+      ? Math.round(state.packCarousel.position) - state.packCarousel.position : 0,
     flipFrom: curFlip,
     flipTo: 0,
     flipAt: curFlip > 0.001 ? now : 0,
@@ -683,11 +766,13 @@ function backToPackPick() {
   if (state.adBusy || state.shifting) return;
   if (state.anim.kind === "quantity") {
     state.selectedPacks = [];
+    state.packCarousel = newPackCarousel(state.packCarousel ? state.packCarousel.index : 0);
     state.anim = { kind: "packPick", at: animation.now(), series: state.anim.series };
     emit();
     return;
   }
   if (state.anim.kind !== "packPick") return;
+  state.packCarousel = null;
   state.anim = { kind: "pack", at: animation.now(), series: state.anim.series };
   emit();
 }
@@ -1264,6 +1349,7 @@ function resumeDraw(opts) {
   state.revealDraws = [];
   state.revealIndex = 0;
   state.drawCount = availableChances() || 1;
+  state.packCarousel = opts && opts.pickPack ? newPackCarousel(0) : null;
   state.anim = { kind: opts && opts.pickPack ? "packPick" : "pack", at: animation.now(), series: (state.anim && state.anim.series) || "joy" };
   emit();
   if (!state.offer || !state.offer.length) {
@@ -1396,6 +1482,8 @@ function watchAdForQuota(opts) {
         return resumeDraw({ pickPack: true }).then(function () {
           state.adBusy = false;
           state.adMock = null;
+          // 数据补齐可能跨多帧；领奖期间停转，成功回到新选包页后才开始自动展示。
+          if (state.anim.kind === "packPick") state.packCarousel = newPackCarousel(state.packCarousel ? state.packCarousel.index : 0);
           toast("已获得 +1 次抽卡机会");
           emit();
           return { ok: true, quota: state.quota };
@@ -1617,6 +1705,7 @@ function buildCollectionCardsFromLocal() {
 function setTab(tab) {
   var nextTab = normalizeTab(tab);
   if (state.tab === nextTab) return;
+  if (state.anim.kind === "packPick") pausePackCarousel();
   state.tab = nextTab;
   state.selected = null;
   state.fusionCelebration = null;
@@ -1774,6 +1863,12 @@ module.exports = {
   loadStats: loadStats,
   chooseSeries: chooseSeries,
   choosePack: choosePack,
+  centerPack: centerPack,
+  beginPackCarousel: beginPackCarousel,
+  dragPackCarousel: dragPackCarousel,
+  snapPackCarousel: snapPackCarousel,
+  tickPackCarousel: tickPackCarousel,
+  pausePackCarousel: pausePackCarousel,
   togglePack: togglePack,
   availableChances: availableChances,
   setDrawCount: setDrawCount,

@@ -11,17 +11,17 @@ var TEAR_TIP_STOPS = [
   [1, "rgba(14,124,123,0)"],
 ];
 var TEAR_FLASH_FLARE_STOPS = [
-  [0, "rgba(255,252,240,0.74)"],
-  [0.28, "rgba(240,214,148,0.42)"],
-  [0.58, "rgba(42,168,162,0.16)"],
-  [1, "rgba(14,124,123,0)"],
+  [0, "rgba(255,255,255,1)"],
+  [0.28, "rgba(255,255,255,0.85)"],
+  [0.58, "rgba(255,255,255,0.32)"],
+  [1, "rgba(255,255,255,0)"],
 ];
 var TEAR_FLASH_HALO_STOPS = [
-  [0, "rgba(252,246,230,0.44)"],
-  [0.28, "rgba(186,222,218,0.24)"],
-  [0.58, "rgba(24,148,144,0.09)"],
-  [0.82, "rgba(14,124,123,0.025)"],
-  [1, "rgba(14,124,123,0)"],
+  [0, "rgba(255,255,255,0.9)"],
+  [0.28, "rgba(255,255,255,0.65)"],
+  [0.58, "rgba(255,255,255,0.24)"],
+  [0.82, "rgba(255,255,255,0.06)"],
+  [1, "rgba(255,255,255,0)"],
 ];
 // 沿撕口归一化的非均匀不规则撕裂折线（[u, dy]，与 packet-surface / packview 撕裂锯齿同步，零每帧分配）。
 var TEAR_LINE_JAG = [
@@ -493,18 +493,18 @@ function tearFlash(seam, p, options) {
   var baseAlpha = c.globalAlpha;
 
   c.save();
-  // 1. 克制银白中心光晕（弱化蓝色光感，确保撕开后的银箔开口与封口条背面清晰可读）
-  fillRadialUnit(c, cx, cy, w * (0.36 + 0.34 * expand), w * (0.18 + 0.22 * expand), TEAR_FLASH_HALO_STOPS, Math.min(1, env * 0.48));
-  fillRadialUnit(c, cx, cy, w * (0.26 + 0.16 * expand), (18 + 14 * expand) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.54));
+  // 1. 明确的白色闪光，单次爆发后快速收净。
+  fillRadialUnit(c, cx, cy, w * (0.36 + 0.34 * expand), w * (0.18 + 0.22 * expand), TEAR_FLASH_HALO_STOPS, Math.min(1, env * 0.85));
+  fillRadialUnit(c, cx, cy, w * (0.26 + 0.16 * expand), (18 + 14 * expand) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.94));
 
   // 2. 沿封口裂开的克制水平银白光带
-  fillRadialUnit(c, cx, cy, w * (0.44 + 0.16 * expand), (8 + 5 * env) * (1 - 0.35 * p) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.56));
+  fillRadialUnit(c, cx, cy, w * (0.44 + 0.16 * expand), (8 + 5 * env) * (1 - 0.35 * p) * s, TEAR_FLASH_FLARE_STOPS, Math.min(1, env * 0.95));
 
   // 3. 撕口裂开的青金微光 + 锐利白芒（严格收敛在包宽之内）
   var lineHalf = w * (0.44 + 0.055 * expand);
   c.lineCap = "round";
   c.globalAlpha = baseAlpha * env * 0.38;
-  c.strokeStyle = "#48B5AE";
+  c.strokeStyle = "#FFFFFF";
   c.lineWidth = (3.6 * env + 1.0) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);
@@ -512,7 +512,7 @@ function tearFlash(seam, p, options) {
   c.stroke();
 
   c.globalAlpha = baseAlpha * env * 0.74;
-  c.strokeStyle = "#FFF9E8";
+  c.strokeStyle = "#FFFFFF";
   c.lineWidth = (1.9 * env + 0.6) * s;
   c.beginPath();
   c.moveTo(cx - lineHalf, cy);

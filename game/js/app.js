@@ -18,6 +18,7 @@ var glass = require("./glass.js");
 var assets = require("./assets.js");
 var animation = require("./animation.js");
 var pack = require("./pack.js");
+var packFlow = require("./pack-flow.js");
 var pagReveal = require("./pag-reveal.js");
 var pagTear = require("./pag-tear.js");
 var sfx = require("./sfx.js");
@@ -261,7 +262,9 @@ function paint() {
   var time = animation.now();
   var anim = st.anim || {};
   // 所有阶段在画之前推进；一帧内的状态和命中区始终对应同一画面。
-  if (st.adBusy || st.adMock) {
+  if (anim.kind === "packPick") {
+    store.tickPackCarousel(time);
+  } else if (st.adBusy || st.adMock) {
     // 播放与领奖期间不推进开包或揭晓，原生广告同样独占交互。
   } else if (anim.kind === "opening" && time - anim.at >= pack.OPEN_MS) {
     store.enterTear();
@@ -371,7 +374,7 @@ function paint() {
   // 开卡包过场画在内容上方；揭晓的最后一段透出下面的今日卡牌。
   if (packStage) {
     // 选包放大和 PAG 自带完整时间轴，页面入场不叠加到这两段。
-    var enteringPack = packStage !== "opening" && packStage !== "reveal";
+    var enteringPack = packStage !== "opening" && packStage !== "reveal" && packStage !== "packPick";
     if (enteringPack) beginEntry();
     var packRes = packview.render(v, st);
     if (enteringPack) draw.restore();
@@ -806,11 +809,29 @@ function onTouchStart(e) {
   // 再次按下立即停环；点按按当前显示位置命中。
   if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.
+  if (drag && drag.packCarousel) return;
   var t = firstTouch(e);
   if (!t) return;
   sfx.unlock();
   var p = toDesign(t);
   var vp = env.viewport();
+  if (store.state.tab === "today" && store.stage() === "packPick" && !store.state.selected && !store.state.sharePreview) {
+    // 自动轮播按下即冻结；更新命中区后记录当时的中间包，长按抬手也不会换包。
+    if (store.state.packCarousel && store.state.packCarousel.auto) {
+      store.pausePackCarousel();
+      render(animation.now());
+    }
+    var carouselZone = topZoneAt(p.x, p.y);
+    var canCarousel = !(e && e.scrollOnly) && p.y >= layout.contentTop(vp) + 54 && p.y < layout.contentBottom(vp) - 46;
+    var interrupted = canCarousel && packFlow.carouselBusy(store.state.packCarousel, animation.now());
+    var origin = interrupted ? store.beginPackCarousel() : packFlow.carouselPosition(store.state.packCarousel, animation.now());
+    drag = { packCarousel: true, primaryId: t.identifier, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y,
+      startZone: carouselZone, canCarousel: canCarousel, origin: origin, active: interrupted, axis: "",
+      moved: Boolean(interrupted || (e && e.scrollOnly)), lastAt: animation.now(), velocity: 0 };
+    setPressedZone("");
+    requestFrame();
+    return;
+  }
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   packview.hover(vp,store.state,localPack.x,localPack.y);
   var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(vp),vp) : null;
@@ -938,7 +959,41 @@ function onMouseLeave() {
   }
   if(!drag && view.sheetHolo.leave()) requestFrame();
 }
+/** 横向意图锁定后全程跟手；纵向/斜向位移也取消点按，绝不透传撕包。 */
+function movePackCarousel(point, scrollOnly) {
+  var dx = point.x - drag.startX, dy = point.y - drag.startY;
+  var ax = Math.abs(dx), ay = Math.abs(dy), time = animation.now();
+  if (ax > 6 || ay > 6 || scrollOnly) drag.moved = true;
+  if (!drag.axis && drag.moved) {
+    if (scrollOnly || ay > ax * 1.25) drag.axis = "y";
+    else if (ax > ay * 1.25) drag.axis = "x";
+  }
+  if (drag.axis === "x" && drag.canCarousel && store.stage() === "packPick") {
+    if (!drag.active) {
+      drag.origin = store.beginPackCarousel();
+      drag.active = drag.origin != null;
+    }
+    if (drag.active) {
+      var step = point.x - drag.lastX;
+      if (step) {
+        drag.velocity = step / Math.max(1, time - drag.lastAt);
+        drag.lastAt = time;
+      }
+      store.dragPackCarousel(drag.origin - dx / packFlow.CAROUSEL_STEP);
+      requestFrame();
+    }
+  }
+  drag.lastX = point.x;
+  drag.lastY = point.y;
+}
+
 function onTouchMove(e) {
+  if (drag && drag.packCarousel) {
+    var carouselTouch = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.touches, drag.primaryId);
+    if (!carouselTouch) return;
+    movePackCarousel(toDesign(carouselTouch), e && e.scrollOnly);
+    return;
+  }
   if (!drag || drag.dismissVideo) return;
   if (drag.confirmModal) {
     var ct = firstTouch(e);
@@ -1186,6 +1241,31 @@ function onTouchMove(e) {
 
 function onTouchEnd(e) {
   if (!drag) return;
+  if (drag.packCarousel) {
+    var carouselEnd = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);
+    if (!carouselEnd && !(e && e.canceled) && e && e.changedTouches && e.changedTouches.length) return;
+    var carouselPoint = carouselEnd ? toDesign(carouselEnd) : { x: drag.lastX, y: drag.lastY };
+    if (!(e && e.canceled)) movePackCarousel(carouselPoint, e && e.scrollOnly);
+    var gesture = drag;
+    drag = null;
+    if (store.stage() !== "packPick") return;
+    if (gesture.active) {
+      var position = packFlow.carouselPosition(store.state.packCarousel, animation.now());
+      var target = Math.round(position);
+      // 最近槽位为默认目标；短促快划也能跨过一个包，停住超过 100ms 则不甩动。
+      if (!(e && e.canceled) && gesture.axis === "x" && animation.now() - gesture.lastAt <= 100 && Math.abs(gesture.velocity) > 0.45) {
+        var direction = gesture.velocity < 0 ? 1 : -1;
+        if (target === Math.round(gesture.origin)) target += direction;
+      }
+      store.snapPackCarousel(target);
+    } else if (!(e && e.canceled) && !gesture.moved && gesture.startZone && hitZone(gesture.startZone, carouselPoint.x, carouselPoint.y)) {
+      dispatch(carouselPoint.x, carouselPoint.y);
+    } else {
+      store.snapPackCarousel(Math.round(store.state.packCarousel.position));
+    }
+    requestFrame();
+    return;
+  }
   packview.leave();
   if (drag.confirmModal) {
     var cWasDrag = drag.moved;
@@ -1512,6 +1592,10 @@ function dispatch(x, y) {
   if (z.id === "draw-count-confirm") { store.confirmDrawCount(); requestFrame(); return; }
   if (z.id === "draw-count-back") { store.backToPackPick(); requestFrame(); return; }
   if (z.id === "pack-pick-back") { store.backToPackPick(); requestFrame(); return; }
+  if (z.id === "pack-side") {
+    if (st.anim.kind === "packPick") store.centerPack(z.packIndex, z.carouselSlot);
+    requestFrame(); return;
+  }
   if (z.id === "pack-option") {
     if (st.anim.kind === "quantity") store.togglePack(z.packIndex);
     else store.choosePack(z.packIndex);
@@ -1681,7 +1765,7 @@ function boot() {
   var runtime = w && typeof w.createCanvas === "function" ? w.createCanvas() : null;
   if (runtime) setCanvas(runtime);
 
-  if (w && typeof w.onHide === "function") w.onHide(function () { stopRolloverWatcher(); setPressedZone(""); clearLongPress(false); drag = null; if (typeof store.cancelAdMock === "function") store.cancelAdMock(); roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
+  if (w && typeof w.onHide === "function") w.onHide(function () { store.pausePackCarousel(); stopRolloverWatcher(); setPressedZone(""); clearLongPress(false); drag = null; if (typeof store.cancelAdMock === "function") store.cancelAdMock(); roleVideo.close(); packview.leave(); if (packview.revealParallax) packview.revealParallax.cancel(); todayCard.cancel(); if (view.cardViewer) view.cardViewer.cancel(); view.sheetHolo.cancel(); frameLoop.pause(); pagReveal.pause(); pagTear.pause(); sfx.pause(); });
   if (w && typeof w.onShow === "function") w.onShow(function () { pagReveal.resume(); pagTear.resume(); frameLoop.resume(); sfx.resume(); startRolloverWatcher(); if (typeof store.refreshIfDayRolled === "function") store.refreshIfDayRolled({ forceFetch: true }); });
 
   if (w && typeof w.onTouchStart === "function") {

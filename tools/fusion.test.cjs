@@ -5429,8 +5429,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v141", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v141</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
+  assert.equal(config.BUILD_TAG, "v142", "#116/SE132 config.js exports BUILD_TAG=v132 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v142</, "#116/SE132 web/index.html displays restrained visible v132 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5533,9 +5533,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles;
 
   // 1. Version tag synced to v132
-  assert.equal(config.BUILD_TAG, "v141", "SE128/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v142", "SE128/SE132: config.BUILD_TAG === v132");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v141</, "SE128/SE132: web/index.html build-tag === v132");
+  assert.match(html128, /id="build-tag"[^>]*>v142</, "SE128/SE132: web/index.html build-tag === v132");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5691,13 +5691,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles;
 
   // 0. Version v132 synced everywhere
-  assert.equal(config.BUILD_TAG, "v141", "SE131/SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v142", "SE131/SE132: config.BUILD_TAG === v132");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v141</, "SE131/SE132: web/index.html build-tag === v132");
-  assert.ok(main131.includes("'v141'"), "SE131/SE132: web/main.js fallback buildTag === v132");
-  assert.ok(build131.includes("'v141'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
+  assert.match(html131, /id="build-tag"[^>]*>v142</, "SE131/SE132: web/index.html build-tag === v132");
+  assert.ok(main131.includes("'v142'"), "SE131/SE132: web/main.js fallback buildTag === v132");
+  assert.ok(build131.includes("'v142'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v132");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6014,7 +6014,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v132 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v141", "SE132: config.BUILD_TAG === v132");
+  assert.equal(config.BUILD_TAG, "v142", "SE132: config.BUILD_TAG === v132");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

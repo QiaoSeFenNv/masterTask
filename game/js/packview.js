@@ -553,7 +553,40 @@ function paintPackOptions(vp, state, quantity) {
 function renderPackPick(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   draw.text("选一个卡包", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
-  var zones = paintPackOptions(vp, state, false);
+  var carousel = state.packCarousel;
+  draw.text(carousel && carousel.auto ? "自动轮播 · 按住或滑动暂停" : "左右滑动 · 点中间卡包", W / 2, top + 42,
+    { size: 12, color: theme.muted, align: "center" });
+  var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
+  var enabled = state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting && (!q || q.remaining > 0);
+  var position = enabled && !(carousel && carousel.auto && packMotion.reduced())
+    ? packFlow.carouselPosition(carousel, now()) : (carousel ? carousel.position : 0);
+  var interactive = enabled && !(carousel && (carousel.dragging || (carousel.snap && now() < carousel.snap.at + carousel.snap.ms)));
+  var centerSlot = Math.round(position);
+  var zones = [], packets = [], s = pack.seriesOf(state.anim.series);
+  for (var slot = Math.floor(position) - 2; slot <= Math.ceil(position) + 2; slot++) {
+    var offset = slot - position;
+    var rect = packFlow.carouselRect(top, bottom, offset);
+    if (rect.x + rect.w <= 0 || rect.x >= W) continue;
+    packets.push({ slot: slot, offset: offset, rect: rect });
+  }
+  // 近包最后画；命中区同序，中间可选区优先于两侧。
+  packets.sort(function (a, b) { return Math.abs(b.offset) - Math.abs(a.offset); });
+  var c = draw.getCtx();
+  c.save();
+  c.beginPath(); c.rect(0, top + 54, W, bottom - top - 96); c.clip();
+  for (var i = 0; i < packets.length; i++) {
+    var p = packets[i], r = p.rect;
+    paintSeriesPacket(s, r, 1 - 0.24 * Math.min(1, Math.abs(p.offset)), 0, 0, "", false);
+    if (interactive) {
+      var left = Math.max(0, r.x), right = Math.min(W, r.x + r.w);
+      zones.push({ id: p.slot === centerSlot ? "pack-option" : "pack-side",
+        packIndex: packFlow.packIndex(p.slot), carouselSlot: p.slot,
+        rect: { x: left, y: r.y, w: right - left, h: r.h } });
+    }
+  }
+  c.restore();
+  draw.text((packFlow.packIndex(Math.round(position)) + 1) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
+    { size: 11, color: theme.muted, align: "center" });
   paintActionPill((W - 120) / 2, bottom - 38, 120, 32, "返回", "ghost", 1, false);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 38, w: 120, h: 32 }, radius: 16 });
   return { zones: zones, contentH: layout.contentH(vp) };
@@ -576,21 +609,23 @@ function renderQuantity(vp, state, anim) {
     paintActionPill(bx, rowY, numW, btnH, String(n), n === count ? "primary" : "ghost", 1, state.pressedZoneId === "draw-count-" + n);
     zones.push({ id: "draw-count", count: n, rect: { x: bx, y: rowY, w: numW, h: btnH }, radius: btnH / 2 });
   }
-  var confirmW = 200, confirmY = rowY + btnH + 14;
-  paintActionPill((W - confirmW) / 2, confirmY, confirmW, 42, "撕开 " + count + " 包", "primary", 1, state.pressedZoneId === "draw-count-confirm");
-  zones.push({ id: "draw-count-confirm", rect: { x: (W - confirmW) / 2, y: confirmY, w: confirmW, h: 42 }, radius: 21 });
-  var backY = confirmY + 52;
-  if (backY + 30 <= layout.contentBottom(vp)) {
-    paintActionPill((W - 120) / 2, backY, 120, 32, "返回选包", "ghost", 1, state.pressedZoneId === "draw-count-back");
-    zones.push({ id: "draw-count-back", rect: { x: (W - 120) / 2, y: backY, w: 120, h: 32 }, radius: 16 });
-  }
+  // 确认与返回共用一行，短屏也不把返回挤到内容区外。
+  var confirmW = 200, backW = 120, actionGap = 12, confirmY = rowY + btnH + 14;
+  var confirmX = (W - confirmW - backW - actionGap) / 2;
+  paintActionPill(confirmX, confirmY, confirmW, 42, "撕开 " + count + " 包", "primary", 1, state.pressedZoneId === "draw-count-confirm");
+  zones.push({ id: "draw-count-confirm", rect: { x: confirmX, y: confirmY, w: confirmW, h: 42 }, radius: 21 });
+  var backX = confirmX + confirmW + actionGap, backY = confirmY + 5;
+  paintActionPill(backX, backY, backW, 32, "返回选包", "ghost", 1, state.pressedZoneId === "draw-count-back");
+  zones.push({ id: "draw-count-back", rect: { x: backX, y: backY, w: backW, h: 32 }, radius: 16 });
   return { zones: zones, contentH: layout.contentH(vp) };
 }
 function renderOpening(vp, state, anim) {
   packMotion.leave();
   var at = anim.at, s = pack.seriesOf(anim.series), index = pack.SERIES.indexOf(s);
   renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
-  var from = packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), anim.packIndex || 0, anim.fromQuantity);
+  var from = anim.fromQuantity
+    ? packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), anim.packIndex || 0, true)
+    : packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
   var target = pack.tearRect(layout.contentTop(vp),vp);
   var rect = {x:animation.tween(from.x,target.x,at,pack.OPEN_MS,"inOutCubic"),
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
@@ -629,7 +664,7 @@ function tearGlowStops(color) {
 }
 
 var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
-var TEAR_FLASH_MS = 380; // 撕开瞬间强爆发闪光与碎光飞散时长，干脆收光不遮挡卡片与银箔
+var TEAR_FLASH_MS = 280; // 一次短白闪，在卡片滑出/揭晓前收光
 var TEAR_STRIP_FLY_MS = 780; // 撕通后封口条顺划动方向向上外侧翻转飘出（绝不遮挡包面拱门与主字样，不改流程常量）
 var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
@@ -3522,7 +3557,10 @@ function render(vp, state) {
 /** 过场还在动吗（需要连续出帧） */
 function busy(state) {
   var anim = state.anim || {};
-  if (anim.kind === "quantity" || anim.kind === "packPick") return false;
+  if (anim.kind === "quantity") return false;
+  if (anim.kind === "packPick") return state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting &&
+    (!state.quota || state.quota.remaining > 0) &&
+    !(state.packCarousel && state.packCarousel.auto && packMotion.reduced()) && packFlow.carouselBusy(state.packCarousel, now());
   if (anim.kind === "opening") return since(anim) < pack.OPEN_MS;
   if (anim.kind === "tear") {
     if (anim.flipAt && now() - anim.flipAt < pack.PACK_FLIP_MS) return true;
