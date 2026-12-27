@@ -10,11 +10,12 @@ async function sceneHarness(options = {}) {
   const THREE = await import('../web/vendor/three/three.module.js');
   const frames = new Map(), selected = [], poses = [];
   let time = 0, next = 0, renders = 0, disposals = 0, broken = false, renderedScene = null;
+  const renderCameras = [];
   class Renderer {
-    constructor() { this.capabilities = {getMaxAnisotropy: () => 1}; this.info = {memory: {textures: 0}, render: {calls: 6}}; }
+    constructor({canvas}) { this.canvas = canvas; this.capabilities = {getMaxAnisotropy: () => 1}; this.info = {memory: {textures: 0}, render: {calls: 6}}; }
     setPixelRatio(n) { this.ratio = n; } getPixelRatio() { return this.ratio; }
-    setClearColor() {} setSize() {}
-    render(scene, camera) { if (broken) throw new Error('GPU lost'); renders++; renderedScene = scene; scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
+    setClearColor() {} setSize(w, h) { this.canvas.width = w * this.ratio; this.canvas.height = h * this.ratio; }
+    render(scene, camera) { if (broken) throw new Error('GPU lost'); renders++; renderCameras.push(camera); renderedScene = scene; scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
     dispose() { disposals++; }
   }
   const context = new Proxy({createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
@@ -23,7 +24,7 @@ async function sceneHarness(options = {}) {
     requestFrame(fn) { frames.set(++next, fn); return next; }, cancelFrame(id) { frames.delete(id); },
     onSelect: index => selected.push(index), onPose: p => poses.push(p), ...options,
   });
-  return {scene, frames, selected, poses, renderedScene: () => renderedScene, broken: () => { broken = true; }, disposals: () => disposals, renders: () => renders,
+  return {scene, frames, selected, poses, renderCameras, renderedScene: () => renderedScene, broken: () => { broken = true; }, disposals: () => disposals, renders: () => renders,
     frame(ms = 16) { time += ms; const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(fn => fn(time)); },
     settle() { for (let i = 0; i < 300 && frames.size; i++) this.frame(); },
   };
@@ -165,4 +166,107 @@ test('v145 sandbox and sample use one core; native adapter is lazy and source st
   assert.match(html, /import \{createPackScene\} from '\.\/pack3d-scene.js'/); assert.doesNotMatch(html, /function createPackScene/);
   assert.match(fs.readFileSync(path.join(ROOT, 'tools/build-web.cjs'), 'utf8'), /sceneSource\.replace/);
   assert.equal(require('../game/game.json').subpackages[0].name, 'pack3d');
+});
+
+test('v146 pillow has depth and continuous normals across the printed skin and foil side wall', async () => {
+  const h = await sceneHarness({autoRotate: false});
+  const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
+  const p = mesh.geometry.attributes.position, n = mesh.geometry.attributes.normal, seams = new Map();
+  let maxZ = 0, matched = 0;
+  for (let i = 0; i < p.count; i++) {
+    maxZ = Math.max(maxZ, Math.abs(p.getZ(i)));
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 1e5)).join('/');
+    const normal = [n.getX(i), n.getY(i), n.getZ(i)];
+    if (seams.has(key)) {
+      matched++;
+      normal.forEach((v, j) => assert.ok(Math.abs(v - seams.get(key)[j]) < 1e-6, 'UV boundaries cannot split the surface lighting'));
+    } else seams.set(key, normal);
+  }
+  assert.ok(maxZ > .14, 'the printed body visibly swells beyond the pinched seal');
+  assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
+  const neighbors = h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined && o.userData.index !== 0);
+  assert.ok(neighbors.every(o => o.material[4].color.r > .96), 'side pouches keep readable printing under directional light');
+  h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
+});
+
+test('v146 neighboring pouch skins stay separated through rest, half-slot and wraparound poses', async () => {
+  const THREE = await import('../web/vendor/three/three.module.js');
+  // Any separating axis proves clearance. Center-line projections alone can
+  // overlap even when the rotated, curved skins have a physical gap.
+  function footprint(mesh) {
+    const p = mesh.geometry.attributes.position, point = new THREE.Vector3(), points = [];
+    for (let i = 0; i < p.count; i++) {
+      point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+      points.push({x: point.x, z: point.z});
+    }
+    points.sort((a, b) => a.x - b.x || a.z - b.z);
+    const cross = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+    function chain(ordered) {
+      const hull = [];
+      for (const p of ordered) {
+        while (hull.length >= 2 && cross(hull[hull.length - 2], hull[hull.length - 1], p) <= 0) hull.pop();
+        hull.push(p);
+      }
+      return hull.slice(0, -1);
+    }
+    return chain(points).concat(chain(points.reverse()));
+  }
+  function clearance(a, b) {
+    let gap = -Infinity;
+    for (const hull of [a, b]) for (let i = 0; i < hull.length; i++) {
+      const p = hull[i], q = hull[(i + 1) % hull.length];
+      const length = Math.hypot(q.z - p.z, p.x - q.x), x = (q.z - p.z) / length, z = (p.x - q.x) / length;
+      const project = points => points.map(p => p.x * x + p.z * z);
+      const aa = project(a), bb = project(b);
+      gap = Math.max(gap, Math.min(...bb) - Math.max(...aa), Math.min(...aa) - Math.max(...bb));
+    }
+    return gap;
+  }
+  const positions = [0, .125, .25, .375, .45, .5, .55, .625, .75, .875, 1, 5.25, 5.5, 5.75, 6];
+  for (const position of positions) {
+    const h = await sceneHarness({position, autoRotate: false});
+    const meshes = h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined);
+    const hulls = new Map(meshes.map(mesh => [mesh, footprint(mesh)]));
+    for (let i = 0; i < meshes.length; i++) for (let j = i + 1; j < meshes.length; j++) {
+      const a = meshes[i], b = meshes[j], distance = Math.abs(a.userData.index - b.userData.index);
+      if (distance !== 1 && distance !== 5) continue;
+      const gap = clearance(hulls.get(a), hulls.get(b));
+      assert.ok(gap >= -1e-5, `pouch ${a.userData.index}/${b.userData.index} must not cut into its neighbor at ${position} (gap ${gap})`);
+    }
+    h.scene.dispose();
+  }
+});
+
+test('v146 handoff bakes front/back from the same geometry once, restores DPR cap and stops at idle', async () => {
+  const copies = [], surfaces = [];
+  const c = new Proxy({drawImage: (...args) => copies.push(args), createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
+  const h = await sceneHarness({autoRotate: false, pixelRatio: 4, onSurface: s => surfaces.push(s), createCanvas: () => ({getContext: () => c})});
+  assert.equal(surfaces.length, 1); const {front, back} = surfaces[0];
+  assert.notEqual(front, back); assert.deepEqual([front.width, front.height, back.width, back.height], [512, 1024, 512, 1024]);
+  const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
+  assert.notEqual(front, mesh.material[4].map.image, 'handoff contains physical lighting rather than the flat print');
+  assert.equal(copies.length, 2); assert.equal(copies[0][0], copies[1][0]);
+  assert.equal(h.renderCameras.filter(c => c.isOrthographicCamera).length, 2);
+  assert.equal(h.scene.snapshot().pixelRatio, 2);
+  h.settle(); const rendered = h.renders(); h.frame(1000);
+  assert.equal(h.frames.size, 0); assert.equal(h.renders(), rendered); assert.equal(copies.length, 2);
+  h.scene.dispose();
+});
+
+test('v146 a fresh 3D surface invalidates the cached back used by opening and tear crops', () => {
+  const vm = require('node:vm'), painted = [];
+  const c = new Proxy({drawImage: image => painted.push(image), globalAlpha: 1}, {get: (o, k) => k in o ? o[k] : () => {}});
+  const wx = {createOffscreenCanvas: () => ({getContext: () => c})};
+  const scope = {module: {exports: {}}, require: name => {
+    if (name === './env.js') return {getWx: () => wx};
+    if (name === './assets.js') return {foil: () => null};
+    throw new Error(name);
+  }};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'game/js/packet-surface.js'), 'utf8'), scope);
+  const backA = {}, backB = {}, rect = {x: 0, y: 0, w: 139, h: 278};
+  for (const back of [backA, backB]) {
+    const image = {_pack3dFace: true, _pack3dBack: back};
+    scope.module.exports.draw(c, image, rect, {id: 'joy'}, {shadow: false, back: true});
+  }
+  assert.ok(painted.includes(backA)); assert.ok(painted.includes(backB), 're-entry cannot reuse the previous unlit or stale back');
 });

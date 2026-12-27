@@ -4,6 +4,11 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const roles = require('../shared/roles.json').roles;
 
+// 触摸入口会检查跨日；真实日期必须与固定的预览数据一致。
+test.beforeEach(t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-26T04:00:00Z'));
+});
+
 async function harness(width = 375, height = 812, cachedTextures = false) {
   for (const key of Object.keys(require.cache)) {
     if (key.startsWith(path.join(ROOT, 'game/js/'))) delete require.cache[key];

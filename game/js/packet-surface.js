@@ -944,7 +944,7 @@ function draw(c,image,rect,series,options){
   if(options.shadowOnly)return;
   var back=Boolean(options.back);
   var foil=back?null:(options.foil||(assetsMod||(assetsMod=require('./assets.js'))).foil(series.id));
-  var imgKey=back?null:image;
+  var imgKey=back && !(image && image._pack3dFace)?null:image;
   var cache=back?backCache:surfaceCache,entry=cache[series.id];
   if(!entry||entry.image!==imgKey||entry.foil!==foil){var canvas=bitmap(WIDTH*3,HEIGHT*3),context=canvas&&canvas.getContext('2d');
     if(context&&typeof context.setTransform==='function'){context.setTransform(3,0,0,3,0,0);paint(context,image,{x:0,y:0,w:WIDTH,h:HEIGHT},series,{shadow:false,foil:foil,sheen:false,back:back});entry={image:imgKey,foil:foil,canvas:canvas};cache[series.id]=entry;}}

@@ -134,7 +134,7 @@
         loading.textContent = 'WebGL 上下文已暂停，请刷新恢复样张。'; autoButton.disabled = true;
       });
       // Read-only diagnostics for real-browser geometry, interaction and idle-RAF checks.
-      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v145'};
+      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v146'};
     }
     start().catch(error => {
       console.error('Three.js 卡包样张加载失败', error); loading.classList.add('error');

@@ -196,7 +196,9 @@ test('SE140/138: 基础1+两次视频攒3次，真实点击多个卡包再选数
   assert.equal(h.store.state.drawsToday.length, 3);
 });
 
-test('SE141/140: 多开3包等待也不跳张，真实触摸下一张逐张揭晓，最后确认才汇总', async () => {
+test('SE141/140: 多开3包等待也不跳张，真实触摸下一张逐张揭晓，最后确认才汇总', async t => {
+  // 保持触摸入口的跨日检查与 harness 的固定日期一致。
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-26T04:00:00Z'));
   const h = await harness();
   await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 });
   h.store.chooseSeries('joy'); focus(h, 4); h.store.choosePack(4);
@@ -301,7 +303,7 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v142', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v146', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -317,7 +319,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v145');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v145</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v145'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v146');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v146</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v146'"));
 });
