@@ -2,7 +2,7 @@
 var PACK_COUNT = 6;
 var CAROUSEL_STEP = 375 / 2;
 var CAROUSEL_SNAP_MS = 260;
-var CAROUSEL_AUTO_MS = 1600; // 每包 1.6 秒，连续展示，不在首尾取模跳位
+var CAROUSEL_AUTO_MS = 3600; // 每包 3.6 秒，连续展示，不在首尾取模跳位
 var CAROUSEL_ANGLE = Math.PI * 2 / PACK_COUNT;
 var CAROUSEL_PERSPECTIVE = 0.32;
 function clamp(n) { return Math.max(0, Math.min(1, n)); }
@@ -49,7 +49,7 @@ function carouselPose(offsetFromCenter, out) {
   out.turn = Math.sin(out.angle);
   out.scale = 1 / (1 + CAROUSEL_PERSPECTIVE * (1 - out.depth));
   out.skew = -0.12 * out.turn;
-  out.thickness = 0.009 + 0.048 * out.turn;
+  out.thickness = 0.004 + 0.015 * out.turn;
   out.sheen = 0.28 + 0.34 * out.turn;
   out.light = 0.62 + 0.38 * Math.max(0, Math.cos(out.angle - 0.35));
   return out;

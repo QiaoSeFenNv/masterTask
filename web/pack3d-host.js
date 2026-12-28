@@ -34,23 +34,29 @@ export function installPack3DHost({game, requireGame, surface}) {
     },
     onError(error) { console.warn('真3D选包不可用，已回退到2D轮播。', error); },
     async load() {
+      const series = game.store.state.anim.series;
+      const art = new Image(); art.src = './athena-sample.jpg';
+      await Promise.race([art.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))]);
+      const artwork = requireGame('js/pack3d-scene.js').createPackArtwork({
+        art: art.naturalWidth ? art : null, createCanvas: () => document.createElement('canvas'),
+      });
+      // Make the same print available even when WebGL or its lazy import fails.
+      requireGame('js/assets.js').setPackSurface(series, artwork.front, artwork.back);
+      game.render();
       modules ||= Promise.all([
         import('./vendor/three/three.module.js'),
         import('./vendor/three/examples/jsm/environments/RoomEnvironment.js'),
       ]);
       const [THREE, {RoomEnvironment}] = await modules;
-      // Local artwork only. Texture loading is optional and cannot stall the game.
-      const art = new Image(); art.src = './athena-sample.jpg';
-      await Promise.race([art.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))]);
       return options => {
         const context = canvas.getContext('webgl2', {alpha: true, antialias: true}) || canvas.getContext('webgl', {alpha: true, antialias: true});
         if (!context) throw new Error('WebGL context unavailable');
         const environment = new RoomEnvironment();
         try {
           return requireGame('js/pack3d-scene.js').createPackScene(THREE, canvas, {
-            ...options, context, environment, art: art.naturalWidth ? art : null,
+            ...options, context, environment, artwork,
             pixelRatio: devicePixelRatio, createCanvas: () => document.createElement('canvas'),
-            onSurface: textures => requireGame('js/assets.js').setPackSurface('joy', textures.front, textures.back),
+            onSurface: textures => requireGame('js/assets.js').setPackSurface(series, textures.front, textures.back),
             now: () => performance.now(), requestFrame: fn => requestAnimationFrame(fn), cancelFrame: id => cancelAnimationFrame(id),
           });
         } finally { environment.dispose(); }

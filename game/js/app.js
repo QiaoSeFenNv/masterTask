@@ -1174,18 +1174,16 @@ function onTouchMove(e) {
     return;
   }
 
-  // 使用实际划动距离；左右、上下、斜划都有效，点击和微小抖动不撕开。
+  // Horizontal tearing follows the hand; a vertical gesture never opens the packet.
   if (tearDragging(store.state)) {
     var packPoint=entryPoint(p.x,p.y,"tear");packview.hover(env.viewport(),store.state,packPoint.x,packPoint.y);
     var stepX = p.x - (drag.prevX == null ? drag.startX : drag.prevX);
-    var stepY = p.y - (drag.prevY == null ? drag.startY : drag.prevY);
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-      if (!drag.tearDirection) {
-        drag.tearDirection = Math.abs(dx) >= Math.abs(dy) && dx < 0 ? -1 : 1;
-        stepX = dx; stepY = dy; // 达到拖动阈值后补上起手位移，不损失撕开距离。
+      if (!drag.tearDirection && Math.abs(dy) > Math.abs(dx) * 1.35) drag.tearVertical = true;
+      if (!drag.tearVertical) {
+        if (!drag.tearDirection) { drag.tearDirection = dx < 0 ? -1 : 1; stepX = dx; }
+        if (Math.abs(stepX) > 0) store.swipeTear(Math.abs(stepX), drag.tearDirection);
       }
-      var step = Math.sqrt(stepX * stepX + stepY * stepY);
-      if (step > 0) store.swipeTear(step,drag.tearDirection);
     }
     drag.prevX = p.x;
     drag.prevY = p.y;

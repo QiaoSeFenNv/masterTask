@@ -168,7 +168,7 @@ test('v145 sandbox and sample use one core; native adapter is lazy and source st
   assert.equal(require('../game/game.json').subpackages[0].name, 'pack3d');
 });
 
-test('v146 pillow has depth and continuous normals across the printed skin and foil side wall', async () => {
+test('v147 pillow has depth and continuous normals across the printed skin and foil side wall', async () => {
   const h = await sceneHarness({autoRotate: false});
   const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
   const p = mesh.geometry.attributes.position, n = mesh.geometry.attributes.normal, seams = new Map();
@@ -182,14 +182,16 @@ test('v146 pillow has depth and continuous normals across the printed skin and f
       normal.forEach((v, j) => assert.ok(Math.abs(v - seams.get(key)[j]) < 1e-6, 'UV boundaries cannot split the surface lighting'));
     } else seams.set(key, normal);
   }
-  assert.ok(maxZ > .14, 'the printed body visibly swells beyond the pinched seal');
+  assert.ok(maxZ > .06 && maxZ < .08, 'the body swells, but remains a thin foil pouch rather than a box');
+  const sealZ = Array.from({length: p.count}, (_, i) => Math.abs(p.getY(i)) > 1.66 ? Math.abs(p.getZ(i)) : 0);
+  assert.ok(Math.max(...sealZ) < .007, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
   const neighbors = h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined && o.userData.index !== 0);
-  assert.ok(neighbors.every(o => o.material[4].color.r > .96), 'side pouches keep readable printing under directional light');
+  assert.ok(neighbors.every(o => o.material[4].color.r > .75 && o.material[4].color.r < .85), 'side prints remain readable with a natural depth falloff');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
 });
 
-test('v146 neighboring pouch skins stay separated through rest, half-slot and wraparound poses', async () => {
+test('v147 neighboring pouch skins stay separated through rest, half-slot and wraparound poses', async () => {
   const THREE = await import('../web/vendor/three/three.module.js');
   // Any separating axis proves clearance. Center-line projections alone can
   // overlap even when the rotated, curved skins have a physical gap.
@@ -237,7 +239,7 @@ test('v146 neighboring pouch skins stay separated through rest, half-slot and wr
   }
 });
 
-test('v146 handoff bakes front/back from the same geometry once, restores DPR cap and stops at idle', async () => {
+test('v147 handoff bakes front/back from the same geometry once, restores DPR cap and stops at idle', async () => {
   const copies = [], surfaces = [];
   const c = new Proxy({drawImage: (...args) => copies.push(args), createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
   const h = await sceneHarness({autoRotate: false, pixelRatio: 4, onSurface: s => surfaces.push(s), createCanvas: () => ({getContext: () => c})});
@@ -253,7 +255,7 @@ test('v146 handoff bakes front/back from the same geometry once, restores DPR ca
   h.scene.dispose();
 });
 
-test('v146 a fresh 3D surface invalidates the cached back used by opening and tear crops', () => {
+test('v147 a fresh 3D surface invalidates the cached back used by opening and tear crops', () => {
   const vm = require('node:vm'), painted = [];
   const c = new Proxy({drawImage: image => painted.push(image), globalAlpha: 1}, {get: (o, k) => k in o ? o[k] : () => {}});
   const wx = {createOffscreenCanvas: () => ({getContext: () => c})};
@@ -269,4 +271,38 @@ test('v146 a fresh 3D surface invalidates the cached back used by opening and te
     scope.module.exports.draw(c, image, rect, {id: 'joy'}, {shadow: false, back: true});
   }
   assert.ok(painted.includes(backA)); assert.ok(painted.includes(backB), 're-entry cannot reuse the previous unlit or stale back');
+});
+
+
+test('v147 same short drag coasts to the next pack only when released with speed', async () => {
+  for (const [duration, expected] of [[40, 1], [400, 0]]) {
+    const h = await sceneHarness({autoRotate: false});
+    h.scene.pointerDown(187.5, 220, 1); h.frame(duration);
+    h.scene.pointerMove(137.5, 220, 1);
+    assert.ok(h.scene.snapshot().position > .25 && h.scene.snapshot().position < .4, 'short drag follows the hand');
+    h.scene.pointerUp(137.5, 220, 1); h.frame(80);
+    assert.equal(h.scene.snapshot().settling, true); h.settle();
+    assert.equal(h.scene.snapshot().index, expected); assert.equal(h.frames.size, 0);
+    assert.deepEqual(h.selected, []); h.scene.dispose();
+  }
+});
+
+test('v147 side pouches have readable perspectives, soft depth and a shared printable fallback', async () => {
+  const h = await sceneHarness({autoRotate: false});
+  const packs = h.scene.snapshot().packs.filter(p => p.visible);
+  const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index !== 0);
+  assert.ok(sides.every(p => Math.abs(p.yaw) > .55 && Math.abs(p.yaw) < .75));
+  assert.ok(sides.every(p => p.rect.h / main.rect.h > .8 && p.rect.h / main.rect.h < .9));
+  h.scene.dispose();
+  const {createPackArtwork} = require('../game/js/pack3d-scene.js');
+  const canvases = [], art = {width: 617, height: 1080};
+  const artwork = createPackArtwork({art, createCanvas() {
+    const texts = [], images = [];
+    const ctx = new Proxy({fillText: text => texts.push(text), drawImage: (...args) => images.push(args), createLinearGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
+    const canvas = {texts, images, getContext: () => ctx}; canvases.push(canvas); return canvas;
+  }});
+  assert.equal(canvases.length, 2); assert.equal(artwork.front.width / artwork.front.height, .5);
+  assert.deepEqual(artwork.front.texts, ['每日角色', 'D A I L Y   R O L E S', '01', '希腊', '神话', '雅典娜']);
+  assert.equal(artwork.front.images.length, 1); assert.equal(artwork.front.images[0][0], art);
+  assert.notEqual(artwork.front, artwork.back);
 });

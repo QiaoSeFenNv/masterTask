@@ -2,7 +2,8 @@
 var env = require('./env.js');
 var layout = require('./layout.js');
 var createPack3DFlow = require('./pack3d-flow.js').createPack3DFlow;
-var createPackScene = require('./pack3d-scene.js').createPackScene;
+var packScene = require('./pack3d-scene.js');
+var createPackScene = packScene.createPackScene;
 function installWxPack3D(options) {
   var w = options.wx, game = options.game, app = options.app;
   if (!w || typeof w.loadSubpackage !== 'function' || typeof w.createCanvas !== 'function') return null;
@@ -33,16 +34,20 @@ function installWxPack3D(options) {
         var art = w.createImage();
         var loaded = new Promise(function (resolve) { art.onload = resolve; art.onerror = resolve; art.src = 'subpackages/pack3d/pack-art.jpg'; });
         return Promise.race([loaded, new Promise(function (resolve) { setTimeout(resolve, 1500); })]).then(function () {
+          var series = game.store.state.anim.series;
+          function createPrintCanvas(width, height) {
+            var c = typeof w.createOffscreenCanvas === 'function' ? w.createOffscreenCanvas({type: '2d', width: width, height: height}) : w.createCanvas();
+            c.width = width; c.height = height; return c;
+          }
+          var artwork = packScene.createPackArtwork({art: art.width ? art : null, createCanvas: createPrintCanvas});
+          require('./assets.js').setPackSurface(series, artwork.front, artwork.back);
           return function (sceneOptions) {
             var context = canvas.getContext('webgl', {alpha: true, antialias: true});
             if (!context) throw new Error('wx WebGL context unavailable');
             return createPackScene(THREE, canvas, Object.assign({}, sceneOptions, {
-              context: context, art: art.width ? art : null, pixelRatio: env.size().pixelRatio,
-              onSurface: function (textures) { require('./assets.js').setPackSurface('joy', textures.front, textures.back); },
-              createCanvas: function (width, height) {
-                var c = typeof w.createOffscreenCanvas === 'function' ? w.createOffscreenCanvas({type: '2d', width: width, height: height}) : w.createCanvas();
-                c.width = width; c.height = height; return c;
-              },
+              context: context, artwork: artwork, pixelRatio: env.size().pixelRatio,
+              onSurface: function (textures) { require('./assets.js').setPackSurface(series, textures.front, textures.back); },
+              createCanvas: createPrintCanvas,
               now: function () { return Date.now(); },
               requestFrame: function (fn) { return canvas.requestAnimationFrame(function () { fn(Date.now()); }); },
               cancelFrame: function (id) { canvas.cancelAnimationFrame(id); },

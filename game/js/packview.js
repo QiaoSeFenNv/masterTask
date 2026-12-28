@@ -684,7 +684,7 @@ function paintCarouselPacket(c, image, r, s, pose) {
   traceCarouselFace(c); c.restore(); c.clip();
   packetSurface.draw(c, image, r, s, { shadow: false, softTilt: false });
   c.save(); c.translate(r.x, r.y); c.scale(r.w / 139, r.h / 278);
-  if (tex.foil) c.drawImage(tex.foil, 0, 0, 139, 278); else paintCarouselFoil(c, false);
+  if (!(image && image._pack3dFace)) { if (tex.foil) c.drawImage(tex.foil, 0, 0, 139, 278); else paintCarouselFoil(c, false); }
   c.save(); c.globalAlpha *= pose.light;
   c.translate(139 * pose.sheen, 139); c.rotate(-.24);
   if (tex.beam) c.drawImage(tex.beam, -19, -210, 38, 420);
@@ -728,10 +728,10 @@ function carouselSideHit(r, center) {
 }
 function renderPackPick(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
-  draw.text("选一个卡包", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
+  draw.text("选一个卡包", W / 2, top + 18, { size: 15.5, weight: "600", serif: true, color: theme.text, align: "center" });
   var carousel = state.packCarousel;
   draw.text(carousel && carousel.auto ? "左右滑动，选一个喜欢的卡包" : "点侧包转到中间 · 点中间包打开", W / 2, top + 42,
-    { size: 12, color: theme.muted, align: "center" });
+    { size: 11, color: theme.muted, align: "center" });
   var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
   var enabled = state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting && (!q || q.remaining > 0);
   var position = enabled && !(carousel && carousel.auto && packMotion.reduced())
@@ -754,10 +754,11 @@ function renderPackPick(vp, state) {
   var c = draw.getCtx();
   c.save();
   c.beginPath(); c.rect(0, top + 50, W, bottom - top - 98); c.clip();
-  paintCarouselStand(c, top, bottom);
-  for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) paintCarouselShadow(c, carouselOrder[shadowIndex]);
+  // The soft shadows ground the pouches without a visible carousel rail.
+  for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) { if (carouselOrder[shadowIndex].pose.depth > .025) paintCarouselShadow(c, carouselOrder[shadowIndex]); }
   for (var i = 0; i < carouselOrder.length; i++) {
     var packet = carouselOrder[i], r = packet.rect;
+    if (packet.pose.depth <= .025) continue;
     paintSeriesPacket(s, r, 1, 0, 0, "", false, packet.pose);
     if (interactive && Math.abs(packet.slot - centerSlot) <= 1) {
       var hit = packet === center ? { x: r.x, y: r.y, w: r.w, h: r.h } : carouselSideHit(r, center.rect);
@@ -768,9 +769,9 @@ function renderPackPick(vp, state) {
   c.restore();
   }
   draw.text("0" + (packFlow.packIndex(Math.round(position)) + 1) + " / 0" + packFlow.PACK_COUNT, W / 2, bottom - 54,
-    { size: 11, color: theme.muted, align: "center" });
-  paintActionPill((W - 120) / 2, bottom - 38, 120, 32, "返回", "ghost", 1, false);
-  zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 38, w: 120, h: 32 }, radius: 16 });
+    { size: 10, color: theme.muted, align: "center" });
+  paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
+  zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
   return { zones: zones, contentH: layout.contentH(vp) };
 }
 function renderQuantity(vp, state, anim) {
@@ -2164,7 +2165,7 @@ function renderTear(vp, state, anim, skipCards) {
     if (pouchClipBottom) c.restore();
   }
 
-  // 2. 9 张卡整叠居中从包装开口内逐步分段探出（T 形包口裁切绝不垂挂包外），再自然展开成现有卡环。
+  // 2. 本次已选数量逐张探出，包口裁切遮住袋内部分。
   if (fin > 0) {
     if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY);
   }
@@ -3722,21 +3723,31 @@ function renderReveal(vp, state, anim) {
 
 /* ---------------- 入口 ---------------- */
 
-var pickerBackdrop = {ctx: null, bottom: 0, paper: null, light: null};
+var pickerBackdrop = {ctx: null, bottom: 0, paper: null, light: null, side: null};
 function paintPickerBackdrop(vp) {
   var c = draw.getCtx(), bottom = layout.contentBottom(vp);
   if (pickerBackdrop.ctx !== c || pickerBackdrop.bottom !== bottom) {
     pickerBackdrop.ctx = c; pickerBackdrop.bottom = bottom;
     var paper = c.createLinearGradient(0, 0, 0, bottom);
-    paper.addColorStop(0, "#f8fbfc"); paper.addColorStop(.55, "#ffffff"); paper.addColorStop(1, "#eaf2f6");
+    paper.addColorStop(0, "#e5eff3"); paper.addColorStop(.52, "#f9fbf9"); paper.addColorStop(1, "#dce9ee");
     pickerBackdrop.paper = paper;
     var light = c.createRadialGradient(W / 2, bottom * .48, 12, W / 2, bottom * .48, bottom * .55);
-    light.addColorStop(0, "rgba(255,255,255,.95)"); light.addColorStop(1, "rgba(255,255,255,0)");
+    light.addColorStop(0, "rgba(255,252,235,.88)"); light.addColorStop(.5, "rgba(255,255,255,.45)"); light.addColorStop(1, "rgba(255,255,255,0)");
     pickerBackdrop.light = light;
+    var side = c.createLinearGradient(0, 0, W, 0);
+    side.addColorStop(0, 'rgba(96,152,161,.09)'); side.addColorStop(.5, 'rgba(255,255,255,0)'); side.addColorStop(1, 'rgba(96,152,161,.09)');
+    pickerBackdrop.side = side;
   }
   c.save(); c.globalAlpha = 1;
   c.fillStyle = pickerBackdrop.paper; c.fillRect(0, 0, W, bottom);
-  c.fillStyle = pickerBackdrop.light; c.fillRect(0, 0, W, bottom); c.restore();
+  c.fillStyle = pickerBackdrop.light; c.fillRect(0, 0, W, bottom);
+  c.fillStyle = pickerBackdrop.side; c.fillRect(0, 0, W, bottom);
+  c.strokeStyle = 'rgba(255,255,248,.18)'; c.lineWidth = 5; c.lineCap = 'round';
+  c.beginPath(); c.ellipse(-82, bottom * .38, 220, bottom * .47, -.35, -.8, .8); c.stroke();
+  c.beginPath(); c.ellipse(W + 82, bottom * .48, 220, bottom * .43, .35, 2.3, 3.8); c.stroke();
+  c.fillStyle = 'rgba(160,188,187,.13)';
+  for (var i = 0; i < 12; i++) { c.beginPath(); c.arc((i * 97 + 38) % W, bottom * (.18 + ((i * 31) % 61) / 100), i % 3 ? 1 : 1.8, 0, Math.PI * 2); c.fill(); }
+  c.restore();
 }
 
 /** 按阶段画，返回 { zones, contentH, done } */

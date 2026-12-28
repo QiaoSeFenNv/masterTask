@@ -1,11 +1,108 @@
+/** Platform-neutral print layout shared by WebGL and its Canvas fallback. */
+function createPackArtwork(opts) {
+  function surface(w, h) {
+    const image = opts.createCanvas(w, h); image.width = w; image.height = h;
+    return {image, c: image.getContext('2d')};
+  }
+  const serif = '"Songti SC", "Noto Serif CJK SC", SimSun, serif';
+  const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
+  function foilBands(c) {
+    // A thin pressed laminate edge, with fine flutes rather than a silver bar.
+    for (const y of [0, 1010]) {
+      const band = c.createLinearGradient(0, y, 0, y + 14);
+      band.addColorStop(0, '#d4e4e9'); band.addColorStop(.16, '#f0f7f9');
+      band.addColorStop(.32, '#afc3cb'); band.addColorStop(.55, '#dcebf0');
+      band.addColorStop(.82, '#a3b9c3'); band.addColorStop(1, '#c4d8e0');
+      c.fillStyle = band; c.fillRect(0, y, 512, 14);
+      for (let x = 0; x < 512; x += 4) {
+        c.fillStyle = '#ffffff52'; c.fillRect(x, y + 2, 1, 10);
+        c.fillStyle = '#627e8c38'; c.fillRect(x + 1, y + 2, 1, 10);
+      }
+      c.fillStyle = '#f8ffff99'; c.fillRect(0, y + 1, 512, 1);
+      c.fillStyle = '#829da966'; c.fillRect(0, y + 12, 512, 1);
+    }
+  }
+  function makeFace(back = false) {
+    const {image, c} = surface(512, 1024);
+    const base = c.createLinearGradient(0, 0, 512, 1024);
+    base.addColorStop(0, '#155669'); base.addColorStop(.48, '#26758a'); base.addColorStop(1, '#113e51');
+    c.fillStyle = base; c.fillRect(0, 0, 512, 1024);
+    c.textAlign = 'center';
+    if (back) {
+      c.strokeStyle = '#c6e0e54d'; c.lineWidth = 2; c.strokeRect(38, 86, 436, 850);
+      c.fillStyle = '#f4e1af'; c.font = `bold 48px ${serif}`; c.fillText('每日角色', 256, 218);
+      c.font = `24px ${sans}`; c.fillText('希腊神话 · 第一弹', 256, 266);
+      c.font = `30px ${serif}`; c.fillText('选一个属于今天的故事', 256, 522);
+      c.font = `22px ${sans}`; c.fillText('每天抽一张，扮演这个角色', 256, 576);
+      c.font = `18px ${sans}`; c.fillText('G R E E K   M Y T H O L O G Y', 256, 862);
+      // The folded fin seam is printed under the physical foil reflections.
+      const fold = c.createLinearGradient(246, 0, 269, 0);
+      fold.addColorStop(0, '#061f3300'); fold.addColorStop(.46, '#effcff33');
+      fold.addColorStop(.51, '#061f3366'); fold.addColorStop(1, '#061f3300');
+      c.fillStyle = fold; c.fillRect(246, 20, 23, 984);
+    } else {
+      // Full-bleed illustration, one brand band, one set title, one nameplate.
+      if (opts.art) {
+        const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
+        const cropH = sh * .515, cropW = Math.min(sw * .91, cropH * 512 / 840);
+        c.drawImage(opts.art, sw * .045 + (sw * .91 - cropW) * .2, sh * .255, cropW, cropH, 0, 168, 512, 840);
+      } else {
+        const sky = c.createLinearGradient(0, 168, 0, 1008);
+        sky.addColorStop(0, '#d9e9e5'); sky.addColorStop(.5, '#91aca8'); sky.addColorStop(1, '#345d61');
+        c.fillStyle = sky; c.fillRect(0, 168, 512, 840);
+        c.fillStyle = '#e8d6aa';
+        for (let x = 22; x < 490; x += 74) c.fillRect(x, 486, 24, 522);
+        c.fillRect(12, 466, 488, 20);
+      }
+      const band = c.createLinearGradient(0, 14, 512, 168);
+      band.addColorStop(0, '#176274'); band.addColorStop(.54, '#125567'); band.addColorStop(1, '#073646');
+      c.fillStyle = band; c.fillRect(0, 14, 512, 154);
+      c.strokeStyle = '#d8e9da'; c.lineWidth = 2; c.save(); c.globalAlpha = .065;
+      for (let y = 36; y < 160; y += 56) for (let x = 20; x < 512; x += 58) {
+        c.beginPath(); c.moveTo(x, y - 13); c.lineTo(x + 11, y); c.lineTo(x, y + 13); c.lineTo(x - 11, y); c.closePath(); c.stroke();
+      }
+      c.restore();
+      c.fillStyle = '#e8c886'; c.fillRect(0, 162, 512, 3);
+      c.fillStyle = '#eff9f7'; c.fillRect(0, 165, 512, 3);
+      c.font = `bold 52px ${serif}`; c.lineWidth = 5; c.strokeStyle = '#073646';
+      c.strokeText('每日角色', 246, 95); c.fillStyle = '#f9e9c3'; c.fillText('每日角色', 246, 95);
+      c.font = `15px ${sans}`; c.fillStyle = '#dbeae8'; c.fillText('D A I L Y   R O L E S', 246, 126);
+      c.fillStyle = '#072632'; c.fillRect(432, 28, 58, 30);
+      c.strokeStyle = '#e8ddbd'; c.lineWidth = 1.5; c.strokeRect(432, 28, 58, 30);
+      c.fillStyle = '#fff9e8'; c.font = `bold 18px ${sans}`; c.fillText('01', 461, 50);
+      const shade = c.createLinearGradient(0, 686, 0, 1008);
+      shade.addColorStop(0, '#062d3200'); shade.addColorStop(.52, '#062d3240'); shade.addColorStop(1, '#062d32b8');
+      c.fillStyle = shade; c.fillRect(0, 686, 512, 322);
+      c.font = `bold 66px ${serif}`; c.lineJoin = 'round';
+      for (const [label, y] of [['希腊', 808], ['神话', 868]]) {
+        c.strokeStyle = '#042833'; c.lineWidth = 13; c.strokeText(label, 256, y);
+        c.strokeStyle = '#d5b16e'; c.lineWidth = 3; c.strokeText(label, 256, y);
+        c.fillStyle = '#fff0c6'; c.fillText(label, 256, y);
+      }
+      c.beginPath(); c.moveTo(62, 939); c.lineTo(133, 908); c.lineTo(379, 908);
+      c.lineTo(450, 939); c.lineTo(379, 970); c.lineTo(133, 970); c.closePath();
+      c.fillStyle = '#093845'; c.fill(); c.strokeStyle = '#e8c886'; c.lineWidth = 5; c.stroke();
+      c.font = `bold 35px ${serif}`; c.fillStyle = '#fff0c6'; c.fillText('雅典娜', 256, 951);
+    }
+    const edge = c.createLinearGradient(0, 0, 512, 0);
+    // Let the real rolled geometry shade the edge: painted dark lines became
+    // two black vertical seams against the neighboring pouches.
+    edge.addColorStop(0, '#e8f8ff38'); edge.addColorStop(.025, '#e8f8ff18');
+    edge.addColorStop(.065, '#e8f8ff00'); edge.addColorStop(.935, '#e8f8ff00');
+    edge.addColorStop(.975, '#d8edf518'); edge.addColorStop(1, '#d8edf538');
+    c.fillStyle = edge; c.fillRect(0, 20, 512, 984);
+    foilBands(c); return image;
+  }
+  return {front: makeFace(), back: makeFace(true)};
+}
 /** Shared Three.js pouch scene. All canvas, artwork, timing and context services are injected by the host. */
 function createPackScene(THREE, canvas, opts) {
   opts = opts || {};
   // Leave enough physical ring space for the full-width pouches: intersecting
   // skins exposed neighboring side walls as vertical cuts through the hero.
-  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.28;
-  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .065;
-  const AUTO_SECONDS = 7.5, CONFIRM_MS = opts.confirmMs == null ? 280 : Math.max(0, opts.confirmMs);
+  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.36;
+  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .045;
+  const AUTO_SECONDS = 3.6, CONFIRM_MS = opts.confirmMs == null ? 280 : Math.max(0, opts.confirmMs);
   const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n));
   const smooth = (a, b, n) => { const t = clamp((n - a) / (b - a)); return t * t * (3 - 2 * t); };
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -14,7 +111,7 @@ function createPackScene(THREE, canvas, opts) {
   if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
   else renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, .1, 40);
@@ -47,18 +144,18 @@ function createPackScene(THREE, canvas, opts) {
     else reflectionMap.encoding = THREE.sRGBEncoding;
     textures.push(reflectionMap); scene.environment = reflectionMap;
   }
-  scene.add(new THREE.HemisphereLight(0xfaffff, 0xa6b7bc, 1.55));
-  const key = new THREE.DirectionalLight(0xfffaf0, 2.4);
+  scene.add(new THREE.HemisphereLight(0xfaffff, 0xa6b7bc, 1.2));
+  const key = new THREE.DirectionalLight(0xfffaf0, 1.65);
   key.position.set(-3.5, 5.5, 6); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xe8f5ff, 2.8);
+  const rim = new THREE.DirectionalLight(0xe8f5ff, 1.75);
   rim.position.set(4, 3, -2); scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xffffff, .8);
-  fill.position.set(0, 1, 5); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xffffff, .45);
+  fill.position.set(0, 1, 4); scene.add(fill);
   // Broad front-side studio fills keep both half-visible pouches readable as
   // their curved shoulders turn away from the key light.
-  const leftFill = new THREE.DirectionalLight(0xe3f4ff, .85);
+  const leftFill = new THREE.DirectionalLight(0xe3f4ff, .45);
   leftFill.position.set(-4, 1.5, 4); scene.add(leftFill);
-  const rightFill = new THREE.DirectionalLight(0xfff3dd, 1.05);
+  const rightFill = new THREE.DirectionalLight(0xfff3dd, .55);
   rightFill.position.set(4, 2, 4); scene.add(rightFill);
 
   function surface(w, h) {
@@ -72,95 +169,13 @@ function createPackScene(THREE, canvas, opts) {
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     textures.push(t); return t;
   }
-  const serif = '"Songti SC", "Noto Serif CJK SC", SimSun, serif';
-  const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
-  function gold(c, y = 0, h = 1024) {
-    const g = c.createLinearGradient(0, y, 512, y + h);
-    g.addColorStop(0, '#f4df9f'); g.addColorStop(.28, '#c09b53');
-    g.addColorStop(.52, '#f3dea1'); g.addColorStop(1, '#b58d43'); return g;
-  }
-  function foilBands(c) {
-    // A thin pressed laminate edge, with fine flutes rather than a silver bar.
-    for (const y of [0, 1004]) {
-      const band = c.createLinearGradient(0, y, 0, y + 20);
-      band.addColorStop(0, '#d4e4e9'); band.addColorStop(.16, '#f0f7f9');
-      band.addColorStop(.32, '#afc3cb'); band.addColorStop(.55, '#dcebf0');
-      band.addColorStop(.82, '#a3b9c3'); band.addColorStop(1, '#c4d8e0');
-      c.fillStyle = band; c.fillRect(0, y, 512, 20);
-      for (let x = 0; x < 512; x += 4) {
-        c.fillStyle = '#ffffff52'; c.fillRect(x, y + 2, 1, 16);
-        c.fillStyle = '#627e8c38'; c.fillRect(x + 1, y + 2, 1, 16);
-      }
-      c.fillStyle = '#f8ffff99'; c.fillRect(0, y + 1, 512, 1);
-      c.fillStyle = '#829da966'; c.fillRect(0, y + 18, 512, 1);
-    }
-  }
-  function makeFace(back = false) {
-    const {image, c} = surface(512, 1024);
-    const base = c.createLinearGradient(0, 0, 512, 1024);
-    base.addColorStop(0, '#155669'); base.addColorStop(.48, '#26758a'); base.addColorStop(1, '#113e51');
-    c.fillStyle = base; c.fillRect(0, 0, 512, 1024);
-    c.textAlign = 'center';
-    if (back) {
-      c.strokeStyle = '#c6e0e54d'; c.lineWidth = 2; c.strokeRect(38, 86, 436, 850);
-      c.fillStyle = '#f4e1af'; c.font = `bold 48px ${serif}`; c.fillText('每日角色', 256, 218);
-      c.font = `24px ${sans}`; c.fillText('希腊神话 · 第一弹', 256, 266);
-      c.font = `30px ${serif}`; c.fillText('选一个属于今天的故事', 256, 522);
-      c.font = `22px ${sans}`; c.fillText('每天抽一张，扮演这个角色', 256, 576);
-      c.font = `18px ${sans}`; c.fillText('G R E E K   M Y T H O L O G Y', 256, 862);
-      // The folded fin seam is printed under the physical foil reflections.
-      const fold = c.createLinearGradient(246, 0, 269, 0);
-      fold.addColorStop(0, '#061f3300'); fold.addColorStop(.46, '#effcff33');
-      fold.addColorStop(.51, '#061f3366'); fold.addColorStop(1, '#061f3300');
-      c.fillStyle = fold; c.fillRect(246, 20, 23, 984);
-    } else {
-      // Branded header, full-width hero, lower set title and specification strip.
-      // Crop only the illustration: the source's old titles/frame stay outside.
-      if (opts.art) {
-        const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
-        const cropH = sh * .515, cropW = Math.min(sw * .91, cropH * 496 / 674);
-        c.drawImage(opts.art, sw * .045 + (sw * .91 - cropW) * .22, sh * .25, cropW, cropH, 8, 208, 496, 674);
-      } else {
-        const sky = c.createLinearGradient(0, 208, 0, 882);
-        sky.addColorStop(0, '#cee6e6'); sky.addColorStop(.5, '#9fbdbe'); sky.addColorStop(1, '#587c82');
-        c.fillStyle = sky; c.fillRect(8, 208, 496, 674);
-        c.fillStyle = '#f8e4b7'; c.beginPath(); c.arc(256, 420, 85, 0, Math.PI * 2); c.fill();
-        for (let x = 44; x < 490; x += 74) { c.fillStyle = '#e4d6b8'; c.fillRect(x, 606, 24, 276); }
-        c.fillRect(28, 584, 456, 22);
-      }
-      c.fillStyle = '#ecfaff'; c.fillRect(8, 202, 496, 4);
-      c.fillStyle = gold(c); c.fillRect(8, 208, 496, 3);
-      c.font = `bold 60px ${serif}`; c.lineWidth = 7; c.strokeStyle = '#0a3043';
-      c.strokeText('每日角色', 256, 129); c.fillStyle = '#f8e7b8'; c.fillText('每日角色', 256, 129);
-      c.font = `18px ${sans}`; c.fillStyle = '#e0f1f3'; c.fillText('D A I L Y   R O L E S', 256, 166);
-      c.fillStyle = '#082a3de6'; c.fillRect(431, 57, 59, 30);
-      c.fillStyle = '#ffffff'; c.font = `bold 18px ${sans}`; c.fillText('01', 461, 79);
-      const shade = c.createLinearGradient(0, 709, 0, 883);
-      shade.addColorStop(0, '#082b3500'); shade.addColorStop(.6, '#082b3577'); shade.addColorStop(1, '#082b35ee');
-      c.fillStyle = shade; c.fillRect(8, 709, 496, 174);
-      c.font = `bold 53px ${serif}`; c.strokeStyle = '#082b35'; c.lineWidth = 8;
-      c.strokeText('希腊神话', 256, 794); c.fillStyle = '#fff0c8'; c.fillText('希腊神话', 256, 794);
-      c.font = `bold 27px ${sans}`; c.fillText('第 一 弹', 256, 837);
-      c.fillStyle = '#082b3599'; c.fillRect(76, 887, 360, 39);
-      c.strokeStyle = '#d6c38b'; c.lineWidth = 1.5; c.strokeRect(76, 887, 360, 39);
-      c.font = `22px ${serif}`; c.fillStyle = '#fff4d7'; c.fillText('雅典娜 · 勇气的回响', 256, 915);
-      c.font = `18px ${sans}`; c.fillStyle = '#d9edf0'; c.fillText('角色卡包  ·  一包一张  ·  每日一抽', 256, 961);
-    }
-    const edge = c.createLinearGradient(0, 0, 512, 0);
-    // Let the real rolled geometry shade the edge: painted dark lines became
-    // two black vertical seams against the neighboring pouches.
-    edge.addColorStop(0, '#e8f8ff38'); edge.addColorStop(.025, '#e8f8ff18');
-    edge.addColorStop(.065, '#e8f8ff00'); edge.addColorStop(.935, '#e8f8ff00');
-    edge.addColorStop(.975, '#d8edf518'); edge.addColorStop(1, '#d8edf538');
-    c.fillStyle = edge; c.fillRect(0, 20, 512, 984);
-    foilBands(c); return texture(image);
-  }
-  const frontMap = makeFace(), backMap = makeFace(true);
+  const artwork = opts.artwork || createPackArtwork(opts);
+  const frontMap = texture(artwork.front), backMap = texture(artwork.back);
   // Green = roughness, blue = metalness. Seals expose silver laminate while
   // the illustration stays readable under its glossy clear coating.
   const {image: finishImage, c: finishC} = surface(128, 256);
-  finishC.fillStyle = 'rgb(0,82,76)'; finishC.fillRect(0, 0, 128, 256);
-  finishC.fillStyle = 'rgb(0,66,235)'; finishC.fillRect(0, 0, 128, 5); finishC.fillRect(0, 251, 128, 5);
+  finishC.fillStyle = 'rgb(0,92,31)'; finishC.fillRect(0, 0, 128, 256);
+  finishC.fillStyle = 'rgb(0,66,235)'; finishC.fillRect(0, 0, 128, 4); finishC.fillRect(0, 252, 128, 4);
   finishC.fillRect(0, 0, 1, 256); finishC.fillRect(127, 0, 1, 256);
   const finishMap = texture(finishImage, false);
   const {image: foilImage, c: foilC} = surface(128, 256);
@@ -171,8 +186,8 @@ function createPackScene(THREE, canvas, opts) {
   }
   // Embossed heat-seal ridges participate in the same physical lighting as
   // the pillow, including the cached tear face.
-  for (const y of [0, 251]) for (let x = 0; x < 128; x++) {
-    foilC.fillStyle = x % 2 ? '#9b9b9b' : '#666666'; foilC.fillRect(x, y, 1, 5);
+  for (const y of [0, 252]) for (let x = 0; x < 128; x++) {
+    foilC.fillStyle = x % 2 ? '#9b9b9b' : '#666666'; foilC.fillRect(x, y, 1, 4);
   }
   const foilBump = texture(foilImage, false);
   const geometry = new (THREE.BoxBufferGeometry || THREE.BoxGeometry)(PACK_W, PACK_H, DEPTH, 64, 96, 2);
@@ -184,12 +199,12 @@ function createPackScene(THREE, canvas, opts) {
     // connect the skins. Rounded XY corners avoid a rigid box silhouette.
     const pillow = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), .7);
     const seal = smooth(.02, .085, v) * (1 - smooth(.915, .98, v));
-    z *= .18 + pillow * seal * 4.3;
+    z *= .13 + pillow * seal * 2.9;
     const shoulder = Math.exp(-Math.pow((u - .06) * 21, 2)) + Math.exp(-Math.pow((u - .94) * 21, 2));
-    z += Math.sign(z) * shoulder * seal * .004 * Math.sin(y * 21 + x * 13);
+    z += Math.sign(z) * shoulder * seal * .0025 * Math.sin(y * 21 + x * 13);
     if (v < .025 || v > .975) z += Math.sign(z) * .0012 * Math.cos(x * 190);
-    if (v < .008 || v > .992) y += Math.sign(y) * .004 * Math.cos(u * Math.PI * 64);
-    const r = .065, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
+    if (v < .008 || v > .992) y += Math.sign(y) * .0025 * Math.cos(u * Math.PI * 64);
+    const r = .045, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
     if (cx > 0 && cy > 0) {
       const length = Math.hypot(cx, cy);
       x = Math.sign(x) * (PACK_W / 2 - r + cx / length * r);
@@ -214,9 +229,9 @@ function createPackScene(THREE, canvas, opts) {
   function material(options) { const m = new THREE.MeshPhysicalMaterial(options); materials.push(m); return m; }
   const packs = [];
   for (let i = 0; i < COUNT; i++) {
-    const foil = material({color: 0xd4e0e4, metalness: .9, roughness: .26, clearcoat: 1, clearcoatRoughness: .16, envMap: reflectionMap, envMapIntensity: 1.15, bumpMap: foilBump, bumpScale: .003, transparent: true});
-    const front = material({map: frontMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .7, clearcoatRoughness: .22, envMap: reflectionMap, envMapIntensity: 1, bumpMap: foilBump, bumpScale: .003, transparent: true});
-    const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .7, clearcoatRoughness: .22, envMap: reflectionMap, envMapIntensity: 1, bumpMap: foilBump, bumpScale: .003, transparent: true});
+    const foil = material({color: 0xd4e0e4, metalness: .9, roughness: .26, clearcoat: 1, clearcoatRoughness: .16, envMap: reflectionMap, envMapIntensity: .85, bumpMap: foilBump, bumpScale: .0015, transparent: true});
+    const front = material({map: frontMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .0015, transparent: true});
+    const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .0015, transparent: true});
     const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
     mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back});
   }
@@ -241,6 +256,9 @@ function createPackScene(THREE, canvas, opts) {
   const glowMaterial = new THREE.MeshBasicMaterial({map: texture(glowImage), transparent: true, depthWrite: false, toneMapped: false}); materials.push(glowMaterial);
   const glow = new THREE.Mesh(glowGeometry, glowMaterial); glow.visible = false; scene.add(glow);
   let angle = -(opts.position || 0) * STEP, target = null, dragging = null, selected = false;
+  let snapFrom = angle, snapAt = 0;
+  const SNAP_MS = 340, SNAP_OMEGA = 18;
+  function beginSnap(next) { target = next; snapFrom = angle; snapAt = opts.now(); requestRender(); }
   let enabled = opts.enabled !== false;
   let auto = enabled && opts.autoRotate !== false, suspended = false, disposed = false, frame = null, lastTime = null;
   let confirmAt = null, confirmFrom = angle, confirmTo = angle, confirmPending = false, suspendedAt = 0;
@@ -266,13 +284,13 @@ function createPackScene(THREE, canvas, opts) {
       // Lift the foremost pouch continuously and turn the approaching pair
       // enough to clear one another at a half slot. Resting neighbors still
       // tuck halfway behind the hero; no discrete depth/order switch is needed.
-      const frontLift = .18 * Math.pow(Math.max(0, depth), 4);
+      const frontLift = .24 * Math.pow(Math.max(0, depth), 4);
       // Continue the same turn through the fading side sliver: stopping at one
       // slot lets its swollen shoulder cut into the nearer pouch during a drag.
-      const turn = Math.sign(a) * .3 * Math.sin(Math.abs(a) * 3);
+      const turn = Math.sign(a) * .36 * Math.sin(Math.abs(a) * 3);
       pack.mesh.position.set(Math.sin(a) * RADIUS, -.045 * (1 - depth), depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
-      pack.mesh.rotation.set(0, a * .92 + turn, 0); pack.mesh.scale.setScalar(scale);
-      const brightness = .96 + .04 * Math.max(0, depth);
+      pack.mesh.rotation.set(0, a * .63 + turn, 0); pack.mesh.scale.setScalar(scale);
+      const brightness = .56 + .44 * Math.max(0, depth);
       pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
       pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
       pack.front.opacity = pack.back.opacity = pack.foil.opacity = opacity;
@@ -296,8 +314,11 @@ function createPackScene(THREE, canvas, opts) {
     const dt = lastTime === null ? 0 : Math.max(0, (now - lastTime) / 1000); lastTime = now;
     if (auto && !dragging && target === null) angle -= STEP * dt / AUTO_SECONDS;
     if (target !== null && !dragging) {
-      angle += (target - angle) * (1 - Math.exp(-dt * 15));
-      if (Math.abs(target - angle) < .00025) { angle = target; target = null; }
+      const elapsed = Math.max(0, now - snapAt), seconds = Math.min(elapsed, SNAP_MS) / 1000;
+      const response = t => 1 - (1 + SNAP_OMEGA * t) * Math.exp(-SNAP_OMEGA * t);
+      const progress = response(seconds) / response(SNAP_MS / 1000);
+      angle = snapFrom + (target - snapFrom) * progress;
+      if (elapsed >= SNAP_MS) { angle = target; target = null; }
     }
     if (confirmPending) angle = confirmFrom + (confirmTo - confirmFrom) * smooth(0, .5, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1);
     layout(now); renderer.render(scene, camera);
@@ -336,7 +357,7 @@ function createPackScene(THREE, canvas, opts) {
     const hit = raycaster.intersectObjects(packs.filter(p => p.mesh.visible).map(p => p.mesh), false)[0];
     return hit ? hit.object.userData.index : null;
   }
-  function snapToIndex(index) { target = angle - wrap(angle + index * STEP); requestRender(); notify(); }
+  function snapToIndex(index) { beginSnap(angle - wrap(angle + index * STEP)); notify(); }
   function select() {
     if (disposed || !enabled || selected || dragging || target !== null) return;
     auto = false; selected = true; confirmAt = opts.now(); confirmFrom = angle; confirmTo = Math.round(angle / STEP) * STEP;
@@ -350,7 +371,7 @@ function createPackScene(THREE, canvas, opts) {
     const pressed = hit(x, y), settling = target !== null;
     if (pressed === null) return false;
     stopAuto(); target = null;
-    dragging = {id, x, y, angle, pressed, settling, moved: false, vertical: false}; notify(); requestRender(); return true;
+    dragging = {id, x, y, angle, pressed, settling, moved: false, vertical: false, samples: [{at: opts.now(), angle}]}; notify(); requestRender(); return true;
   }
   function pointerMove(x, y, id = 0) {
     if (disposed || suspended || !enabled || !dragging || dragging.id !== id) return false;
@@ -358,6 +379,13 @@ function createPackScene(THREE, canvas, opts) {
     if (Math.hypot(dx, dy) > 7) dragging.moved = true;
     if (dragging.moved && Math.abs(dy) > Math.abs(dx) * 1.35) dragging.vertical = true;
     if (!dragging.vertical) angle = dragging.angle + dx / Math.max(120, Math.min(width * .44, 240)) * STEP;
+    if (!dragging.vertical) {
+      const at = opts.now(), samples = dragging.samples, last = samples[samples.length - 1];
+      if (angle !== last.angle && at > last.at) {
+        samples.push({at, angle});
+        while (samples.length > 2 && samples[1].at <= at - 80) samples.shift();
+      }
+    }
     requestRender(); return true;
   }
   function pointerUp(x, y, id = 0, cancelled = false) {
@@ -367,7 +395,13 @@ function createPackScene(THREE, canvas, opts) {
     const released = cancelled ? null : hit(x, y);
     if (enabled && !cancelled && !drag.settling && !drag.moved && drag.pressed !== null && released === drag.pressed) {
       if (drag.pressed === current) select(); else snapToIndex(drag.pressed);
-    } else { target = Math.round(angle / STEP) * STEP; requestRender(); }
+    } else {
+      const samples = drag.samples, first = samples[0], last = samples[samples.length - 1];
+      const velocity = !cancelled && !drag.vertical && drag.moved && last.at > first.at && opts.now() - last.at < 100
+        ? clamp((last.angle - first.angle) / ((last.at - first.at) / 1000), -STEP * 5, STEP * 5) : 0;
+      const coast = clamp(velocity * .14, -STEP * .65, STEP * .65);
+      beginSnap(Math.round((angle + coast) / STEP) * STEP);
+    }
     notify();
   }
   function setAuto(value) {
@@ -375,7 +409,7 @@ function createPackScene(THREE, canvas, opts) {
     const nextAuto = enabled && Boolean(value);
     if (auto === nextAuto) return;
     auto = nextAuto; selected = false; confirmPending = false; confirmAt = null;
-    if (!auto && !dragging) target = Math.round(angle / STEP) * STEP;
+    if (!auto && !dragging) beginSnap(Math.round(angle / STEP) * STEP);
     lastTime = null; notify(); requestRender();
   }
   function setSuspended(value) {
@@ -383,7 +417,7 @@ function createPackScene(THREE, canvas, opts) {
     if (suspended === Boolean(value)) return;
     if (value && dragging) pointerUp(dragging.x, dragging.y, dragging.id, true);
     if (value) suspendedAt = opts.now();
-    else if (confirmAt !== null) confirmAt += opts.now() - suspendedAt;
+    else { const paused = opts.now() - suspendedAt; if (confirmAt !== null) confirmAt += paused; if (target !== null) snapAt += paused; }
     suspended = Boolean(value); lastTime = null;
     if (suspended && frame !== null) { opts.cancelFrame(frame); frame = null; }
     if (!suspended) requestRender();
@@ -424,7 +458,7 @@ function createPackScene(THREE, canvas, opts) {
     pointerDown, pointerMove, pointerUp, resize, setAuto, setSuspended, setEnabled,
     step(direction) { if (disposed || suspended || !enabled || dragging || confirmPending) return; selected = false; stopAuto(); snapToIndex((current + direction + COUNT) % COUNT); },
     selectCurrent() { if (disposed || suspended || !enabled) return; stopAuto(); select(); },
-    snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls, parameters: {radius: RADIUS, width: PACK_W, height: PACK_H, depth: DEPTH, autoSeconds: AUTO_SECONDS, confirmMs: CONFIRM_MS, fov: camera.fov}, packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, yaw: p.mesh.rotation.y, scale: p.mesh.scale.x, rect: projectedRect(p.mesh)}))}; },
+    snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls, parameters: {radius: RADIUS, width: PACK_W, height: PACK_H, depth: DEPTH, autoSeconds: AUTO_SECONDS, confirmMs: CONFIRM_MS, snapMs: SNAP_MS, fov: camera.fov}, packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, yaw: p.mesh.rotation.y, scale: p.mesh.scale.x, brightness: p.front.color.r, rect: projectedRect(p.mesh)}))}; },
     dispose
   };
   } catch (error) {
@@ -432,4 +466,4 @@ function createPackScene(THREE, canvas, opts) {
     environment?.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); throw error;
   }
 }
-module.exports = {createPackScene};
+module.exports = {createPackScene, createPackArtwork};

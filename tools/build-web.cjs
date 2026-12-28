@@ -13,7 +13,7 @@ async function copyAthenaSample(output = OUTPUT) {
     await fs.copyFile(path.join(WEB, name), path.join(output, name));
   // The sample imports an ESM build of the same canonical CommonJS scene used by the game.
   const sceneSource = await fs.readFile(path.join(ROOT, 'game/js/pack3d-scene.js'), 'utf8');
-  await fs.writeFile(path.join(output, 'pack3d-scene.js'), sceneSource.replace('module.exports = {createPackScene};', 'export {createPackScene};'));
+  await fs.writeFile(path.join(output, 'pack3d-scene.js'), sceneSource.replace('module.exports = {createPackScene, createPackArtwork};', 'export {createPackScene, createPackArtwork};'));
   await fs.cp(path.join(WEB, 'vendor'), path.join(output, 'vendor'), {recursive: true});
   // Resolve the addon locally without an inline import map in the production CSP.
   const roomFile = path.join(output, 'vendor/three/examples/jsm/environments/RoomEnvironment.js');
@@ -72,7 +72,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v146');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v147');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
