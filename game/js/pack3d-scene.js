@@ -100,9 +100,9 @@ function createPackScene(THREE, canvas, opts) {
   opts = opts || {};
   // Leave enough physical ring space for the full-width pouches: intersecting
   // skins exposed neighboring side walls as vertical cuts through the hero.
-  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.36;
-  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .045;
-  const AUTO_SECONDS = 3.6, CONFIRM_MS = opts.confirmMs == null ? 280 : Math.max(0, opts.confirmMs);
+  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.48;
+  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .032;
+  const AUTO_SECONDS = 6.8, CONFIRM_MS = opts.confirmMs == null ? 440 : Math.max(0, opts.confirmMs);
   const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n));
   const smooth = (a, b, n) => { const t = clamp((n - a) / (b - a)); return t * t * (3 - 2 * t); };
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -114,7 +114,7 @@ function createPackScene(THREE, canvas, opts) {
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, .1, 40);
+  const camera = new THREE.PerspectiveCamera(27, 1, .1, 40);
   const textures = [], materials = [], geometries = [];
   let environment = null;
   try {
@@ -289,8 +289,8 @@ function createPackScene(THREE, canvas, opts) {
       // slot lets its swollen shoulder cut into the nearer pouch during a drag.
       const turn = Math.sign(a) * .36 * Math.sin(Math.abs(a) * 3);
       pack.mesh.position.set(Math.sin(a) * RADIUS, -.045 * (1 - depth), depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
-      pack.mesh.rotation.set(0, a * .63 + turn, 0); pack.mesh.scale.setScalar(scale);
-      const brightness = .56 + .44 * Math.max(0, depth);
+      pack.mesh.rotation.set(0, a * .52 + turn, 0); pack.mesh.scale.setScalar(scale);
+      const brightness = .68 + .32 * Math.max(0, depth);
       pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
       pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
       pack.front.opacity = pack.back.opacity = pack.foil.opacity = opacity;

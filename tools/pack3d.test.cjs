@@ -182,7 +182,7 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
       normal.forEach((v, j) => assert.ok(Math.abs(v - seams.get(key)[j]) < 1e-6, 'UV boundaries cannot split the surface lighting'));
     } else seams.set(key, normal);
   }
-  assert.ok(maxZ > .06 && maxZ < .08, 'the body swells, but remains a thin foil pouch rather than a box');
+  assert.ok(maxZ > .04 && maxZ < .06, 'the body swells, but remains a thin foil pouch rather than a box');
   const sealZ = Array.from({length: p.count}, (_, i) => Math.abs(p.getY(i)) > 1.66 ? Math.abs(p.getZ(i)) : 0);
   assert.ok(Math.max(...sealZ) < .007, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
@@ -291,7 +291,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
   const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index !== 0);
-  assert.ok(sides.every(p => Math.abs(p.yaw) > .55 && Math.abs(p.yaw) < .75));
+  assert.ok(sides.every(p => Math.abs(p.yaw) > .45 && Math.abs(p.yaw) < .62));
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .8 && p.rect.h / main.rect.h < .9));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');

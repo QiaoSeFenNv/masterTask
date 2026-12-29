@@ -303,7 +303,7 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v147', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v148', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -319,7 +319,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v147');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v147</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v147'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v148');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v148</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v148'"));
 });

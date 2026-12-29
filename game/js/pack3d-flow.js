@@ -53,7 +53,7 @@ function createPack3DFlow(store, host) {
       if (id !== ticket || !wanted()) return;
       var c = store.state.packCarousel;
       var next = factory(Object.assign({}, host.dimensions(), {
-        position: c ? c.position : 0, enabled: enabled(), autoRotate: enabled() && !reduced() && Boolean(c && c.auto), confirmMs: reduced() ? 0 : 280,
+        position: c ? c.position : 0, enabled: enabled(), autoRotate: enabled() && !reduced() && Boolean(c && c.auto), confirmMs: reduced() ? 0 : 440,
         onPose: pose,
         onSelect: function (index, visual) {
           if (!enabled() || id !== ticket) return;
