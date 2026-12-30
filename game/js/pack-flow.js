@@ -106,6 +106,28 @@ function sampleSlide(out, index, count, progress, packet, finishMs, minimumY) {
   return out;
 }
 function smooth(p) { p = clamp(p); return p * p * (3 - 2 * p); }
+var EXTRACTION_TURN_MS = 240;
+/** Keep the same thin card edge when the visible face changes at 90°. */
+function extractionTurn(elapsed, out, reduced) {
+  var progress = clamp(elapsed / EXTRACTION_TURN_MS);
+  out.stackAlpha = 1 - smooth(progress * 2);
+  if (reduced) {
+    out.front = true;
+    out.width = 1;
+    out.faceAlpha = smooth(progress);
+    out.edgeAlpha = 0;
+    out.celebrateAlpha = out.faceAlpha;
+    return out;
+  }
+  var projected = Math.cos(Math.PI * smooth(progress));
+  var width = Math.abs(projected);
+  out.front = progress >= .5;
+  out.width = progress === .5 ? 0 : width;
+  out.faceAlpha = smooth(width / .045);
+  out.edgeAlpha = 1 - smooth(width / .15);
+  out.celebrateAlpha = smooth((progress - .5) * 2);
+  return out;
+}
 /** Hold the open shell under the card through the slide, then lower it out of the way. */
 function extractionPouch(progress, finishMs, out) {
   var elapsed = clamp(progress) * (finishMs || 2200);
@@ -116,6 +138,7 @@ function extractionPouch(progress, finishMs, out) {
 }
 module.exports = {
   PACK_COUNT: PACK_COUNT, pickerRect: pickerRect, sampleSlide: sampleSlide, extractionPouch: extractionPouch,
+  EXTRACTION_TURN_MS: EXTRACTION_TURN_MS, extractionTurn: extractionTurn,
   CAROUSEL_STEP: CAROUSEL_STEP, CAROUSEL_AUTO_MS: CAROUSEL_AUTO_MS,
   DRAG_SLOT_RATIO: DRAG_SLOT_RATIO, TEAR_RATIO: TEAR_RATIO,
   FLING_MIN_MS: FLING_MIN_MS, FLING_MAX_MS: FLING_MAX_MS,

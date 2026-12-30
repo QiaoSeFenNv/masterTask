@@ -199,13 +199,44 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
       normal.forEach((v, j) => assert.ok(Math.abs(v - seams.get(key)[j]) < 1e-6, 'UV boundaries cannot split the surface lighting'));
     } else seams.set(key, normal);
   }
-  assert.ok(maxZ > .06 && maxZ < .11, 'the body swells, but remains a thin foil pouch rather than a box');
+  assert.ok(maxZ > .11 && maxZ < .14, 'the body has a filled, low-profile crown');
   const sealZ = Array.from({length: p.count}, (_, i) => Math.abs(p.getY(i)) > 1.66 ? Math.abs(p.getZ(i)) : 0);
-  assert.ok(Math.max(...sealZ) < .007, 'heat seals pinch almost flat');
+  assert.ok(Math.max(...sealZ) < .012, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
   const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 5].includes(o.userData.index));
   assert.ok(neighbors.every(o => o.material[4].color.r > .80 && o.material[4].color.r < .96), 'side prints remain readable with a natural depth falloff');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
+});
+
+test('v152 card stack supports both shoulders, with rolled sides and a pinched seal', async () => {
+  const h = await sceneHarness({autoRotate: false});
+  const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
+  const p = mesh.geometry.attributes.position, n = mesh.geometry.attributes.normal;
+  const {width, height} = h.scene.snapshot().parameters;
+  const middle = [], ends = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (Math.abs(y) < .001) middle.push({x, z, nx: n.getX(i)});
+    if (Math.abs(y) >= height * .49) ends.push({x, z});
+  }
+  const crown = Math.max(...middle.map(v => v.z));
+  assert.ok(2 * crown / width > .13 && 2 * crown / width < .16);
+  assert.ok(ends.length > 50 && ends.every(v => Math.abs(v.z) < crown * .07));
+  for (const sign of [-1, 1]) {
+    const side = middle.filter(v => v.x * sign > 0);
+    const rim = Math.max(...side.map(v => v.x * sign));
+    for (const skin of [-1, 1]) {
+      assert.ok(side.some(v => Math.abs(v.x) > width * .32 && skin * v.z > crown * .8), 'the card stack supports a broad platform');
+      assert.ok(side.some(v => Math.abs(v.x) < rim - .005 && sign * v.nx > .25 && skin * v.z > .025), 'studio light catches the roll inside the outline');
+      assert.ok(side.some(v => Math.abs(v.x) === rim && skin * v.z > .025), 'the foil side wall has thickness');
+    }
+  }
+  const frontYaw = () => h.scene.snapshot().packs[0].yaw;
+  assert.ok(frontYaw() > .12 && frontYaw() < .25, 'the resting front pouch shows a shoulder');
+  h.scene.selectCurrent(); h.frame(220);
+  assert.ok(frontYaw() > 0 && frontYaw() < .12, 'the pouch turns square as it comes forward');
+  h.settle(); assert.ok(Math.abs(frontYaw()) < 1e-6);
+  h.scene.dispose();
 });
 
 test('v147 neighboring pouch skins stay separated through rest, half-slot and wraparound poses', async () => {

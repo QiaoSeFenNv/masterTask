@@ -75,7 +75,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v151');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v152');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])

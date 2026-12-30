@@ -101,12 +101,34 @@ function createPackArtwork(opts) {
       c.font = `bold 30px ${serif}`; c.fillStyle = '#fff0c6'; c.fillText('雅典娜', 256, 966);
     }
     const edge = c.createLinearGradient(0, 0, 512, 0);
-    // Let the real rolled geometry shade the edge: painted dark lines became
-    // two black vertical seams against the neighboring pouches.
-    edge.addColorStop(0, '#e8f8ff38'); edge.addColorStop(.025, '#e8f8ff18');
-    edge.addColorStop(.065, '#e8f8ff00'); edge.addColorStop(.935, '#e8f8ff00');
-    edge.addColorStop(.975, '#d8edf518'); edge.addColorStop(1, '#d8edf538');
+    // A narrow reflection on the raised lip and occlusion just inside the
+    // fold. Keep the outer edge light where adjacent packs overlap.
+    edge.addColorStop(0, '#d5eefaaa'); edge.addColorStop(.011, '#25465770');
+    edge.addColorStop(.027, '#20425135'); edge.addColorStop(.045, '#fffdf385');
+    edge.addColorStop(.058, '#fffdf338'); edge.addColorStop(.104, '#fffdf300');
+    edge.addColorStop(.88, '#09283400'); edge.addColorStop(.94, '#09283430');
+    edge.addColorStop(.969, '#12354480'); edge.addColorStop(.983, '#d8edf58c');
+    edge.addColorStop(.994, '#3c596b88'); edge.addColorStop(1, '#d8edf599');
     c.fillStyle = edge; c.fillRect(0, 20, 512, 984);
+    // The print sits on a broad crown. Keep the change in value near the
+    // rolled shoulders so details stay legible, including on Canvas.
+    const roll = c.createLinearGradient(0, 0, PRINT_W, 0);
+    roll.addColorStop(0, 'rgba(12,42,53,.23)');
+    roll.addColorStop(.055, 'rgba(210,239,245,.16)');
+    roll.addColorStop(.18, 'rgba(255,248,224,.07)');
+    roll.addColorStop(.42, 'rgba(255,248,224,0)');
+    roll.addColorStop(.73, 'rgba(12,42,53,0)');
+    roll.addColorStop(.93, 'rgba(12,42,53,.25)');
+    roll.addColorStop(1, 'rgba(12,42,53,.14)');
+    c.fillStyle = roll; c.fillRect(0, 20, PRINT_W, 984);
+    // Short folds at the foot of each heat seal, underneath the crimp.
+    for (const [start, end] of [[20, 76], [1004, 938]]) {
+      const fold = c.createLinearGradient(0, start, 0, end);
+      fold.addColorStop(0, 'rgba(6,36,48,.28)');
+      fold.addColorStop(.36, 'rgba(242,251,245,.11)');
+      fold.addColorStop(1, 'rgba(242,251,245,0)');
+      c.fillStyle = fold; c.fillRect(0, Math.min(start, end), PRINT_W, Math.abs(end - start));
+    }
     foilBands(c); return image;
   }
   return {front: makeFace(), back: makeFace(true)};
@@ -117,7 +139,8 @@ function createPackScene(THREE, canvas, opts) {
   // Leave enough physical ring space for the full-width pouches: intersecting
   // skins exposed neighboring side walls as vertical cuts through the hero.
   const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.58;
-  const PACK_W = 1.74, PACK_H = 3.4, DEPTH = .053, TOOTH = .022;
+  const PACK_W = 1.74, PACK_H = 3.4, TOOTH = .022;
+  const SEAL_DEPTH = .012, SHOULDER_DEPTH = .065, BODY_DEPTH = .245;
   const AUTO_SECONDS = 6.8, CONFIRM_MS = opts.confirmMs == null ? 440 : Math.max(0, opts.confirmMs);
   const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n));
   const smooth = (a, b, n) => { const t = clamp((n - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -192,7 +215,8 @@ function createPackScene(THREE, canvas, opts) {
   // Green = roughness, blue = metalness. Seals expose silver laminate while
   // the illustration stays readable under its glossy clear coating.
   const {image: finishImage, c: finishC} = surface(128, 256);
-  finishC.fillStyle = 'rgb(0,92,31)'; finishC.fillRect(0, 0, 128, 256);
+  finishC.fillStyle = 'rgb(0,112,31)'; finishC.fillRect(0, 0, 128, 256);
+  finishC.fillStyle = 'rgb(0,78,103)'; finishC.fillRect(0, 0, 8, 256); finishC.fillRect(120, 0, 8, 256);
   finishC.fillStyle = 'rgb(0,66,235)'; finishC.fillRect(0, 0, 128, 4); finishC.fillRect(0, 252, 128, 4);
   finishC.fillRect(0, 0, 1, 256); finishC.fillRect(127, 0, 1, 256);
   const finishMap = texture(finishImage, false);
@@ -208,19 +232,30 @@ function createPackScene(THREE, canvas, opts) {
     foilC.fillStyle = x % 2 ? '#9b9b9b' : '#666666'; foilC.fillRect(x, y, 1, 4);
   }
   const foilBump = texture(foilImage, false);
-  const geometry = new (THREE.BoxBufferGeometry || THREE.BoxGeometry)(PACK_W, PACK_H, DEPTH, 64, 96, 2);
+  const geometry = new (THREE.BoxBufferGeometry || THREE.BoxGeometry)(PACK_W, PACK_H, BODY_DEPTH, 64, 96, 2);
   const positions = geometry.attributes.position;
   for (let i = 0; i < positions.count; i++) {
     let x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
     const u = x / PACK_W + .5, v = y / PACK_H + .5;
-    // Both skins swell out; edges and heat seals stay pinched. Real side walls
-    // connect the skins. Rounded XY corners avoid a rigid box silhouette.
-    const pillow = Math.pow(Math.max(0, Math.sin(u * Math.PI) * Math.sin(v * Math.PI)), .7);
-    const seal = smooth(.02, .085, v) * (1 - smooth(.915, .98, v));
-    z *= .13 + pillow * seal * 2.9;
-    const shoulder = Math.exp(-Math.pow((u - .06) * 21, 2)) + Math.exp(-Math.pow((u - .94) * 21, 2));
-    z += Math.sign(z) * shoulder * seal * .0025 * Math.sin(y * 21 + x * 13);
+    // The card stack holds most of the pouch open. The laminate rolls over
+    // the sides and pinches flat only where the ends are heat-sealed.
+    const across = Math.max(0, Math.min(u, 1 - u)), along = Math.min(v, 1 - v);
+    const seal = smooth(.02, .092, along);
+    // Quarter ellipse: tangential to the print on the inside and to the
+    // side wall on the outside. The edge catches light even straight on.
+    const shoulder = Math.sqrt(1 - Math.pow(1 - clamp(across / .108), 2));
+    const crown = .84 + .16 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+    const section = SHOULDER_DEPTH + (BODY_DEPTH * crown - SHOULDER_DEPTH) * shoulder;
+    z *= (SEAL_DEPTH + (section - SEAL_DEPTH) * seal) / BODY_DEPTH;
+    // Small folds at the shoulders, with the artwork area kept smooth.
+    const rim = 1 - smooth(.025, .14, across);
+    const ripple = Math.sin(17 * y + 6 * x) + .5 * Math.sin(39 * y - 11 * x);
+    const fold = Math.sin(across * 119 + along * 34 + 2 * y) * (1 - smooth(.045, .17, along));
+    z += Math.sign(z) * seal * rim * (.003 * ripple + .009 * fold);
     if (v < .025 || v > .975) z += Math.sign(z) * .0012 * Math.cos(x * 190);
+    // Wrapping the stack uses up film width. The flat seals flare out at
+    // both ends, with a slight crinkle where they meet the side fold.
+    x *= 1 - seal * (.025 + rim * (.003 * ripple + .006 * fold));
     const r = .045, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
     if (cx > 0 && cy > 0) {
       const length = Math.hypot(cx, cy);
@@ -310,7 +345,10 @@ function createPackScene(THREE, canvas, opts) {
       // slot lets its swollen shoulder cut into the nearer pouch during a drag.
       const turn = Math.sign(a) * .36 * Math.sin(Math.abs(a) * 3);
       pack.mesh.position.set(Math.sin(a) * RADIUS, 1.02 * rear, depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
-      const yaw = a * .52 + turn + Math.sign(a) * 1.51 * smooth(.78, 1, rear);
+      // Show a little of the hero's rolled shoulder at rest. Face the camera
+      // squarely at the end of confirmation for the Canvas hand-off.
+      const facing = .17 * Math.pow(Math.max(0, depth), 12) * (1 - confirmation);
+      const yaw = a * .52 + turn + Math.sign(a) * 1.51 * smooth(.78, 1, rear) + facing;
       pack.mesh.rotation.set(-.10 * rear, yaw, .045 * Math.sin(a), 'YXZ'); pack.mesh.scale.setScalar(scale);
       const brightness = .62 + .38 * smooth(-.55, 1, depth);
       pack.front.envMapIntensity = pack.back.envMapIntensity = .29 + .26 * smooth(-.7, 1, depth);
@@ -483,7 +521,7 @@ function createPackScene(THREE, canvas, opts) {
     selectCurrent() { if (disposed || suspended || !enabled) return; stopAuto(); select(); },
     snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls,
       parameters: {
-        radius: RADIUS, width: PACK_W, height: PACK_H, depth: DEPTH, autoSeconds: AUTO_SECONDS, autoRotateOnEntry: false, confirmMs: CONFIRM_MS, fov: camera.fov,
+        radius: RADIUS, width: PACK_W, height: PACK_H, depth: BODY_DEPTH, autoSeconds: AUTO_SECONDS, autoRotateOnEntry: false, confirmMs: CONFIRM_MS, fov: camera.fov,
         dragSlotRatio: packFlow.DRAG_SLOT_RATIO, tearRatio: packFlow.TEAR_RATIO,
         flingMs, flingMsMin: packFlow.FLING_MIN_MS, flingMsMax: packFlow.FLING_MAX_MS,
         snapMs, snapMsMin: packFlow.SNAP_MIN_MS, snapMsMax: packFlow.SNAP_MAX_MS,

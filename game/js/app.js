@@ -318,7 +318,15 @@ function paint() {
     if (st.tab === "today") {
       sub = st.draw ? layout.monthDay(st.draw.date) : "";
     }
-    view.header(v, TAB_TITLES[st.tab] || "", sub);
+    if (packStage === "reveal" && anim.extracted) {
+      var headerCtx = draw.getCtx();
+      headerCtx.save();
+      headerCtx.globalAlpha *= animation.tween(0, 1, anim.at, packFlow.EXTRACTION_TURN_MS, "inOutCubic");
+      view.header(v, TAB_TITLES[st.tab] || "", sub);
+      headerCtx.restore();
+    } else {
+      view.header(v, TAB_TITLES[st.tab] || "", sub);
+    }
   }
 
   // 揭晓主舞台期全权占屏避免不同尺寸卡面重影；#63 末段 180ms 退出进今日页时先铺满今日卡，

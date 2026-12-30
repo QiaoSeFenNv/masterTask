@@ -314,7 +314,7 @@ function cardBack(x, y, w, h, r, series, alpha) {
 }
 
 /** 卡面：角色立绘 + 渐变兜底 + 边框 */
-var cardFace = require("./cardface.js").paint;
+var cardFace = require("./cardface.js");
 var parallaxCard = require("./parallax-card.js");
 var fusion = require("./fusion.js");
 
@@ -339,7 +339,7 @@ function paintParallaxOrFace(x, y, w, h, r, role, nx, ny, opts, stage) {
       return true;
     }
   }
-  cardFace(x, y, w, h, r, role, opts);
+  cardFace.paint(x, y, w, h, r, role, opts);
   return false;
 }
 
@@ -1898,6 +1898,8 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
 
 /** 只滑出本次选中的卡，逐张错开，不再把九张候选卡展开成环。PAG 与 Canvas 共用。 */
 var extractedCardScratch = { x: 0, y: 0, w: 0, h: 0, opacity: 0 };
+var extractionTurnScratch = {};
+var extractionArt = new WeakMap();
 function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity, exitScale, seamY, finishMs) {
   if (!(fin > 0)) return;
   var count = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || 1));
@@ -2296,7 +2298,15 @@ function renderTearFinish(vp, state, anim) {
       c.translate(W, 0);
       c.scale(-1, 1);
     }
-    pagTear.paint(c, anim.doneAt, pack.seriesOf(anim.series), rect, animation.progress(anim.doneAt, anim.finishMs));
+    // The last cached PAG frame can lag behind the Canvas clock. Fade the
+    // remaining fibres out before their layer is removed at reveal.
+    var elapsed = Math.max(0, now() - anim.doneAt);
+    var finishMs = anim.finishMs || tearFlight.DURATION_MS;
+    var fibreAlpha = 1 - animation.easing.inOutCubic(pack.clamp01((elapsed - finishMs + 120) / 120));
+    if (fibreAlpha > 0) {
+      c.globalAlpha *= fibreAlpha;
+      pagTear.paint(c, anim.doneAt, pack.seriesOf(anim.series), rect, animation.progress(anim.doneAt, finishMs));
+    }
     c.restore();
   }
   return result;
@@ -3352,6 +3362,28 @@ function splitCenteredLines(text, maxW, size, maxLines) {
   return lines;
 }
 
+// 仅抽出首张的 Canvas 路径需要处理迟到的立绘。保留上一帧实际使用的
+// 场景图或渐变作底，避免弱网时在已经展开的卡面上整张换图。
+function blendExtractionArt(c, anim, role, rect, elapsed) {
+  var image = assets.role(role.id);
+  var art = extractionArt.get(anim);
+  if (!art) {
+    extractionArt.set(anim, { current: image, previous: null, at: -120 });
+    return;
+  }
+  if (image !== art.current) {
+    art.previous = art.current;
+    art.current = image;
+    art.at = elapsed;
+  }
+  var p = animation.progress(art.at, 120, elapsed);
+  if (p >= 1) { art.previous = null; return; }
+  if (!draw.image(art.previous, rect.x, rect.y, rect.w, rect.h, rect.r, null, cardFace.fitForRole(role))) {
+    draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h, role.gradient || [theme.packTop, theme.packBottom], 150, rect.r);
+  }
+  c.globalAlpha *= animation.easing.inOutCubic(p);
+}
+
 function renderReveal(vp, state, anim) {
   var c = draw.getCtx();
   var role = state.draw.role;
@@ -3368,11 +3400,12 @@ function renderReveal(vp, state, anim) {
   var w = width * cardScale;
   var h = height * cardScale;
   var elapsed = Math.max(0, now() - anim.at);
-  var extractionFlip = anim.extracted && !reduced;
-  var flashMs = 70;
-  if (anim.extracted) {
-    var source = pack.tearRect(top, vp);
-    var back = packFlow.sampleSlide(extractedCardScratch, 0, Math.max(1, anim.count || 1), 1, source, undefined, top + 6);
+  var turn = anim.extracted ? packFlow.extractionTurn(elapsed, extractionTurnScratch, reduced) : null;
+  var source = turn ? pack.tearRect(top, vp) : null;
+  var slideCount = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || anim.count || 1));
+  var series = turn ? pack.seriesOf(anim.series) : null;
+  if (turn) {
+    var back = packFlow.sampleSlide(extractedCardScratch, 0, slideCount, 1, source, undefined, top + 6);
     var settle = animation.progress(anim.at, 260);
     settle = settle * settle * (3 - 2 * settle);
     w = back.w + (width - back.w) * settle;
@@ -3393,9 +3426,11 @@ function renderReveal(vp, state, anim) {
   var fade = revealCount > 1 || moreRemaining > 0
     ? 1
     : animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
-  var titleIn = animation.tween(0, 1, anim.at + 40, 220, "outCubic");
+  // 抽出时先看到正面再揭晓名字，等卡片移出眉标区域才显示眉标。
+  var titleAt = anim.at + (turn ? packFlow.EXTRACTION_TURN_MS / 2 : 40);
+  var titleIn = animation.tween(0, 1, titleAt, 220, "outCubic");
+  var kickerIn = turn ? animation.tween(0, 1, anim.at + packFlow.EXTRACTION_TURN_MS, 160, "outCubic") : titleIn;
   var rect = { x: x - w / 2, y: y - h / 2, w: w, h: h, r: 16 * cardScale };
-  var cardBackRadius = 12 / cardScale;
   var localRect = { x: -width / 2, y: -height / 2, w: width, h: height, r: 16 };
   var accent = role.accent || theme.gold;
   var roleId = role && role.id ? role.id : "";
@@ -3416,32 +3451,61 @@ function renderReveal(vp, state, anim) {
   c.clip();
   c.globalAlpha *= fade;
   paintPackStage(vp);
+  if (turn && turn.stackAlpha > 0) {
+    for (var i = slideCount - 1; i > 0; i--) {
+      var frame = packFlow.sampleSlide(extractedCardScratch, i, slideCount, 1, source, undefined, top + 6);
+      cardBack(frame.x, frame.y, frame.w, frame.h, 12, series, turn.stackAlpha);
+    }
+  }
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
   var revealP = animation.progress(anim.at, pack.REVEAL_MS);
   // 统一居中变换：单次庆祝光晕 + 卡面（含 PAG）+ 单次扫光，克制聚焦卡面
   c.save();
   c.translate(x, y);
+  // 在撕包末帧的真实尺寸下画背面，连内描边、圆角也沿用同一尺度。
+  if (turn && (reduced ? turn.faceAlpha < 1 : !turn.front && turn.faceAlpha > .001)) {
+    c.save();
+    c.scale(turn.width, 1);
+    cardBack(-w / 2, -h / 2, w, h, 12, series, reduced ? 1 : turn.faceAlpha);
+    c.restore();
+  }
   c.scale(cardScale, h / height);
-  if (extractionFlip && elapsed < flashMs) {
-    cardBack(localRect.x, localRect.y, width, height, cardBackRadius, pack.seriesOf(anim.series), 1);
-  } else {
-    if (typeof effects.revealCelebrate === "function") {
-      effects.revealCelebrate(localRect, revealP, accent, reduced);
+  if ((!turn || turn.celebrateAlpha > 0) && typeof effects.revealCelebrate === "function") {
+    c.save();
+    c.globalAlpha *= turn ? turn.celebrateAlpha : 1;
+    var shadowRect = turn && turn.width < 1
+      ? { x: localRect.x * turn.width, y: localRect.y, w: width * turn.width, h: height, r: 16 }
+      : localRect;
+    effects.revealCelebrate(shadowRect, revealP, accent, reduced);
+    c.restore();
+  }
+  if (turn && turn.edgeAlpha > 0) {
+    // Rounded paper edge survives the crossing while both faces have zero width.
+    var edgeW = 1.5 / cardScale;
+    c.save();
+    c.globalAlpha *= turn.edgeAlpha;
+    draw.roundRect(-edgeW / 2, localRect.y + 1, edgeW, height - 2, edgeW / 2);
+    c.fillStyle = "#8d805e";
+    c.fill();
+    c.restore();
+  }
+  if (!turn || (turn.front && turn.faceAlpha > 0.001)) {
+    c.save();
+    if (turn) {
+      c.scale(turn.width, 1);
+      c.globalAlpha *= turn.faceAlpha;
     }
+    // paint 在正面第一次可见时锁定渲染器，卡背阶段仍可预载 PAG。
     var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
     if (!pagPainted) {
-      paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
+      if (turn && elapsed < pack.REVEAL_MS - 180) blendExtractionArt(c, anim, role, localRect, elapsed);
+      paintParallaxOrFace(localRect.x, localRect.y, width, height, 16, role, 0, 0, {
         emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
         tier: fusion.TIER_PLAIN,
       }, "reveal");
     }
     effects.sweep(localRect, animation.progress(anim.at + 100, 460));
-  }
-  if (extractionFlip && elapsed < 205) {
-    var flash = elapsed < flashMs ? elapsed / flashMs : 1 - (elapsed - flashMs) / (205 - flashMs);
-    draw.roundRect(localRect.x, localRect.y, width, height, 16);
-    c.fillStyle = "rgba(255,255,249," + flash * .97 + ")";
-    c.fill();
+    c.restore();
   }
   c.restore();
 
@@ -3449,7 +3513,7 @@ function renderReveal(vp, state, anim) {
   var kickerY = Math.max(top + 16, target.cy - height / 2 - 14);
   draw.text(revealCount > 1 ? ("第 " + ((state.revealIndex || 0) + 1) + " / " + revealCount + " 张") : "今日揭晓", W / 2, kickerY, {
     size: 12, weight: "500", color: theme.muted, align: "center",
-    alpha: fade * titleIn * 0.92,
+    alpha: fade * kickerIn * 0.92,
   });
 
   var qRev = state && state.quota;
@@ -3484,7 +3548,7 @@ function renderReveal(vp, state, anim) {
   });
   var quoteBottom = titleY;
   if (qLines.length) {
-    var quoteIn = animation.tween(0, 1, anim.at + 90, 220, "outCubic");
+    var quoteIn = animation.tween(0, 1, titleAt + 50, 220, "outCubic");
     var qStartY = titleY + (compactRevealText ? 21 : 25);
     var qBoxY = qStartY - (compactRevealText ? 15 : 17);
     for (var qi = 0; qi < qLines.length; qi++) {
