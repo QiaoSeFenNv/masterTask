@@ -847,7 +847,7 @@ function tearGlowStops(color) {
 }
 
 var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
-var TEAR_FLASH_MS = 280; // 一次短白闪，在卡片滑出/揭晓前收光
+var TEAR_FLASH_MS = 115; // 撕口局部曝光峰值，接续 125ms 出卡；包体与封口条持续运动
 var TEAR_STRIP_FLY_MS = 780; // 撕通后封口条顺划动方向向上外侧翻转飘出（绝不遮挡包面拱门与主字样，不改流程常量）
 var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
@@ -1901,7 +1901,7 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
 
 /** 只滑出本次选中的卡，逐张错开，不再把九张候选卡展开成环。PAG 与 Canvas 共用。 */
 var extractedCardScratch = { x: 0, y: 0, w: 0, h: 0, opacity: 0 };
-function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity, exitScale, seamY) {
+function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity, exitScale, seamY, finishMs) {
   if (!(fin > 0)) return;
   var count = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || 1));
   var clipPouch = (exitOpacity == null ? 1 : exitOpacity) > 0.02 && typeof c.clip === "function";
@@ -1919,7 +1919,7 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
     c.lineTo(0, mouthY); c.closePath(); c.clip();
   }
   for (var i = count - 1; i >= 0; i--) {
-    var frame = packFlow.sampleSlide(extractedCardScratch, i, count, fin, packet);
+    var frame = packFlow.sampleSlide(extractedCardScratch, i, count, fin, packet, finishMs);
     if (frame.opacity <= 0) continue;
     cardBack(frame.x, frame.y, frame.w, frame.h, 12, s, frame.opacity);
   }
@@ -2167,7 +2167,7 @@ function renderTear(vp, state, anim, skipCards) {
 
   // 2. 本次已选数量逐张探出，包口裁切遮住袋内部分。
   if (fin > 0) {
-    if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY);
+    if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs || tearFlight.DURATION_MS);
   }
 
   /* 撕口处极克制冷银微光：大幅弱化蓝色背光，绝不把银箔内腔染成深蓝发光空腔 */
@@ -2341,7 +2341,7 @@ function renderTearFinish(vp, state, anim) {
       );
       if (pagClipBottom) c.restore();
     }
-    paintExtractedCards(c, state, packet, top, finish, s, dropPx, exit.opacity, exit.scale, seamY);
+    paintExtractedCards(c, state, packet, top, finish, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs);
     c.save();
     if (pagClipBottom) {
       c.beginPath();

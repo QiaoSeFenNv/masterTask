@@ -39,10 +39,19 @@ function installWxPack3D(options) {
             var c = typeof w.createOffscreenCanvas === 'function' ? w.createOffscreenCanvas({type: '2d', width: width, height: height}) : w.createCanvas();
             c.width = width; c.height = height; return c;
           }
-          var artwork = packScene.createPackArtwork({art: art.width ? art : null, createCanvas: createPrintCanvas});
+          var context = null, maxTextureSize = 0, device = {};
+          try {
+            context = canvas.getContext('webgl', {alpha: true, antialias: true});
+            if (context) maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE);
+          } catch (_) {}
+          try {
+            device = (typeof w.getDeviceInfo === 'function' ? w.getDeviceInfo() :
+              typeof w.getSystemInfoSync === 'function' ? w.getSystemInfoSync() : {}) || {};
+          } catch (_) {}
+          var artwork = packScene.createPackArtwork({art: art.width ? art : null, createCanvas: createPrintCanvas,
+            deviceCapabilities: {benchmarkLevel: device.benchmarkLevel, maxTextureSize: maxTextureSize}});
           require('./assets.js').setPackSurface(series, artwork.front, artwork.back);
           return function (sceneOptions) {
-            var context = canvas.getContext('webgl', {alpha: true, antialias: true});
             if (!context) throw new Error('wx WebGL context unavailable');
             return createPackScene(THREE, canvas, Object.assign({}, sceneOptions, {
               context: context, artwork: artwork, pixelRatio: env.size().pixelRatio,

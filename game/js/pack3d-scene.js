@@ -1,5 +1,15 @@
 /** Platform-neutral print layout shared by WebGL and its Canvas fallback. */
 function createPackArtwork(opts) {
+  // Keep print coordinates in the original 512 x 1024 design space.
+  const PRINT_W = 512, PRINT_H = 1024, BRAND_BAND_RATIO = .105;
+  const caps = opts.deviceCapabilities || {};
+  const lowEnd = (caps.deviceMemory > 0 && caps.deviceMemory <= 2) ||
+    (caps.hardwareConcurrency > 0 && caps.hardwareConcurrency <= 4) ||
+    (caps.benchmarkLevel > 0 && caps.benchmarkLevel < 20);
+  const capable = caps.deviceMemory >= 4 || caps.hardwareConcurrency >= 6 || caps.benchmarkLevel >= 20;
+  // Unknown devices stay conservative; DPR alone says nothing about memory.
+  const printScale = !lowEnd && capable && caps.maxTextureSize >= 2048 ? 2 : 1;
+  const bandTop = 14, bandHeight = PRINT_H * BRAND_BAND_RATIO, artTop = bandTop + bandHeight;
   function surface(w, h) {
     const image = opts.createCanvas(w, h); image.width = w; image.height = h;
     return {image, c: image.getContext('2d')};
@@ -23,7 +33,8 @@ function createPackArtwork(opts) {
     }
   }
   function makeFace(back = false) {
-    const {image, c} = surface(512, 1024);
+    const {image, c} = surface(PRINT_W * printScale, PRINT_H * printScale);
+    c.scale(printScale, printScale);
     const base = c.createLinearGradient(0, 0, 512, 1024);
     base.addColorStop(0, '#155669'); base.addColorStop(.48, '#26758a'); base.addColorStop(1, '#113e51');
     c.fillStyle = base; c.fillRect(0, 0, 512, 1024);
@@ -44,29 +55,41 @@ function createPackArtwork(opts) {
       // Full-bleed illustration, one brand band, one set title, one nameplate.
       if (opts.art) {
         const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
-        const cropH = sh * .515, cropW = Math.min(sw * .91, cropH * 512 / 840);
-        c.drawImage(opts.art, sw * .045 + (sw * .91 - cropW) * .2, sh * .255, cropW, cropH, 0, 168, 512, 840);
+        // Include Athena's plume, raised arm and feet. Fit this original art
+        // above the title instead of magnifying a narrow crop through it.
+        const cropW = sw * .78, cropH = sh * .60;
+        const artScale = Math.min(PRINT_W / cropW, (732 - artTop) / (sh * .53));
+        const artW = cropW * artScale, artH = cropH * artScale;
+        c.drawImage(opts.art, sw * .025, sh * .17, cropW, cropH, (PRINT_W - artW) / 2, artTop, artW, artH);
+        // Only the scenery below Athena blends into the title field. Reuse the
+        // base gradient without Canvas filters or another offscreen surface.
+        c.save(); c.fillStyle = base;
+        for (let i = 0; i < 32; i++) {
+          c.globalAlpha = (i + 1) / 32;
+          c.fillRect((PRINT_W - artW) / 2, artTop + artH - 64 + i * 2, artW, 2);
+        }
+        c.restore();
       } else {
-        const sky = c.createLinearGradient(0, 168, 0, 1008);
+        const sky = c.createLinearGradient(0, artTop, 0, 1008);
         sky.addColorStop(0, '#d9e9e5'); sky.addColorStop(.5, '#91aca8'); sky.addColorStop(1, '#345d61');
-        c.fillStyle = sky; c.fillRect(0, 168, 512, 840);
+        c.fillStyle = sky; c.fillRect(0, artTop, 512, 1008 - artTop);
         c.fillStyle = '#e8d6aa';
         for (let x = 22; x < 490; x += 74) c.fillRect(x, 486, 24, 522);
         c.fillRect(12, 466, 488, 20);
       }
-      const band = c.createLinearGradient(0, 14, 512, 168);
+      const band = c.createLinearGradient(0, bandTop, 512, artTop);
       band.addColorStop(0, '#176274'); band.addColorStop(.54, '#125567'); band.addColorStop(1, '#073646');
-      c.fillStyle = band; c.fillRect(0, 14, 512, 154);
+      c.fillStyle = band; c.fillRect(0, bandTop, 512, bandHeight);
       c.strokeStyle = '#d8e9da'; c.lineWidth = 2; c.save(); c.globalAlpha = .065;
-      for (let y = 36; y < 160; y += 56) for (let x = 20; x < 512; x += 58) {
+      for (let y = 36; y < artTop - 14; y += 40) for (let x = 20; x < 512; x += 58) {
         c.beginPath(); c.moveTo(x, y - 13); c.lineTo(x + 11, y); c.lineTo(x, y + 13); c.lineTo(x - 11, y); c.closePath(); c.stroke();
       }
       c.restore();
-      c.fillStyle = '#e8c886'; c.fillRect(0, 162, 512, 3);
-      c.fillStyle = '#eff9f7'; c.fillRect(0, 165, 512, 3);
-      c.font = `bold 52px ${serif}`; c.lineWidth = 5; c.strokeStyle = '#073646';
-      c.strokeText('每日角色', 246, 95); c.fillStyle = '#f9e9c3'; c.fillText('每日角色', 246, 95);
-      c.font = `15px ${sans}`; c.fillStyle = '#dbeae8'; c.fillText('D A I L Y   R O L E S', 246, 126);
+      c.fillStyle = '#e8c886'; c.fillRect(0, artTop - 6, 512, 3);
+      c.fillStyle = '#eff9f7'; c.fillRect(0, artTop - 3, 512, 3);
+      c.font = `bold 44px ${serif}`; c.lineWidth = 5; c.strokeStyle = '#073646';
+      c.strokeText('每日角色', 246, 77); c.fillStyle = '#f9e9c3'; c.fillText('每日角色', 246, 77);
+      c.font = `15px ${sans}`; c.fillStyle = '#dbeae8'; c.fillText('D A I L Y   R O L E S', 246, 104);
       c.fillStyle = '#072632'; c.fillRect(432, 28, 58, 30);
       c.strokeStyle = '#e8ddbd'; c.lineWidth = 1.5; c.strokeRect(432, 28, 58, 30);
       c.fillStyle = '#fff9e8'; c.font = `bold 18px ${sans}`; c.fillText('01', 461, 50);
@@ -169,7 +192,9 @@ function createPackScene(THREE, canvas, opts) {
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     textures.push(t); return t;
   }
-  const artwork = opts.artwork || createPackArtwork(opts);
+  const artwork = opts.artwork || createPackArtwork({...opts, deviceCapabilities: {
+    ...opts.deviceCapabilities, maxTextureSize: renderer.capabilities.maxTextureSize,
+  }});
   const frontMap = texture(artwork.front), backMap = texture(artwork.back);
   // Green = roughness, blue = metalness. Seals expose silver laminate while
   // the illustration stays readable under its glossy clear coating.
@@ -441,13 +466,14 @@ function createPackScene(THREE, canvas, opts) {
     // PAG strips/body crop this shared surface; no extra tear RAF or GPU reads.
     const bakeCamera = new THREE.OrthographicCamera(-PACK_W / 2, PACK_W / 2, PACK_H / 2, -PACK_H / 2, .1, 10);
     bakeCamera.position.set(0, 0, 6); bakeCamera.lookAt(0, 0, 0);
-    const ratio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(512, 1024, false);
+    const printW = artwork.front.width, printH = artwork.front.height;
+    const ratio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(printW, printH, false);
     packs.forEach((p, i) => { p.mesh.visible = i === 0; shadows[i].visible = false; });
     function bakeFace(back) {
-      const {image, c} = surface(512, 1024);
+      const {image, c} = surface(printW, printH);
       packs[0].mesh.rotation.y = back ? Math.PI : 0;
       scene.updateMatrixWorld(true); renderer.render(scene, bakeCamera);
-      c.drawImage(canvas, 0, 0, 512, 1024); return image;
+      c.drawImage(canvas, 0, 0, printW, printH); return image;
     }
     const front = bakeFace(false), back = bakeFace(true);
     renderer.setPixelRatio(ratio);

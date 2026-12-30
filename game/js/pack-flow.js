@@ -63,16 +63,18 @@ function pickerRect(top, bottom, index, quantity) {
   var left = (375 - w * 3 - gap * 2) / 2;
   return { x: left + (index % 3) * (w + gap), y: gridTop + Math.floor(index / 3) * (h + 12), w: w, h: h };
 }
-function sampleSlide(out, index, count, progress, packet) {
-  var start = 0.10 + index * 0.12;
-  var p = clamp((progress - start) / (0.82 - start));
+var SLIDE_START_MS = 125, SLIDE_MS = 820, SLIDE_STAGGER_MS = 60;
+function sampleSlide(out, index, count, progress, packet, finishMs) {
+  var elapsed = clamp(progress) * (finishMs || 2200);
+  var start = SLIDE_START_MS + index * SLIDE_STAGGER_MS;
+  var p = clamp((elapsed - start) / SLIDE_MS);
   var eased = 1 - Math.pow(1 - p, 3);
   var w = packet.w * 0.84;
   out.w = w;
   out.h = w * 1.5;
   out.x = packet.x + (packet.w - w) / 2 + (index - (count - 1) / 2) * eased * 8;
-  out.y = packet.y + packet.h * 0.24 - out.h * 0.76 * eased + index * 4;
-  out.opacity = progress > start ? 1 : 0;
+  out.y = packet.y + packet.h * (46.5 / 278) - 1 - out.h * 0.76 * eased + index * 4;
+  out.opacity = elapsed > start ? 1 : 0;
   return out;
 }
 module.exports = {

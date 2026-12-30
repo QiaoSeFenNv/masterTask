@@ -30,7 +30,7 @@ async function harness(width = 375, height = 812, cachedTextures = false) {
     createLinearGradient: () => { material.linear++; return { addColorStop() {} }; },
     createRadialGradient: () => { material.radial++; return { stops: [], addColorStop(at, color) { this.stops.push({ at, color }); } }; },
     transform(...args) { material.transforms.push(args); },
-    fillRect() { if (paintingFlash) flashPaint.push({ alpha: this.globalAlpha, stops: this.fillStyle.stops || [] }); },
+    fillRect(...rect) { if (paintingFlash) flashPaint.push({ alpha: this.globalAlpha, stops: this.fillStyle.stops || [], rect }); },
     stroke() { if (paintingFlash) flashPaint.push({ alpha: this.globalAlpha, color: this.strokeStyle }); },
   }, { get: (o, k) => k in o ? o[k] : () => {} });
   let frameId = 0;
@@ -583,14 +583,19 @@ test('v147: 全流程点卡包→自动轮播→滑动→中间撕包→短白�
     h.start(p); h.move(end, 180); h.end(end, 0);
     assert.ok(h.store.state.anim.doneAt, '真实横划撕通'); assert.equal(h.draws().length, 0);
     const doneAt = h.store.state.anim.doneAt;
-    h.render(32); assert.equal(h.store.stage(), 'tearFinish');
+    h.render(14); assert.equal(h.store.stage(), 'tearFinish');
+    assert.ok(h.flashPaint.some(p => p.alpha > .8), '曝光峰值短促而明确');
+    assert.ok(h.packets.length > 0, '闪光期间包体继续绘制');
+    assert.ok(h.flashPaint.filter(p => p.rect).every(p => p.rect[2] <= 2 && p.rect[3] <= 2), '局部渐变光晕不填充整屏');
+    h.render(18);
     assert.equal(h.flashes.length, 1, '撕通后立即有一次白闪');
-    assert.ok(h.flashes[0].p > 0 && h.flashes[0].p < 0.2);
-    assert.ok(h.flashPaint.some(p => p.alpha > 0.8 && p.stops.some(s => s.at === 0 && s.color === 'rgba(255,255,255,1)')), '白色闪光强度明确');
+    near(h.flashes[0].p, 32 / 115, '主闪使用 115ms 真实时间');
+    assert.ok(h.flashPaint.some(p => p.alpha > 0.6 && p.stops.some(s => s.at === 0 && s.color === 'rgba(255,255,255,1)')), '短曝光后快速收光');
     assert.deepEqual(h.faces, [], '白闪时尚未揭晓'); assert.equal(h.backs.length, 0, '白闪先于滑出');
-    h.render(280 - 32); assert.equal(h.flashes.length, 0, '280ms内收光');
+    h.render(115 - 32); assert.equal(h.flashes.length, 0, '115ms内收光');
     assert.deepEqual(h.faces, [], '只滑出卡背，不提前揭晓角色');
-    h.render(220); assert.ok(h.backs.length > 0, '卡从包里滑出');
+    assert.equal(h.backs.length, 0);
+    h.render(11); assert.ok(h.backs.length > 0, '125ms后立即从包口滑出，交接小于一帧');
     const first = h.backs.at(-1); h.render(400);
     assert.ok(h.backs.at(-1).y < first.y, '卡背持续向上滑出'); assert.equal(h.flashes.length, 0);
     assert.equal(h.draws().length, 0, '撕包完成段结束前不扣次');
@@ -624,12 +629,39 @@ test('v147: PAG完成段同样先短白闪再滑出，收光后揭晓卡不被�
     for (const a of [h.flashes, h.flashPaint, h.faces, h.backs]) a.length = 0;
     h.at(() => h.packview.render(h.vp, { ...h.store.state, anim }));
   };
-  h.render(32); paintPag();
+  h.render(14); paintPag();
+  assert.ok(h.flashPaint.some(p => p.alpha > .8), 'PAG 使用相同曝光峰值');
+  h.render(18); paintPag();
   assert.equal(h.flashes.length, 1);
-  assert.ok(h.flashPaint.some(p => p.alpha > 0.8 && p.stops.some(s => s.color === 'rgba(255,255,255,1)')));
+  near(h.flashes[0].p, 32 / 115, 'PAG 与 Canvas 共享 115ms 主闪');
+  assert.ok(h.flashPaint.some(p => p.alpha > 0.6 && p.stops.some(s => s.color === 'rgba(255,255,255,1)')));
   assert.equal(h.backs.length, 0); assert.deepEqual(h.faces, []);
-  h.render(248); paintPag(); assert.equal(h.flashes.length, 0); assert.ok(h.backs.length > 0);
+  h.render(83); paintPag(); assert.equal(h.flashes.length, 0); assert.equal(h.backs.length, 0);
+  h.render(11); paintPag(); assert.equal(h.flashes.length, 0); assert.ok(h.backs.length > 0);
   h.render(500); paintPag(); assert.equal(h.flashes.length, 0); assert.deepEqual(h.faces, []);
+});
+
+test('v149 slide starts at the mouth at 125ms and lasts 820ms regardless of completion duration', () => {
+  const flow = require('../game/js/pack-flow.js'), packet = {x: 90, y: 220, w: 195, h: 390};
+  for (const finishMs of [1500, 2200]) {
+    const out = {};
+    for (const ms of [0, 115, 125]) assert.equal(flow.sampleSlide(out, 0, 3, ms / finishMs, packet, finishMs).opacity, 0);
+    flow.sampleSlide(out, 0, 3, 126 / finishMs, packet, finishMs);
+    assert.equal(out.opacity, 1);
+    assert.ok(Math.abs(out.y - (packet.y + packet.h * (46.5 / 278))) < 4, 'card appears at the physical mouth with no concealed travel delay');
+    const firstY = out.y;
+    for (let i = 0; i < 3; i++) {
+      const start = 125 + i * 60;
+      assert.equal(flow.sampleSlide(out, i, 3, (start - 1) / finishMs, packet, finishMs).opacity, 0);
+      assert.equal(flow.sampleSlide(out, i, 3, (start + 1) / finishMs, packet, finishMs).opacity, 1);
+      flow.sampleSlide(out, i, 3, (start + 819) / finishMs, packet, finishMs);
+      const beforeEndY = out.y;
+      flow.sampleSlide(out, i, 3, (start + 820) / finishMs, packet, finishMs);
+      const endY = out.y;
+      assert.ok(endY <= beforeEndY && endY < firstY);
+      near(flow.sampleSlide(out, i, 3, (start + 900) / finishMs, packet, finishMs).y, endY, '滑出完成后停稳');
+    }
+  }
 });
 
 

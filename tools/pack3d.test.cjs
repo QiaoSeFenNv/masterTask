@@ -12,7 +12,7 @@ async function sceneHarness(options = {}) {
   let time = 0, next = 0, renders = 0, disposals = 0, broken = false, renderedScene = null;
   const renderCameras = [];
   class Renderer {
-    constructor({canvas}) { this.canvas = canvas; this.capabilities = {getMaxAnisotropy: () => 1}; this.info = {memory: {textures: 0}, render: {calls: 6}}; }
+    constructor({canvas}) { this.canvas = canvas; this.capabilities = {getMaxAnisotropy: () => 1, maxTextureSize: options.maxTextureSize ?? 8192}; this.info = {memory: {textures: 0}, render: {calls: 6}}; }
     setPixelRatio(n) { this.ratio = n; } getPixelRatio() { return this.ratio; }
     setClearColor() {} setSize(w, h) { this.canvas.width = w * this.ratio; this.canvas.height = h * this.ratio; }
     render(scene, camera) { if (broken) throw new Error('GPU lost'); renders++; renderCameras.push(camera); renderedScene = scene; scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
@@ -305,4 +305,137 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   assert.deepEqual(artwork.front.texts, ['每日角色', 'D A I L Y   R O L E S', '01', '希腊', '神话', '雅典娜']);
   assert.equal(artwork.front.images.length, 1); assert.equal(artwork.front.images[0][0], art);
   assert.notEqual(artwork.front, artwork.back);
+});
+
+function artworkHarness(deviceCapabilities, art = {width: 617, height: 1080}) {
+  return require('../game/js/pack3d-scene.js').createPackArtwork({art, deviceCapabilities, createCanvas() {
+    const fills = [], images = [], texts = [], scales = [];
+    const c = new Proxy({
+      createLinearGradient: (...points) => ({points, addColorStop() {}}),
+      fillRect(...rect) { fills.push({rect, style: this.fillStyle}); },
+      drawImage: (...args) => images.push(args),
+      fillText(text, x, y) { texts.push({text, x, y, font: this.font}); },
+      scale: (...args) => scales.push(args),
+    }, {get: (o, k) => k in o ? o[k] : () => {}});
+    return {fills, images, texts, scales, getContext: () => c};
+  }});
+}
+
+test('v149 print tiers require device capacity and GPU support; DPR and unknown devices stay conservative', () => {
+  const cases = [
+    [{deviceMemory: 8, hardwareConcurrency: 8, maxTextureSize: 8192}, 1024],
+    [{hardwareConcurrency: 6, maxTextureSize: 2048}, 1024],
+    [{benchmarkLevel: 20, maxTextureSize: 4096}, 1024],
+    [{deviceMemory: 2, hardwareConcurrency: 8, maxTextureSize: 8192}, 512],
+    [{deviceMemory: 8, hardwareConcurrency: 4, maxTextureSize: 8192}, 512],
+    [{benchmarkLevel: 10, maxTextureSize: 8192}, 512],
+    [{deviceMemory: 8, maxTextureSize: 1024}, 512],
+    [{maxTextureSize: 8192}, 512],
+    [{deviceMemory: 8}, 512],
+    [undefined, 512],
+  ];
+  for (const [caps, width] of cases) {
+    const {front, back} = artworkHarness(caps);
+    assert.deepEqual([front.width, front.height, back.width, back.height], [width, width * 2, width, width * 2], JSON.stringify(caps));
+    assert.deepEqual(front.scales, [[width / 512, width / 512]], 'all drawing, type and seams scale with the backing canvas');
+  }
+});
+
+test('v149 brand band occupies 10.5%; Athena fits between the band and title at both texture tiers', () => {
+  for (const caps of [undefined, {deviceMemory: 8, maxTextureSize: 8192}]) {
+    const {front} = artworkHarness(caps);
+    const band = front.fills.find(({style}) => style?.points?.[1] === 14);
+    assert.ok(band);
+    assert.ok(Math.abs(band.rect[3] / 1024 - .105) < 1e-10);
+    const [, sx, sy, sw, sh, dx, dy, dw, dh] = front.images[0];
+    assert.ok(sx <= 617 * .03 && sx + sw >= 617 * .80, 'include the full width of the raised arm and plume');
+    assert.ok(sy <= 1080 * .18 && sy + sh >= 1080 * .76, 'include plume through feet');
+    assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
+    assert.ok(dy >= band.rect[1] + band.rect[3], 'band cannot paint across Athena');
+    const title = front.texts.find(t => t.text === '希腊');
+    const titleTop = title.y - parseFloat(title.font.match(/([\d.]+)px/)[1]) - 13 / 2;
+    const subjectBottom = dy + (1080 * .70 - sy) * dh / sh;
+    assert.ok(subjectBottom < titleTop, 'title outline stays below the main silhouette');
+    assert.ok(dh > 680, 'the illustration uses the extra headroom without shrinking Athena into a thumbnail');
+    assert.ok(dx >= 0 && dx + dw <= 512);
+    assert.ok(front.texts.filter(t => ['每日角色', 'D A I L Y   R O L E S'].includes(t.text)).every(t => t.y < dy));
+  }
+});
+
+test('v149 lit front/back handoff keeps the chosen texture tier, independent of render DPR', async () => {
+  for (const [deviceCapabilities, maxTextureSize, width] of [
+    [{deviceMemory: 8, hardwareConcurrency: 8}, 8192, 1024],
+    [{deviceMemory: 2, hardwareConcurrency: 8}, 8192, 512],
+    [{deviceMemory: 8, hardwareConcurrency: 8}, 1024, 512],
+  ]) {
+    const surfaces = [], h = await sceneHarness({deviceCapabilities, maxTextureSize, pixelRatio: 4, autoRotate: false, onSurface: s => surfaces.push(s)});
+    const print = h.renderedScene().children.find(o => o.userData.index === 0).material[4].map.image;
+    assert.deepEqual([print.width, print.height], [width, width * 2]);
+    assert.equal(surfaces.length, 1);
+    for (const side of ['front', 'back']) assert.deepEqual([surfaces[0][side].width, surfaces[0][side].height], [width, width * 2]);
+    assert.equal(h.scene.snapshot().pixelRatio, 2);
+    h.scene.dispose();
+  }
+});
+
+test('v149 browser host passes real device/GPU capacity and publishes a print even without WebGL', async () => {
+  const vm = require('node:vm'), core = require('../game/js/pack3d-scene.js');
+  for (const [memory, gpu, expected] of [[8, true, 1024], [2, true, 512], [8, false, 512]]) {
+    let bridge, published, sceneOptions;
+    const noop = () => {}, c = new Proxy({}, {get: (o, k) => k in o ? o[k] : () => ({addColorStop() {}})});
+    const context = gpu ? {MAX_TEXTURE_SIZE: 3379, getParameter: () => 8192} : null;
+    const canvas = () => ({getContext: type => type === '2d' ? c : context, style: {}, setAttribute: noop, addEventListener: noop});
+    const requireGame = name => ({
+      'js/env.js': {viewport: () => ({}), size: () => ({width: 375})},
+      'js/layout.js': {contentTop: () => 0, contentBottom: () => 700},
+      'js/pack3d-flow.js': {createPack3DFlow: (store, host) => {bridge = host; return {}; }},
+      'js/assets.js': {setPackSurface: (series, front, back) => {published = {front, back}; }},
+      'js/pack3d-scene.js': {...core, createPackScene: (three, canvas, opts) => {sceneOptions = opts; return {}; }},
+    })[name];
+    const scope = {module: {exports: {}}, navigator: {deviceMemory: memory, hardwareConcurrency: 8},
+      document: {createElement: canvas, addEventListener: noop}, window: {addEventListener: noop},
+      matchMedia: () => ({matches: false, addEventListener: noop}),
+      ResizeObserver: class {observe() {}}, Image: class {naturalWidth = 617; naturalHeight = 1080; decode() {return Promise.resolve();}},
+      setTimeout: noop, devicePixelRatio: 3, performance: {now: () => 0},
+      fakeThree: {}, FakeRoomEnvironment: class {dispose() {}},
+    };
+    const source = fs.readFileSync(path.join(ROOT, 'web/pack3d-host.js'), 'utf8')
+      .replace('export function', 'function')
+      .replace("import('./vendor/three/three.module.js')", 'Promise.resolve(fakeThree)')
+      .replace("import('./vendor/three/examples/jsm/environments/RoomEnvironment.js')", 'Promise.resolve({RoomEnvironment: FakeRoomEnvironment})');
+    vm.runInNewContext(source + ';module.exports = {installPack3DHost};', scope);
+    scope.module.exports.installPack3DHost({game: {store: {state: {anim: {series: 'joy'}}}, render: noop}, requireGame, surface: {append: noop}});
+    const factory = await bridge.load();
+    assert.equal(published.front.width, expected); assert.equal(published.back.height, expected * 2);
+    if (gpu) {factory({}); assert.equal(sceneOptions.artwork.front, published.front); assert.equal(sceneOptions.context, context);}
+    else assert.throws(() => factory({}), /WebGL context unavailable/);
+  }
+});
+
+test('v149 native host selects the same print tiers from benchmark/GPU capacity with legacy and missing APIs', async () => {
+  const vm = require('node:vm'), core = require('../game/js/pack3d-scene.js');
+  for (const [benchmark, legacy, gpu, expected] of [[30, false, true, 1024], [10, false, true, 512], [30, true, true, 1024], [null, false, true, 512], [30, false, false, 512]]) {
+    let bridge, published, sceneOptions;
+    const noop = () => {}, c = new Proxy({}, {get: (o, k) => k in o ? o[k] : () => ({addColorStop() {}})});
+    const context = gpu ? {MAX_TEXTURE_SIZE: 3379, getParameter: () => 4096} : null;
+    const device = () => benchmark == null ? null : {benchmarkLevel: benchmark};
+    const w = {loadSubpackage: o => o.success(), createCanvas: () => ({getContext: () => context}),
+      createOffscreenCanvas: () => ({getContext: () => c}),
+      createImage: () => ({width: 617, height: 1080, set src(value) {this.onload();}}),
+      ...(legacy ? {getSystemInfoSync: device} : {getDeviceInfo: device}),
+    };
+    const scope = {module: {exports: {}}, setTimeout: noop, require: name => ({
+      './env.js': {size: () => ({width: 375, pixelRatio: 3})}, './layout.js': {},
+      './assets.js': {setPackSurface: (series, front, back) => {published = {front, back}; }},
+      './pack3d-flow.js': {createPack3DFlow: (store, host) => {bridge = host; return {snapshot: noop}; }},
+      './pack3d-scene.js': {...core, createPackScene: (three, canvas, opts) => {sceneOptions = opts; return {}; }},
+    })[name]};
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'game/js/pack3d-host-wx.js'), 'utf8'), scope);
+    scope.module.exports.installWxPack3D({wx: w, game: {store: {state: {anim: {series: 'joy'}}}},
+      app: {setPack3DHost: noop}, adapter: {createScopedThreejs: () => ({Math: {}})}});
+    const factory = await bridge.load();
+    assert.equal(published.front.width, expected); assert.equal(published.back.height, expected * 2);
+    if (gpu) {factory({}); assert.equal(sceneOptions.artwork.front, published.front); assert.equal(sceneOptions.context, context);}
+    else assert.throws(() => factory({}), /WebGL context unavailable/);
+  }
 });

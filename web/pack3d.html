@@ -92,6 +92,7 @@
       const packScene = createPackScene(THREE, canvas, {
         ...dimensions(), art: art.naturalWidth ? art : null, environment, pixelRatio: devicePixelRatio,
         autoRotate: !motion.matches, confirmMs: motion.matches ? 0 : 280, createCanvas: () => document.createElement('canvas'),
+        deviceCapabilities: {deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency},
         now: () => performance.now(), requestFrame: callback => requestAnimationFrame(callback), cancelFrame: id => cancelAnimationFrame(id),
         onState(next) {
           state = next; counter.textContent = `${String(next.index + 1).padStart(2, '0')} / 06`;
