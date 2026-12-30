@@ -734,7 +734,7 @@ function renderPackPick(vp, state) {
     { size: 11, color: theme.muted, align: "center" });
   var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
   var enabled = state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting && (!q || q.remaining > 0);
-  var position = enabled && !(carousel && carousel.auto && packMotion.reduced())
+  var position = enabled
     ? packFlow.carouselPosition(carousel, now()) : (carousel ? carousel.position : 0);
   var interactive = enabled && !(carousel && (carousel.dragging || (carousel.snap && now() < carousel.snap.at + carousel.snap.ms)));
   var centerSlot = Math.round(position);
@@ -758,9 +758,8 @@ function renderPackPick(vp, state) {
   for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) { if (carouselOrder[shadowIndex].pose.depth > .025) paintCarouselShadow(c, carouselOrder[shadowIndex]); }
   for (var i = 0; i < carouselOrder.length; i++) {
     var packet = carouselOrder[i], r = packet.rect;
-    if (packet.pose.depth <= .025) continue;
-    paintSeriesPacket(s, r, 1, 0, 0, "", false, packet.pose);
-    if (interactive && Math.abs(packet.slot - centerSlot) <= 1) {
+    paintSeriesPacket(s, r, .76 + .24 * Math.max(0, packet.pose.depth), 0, 0, "", false, packet.pose);
+    if (interactive && (packet.slot === centerSlot || (Math.abs(packet.slot - centerSlot) === 1 && packet.pose.depth > .025))) {
       var hit = packet === center ? { x: r.x, y: r.y, w: r.w, h: r.h } : carouselSideHit(r, center.rect);
       if (hit) zones.push({ id: packet === center ? "pack-option" : "pack-side",
         packIndex: packFlow.packIndex(packet.slot), carouselSlot: packet.slot, rect: hit });
@@ -849,7 +848,6 @@ function tearGlowStops(color) {
 var TEAR_LINE_TAIL_MS = 280; // 撕通后蓝线余辉消退时长，不改变任何流程时长常量
 var TEAR_FLASH_MS = 115; // 撕口局部曝光峰值，接续 125ms 出卡；包体与封口条持续运动
 var TEAR_STRIP_FLY_MS = 780; // 撕通后封口条顺划动方向向上外侧翻转飘出（绝不遮挡包面拱门与主字样，不改流程常量）
-var TEAR_TILT_RETURN_MS = 420; // 撕开后卡包回正平滑时长（与 store / pag-tear-runtime 对齐）
 var tearSeamScratch = { x: 0, y: 0, w: 0 };
 var tearLineOptsScratch = { alpha: 1, scale: 1, reduced: false, showTip: false, freeInset: 0 };
 var tearFlashOptsScratch = { scale: 1, reduced: false };
@@ -876,7 +874,6 @@ var tearStripPoseScratch = {
   u: 0,
   dir: 1,
 };
-var pagStripBodyOptsScratch = { shadow: false, pose: null, softTilt: false };
 var packInteriorRectScratch = { x: 0, y: 0, w: 0, h: 0 };
 var packInteriorOptsScratch = { part: "back", open: 1, tearP: 1, dir: 1, showCardEdge: true, frontCurl: 0, freeInset: 0 };
 var stripFreeInsetScratch = { freeInset: 0, botFreeTuck: 0, frac: 0 };
@@ -1919,7 +1916,7 @@ function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity,
     c.lineTo(0, mouthY); c.closePath(); c.clip();
   }
   for (var i = count - 1; i >= 0; i--) {
-    var frame = packFlow.sampleSlide(extractedCardScratch, i, count, fin, packet, finishMs);
+    var frame = packFlow.sampleSlide(extractedCardScratch, i, count, fin, packet, finishMs, top + 6);
     if (frame.opacity <= 0) continue;
     cardBack(frame.x, frame.y, frame.w, frame.h, 12, s, frame.opacity);
   }
@@ -2043,22 +2040,6 @@ function traceFrontBodyClip(c, packet, seamY, tornL, tornR, frontCurl, flare, st
   c.closePath();
 }
 
-/** 为 PAG 透明包身严格裁出包宽以内 [x0, x0 + cw] 且上缘精确对齐 frontWallEdgeY 的唯一撕口，彻底杜绝超宽灰片与双层唇边。 */
-function tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale, dir) {
-  var x0 = packet.x, cw = packet.w, y0 = packet.y, ch = packet.h;
-  var d = dir === -1 ? -1 : 1;
-  c.beginPath();
-  c.moveTo(x0, seamY);
-  for (var ji = 1; ji < TEAR_FRACTURE.length - 1; ji++) {
-    var jx = x0 + cw * TEAR_FRACTURE[ji][0];
-    c.lineTo(jx, frontWallEdgeY(jx, x0, cw, x0, x0 + cw, seamY, frontCurl, stageScale, d));
-  }
-  c.lineTo(x0 + cw, seamY);
-  c.lineTo(x0 + cw, y0 + ch + 4);
-  c.lineTo(x0, y0 + ch + 4);
-  c.closePath();
-}
-
 /** 仅在撕口正下方叠画紧致接触暗影（彻底去掉洗白拱门的横贯灰蓝雾带与左上/右上角污渍刷痕，保持包面干净深蓝）。 */
 function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScale, dir) {
   if (!(frontCurl > 0.02)) return;
@@ -2098,12 +2079,11 @@ function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScal
   c.restore();
 }
 
-function renderTear(vp, state, anim, skipCards) {
+function renderTear(vp, state, anim) {
   var zones = [];
   var top = layout.contentTop(vp);
   var p = pack.clamp01(anim.p || 0); // 撕口走过包口全长的比例
   var fin = anim.doneAt ? pack.clamp01((now() - anim.doneAt) / (anim.finishMs || tearFlight.DURATION_MS || pack.TEAR_FINISH_MS)) : 0;
-  var paperP = anim.doneAt ? animation.progress(anim.doneAt, pack.TEAR_FINISH_MS) : 0;
   var s = pack.seriesOf(anim.series);
   var c = draw.getCtx();
   var opacity = c.globalAlpha;
@@ -2117,7 +2097,7 @@ function renderTear(vp, state, anim, skipCards) {
   var cw = w;
   var ch = h;
   var stageScale = packet.h / (packetSurface.HEIGHT || 278);
-  var exit = tearFlight.packet(fin);
+  var exit = packFlow.extractionPouch(fin, anim.finishMs, tearFlight.packet(fin));
   var dropPx = exit.drop * stageScale;
   var frontCurl = anim.doneAt ? (exit.curl != null ? exit.curl : animation.easing.outCubic(pack.clamp01(Math.max(0, now() - anim.doneAt) / 380))) : 0;
   var frontFlare = anim.doneAt ? (exit.flare != null ? exit.flare : frontCurl) : 0;
@@ -2141,7 +2121,7 @@ function renderTear(vp, state, anim, skipCards) {
   // 1. 包身投影与细碎褶皱银箔后内壁（绘于抽出卡叠之后，撕通后前壁向外弯卷露出银色内壁；下沉期严控在底部导航栏上方）
   var pouchClipBottom = Boolean(anim.doneAt) && typeof c.clip === "function";
   var contentBot = pouchClipBottom ? layout.contentBottom(vp) : 0;
-  if (exit.opacity > 0.002 && !skipCards) {
+  if (exit.opacity > 0.002) {
     if (pouchClipBottom) {
       c.save();
       c.beginPath();
@@ -2167,7 +2147,7 @@ function renderTear(vp, state, anim, skipCards) {
 
   // 2. 本次已选数量逐张探出，包口裁切遮住袋内部分。
   if (fin > 0) {
-    if (!skipCards) paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs || tearFlight.DURATION_MS);
+    paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs || tearFlight.DURATION_MS);
   }
 
   /* 撕口处极克制冷银微光：大幅弱化蓝色背光，绝不把银箔内腔染成深蓝发光空腔 */
@@ -2300,135 +2280,26 @@ function renderTear(vp, state, anim, skipCards) {
   return { zones: zones, contentH: layout.contentH(vp) };
 }
 
-/** The complete transparent PAG packet replaces, rather than doubles, the Canvas packet. */
+/** The pouch and cards share one Canvas timeline. PAG contributes foil fibers. */
 function renderTearFinish(vp, state, anim) {
-  var top = layout.contentTop(vp);
-  var s = pack.seriesOf(anim.series);
-  var finish = animation.progress(anim.doneAt, anim.finishMs);
+  var result = renderTear(vp, state, anim);
   if (anim.finishMode === "pag") {
-    // 每帧按当前卡包矩形对齐舞台，卡包放大或窗口变化都不跳变；
-    // 细碎褶皱银箔后内壁 -> 9 张卡分段探出滑出（侧面 9 层分层线） -> 向外弯卷敞口 PAG 包身 -> 弯卷银色内壁前唇。
-    var packet = pack.tearRect(top, vp);
+    var c = draw.getCtx();
+    var packet = pack.tearRect(layout.contentTop(vp), vp);
     var rect = tearStageLayout.stageRect(packet, tearTemplate);
     rect.direction = anim.tearDirection || 1;
-    var c = draw.getCtx();
-    var exit = tearFlight.packet(finish);
-    var seamY = packet.y + (packetSurface.SEAM || 46.5) * packet.h / (packetSurface.HEIGHT || 278);
-    var templatePacket = tearTemplate.packet;
-    var stageScale = templatePacket && templatePacket.height ? packet.h / templatePacket.height : 1;
-    var dir = rect.direction === -1 ? -1 : 1;
-    var dropPx = exit.drop * stageScale;
-    var frontCurl = exit.curl != null ? exit.curl : animation.easing.outCubic(pack.clamp01(Math.max(0, now() - (anim.doneAt || 0)) / 380));
-    var frontFlare = exit.flare != null ? exit.flare : frontCurl;
-    var tiltDeg = ((templatePacket && templatePacket.tiltDegrees) || 0) *
-      (1 - animation.easing.outCubic(pack.clamp01(finish * (tearTemplate.durationMs || anim.finishMs || 2200) / TEAR_TILT_RETURN_MS))) * dir;
-    var pagElapsed = Math.max(0, now() - (anim.doneAt || 0));
-    var pagMouthOpen = 0.90 + 0.10 * animation.easing.outCubic(pack.clamp01(pagElapsed / 216));
-    var cx = packet.x + packet.w / 2;
-    var cy = packet.y + packet.h / 2;
-    var pagClipBottom = typeof c.clip === "function";
-    var pagContentBot = pagClipBottom ? layout.contentBottom(vp) : 0;
-    if (exit.opacity > 0.002) {
-      if (pagClipBottom) {
-        c.save();
-        c.beginPath();
-        c.rect(0, 0, W, pagContentBot);
-        c.clip();
-      }
-      paintPackInteriorLayer(
-        c, packet, seamY, cx, dropPx, exit.scale, tiltDeg,
-        s, exit.opacity, "back", pagMouthOpen, 1, dir, finish < 0.08, frontCurl
-      );
-      if (pagClipBottom) c.restore();
-    }
-    paintExtractedCards(c, state, packet, top, finish, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs);
     c.save();
-    if (pagClipBottom) {
-      c.beginPath();
-      c.rect(0, 0, W, pagContentBot);
-      c.clip();
+    c.beginPath();
+    c.rect(0, layout.contentTop(vp), W, layout.contentH(vp));
+    c.clip();
+    if (rect.direction === -1) {
+      c.translate(W, 0);
+      c.scale(-1, 1);
     }
-    if (exit.scale > 0.001 && pagClipBottom) {
-      c.translate(cx, cy + dropPx);
-      if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
-      if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
-      c.translate(-cx, -cy);
-      tracePagOpenMouthClip(c, packet, seamY, frontCurl, stageScale, dir);
-      c.clip();
-      c.translate(cx, cy);
-      if (exit.scale !== 1) c.scale(1 / exit.scale, 1 / exit.scale);
-      if (tiltDeg) c.rotate(-tiltDeg * Math.PI / 180);
-      c.translate(-cx, -(cy + dropPx));
-    }
-    c.globalAlpha *= exit.opacity;
-    var painted = pagTear.paint(c, anim.doneAt, s, rect, finish);
+    pagTear.paint(c, anim.doneAt, pack.seriesOf(anim.series), rect, animation.progress(anim.doneAt, anim.finishMs));
     c.restore();
-    if (painted) {
-      // PAG 路径同步叠画前壁向外弯卷的 3D 凸面折光/阴影与弯卷银色内壁前唇，与 Canvas 路径完全一致（严控在底部导航栏上方）。
-      if (exit.opacity > 0.002) {
-        if (pagClipBottom) {
-          c.save();
-          c.beginPath();
-          c.rect(0, 0, W, pagContentBot);
-          c.clip();
-        }
-        if (frontCurl > 0.02) {
-          c.save();
-          c.globalAlpha *= exit.opacity;
-          c.translate(cx, cy + dropPx);
-          if (tiltDeg) c.rotate(tiltDeg * Math.PI / 180);
-          if (exit.scale !== 1) c.scale(exit.scale, exit.scale);
-          c.translate(-cx, -cy);
-          traceFrontBodyClip(c, packet, seamY, packet.x, packet.x + packet.w, frontCurl, frontFlare, stageScale, dir);
-          if (typeof c.clip === "function") c.clip();
-          paintFrontWallBendShading(c, packet, seamY, frontCurl, frontFlare, stageScale, dir);
-          c.restore();
-        }
-        paintPackInteriorLayer(
-          c, packet, seamY, cx, dropPx, exit.scale, tiltDeg,
-          s, exit.opacity, "front", pagMouthOpen, 1, dir, false, frontCurl
-        );
-        if (pagClipBottom) c.restore();
-      }
-      // PAG 烘焙包身之上叠画与撕口几何对齐的克制冷银微光、细撕线余辉和克制闪光（不抢银箔内壁与封口条背面）。
-      var pagGlowFade = 1 - animation.progress(anim.doneAt, 220);
-      if (pagGlowFade > 0.01 && typeof c.createRadialGradient === "function") {
-        var pgx = cx;
-        var pRadX = packet.w * 0.52;
-        var pRadY = pRadX * 0.24;
-        c.save();
-        c.globalAlpha *= 0.07 * pagGlowFade * exit.opacity;
-        if (typeof draw.radialGradient === "function" && typeof c.translate === "function" && typeof c.scale === "function") {
-          c.translate(pgx, seamY + dropPx);
-          c.scale(pRadX, pRadY);
-          c.fillStyle = draw.radialGradient(0, 0, 0, 0, 0, 1, tearGlowStops("#ADB4BA"));
-          c.fillRect(-1, -1, 2, 2);
-        } else {
-          var pg = c.createRadialGradient(pgx, seamY + dropPx, 0, pgx, seamY + dropPx, pRadX);
-          pg.addColorStop(0, "#ADB4BA");
-          pg.addColorStop(1, "rgba(0,0,0,0)");
-          c.fillStyle = pg;
-          c.fillRect(pgx - pRadX, seamY + dropPx - pRadY, pRadX * 2, pRadY * 2);
-        }
-        c.restore();
-      }
-      c.save();
-      c.globalAlpha *= exit.opacity;
-      paintTearSeamEffects(c, packet, seamY, cx, dropPx, exit.scale, tiltDeg, 1, dir, anim.doneAt, packMotion.reduced());
-      c.restore();
-      // PAG 路径共用主画布屏幕坐标封口条 840ms 银色背面翻落飘走收尾（叠在闪光之上，确保条身全程清晰可见）。
-      var pagLaunchTilt = anim.tiltFrom != null ? anim.tiltFrom : ((templatePacket && templatePacket.tiltDegrees) || 0) * dir;
-      pagStripBodyOptsScratch.pose = packMotion.sample(s.id);
-      paintTornStrip(
-        c, packet, seamY, assets.pack(s.id), s, pagStripBodyOptsScratch,
-        1, dir, anim.doneAt, pagLaunchTilt,
-        packMotion.reduced(), c.globalAlpha
-      );
-      return {zones:[],contentH:layout.contentH(vp)};
-    }
-    return renderTear(vp, state, anim, true);
   }
-  return renderTear(vp, state, anim, false);
+  return result;
 }
 
 /* ---------------- 阶段三：环形九张 ---------------- */
@@ -3481,20 +3352,6 @@ function splitCenteredLines(text, maxW, size, maxLines) {
   return lines;
 }
 
-var REVEAL_TOP_FEATHER_STOPS = [
-  [0, "rgba(224,239,236,0.44)"],
-  [0.36, "rgba(104,162,160,0.16)"],
-  [0.72, "rgba(18,66,74,0.05)"],
-  [1, "rgba(9,32,40,0)"],
-];
-var REVEAL_BOT_FEATHER_STOPS = [
-  [0, "rgba(7,26,34,0)"],
-  [0.38, "rgba(18,66,74,0.10)"],
-  [0.68, "rgba(76,138,140,0.28)"],
-  [0.88, "rgba(170,208,205,0.52)"],
-  [1, "rgba(222,238,236,0.74)"],
-];
-
 function renderReveal(vp, state, anim) {
   var c = draw.getCtx();
   var role = state.draw.role;
@@ -3510,6 +3367,20 @@ function renderReveal(vp, state, anim) {
   var y = target.cy + (reduced ? 0 : animation.tween(28, 0, anim.at, pack.REVEAL_FOCUS_MS, "outCubic"));
   var w = width * cardScale;
   var h = height * cardScale;
+  var elapsed = Math.max(0, now() - anim.at);
+  var extractionFlip = anim.extracted && !reduced;
+  var flashMs = 70;
+  if (anim.extracted) {
+    var source = pack.tearRect(top, vp);
+    var back = packFlow.sampleSlide(extractedCardScratch, 0, Math.max(1, anim.count || 1), 1, source, undefined, top + 6);
+    var settle = animation.progress(anim.at, 260);
+    settle = settle * settle * (3 - 2 * settle);
+    w = back.w + (width - back.w) * settle;
+    h = back.h + (height - back.h) * settle;
+    x = back.x + back.w / 2 + (target.cx - back.x - back.w / 2) * settle;
+    y = back.y + back.h / 2 + (target.cy - back.y - back.h / 2) * settle;
+    cardScale = w / width;
+  }
   var rawRevQ = state && state.quota;
   var normRevQ = rawRevQ && typeof layout.normalizeQuota === "function"
     ? layout.normalizeQuota(rawRevQ, state && state.drawsToday)
@@ -3524,6 +3395,7 @@ function renderReveal(vp, state, anim) {
     : animation.tween(1, 0, anim.at + pack.REVEAL_MS - 180, 180, "inOutCubic");
   var titleIn = animation.tween(0, 1, anim.at + 40, 220, "outCubic");
   var rect = { x: x - w / 2, y: y - h / 2, w: w, h: h, r: 16 * cardScale };
+  var cardBackRadius = 12 / cardScale;
   var localRect = { x: -width / 2, y: -height / 2, w: width, h: height, r: 16 };
   var accent = role.accent || theme.gold;
   var roleId = role && role.id ? role.id : "";
@@ -3542,45 +3414,43 @@ function renderReveal(vp, state, anim) {
   c.beginPath();
   c.rect(0, top, W, available);
   c.clip();
-  // #63 先应用整幕淡出再画深青舞台底，确保退出时整幕交叉溶到下方今日卡，绝无白闪帧
   c.globalAlpha *= fade;
-  // SE128 揭晓为全流程唯一高潮舞台：安静深青聚光底 + 一次柔和光效与扫光，去掉多层 motif/粒子堆叠
-  var stageDeepTop = theme.stageDeepTop || "#092028";
-  var stageDeepMid = theme.stageDeepMid || "#0f3842";
-  var stageDeepBottom = theme.stageDeepBottom || "#071a22";
-  if (typeof draw.fillGradientRect === "function") {
-    draw.fillGradientRect(0, top, W, available, [stageDeepTop, stageDeepMid, stageDeepBottom], 155, 0);
-  } else {
-    c.fillStyle = stageDeepMid;
-    c.fillRect(0, top, W, available);
-  }
+  paintPackStage(vp);
   var revealLayers = allowRevealParallax ? parallaxCard.layersFor(role) : null;
   var revealP = animation.progress(anim.at, pack.REVEAL_MS);
   // 统一居中变换：单次庆祝光晕 + 卡面（含 PAG）+ 单次扫光，克制聚焦卡面
   c.save();
   c.translate(x, y);
-  c.scale(cardScale, cardScale);
-  if (typeof effects.revealCelebrate === "function") {
-    effects.revealCelebrate(localRect, revealP, accent, reduced);
+  c.scale(cardScale, h / height);
+  if (extractionFlip && elapsed < flashMs) {
+    cardBack(localRect.x, localRect.y, width, height, cardBackRadius, pack.seriesOf(anim.series), 1);
+  } else {
+    if (typeof effects.revealCelebrate === "function") {
+      effects.revealCelebrate(localRect, revealP, accent, reduced);
+    }
+    var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
+    if (!pagPainted) {
+      paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
+        emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
+        tier: fusion.TIER_PLAIN,
+      }, "reveal");
+    }
+    effects.sweep(localRect, animation.progress(anim.at + 100, 460));
   }
-  var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
-  if (!pagPainted) {
-    paintParallaxOrFace(-width / 2, -height / 2, width, height, 16, role, 0, 0, {
-      emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
-      tier: fusion.TIER_PLAIN,
-    }, "reveal");
+  if (extractionFlip && elapsed < 205) {
+    var flash = elapsed < flashMs ? elapsed / flashMs : 1 - (elapsed - flashMs) / (205 - flashMs);
+    draw.roundRect(localRect.x, localRect.y, width, height, 16);
+    c.fillStyle = "rgba(255,255,249," + flash * .97 + ")";
+    c.fill();
   }
-  effects.sweep(localRect, animation.progress(anim.at + 100, 460));
   c.restore();
 
   // 安静眉标（无冗余星饰）
-  var kickerY = y - height / 2 - 14;
-  if (kickerY >= top + 16) {
-    draw.text(revealCount > 1 ? ("第 " + ((state.revealIndex || 0) + 1) + " / " + revealCount + " 张") : "今日揭晓", W / 2, kickerY, {
-      size: 12, weight: "500", color: theme.stageKickerText || "#f5d88a", align: "center",
-      alpha: fade * titleIn * 0.92,
-    });
-  }
+  var kickerY = Math.max(top + 16, target.cy - height / 2 - 14);
+  draw.text(revealCount > 1 ? ("第 " + ((state.revealIndex || 0) + 1) + " / " + revealCount + " 张") : "今日揭晓", W / 2, kickerY, {
+    size: 12, weight: "500", color: theme.muted, align: "center",
+    alpha: fade * titleIn * 0.92,
+  });
 
   var qRev = state && state.quota;
   var adExhaustedRevealFlag = Boolean(qRev && isAdExhausted(qRev, state && state.drawsToday));
@@ -3590,7 +3460,7 @@ function renderReveal(vp, state, anim) {
   var revBtnBottomMargin = 14;
   var revActionTop = top + available - revBtnH - revBtnBottomMargin;
 
-  var cardBottom = y + height / 2;
+  var cardBottom = y + h / 2;
   var revealQuote = roleLines.revealOf(role);
   var compactRevealText = Boolean(available < 525);
   var titleGap = compactRevealText ? 20 : 25;
@@ -3607,9 +3477,9 @@ function renderReveal(vp, state, anim) {
       titleY = Math.max(cardBottom + 16, maxTitleY);
     }
   }
-  // #43/#62 深青舞台香槟金大字时刻
+  // 在浅色舞台上保持角色名的对比度
   draw.text(("今天你是" + role.name), W / 2, titleY, {
-    size: compactRevealText ? 19.5 : 21, weight: "600", serif: true, color: theme.stageGoldText || "#ffe69e", align: "center",
+    size: compactRevealText ? 19.5 : 21, weight: "600", serif: true, color: theme.text, align: "center",
     alpha: fade * titleIn,
   });
   var quoteBottom = titleY;
@@ -3619,7 +3489,7 @@ function renderReveal(vp, state, anim) {
     var qBoxY = qStartY - (compactRevealText ? 15 : 17);
     for (var qi = 0; qi < qLines.length; qi++) {
       draw.text(qLines[qi], W / 2, qStartY + qi * qLineH, {
-        size: qSize, color: theme.stageBodyText || "#f5f3ec", align: "center",
+        size: qSize, color: theme.muted, align: "center",
         alpha: fade * quoteIn * 0.92,
       });
     }
@@ -3636,7 +3506,7 @@ function renderReveal(vp, state, anim) {
   var shareX = Math.max(PAD, W - shareRightInset - shareW);
   var shareY = top + 16;
   var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
-  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", true);
+  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", false);
   zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   var revAdBusy = Boolean(state && (state.adBusy || state.adMock));
   var revAdVar = revAdBusy ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
@@ -3652,9 +3522,9 @@ function renderReveal(vp, state, anim) {
       var sx3 = Math.round((W - priW3 - finW3 - disW3 - g3 * 2) / 2);
       var finX3 = sx3 + priW3 + g3;
       var disX3 = finX3 + finW3 + g3;
-      paintActionPill(sx3, btnY, priW3, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
-      paintActionPill(finX3, btnY, finW3, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
-      paintActionPill(disX3, btnY, disW3, btnH, "今日视频已用完", "disabled", actionAlpha * 0.96, false, "", true);
+      paintActionPill(sx3, btnY, priW3, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, false);
+      paintActionPill(finX3, btnY, finW3, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", false);
+      paintActionPill(disX3, btnY, disW3, btnH, "今日视频已用完", "disabled", actionAlpha * 0.96, false, "", false);
       zones.push({ id: "reveal-continue", rect: { x: sx3, y: btnY, w: priW3, h: btnH }, radius: btnH / 2 });
       zones.push({ id: "finish-draw", rect: { x: finX3, y: btnY, w: finW3, h: btnH }, radius: btnH / 2 });
     } else {
@@ -3662,8 +3532,8 @@ function renderReveal(vp, state, anim) {
       var priW = 152;
       var secW = 116;
       var startX = (W - priW - secW - btnGap) / 2;
-      paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, true);
-      paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", true);
+      paintActionPill(startX, btnY, priW, btnH, "继续抽", revPriVar, actionAlpha, pressedId === "reveal-continue", "剩" + moreRemaining, false);
+      paintActionPill(startX + priW + btnGap, btnY, secW, btnH, "看今日", revSecVar, actionAlpha, pressedId === "finish-draw", "", false);
       zones.push({ id: "reveal-continue", rect: { x: startX, y: btnY, w: priW, h: btnH }, radius: btnH / 2 });
       zones.push({ id: "finish-draw", rect: { x: startX + priW + btnGap, y: btnY, w: secW, h: btnH }, radius: btnH / 2 });
     }
@@ -3678,8 +3548,8 @@ function renderReveal(vp, state, anim) {
       var rGapDis = 10, startWDis = 172, adWDisRev = 136;
       var startXDis = Math.round((W - startWDis - adWDisRev - rGapDis) / 2);
       var adXDisRev = startXDis + startWDis + rGapDis;
-      paintActionPill(startXDis, startBtnY, startWDis, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
-      paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "今日视频已用完", "disabled", startAlpha * 0.96, false, "", true);
+      paintActionPill(startXDis, startBtnY, startWDis, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
+      paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "今日视频已用完", "disabled", startAlpha * 0.96, false, "", false);
       zones.push({
         id: "reveal-continue",
         rect: { x: startXDis, y: startBtnY, w: startWDis, h: startBtnH },
@@ -3689,8 +3559,8 @@ function renderReveal(vp, state, anim) {
       var rGapAd = 10, startWAd = 180, adWRev = 114;
       var startXAd = Math.round((W - startWAd - adWRev - rGapAd) / 2);
       var adXRev = startXAd + startWAd + rGapAd;
-      paintActionPill(startXAd, startBtnY, startWAd, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
-      paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, !revAdBusy && pressedId === "watch-ad", "", true);
+      paintActionPill(startXAd, startBtnY, startWAd, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
+      paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, !revAdBusy && pressedId === "watch-ad", "", false);
       zones.push({
         id: "reveal-continue",
         rect: { x: startXAd, y: startBtnY, w: startWAd, h: startBtnH },
@@ -3706,7 +3576,7 @@ function renderReveal(vp, state, anim) {
     } else {
       var startBtnW = 196;
       var startBtnX = Math.round((W - startBtnW) / 2);
-      paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", true);
+      paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
       zones.push({
         id: "reveal-continue",
         rect: { x: startBtnX, y: startBtnY, w: startBtnW, h: startBtnH },
@@ -3723,30 +3593,22 @@ function renderReveal(vp, state, anim) {
 
 /* ---------------- 入口 ---------------- */
 
-var pickerBackdrop = {ctx: null, bottom: 0, paper: null, light: null, side: null};
-function paintPickerBackdrop(vp) {
-  var c = draw.getCtx(), bottom = layout.contentBottom(vp);
-  if (pickerBackdrop.ctx !== c || pickerBackdrop.bottom !== bottom) {
-    pickerBackdrop.ctx = c; pickerBackdrop.bottom = bottom;
-    var paper = c.createLinearGradient(0, 0, 0, bottom);
-    paper.addColorStop(0, "#e5eff3"); paper.addColorStop(.52, "#f9fbf9"); paper.addColorStop(1, "#dce9ee");
-    pickerBackdrop.paper = paper;
-    var light = c.createRadialGradient(W / 2, bottom * .48, 12, W / 2, bottom * .48, bottom * .55);
-    light.addColorStop(0, "rgba(255,252,235,.88)"); light.addColorStop(.5, "rgba(255,255,255,.45)"); light.addColorStop(1, "rgba(255,255,255,0)");
-    pickerBackdrop.light = light;
-    var side = c.createLinearGradient(0, 0, W, 0);
-    side.addColorStop(0, 'rgba(96,152,161,.09)'); side.addColorStop(.5, 'rgba(255,255,255,0)'); side.addColorStop(1, 'rgba(96,152,161,.09)');
-    pickerBackdrop.side = side;
+var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };
+function paintPackStage(vp) {
+  var c = draw.getCtx(), top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
+  if (packStagePaint.ctx !== c || packStagePaint.top !== top || packStagePaint.bottom !== bottom) {
+    packStagePaint.ctx = c; packStagePaint.top = top; packStagePaint.bottom = bottom;
+    var paper = c.createLinearGradient(0, top, 0, bottom);
+    paper.addColorStop(0, "#fffdf9"); paper.addColorStop(.56, "#e6f0ed"); paper.addColorStop(1, "#fffdfa");
+    packStagePaint.paper = paper;
+    var cy = top + (bottom - top) * .45;
+    var light = c.createRadialGradient(W / 2, cy, 0, W / 2, cy, Math.max(1, (bottom - top) * .53));
+    light.addColorStop(0, "rgba(255,252,235,.72)"); light.addColorStop(1, "rgba(255,252,235,0)");
+    packStagePaint.light = light;
   }
-  c.save(); c.globalAlpha = 1;
-  c.fillStyle = pickerBackdrop.paper; c.fillRect(0, 0, W, bottom);
-  c.fillStyle = pickerBackdrop.light; c.fillRect(0, 0, W, bottom);
-  c.fillStyle = pickerBackdrop.side; c.fillRect(0, 0, W, bottom);
-  c.strokeStyle = 'rgba(255,255,248,.18)'; c.lineWidth = 5; c.lineCap = 'round';
-  c.beginPath(); c.ellipse(-82, bottom * .38, 220, bottom * .47, -.35, -.8, .8); c.stroke();
-  c.beginPath(); c.ellipse(W + 82, bottom * .48, 220, bottom * .43, .35, 2.3, 3.8); c.stroke();
-  c.fillStyle = 'rgba(160,188,187,.13)';
-  for (var i = 0; i < 12; i++) { c.beginPath(); c.arc((i * 97 + 38) % W, bottom * (.18 + ((i * 31) % 61) / 100), i % 3 ? 1 : 1.8, 0, Math.PI * 2); c.fill(); }
+  c.save();
+  c.fillStyle = packStagePaint.paper; c.fillRect(0, top, W, bottom - top);
+  c.fillStyle = packStagePaint.light; c.fillRect(0, top, W, bottom - top);
   c.restore();
 }
 
@@ -3754,7 +3616,7 @@ function paintPickerBackdrop(vp) {
 function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
-  if (kind === "packPick" || ((kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") && typeof assets.hasPackSurface === "function" && assets.hasPackSurface(anim.series))) paintPickerBackdrop(vp);
+  if (kind === "packPick" || kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp);
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
   if (kind === "packPick") return renderPackPick(vp, state);
   if (kind === "quantity") return renderQuantity(vp, state, anim);

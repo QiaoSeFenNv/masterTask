@@ -161,11 +161,11 @@ test('SE140/138: 基础1+两次视频攒3次，真实点击多个卡包再选数
   const options = h.render().filter(z => z.id === 'pack-option');
   assert.equal(options.length, 1, '中间大包才可选');
   assert.equal(h.render().filter(z => z.id === 'pack-side').length, 2, '相邻侧包入口保留');
-  assert.equal(h.packview.busy(h.store.state), true, '进入选包后自动轮播持续出帧');
+  assert.equal(h.packview.busy(h.store.state), false, '视频补机会后重新进入选包保持静止');
   h.app.render(10001); h.click(h.render().find(z => z.id === 'pack-side' && z.packIndex === 5));
   assert.equal(h.store.stage(), 'packPick', '侧包只居中');
   h.app.render(h.store.state.packCarousel.snap.at + 260);
-  assert.equal(h.store.state.packCarousel.auto, null, '侧包点击接管自动轮播');
+  assert.equal(h.store.state.packCarousel.auto, null, '侧包不触发自动轮播');
   assert.equal(h.packview.busy(h.store.state), false, '侧包吸附停稳后停止出帧');
   h.click(h.render().find(z => z.id === 'pack-option'));
   assert.equal(h.store.stage(), 'quantity');
@@ -303,7 +303,7 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v149', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v151', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -319,7 +319,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v149');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v149</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v149'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v151');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v151</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v151'"));
 });

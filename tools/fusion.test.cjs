@@ -2489,7 +2489,7 @@ test("Feedback #61/#69 (P0): Asia/Shanghai natural day 00:00 reset across store/
   assert.match(wxBridgeSrc, /addEventListener\(['"]pageshow['"]/, "#61: wx-bridge listens to pageshow");
 });
 
-test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on final flip, start-today button never flips card, collection badge dedup, crisp motif across screens, dark readable gold panel & share card footer", () => {
+test("Feedback #62-#68: shared light reveal stage and deep teal fusion stage, zero white flash on final flip, start-today button never flips card, collection badge dedup, crisp motif across screens, dark readable gold panel & share card footer", () => {
   const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
   freshModules(["theme", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "render", "store", "app"]);
   const theme = require("../game/js/theme.js");
@@ -2508,7 +2508,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   const psyche = roles.find((r) => r.id === "psycheeros");
   const drawAt = { date: "2026-12-25", seed: "s62-at", role: athena, tasks: [], times: 1 };
 
-  // #62: Reveal & Fusion Celebration truly render deep velvet-teal stage (NOT pale cream), while overall theme stays bright light
+  // Reveal shares the opening stage colors. Fusion keeps its own celebration stage.
   assert.equal(theme.phase, "light", "#62: overall theme stays bright light");
   assert.equal(theme.bg, "#ffffff", "#62: bright theme bg untouched");
   const gradCalls = [];
@@ -2516,6 +2516,18 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
   draw.fillGradientRect = function (x, y, w, h, colors, angle, radius) {
     gradCalls.push({ x, y, w, h, colors: Array.isArray(colors) ? colors.slice() : [], alpha: draw.getCtx().globalAlpha });
     return origFillGrad.call(this, x, y, w, h, colors, angle, radius);
+  };
+  const stageFills = [];
+  const ctx = draw.getCtx();
+  const origLinearGradient = ctx.createLinearGradient;
+  const origFillRect = ctx.fillRect;
+  ctx.createLinearGradient = () => {
+    const colors = [];
+    return { colors, addColorStop(offset, color) { colors.push(color); } };
+  };
+  ctx.fillRect = function (...rect) {
+    if (this.fillStyle?.colors?.includes("#e6f0ed")) stageFills.push(this.globalAlpha);
+    return origFillRect.apply(this, rect);
   };
   const strokeColors = [];
   const origStroke = draw.getCtx().stroke;
@@ -2532,9 +2544,7 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
       quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 3, remaining: 0 },
       anim: { kind: "reveal", at: 9500, series: "joy", moreLeft: false },
     }));
-    const stageGrad = gradCalls.find((g) => g.colors.includes(theme.stageDeepMid));
-    assert.ok(stageGrad, "#62: reveal renders focused deep velvet-teal climax stage gradient");
-    assert.ok(!gradCalls.some((g) => g.colors.includes("#fffdf8") || g.colors.includes("#fdf5ee")), "#62: reveal keeps focused stage");
+    assert.deepEqual(stageFills, [1], "reveal paints the shared pack stage");
     assert.ok(!strokeColors.includes(theme.stageMotifGold) && !strokeColors.includes(theme.stageMotifTeal), "SE128: reveal omits busy corner motif clutter");
 
     // Fusion celebration keeps focused climax stage without corner motif clutter
@@ -2560,10 +2570,9 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     // Leaving frame inside final 180ms: reveal stage cross-fades smoothly to clean light Today page WITHOUT painting flip hint
     gradCalls.length = 0;
     ops.length = 0;
+    stageFills.length = 0;
     animation.withTime(20000 + pack.REVEAL_MS - 60, () => app.render(20000 + pack.REVEAL_MS - 60));
-    const deepStages = gradCalls.filter((g) => g.colors.includes(theme.stageDeepMid));
-    const leavingStage = deepStages.find((g) => g.alpha > 0 && g.alpha < 0.95);
-    assert.ok(leavingStage, `#63: leaving reveal cross-fades stage backdrop (alphas=${deepStages.map((g) => g.alpha).join(",")})`);
+    assert.ok(stageFills.some((alpha) => alpha > 0 && alpha < 0.95), "#63: leaving reveal cross-fades the shared stage backdrop");
     assert.ok(!ops.some((op) => op[0] === "text" && String(op[1]).includes("点一下翻面")), "#75: flip hint NEVER coexists with 去今日 during reveal cross-fade");
 
     // First frame right after reveal auto-finishes (t = 20000 + REVEAL_MS + 10): Today card enters at full opacity=1 (no fade-from-0 white flash)
@@ -2581,6 +2590,8 @@ test("Feedback #62-#68: deep teal reveal/celebration stage, zero white flash on 
     assert.equal(store.stage(), "", "#63: reveal finishes into today page");
     assert.ok(todayTextAlphas.length > 0 && todayTextAlphas[0] >= 0.99, `#63: first frame on today renders at full opacity (got ${todayTextAlphas[0]})`);
   } finally {
+    ctx.createLinearGradient = origLinearGradient;
+    ctx.fillRect = origFillRect;
     draw.fillGradientRect = origFillGrad;
     draw.getCtx().stroke = origStroke;
   }
@@ -5429,8 +5440,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v149", "#116/SE132 config.js exports BUILD_TAG=v149 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v149</, "#116/SE132 web/index.html displays restrained visible v149 build tag");
+  assert.equal(config.BUILD_TAG, "v151", "#116/SE132 config.js exports BUILD_TAG=v151 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v151</, "#116/SE132 web/index.html displays restrained visible v151 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5532,10 +5543,10 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const app = require("../game/js/app.js");
   const roles = require("../shared/roles.json").roles;
 
-  // 1. Version tag synced to v149
-  assert.equal(config.BUILD_TAG, "v149", "SE128/SE132: config.BUILD_TAG === v149");
+  // 1. Version tag synced to v151
+  assert.equal(config.BUILD_TAG, "v151", "SE128/SE132: config.BUILD_TAG === v151");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v149</, "SE128/SE132: web/index.html build-tag === v149");
+  assert.match(html128, /id="build-tag"[^>]*>v151</, "SE128/SE132: web/index.html build-tag === v151");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5690,14 +5701,14 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const app = require("../game/js/app.js");
   const roles = require("../shared/roles.json").roles;
 
-  // 0. Version v149 synced everywhere
-  assert.equal(config.BUILD_TAG, "v149", "SE131/SE132: config.BUILD_TAG === v149");
+  // 0. Version v151 synced everywhere
+  assert.equal(config.BUILD_TAG, "v151", "SE131/SE132: config.BUILD_TAG === v151");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v149</, "SE131/SE132: web/index.html build-tag === v149");
-  assert.ok(main131.includes("'v149'"), "SE131/SE132: web/main.js fallback buildTag === v149");
-  assert.ok(build131.includes("'v149'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v149");
+  assert.match(html131, /id="build-tag"[^>]*>v151</, "SE131/SE132: web/index.html build-tag === v151");
+  assert.ok(main131.includes("'v151'"), "SE131/SE132: web/main.js fallback buildTag === v151");
+  assert.ok(build131.includes("'v151'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v151");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6013,8 +6024,8 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const { pathToFileURL } = require("node:url");
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
-  // 0. Version v149 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v149", "SE132: config.BUILD_TAG === v149");
+  // 0. Version v151 & redlines preserved
+  assert.equal(config.BUILD_TAG, "v151", "SE132: config.BUILD_TAG === v151");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

@@ -8,6 +8,17 @@ export function installPack3DHost({game, requireGame, surface}) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const env = requireGame('js/env.js'), layout = requireGame('js/layout.js');
   let activePointer = null, lastPoint = {x: 0, y: 0}, pageHidden = false, modules = null, ended = false;
+  const assets = requireGame('js/assets.js');
+  const createArtwork = requireGame('js/pack3d-scene.js').createPackArtwork;
+  const createCanvas = () => document.createElement('canvas');
+  const art = new Image(); art.src = './athena-sample.jpg';
+  const artReady = art.decode().then(() => art, () => null);
+  artReady.then(source => {
+    if (ended || !source) return;
+    const print = createArtwork({art: source, createCanvas});
+    assets.setPackSurface('joy', print.front, print.back);
+    game.render();
+  }).catch(() => { /* The home screen can keep its existing cover. */ });
   const dimensions = () => {
     const vp = env.viewport(), scale = surface.clientWidth / 375;
     const top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 48);
@@ -35,19 +46,18 @@ export function installPack3DHost({game, requireGame, surface}) {
     onError(error) { console.warn('真3D选包不可用，已回退到2D轮播。', error); },
     async load() {
       const series = game.store.state.anim.series;
-      const art = new Image(); art.src = './athena-sample.jpg';
-      await Promise.race([art.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))]);
+      const source = await Promise.race([artReady, new Promise(resolve => setTimeout(resolve, 1500))]);
       let context = null, maxTextureSize = 0;
       try {
         context = canvas.getContext('webgl2', {alpha: true, antialias: true}) || canvas.getContext('webgl', {alpha: true, antialias: true});
         if (context) maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE);
       } catch (_) {}
-      const artwork = requireGame('js/pack3d-scene.js').createPackArtwork({
-        art: art.naturalWidth ? art : null, createCanvas: () => document.createElement('canvas'),
+      const artwork = createArtwork({
+        art: source, createCanvas,
         deviceCapabilities: {deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency, maxTextureSize},
       });
       // Make the same print available even when WebGL or its lazy import fails.
-      requireGame('js/assets.js').setPackSurface(series, artwork.front, artwork.back);
+      if (source) assets.setPackSurface(series, artwork.front, artwork.back);
       game.render();
       modules ||= Promise.all([
         import('./vendor/three/three.module.js'),
@@ -60,8 +70,8 @@ export function installPack3DHost({game, requireGame, surface}) {
         try {
           return requireGame('js/pack3d-scene.js').createPackScene(THREE, canvas, {
             ...options, context, environment, artwork,
-            pixelRatio: devicePixelRatio, createCanvas: () => document.createElement('canvas'),
-            onSurface: textures => requireGame('js/assets.js').setPackSurface(series, textures.front, textures.back),
+            pixelRatio: devicePixelRatio, createCanvas,
+            onSurface: source ? textures => assets.setPackSurface(series, textures.front, textures.back) : undefined,
             now: () => performance.now(), requestFrame: fn => requestAnimationFrame(fn), cancelFrame: id => cancelAnimationFrame(id),
           });
         } finally { environment.dispose(); }

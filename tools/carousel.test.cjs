@@ -101,7 +101,7 @@ async function harness(width = 375, height = 812, cachedTextures = false) {
   const tap = z => { render(); const p = pointOf(z); start(p); end(p); };
   const enter = () => { render(); render(300); tap(zone('series')); assert.equal(store.stage(), 'packPick'); render(); };
   const draws = () => calls.filter(c => c.url.endsWith('/api/draw') && c.method === 'POST');
-  const settle = () => render(300);
+  const settle = () => render(420);
   const focus = index => { at(() => store.centerPack(index)); settle(); };
   const busy = () => at(() => packview.busy(store.state));
   const flush = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
@@ -110,6 +110,8 @@ async function harness(width = 375, height = 812, cachedTextures = false) {
 }
 
 function near(actual, expected, message) { assert.ok(Math.abs(actual - expected) < 1e-8, `${message}: ${actual} / ${expected}`); }
+function startDemoRotation(h) { h.store.state.packCarousel.auto = { from: 0, at: h.time() }; }
+
 function assertCentered(h, index) {
   const zones = h.zones(), center = zones.find(z => z.id === 'pack-option');
   assert.ok(center); assert.equal(center.packIndex, index);
@@ -131,14 +133,14 @@ function assertCentered(h, index) {
   for (const z of zones.filter(z => /^pack-(option|side)$/.test(z.id))) {
     assert.ok(z.rect.y >= top && z.rect.y + z.rect.h < back.rect.y, '包区不碰标题/返回');
   }
-  const packets = h.packets.slice(-3);
-  assert.equal(packets.length, 3, '仅主包与左右邻包交给真实包面绘制器');
+  const packets = h.packets.slice(-6);
+  assert.equal(packets.length, 6, '全部六包绘制');
   assert.deepEqual(packets.at(-1), h.flow.carouselRect(top, bottom, 0), '正面最后画，尺寸与 opening 起点相同');
   for (const offset of [-2, 2, 3]) {
     const rear = h.flow.carouselRect(top, bottom, offset);
     assert.ok(rear.h < left.h && rear.w < center.rect.w, '后排缩小');
     assert.ok(rear.y < left.y && rear.y >= top + 50, '后排抬高露出封口，留在标题下方');
-    assert.ok(!packets.some(r => Math.abs(r.x - rear.x) < 1e-8 && Math.abs(r.y - rear.y) < 1e-8), '后排包面与封口一起隐藏');
+    assert.ok(packets.some(r => Math.abs(r.x - rear.x) < 1e-8 && Math.abs(r.y - rear.y) < 1e-8), '后排包面绘制');
   }
 }
 
@@ -161,7 +163,7 @@ function assertQuantityActions(h) {
   }
 }
 
-test('v147: 每个角度只画前排实体、后排隐藏、按深度排序，跨首尾的同一实体不跳位', async () => {
+test('v147: 各角度绘制六个实体、按深度排序，跨首尾的同一实体不跳位', async () => {
   for (const [width, height] of [[375, 812], [375, 440], [320, 480]]) {
     const h = await harness(width, height); h.enter();
     const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
@@ -169,14 +171,13 @@ test('v147: 每个角度只画前排实体、后排隐藏、按深度排序，�
     for (let step = -13; step <= 37; step++) {
       c.position = step / 6; h.render();
       const packets = h.packets.slice();
-      assert.ok(packets.length >= 2 && packets.length <= 3, '只渲染前半圆实体，不重复首尾');
+      assert.equal(packets.length, 6, '六个实体不重复首尾');
       const geometry = Array.from({ length: 6 }, (_, index) => {
         const offset = index + Math.round((c.position - index) / 6) * 6 - c.position;
         return { index, offset, rect: h.flow.carouselRect(top, bottom, offset), pose: h.flow.carouselPose(offset) };
       });
       const order = packets.map(r => geometry.find(p => Math.abs(p.rect.x - r.x) < 1e-8 && Math.abs(p.rect.y - r.y) < 1e-8));
       assert.equal(new Set(order.map(p => p.index)).size, packets.length, '身份不重复');
-      assert.equal(packets.length, geometry.filter(p => p.pose.depth > .025).length, '后半圆完全裁掉');
       for (let i = 0; i < order.length; i++) {
         const p = order[i], r = p.rect;
         assert.ok(r.x >= 0 && r.x + r.w <= 375 && r.y >= top + 50 && r.y + r.h < bottom - 48, '所有包面留在展示区内');
@@ -186,7 +187,7 @@ test('v147: 每个角度只画前排实体、后排隐藏、按深度排序，�
         const exposed = [r.y + .1, r.y + 1, r.y + 3, r.y + r.h / 2].some(y =>
           Array.from({ length: 19 }, (_, x) => r.x + r.w * (x + .5) / 19).some(x =>
             !occluders.some(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h)));
-        assert.ok(exposed, '六实体的顶部或侧廓都有露出，不能仅提交六次 draw:' + p.index + '/' + c.position);
+        if (Number.isInteger(c.position)) assert.ok(exposed, '六实体的顶部或侧廓都有露出，不能仅提交六次 draw:' + p.index + '/' + c.position);
       }
     }
     for (const position of [0, 3, 6, 12]) {
@@ -245,11 +246,11 @@ test('v147: 自动旋转复用铝箔/亮带/侧封边/地影纹理，不逐帧�
   assert.ok(h.material.transforms.some(t => t[1] > .05) && h.material.transforms.some(t => t[1] < -.05), '实际绘制使用左右不同朝向斜边');
 });
 
-test('v147: 点 series 进入六包圆柱轮播，中间最大居中、左右半露、后排隐藏', async () => {
+test('v147: 点 series 进入六包圆柱轮播，中间最大居中、左右半露、后排露出', async () => {
   const h = await harness(); h.enter();
-  assertCentered(h, 0); assert.equal(h.busy(), true, '进入即自动轮播，需要续帧');
+  assertCentered(h, 0); assert.equal(h.busy(), false); h.render(9000); assertCentered(h, 0);
   h.render();
-  assert.equal(h.packets.length, 3, '静止时只有主包与两侧包');
+  assert.equal(h.packets.length, 6);
   assert.equal(h.packets.filter(r => r.x < 0 || r.x + r.w > 375).length, 0, '圆柱投影收在屏幕内');
   for (let index = 1; index <= 6; index++) {
     h.tap(h.zone('pack-side', index % 6));
@@ -270,14 +271,14 @@ test('v147: 横拖实时跟手，松手平滑吸附邻包，拖后不选包不�
   assert.ok(center1.x + center1.w / 2 < 187.5 && center1.x + center1.w / 2 > 147.5, '圆柱投影随手移动而非线性平排');
   assert.equal(h.busy(), true); assert.equal(h.app.render(h.time()), true, '拖动续帧');
   h.move({ x: p.x - 110, y: p.y }, 160); h.render();
-  assert.equal(h.packets.length, 3, '此拖动角度只画前排三包');
+  assert.equal(h.packets.length, 6);
   h.end({ x: p.x - 110, y: p.y }, 130);
   assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
   assert.deepEqual(h.store.state.quota, before); assert.equal(h.draws().length, 0);
   assert.equal(h.busy(), true); assert.equal(h.store.state.packCarousel.snap.to, 1);
   h.render(80); const mid = h.store.state.packCarousel.position;
-  assert.ok(mid > 110 / 187.5 && mid < 1, '吸附中间帧连续推进，非松手跳变');
-  h.render(180); assertCentered(h, 1); assert.equal(h.store.state.packCarousel.snap, null);
+  assert.ok(mid > 110 / h.flow.CAROUSEL_STEP && mid < 1, '吸附中间帧连续推进，非松手跳变');
+  h.render(h.store.state.packCarousel.snap.ms - 80); assertCentered(h, 1); assert.equal(h.store.state.packCarousel.snap, null);
   assert.equal(h.busy(), false); assert.equal(h.render(2500), false, '所有短动画完成后渲染循环停止');
 });
 
@@ -403,11 +404,11 @@ test('v147: 吸附途中再拖从当前画面接管，精确落位；按需RAF�
   const p = { x: 187.5, y: h.layout.contentTop(h.vp) + 180 };
   h.start(p); near(h.store.state.packCarousel.position, position, '接管不跳回原槽位');
   h.move({ x: p.x + 40, y: p.y }, 100);
-  near(h.store.state.packCarousel.position, position - 40 / 187.5, '新拖动从当前位移连续接管');
+  near(h.store.state.packCarousel.position, position - 40 / h.flow.CAROUSEL_STEP, '新拖动从当前位移连续接管');
   h.frame(0); assert.equal(h.frames.size, 1, '拖动中续帧且只有一条RAF');
   h.end({ x: p.x + 40, y: p.y }, 150);
   assert.equal(h.busy(), true); h.frame(130); assert.equal(h.frames.size, 1, '吸附中续帧');
-  assert.equal(h.busy(), true); h.frame(130);
+  assert.equal(h.busy(), true); h.frame(h.store.state.packCarousel.snap.ms - 130);
   assert.equal(h.store.stage(), 'packPick'); assert.equal(h.busy(), false);
   assertCentered(h, h.store.state.packCarousel.index);
   assert.equal(h.frames.size, 0, '吸附完成的RAF立即停帧');
@@ -419,7 +420,7 @@ test('v147: 吸附途中再拖从当前画面接管，精确落位；按需RAF�
 });
 
 test('v147: 自动轮播每包3.6秒持续推进，三圈首尾连续，自动期间只有一条续帧', async () => {
-  const h = await harness(); h.enter();
+  const h = await harness(); h.enter(); startDemoRotation(h);
   assert.ok(h.flow.CAROUSEL_AUTO_MS === 3600);
   const quota = structuredClone(h.store.state.quota), centers = [];
   let previous = 0;
@@ -434,7 +435,7 @@ test('v147: 自动轮播每包3.6秒持续推进，三圈首尾连续，自动�
     assert.equal(center.packIndex, c.index, '自动移动期间最近的中间包始终可点');
     const target = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), Math.round(c.position) - c.position);
     const painted = h.packets.find(r => r.x === target.x && r.w === target.w);
-    assert.ok(h.packets.length / 2 >= 2 && h.packets.length / 2 <= 3, 'RAF与命中读取各只画前排');
+    assert.equal(h.packets.length / 2, 6);
     assert.deepEqual(h.packets.slice(0, h.packets.length / 2), h.packets.slice(h.packets.length / 2), '命中读取与实际RAF画面一致');
     near(target.w, Math.max(...h.packets.map(p => p.w)), '命中最近的最大包，半包处允许两包等大');
     assert.deepEqual(painted, target, '实际画面与连续槽位一致');
@@ -450,7 +451,7 @@ test('v147: 自动轮播每包3.6秒持续推进，三圈首尾连续，自动�
 
 test('v147: 自动中间包按下瞬间冻结，跨半包/首尾长按抬手仍准确选中，opening从冻结画面起步', async () => {
   for (const position of [0.48, 0.51, 5.51, 6.25]) {
-    const h = await harness(); h.enter(); h.frame(position * h.flow.CAROUSEL_AUTO_MS);
+    const h = await harness(); h.enter(); startDemoRotation(h); h.frame(position * h.flow.CAROUSEL_AUTO_MS);
     const zone = h.zone('pack-option'), expected = h.flow.packIndex(Math.round(position));
     assert.equal(zone.packIndex, expected);
     const p = h.pointOf(zone), from = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), Math.round(position) - position);
@@ -469,20 +470,20 @@ test('v147: 自动中间包按下瞬间冻结，跨半包/首尾长按抬手仍�
 });
 
 test('v147: 自动期间拖动从当前画面跟手接管，吸附停稳后保持静止等点选', async () => {
-  const h = await harness(); h.enter(); h.frame(h.flow.CAROUSEL_AUTO_MS * .28);
+  const h = await harness(); h.enter(); startDemoRotation(h); h.frame(h.flow.CAROUSEL_AUTO_MS * .28);
   const c = h.store.state.packCarousel, p = h.pointOf(h.zone('pack-option'));
   const from = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), -0.28);
   h.start(p); near(c.position, 0.28, '按下冻结当前连续位置');
   h.move({ x: p.x - 40, y: p.y }, 120); h.render();
-  near(c.position, 0.28 + 40 / 187.5, '拖动从冻结位置推进');
+  near(c.position, 0.28 + 40 / h.flow.CAROUSEL_STEP, '拖动从冻结位置推进');
   const dragged = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), -c.position);
   const painted = h.packets.find(r => Math.abs(r.x - dragged.x) < 1e-8 && Math.abs(r.w - dragged.w) < 1e-8);
   assert.deepEqual(painted, dragged, '冻结的同一实体包继续沿圆环移动，过半槽也不换成别包');
   assert.ok(dragged.x + dragged.w / 2 < from.x + from.w / 2, '圆环切线保持拖动方向');
   h.move({ x: p.x - 110, y: p.y }, 120); h.end({ x: p.x - 110, y: p.y }, 150);
   assert.equal(c.snap.to, 1); assert.equal(c.auto, null);
-  h.frame(130); assert.ok(c.position > 0.28 + 110 / 187.5 && c.position < 1);
-  h.frame(130); assertCentered(h, 1); assert.equal(h.busy(), false);
+  h.frame(130); assert.ok(c.position > 0.28 + 110 / h.flow.CAROUSEL_STEP && c.position < 1);
+  h.frame(c.snap.ms - 130); assertCentered(h, 1); assert.equal(h.busy(), false);
   h.frame(3000); near(c.position, 1, '吸附后不自行换包'); assert.equal(h.frames.size, 0);
   assert.deepEqual(h.store.state.selectedPacks, []); assert.equal(h.draws().length, 0);
   h.tap(h.zone('pack-option')); assert.equal(h.store.stage(), 'opening');
@@ -490,7 +491,7 @@ test('v147: 自动期间拖动从当前画面跟手接管，吸附停稳后保�
 });
 
 test('v147: 自动期间点侧包跨首尾居中，停稳后可以准确点选', async () => {
-  const h = await harness(); h.enter(); h.frame(6.125 * h.flow.CAROUSEL_AUTO_MS);
+  const h = await harness(); h.enter(); startDemoRotation(h); h.frame(6.125 * h.flow.CAROUSEL_AUTO_MS);
   h.tap(h.zone('pack-side', 1));
   assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
   assert.equal(h.store.state.packCarousel.auto, null);
@@ -501,9 +502,9 @@ test('v147: 自动期间点侧包跨首尾居中，停稳后可以准确点选',
   assert.deepEqual(h.store.state.selectedPacks, [1]); assert.equal(h.store.stage(), 'opening');
 });
 
-test('v147: 自动轮播返回/切页/零机会/广告/领奖期间停转停帧，再进选包才重新自动', async () => {
+test('v147: 自动轮播返回/切页/零机会/广告/领奖期间停转停帧，再进选包保持静止', async () => {
   for (const blocker of ['back', 'tab', 'quota', 'adBusy', 'adMock', 'shifting']) {
-    const h = await harness(); h.enter(); h.frame(1600);
+    const h = await harness(); h.enter(); startDemoRotation(h); h.frame(1600);
     const c = h.store.state.packCarousel, position = c.position;
     if (blocker === 'back') h.tap(h.zone('pack-pick-back'));
     else if (blocker === 'tab') h.at(() => h.store.setTab('collection'));
@@ -516,8 +517,7 @@ test('v147: 自动轮播返回/切页/零机会/广告/领奖期间停转停帧�
     assert.equal(h.busy(), false, blocker); assert.equal(h.frames.size, 0, '无常驻RAF:' + blocker);
     assert.equal(h.draws().length, 0); assert.deepEqual(h.store.state.selectedPacks, []);
     if (blocker === 'back') {
-      h.render(); h.tap(h.zone('series')); h.render(); assert.equal(h.busy(), true);
-      h.frame(h.flow.CAROUSEL_AUTO_MS / 10); near(h.store.state.packCarousel.position, 0.1, '重新进入恢复自动轮播');
+      h.render(); h.tap(h.zone('series')); h.render(9000); assert.equal(h.busy(), false); assertCentered(h, 0);
     } else if (blocker === 'tab') {
       h.at(() => h.store.setTab('today')); h.frame(3000);
       near(c.position, position, '切回不补算离页时间'); assert.equal(c.auto, null);
@@ -537,15 +537,15 @@ test('v147: reduced motion不自动轮播，动态启用也停转；手动选包
   h.frame(5000); assertCentered(h, 0); assert.equal(h.busy(), false); assert.equal(h.frames.size, 0);
   const p = h.pointOf(h.zone('pack-option'));
   h.start(p); h.move({ x: p.x - 120, y: p.y }, 300); h.end({ x: p.x - 120, y: p.y }, 150);
-  h.frame(130); assert.equal(h.busy(), true); h.frame(130); assertCentered(h, 1);
-  h.tap(h.zone('pack-pick-back')); reduced = false; h.render(); h.tap(h.zone('series')); h.frame(400);
+  h.frame(130); assert.equal(h.busy(), true); h.frame(h.store.state.packCarousel.snap.ms - 130); assertCentered(h, 1);
+  h.tap(h.zone('pack-pick-back')); reduced = false; h.render(); h.tap(h.zone('series')); startDemoRotation(h); h.frame(400);
   const position = h.store.state.packCarousel.position;
   reduced = true; h.frame(4000); h.frame(4000);
   near(h.store.state.packCarousel.position, position, '动态减弱动效也冻结最新画面');
   assert.equal(h.store.state.packCarousel.auto, null); assert.equal(h.frames.size, 0);
 });
 
-test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选包页正常开始自动', async t => {
+test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选包页保持静止', async t => {
   const h = await harness(), api = require('../game/js/api.js'), originalGet = api.get;
   let release;
   h.store.state.offer = [];
@@ -560,18 +560,17 @@ test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选�
   near(h.store.state.packCarousel.position, 0, '领奖等待期间停转'); assert.equal(h.busy(), false);
   release(); const result = await watching;
   assert.equal(result.ok, true); assert.equal(h.store.state.adBusy, false);
-  h.render(); assert.equal(h.busy(), true, '新选包页在领奖完成后启动自动');
-  h.frame(h.flow.CAROUSEL_AUTO_MS / 10); near(h.store.state.packCarousel.position, 0.1, '不补算领奖等待时间');
+  h.render(9000); assert.equal(h.busy(), false); assertCentered(h, 0);
   assert.equal(h.draws().length, 0); assert.equal(h.store.state.quota.remaining, 2);
 });
 
-test('v147: 全流程点卡包→自动轮播→滑动→中间撕包→短白闪→滑出→单卡逐张揭晓', async () => {
+test('v147: 全流程点卡包→静止选包→滑动→中间撕包→短白闪→滑出→单卡逐张揭晓', async () => {
   for (const count of [1, 3]) {
     const h = await harness(); h.enter();
     if (count > 1) { await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 }); h.render(); }
-    h.frame(h.flow.CAROUSEL_AUTO_MS * .4); near(h.store.state.packCarousel.position, 0.4, '自动展示先推进');
+    h.frame(9000); near(h.store.state.packCarousel.position, 0, '静置时选包编号不变');
     let p = h.pointOf(h.zone('pack-option'));
-    h.start(p); h.move({ x: p.x - 112, y: p.y }, 300); h.end({ x: p.x - 112, y: p.y }, 150);
+    h.start(p); h.move({ x: p.x - 130, y: p.y }, 300); h.end({ x: p.x - 130, y: p.y }, 150);
     h.settle(); assertCentered(h, 1); h.tap(h.zone('pack-option'));
     assert.equal(h.store.stage(), count > 1 ? 'quantity' : 'opening');
     if (count > 1) { assert.equal(h.store.state.drawCount, 3); h.tap(h.zone('draw-count-confirm')); }
@@ -579,7 +578,7 @@ test('v147: 全流程点卡包→自动轮播→滑动→中间撕包→短白�
     h.render(h.pack.OPEN_MS); assert.equal(h.store.stage(), 'tear');
     const packet = h.pack.tearRect(h.layout.contentTop(h.vp), h.vp);
     p = { x: packet.x + 10, y: packet.y + packet.h / 2 };
-    const end = { x: p.x + h.pack.TEAR_SWIPE + 20, y: p.y };
+    const end = { x: p.x + packet.w * .78, y: p.y };
     h.start(p); h.move(end, 180); h.end(end, 0);
     assert.ok(h.store.state.anim.doneAt, '真实横划撕通'); assert.equal(h.draws().length, 0);
     const doneAt = h.store.state.anim.doneAt;

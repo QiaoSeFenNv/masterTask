@@ -619,7 +619,7 @@ function chooseSeries(seriesId) {
   emit();
 }
 function newPackCarousel(index) {
-  return packFlow.createCarousel(index, packMotion.reduced() ? null : animation.now());
+  return packFlow.createCarousel(index);
 }
 /** 按下即冻结当前画面；接管后保持静止，直到重新进入选包页。 */
 function pausePackCarousel() {
@@ -663,7 +663,7 @@ function dragPackCarousel(position) {
   c.position = position;
   emit();
 }
-function snapPackCarousel(slot) {
+function snapPackCarousel(slot, durationMs) {
   var c = state.packCarousel;
   if (state.anim.kind !== "packPick" || !c || !isFinite(slot)) return;
   var time = animation.now();
@@ -676,7 +676,7 @@ function snapPackCarousel(slot) {
     c.index = packFlow.packIndex(target);
     c.snap = null;
   } else {
-    c.snap = { from: c.position, to: target, at: time, ms: packFlow.CAROUSEL_SNAP_MS };
+    c.snap = { from: c.position, to: target, at: time, ms: durationMs || packFlow.snapDuration(target - c.position) };
   }
   emit();
 }
@@ -688,7 +688,8 @@ function centerPack(index, slot) {
   // 明确槽位来自侧包命中区；直接调用时取首尾循环的最短路径。
   var target = Number.isInteger(slot) && packFlow.packIndex(slot) === index ? slot :
     index + Math.round((position - index) / packFlow.PACK_COUNT) * packFlow.PACK_COUNT;
-  snapPackCarousel(target);
+  // 2D 点侧包沿用原来的短时居中，拖动松手按剩余槽距吸附。
+  snapPackCarousel(target, packFlow.SNAP_MIN_MS);
 }
 function choosePack(index) {
   if (state.anim.kind !== "packPick" || !canOpenPack()) return;
@@ -797,20 +798,21 @@ function enterTear() {
 
 /**
  * 划动距离推进封口剥离，起手位置和划动方向都不受撕线限制。
- * dx 是这一小段实际划动距离（设计稿单位），原 TEAR_SWIPE 阈值不变。
+ * dx 和撕包阶段的投影宽度都使用设计稿单位，随当前视口换算。
  */
 function swipeTear(dx,direction) {
   var a = state.anim;
   if (!a || a.kind !== "tear" || a.doneAt || !isFinite(dx) || !canOpenPack()) return;
   if ((a.p || 0) === 0 && (a.flipAt || a.flipTo || a.flipFrom)) { a.flipAt = 0; a.flipFrom = 0; a.flipTo = 0; } // 撕开只撕正面，翻面先回正面
   a.recoilAt = 0; // 手又动了，取消回弹
-  a.p = pack.clamp01((a.p || 0) + dx / pack.TEAR_SWIPE);
+  var width = pack.tearRect(0, require("./env.js").viewport()).w;
+  a.p = pack.clamp01((a.p || 0) + dx / (width * packFlow.TEAR_RATIO));
   // 左划向左倾斜，其余划动保持原来的拉扯倾角，幅度与回正时长不变。
   if (dx > 0) {
     a.tearDirection = direction === -1 ? -1 : 1;
     a.tilt = a.p * 8 * a.tearDirection; a.tiltAt = 0;
   }
-  // 像素换算的浮点误差不能挡住刚好划满原距离的手势。
+  // 像素换算的浮点误差不能挡住刚好划满阈值的手势。
   if (a.p >= 1 - 1e-9) {
     a.p = 1;
     a.doneAt = animation.now(); // 撕通了，那一条开始飘走
@@ -1011,7 +1013,7 @@ function completeTear() {
     state.draw = collected[0];
     if (state.draw && state.draw.role) state.lastRoleId = state.draw.role.id;
     state.inPackFlow = false;
-    state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length };
+    state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length, extracted: true };
     state.scroll = 0;
     sfx.play("settle");
     emit();
@@ -1025,7 +1027,7 @@ function completeTear() {
       state.revealIndex = 0;
       state.draw = collected[0];
       state.inPackFlow = false;
-      state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length };
+      state.anim = { kind: "reveal", at: animation.now(), series: series, count: collected.length, extracted: true };
       emit();
       toast(msgOf(err));
       return collected;

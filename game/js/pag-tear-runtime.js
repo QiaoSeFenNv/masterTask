@@ -1,10 +1,8 @@
 /** PAG tear I/O. Shares the warmed SDK with reveal; owns a separate file and GL surface. */
 var env=require('./env.js');
 var shared=require('./pag-runtime.js');
-var assets=require('./assets.js');
 var textures=require('./tear-textures.js');
 var packetSurface=require('./packet-surface.js');
-var flight=require('./tear-flight.js');
 var template=require('./pag-tear-template.js');
 var runtimePromise=null;
 function readTemplate(w) {
@@ -27,9 +25,7 @@ function makeCanvas(type,width,height) {
 }
 function destroy(resource) {
   if(!resource || resource.destroyed)return;resource.destroyed=true;
-  var handles=[resource.view];
-  (resource.poseControls||[]).forEach(function(control){handles.push(control.layer,control.matrix);});
-  handles=handles.concat([resource.file],resource.images||[]);
+  var handles=[resource.view,resource.file].concat(resource.images||[]);
   for(var i=0;i<handles.length;i++)if(handles[i] && typeof handles[i].destroy==='function'){try{handles[i].destroy();}catch(e){}}
   if(resource.gl){try{var extension=resource.gl.getExtension('WEBGL_lose_context');if(extension)extension.loseContext();}catch(e){}}
   var canvases=[resource.canvas,resource.renderCanvas].concat(resource.bitmaps||[]);
@@ -49,106 +45,43 @@ function checkFile(file) {
     }finally{layers.delete();}
   });
 }
-/** One packet painting and one atlas readback; copy contiguous RGBA rows into each upload. */
+/** Keep all editable slots, but upload only the fibers with visible pixels. */
 function prepareImages(resource,sdk,file,series,ratio,pixelTypes) {
-  var artwork=assets.pack(series.id),foil=assets.foil(series.id),packet=template.packet,cardBack=assets.cardBack();
-  var packetBitmap=makeCanvas('2d',Math.round(packet.width*ratio),Math.round(packet.height*ratio));
-  resource.bitmaps.push(packetBitmap);
-  var packetCtx=packetBitmap.getContext('2d');
-  if(!packetCtx)throw new Error('PAG tear packet 2D context is unavailable');
-  packetCtx.setTransform(ratio,0,0,ratio,0,0);
-  packetSurface.paint(packetCtx,artwork,{x:0,y:0,w:packet.width,h:packet.height},series,{shadow:false,foil:foil});
-  var slots=template.textures.map(function(texture){return {
-    texture:texture,width:Math.round(texture.width*ratio),height:Math.round(texture.height*ratio),x:0,y:0,
-  };});
-  var atlasWidth=Math.max.apply(null,slots.map(function(slot){return slot.width;}));
-  var x=0,y=0,rowHeight=0;
-  slots.slice().sort(function(a,b){return b.height-a.height;}).forEach(function(slot){
-    if(x+slot.width>atlasWidth){y+=rowHeight;x=0;rowHeight=0;}
-    slot.x=x;slot.y=y;x+=slot.width;rowHeight=Math.max(rowHeight,slot.height);
-  });
-  var atlas=makeCanvas('2d',atlasWidth,y+rowHeight);resource.bitmaps.push(atlas);
-  var c=atlas.getContext('2d');
-  if(!c)throw new Error('PAG tear atlas 2D context is unavailable');
-  slots.forEach(function(slot){
-    var texture=slot.texture;
-    // 卡牌抽出、封口条甩飞、撕口闪光与撕口唇边统一由主 Canvas 屏幕坐标绘制，避免舞台裁剪、双层唇边或超宽侧片。
-    if(texture.name==='card-back'||texture.name==='series-glow'||texture.name==='packet-mouth'||texture.name.indexOf('strip-')===0)return;
-    c.save();c.setTransform(1,0,0,1,0,0);c.beginPath();c.rect(slot.x,slot.y,slot.width,slot.height);c.clip();
-    c.setTransform(ratio,0,0,ratio,slot.x,slot.y);
-    textures.paint(c,texture.name,texture.width,texture.height,series,artwork,packetSurface.paint,packetSurface.interior,foil,packet,packetBitmap,cardBack);
-    c.restore();
-  });
-  // ImageData is straight RGBA. SDK 4.3.51 copies fromPixels before returning.
-  var data=c.getImageData(0,0,atlas.width,atlas.height).data;
-  slots.forEach(function(slot){
-    var rowBytes=slot.width*4,pixels=new Uint8Array(rowBytes*slot.height);
-    if(slot.x===0 && slot.width===atlas.width){
-      var start=slot.y*rowBytes;
-      pixels.set(data.subarray(start,start+pixels.length));
+  template.textures.forEach(function(texture){
+    var width=Math.round(texture.width*ratio),height=Math.round(texture.height*ratio);
+    var pixels;
+    if(texture.name==='fiber'){
+      var bitmap=makeCanvas('2d',width,height);resource.bitmaps.push(bitmap);
+      var c=bitmap.getContext('2d');
+      if(!c)throw new Error('PAG tear fiber context is unavailable');
+      c.setTransform(ratio,0,0,ratio,0,0);
+      textures.paint(c,texture.name,texture.width,texture.height,series);
+      pixels=new Uint8Array(c.getImageData(0,0,width,height).data);
     }else{
-      for(var row=0;row<slot.height;row++){
-        var offset=((slot.y+row)*atlas.width+slot.x)*4;
-        pixels.set(data.subarray(offset,offset+rowBytes),row*rowBytes);
-      }
+      pixels=new Uint8Array(width*height*4);
     }
-    var image=sdk.PAGImage.fromPixels(pixels,slot.width,slot.height,pixelTypes.ColorType.RGBA_8888,pixelTypes.AlphaType.Unpremultiplied);
-    resource.images.push(image);file.replaceImage(slot.texture.imageIndex,image);
+    var image=sdk.PAGImage.fromPixels(pixels,width,height,pixelTypes.ColorType.RGBA_8888,pixelTypes.AlphaType.Unpremultiplied);
+    resource.images.push(image);file.replaceImage(texture.imageIndex,image);
   });
-  // These CPU surfaces are preparation-only, not retained for the lifetime of the PAG view.
   resource.bitmaps.forEach(function(bitmap){bitmap.width=1;bitmap.height=1;});resource.bitmaps=[];
-}
-var artworkWaiters=[];
-var artworkListenerBound=false;
-function onArtworkLoad(){
-  for(var i=artworkWaiters.length-1;i>=0;i--)artworkWaiters[i]();
-}
-function waitForArtwork(series) {
-  var artwork=assets.pack(series.id);
-  if (artwork) return Promise.resolve();
-  if(!artworkListenerBound){artworkListenerBound=true;assets.onLoad(onArtworkLoad);}
-  return new Promise(function(resolve) {
-    var done=false,timer=null;
-    function finish(){
-      if(done)return;
-      done=true;
-      if(timer!=null){clearTimeout(timer);timer=null;}
-      var idx=artworkWaiters.indexOf(check);
-      if(idx>=0)artworkWaiters.splice(idx,1);
-      resolve();
-    }
-    function check(){if(assets.pack(series.id))finish();}
-    artworkWaiters.push(check);
-    timer=setTimeout(finish, 2500);
-    if(timer && typeof timer.unref==='function')timer.unref();
-  });
 }
 function create(series) {
   return preload().then(function(runtime){
     var sdk=runtime.sdk,ratio=Math.max(1,Math.min(2,env.size().pixelRatio||1));
     var pixelTypes=require("../vendor/pag/libpag.js").types;
-    var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],poseControls:[],poseDirty:false,direction:1};
+    var resource={view:null,file:null,canvas:null,gl:null,images:[],bitmaps:[],direction:1};
     return sdk.PAGFile.load(runtime.bytes).then(function(file){
       resource.file=file;checkFile(file);
-      return waitForArtwork(series).then(function(){
-        prepareImages(resource,sdk,file,series,ratio,pixelTypes);
-        // Reuse matrices for direction changes; no extra file, view, GL buffer or frame allocation.
-        [0,1,2,4,5].forEach(function(index){
-          var list=file.getLayersByEditableIndex(index,5);
-          try{var layer=list.get(0),control={index:index,layer:layer,matrix:null};resource.poseControls.push(control);
-            control.matrix=layer.matrix();
-          }finally{list.delete();}
-        });
-        // SDK applies DPR itself. Compensate the larger pack display (up to
-        // DISPLAY_H/HEIGHT) so the scaled stage stays sharp; cap at 2x.
-        var dpr=Math.max(1,env.size().pixelRatio||1);
-        var displayScale=Math.max(1,(packetSurface.DISPLAY_H||packetSurface.HEIGHT)/packetSurface.HEIGHT);
-        var scale=Math.min(2,Math.min(1.5,dpr)*displayScale);
-        resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
-        resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
-        if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');
-        return sdk.PAGView.init(file,resource.canvas,{firstFrame:false});
-      });
+      prepareImages(resource,sdk,file,series,ratio,pixelTypes);
+      // SDK applies DPR itself. Compensate the larger pack display (up to
+      // DISPLAY_H/HEIGHT) so the scaled stage stays sharp; cap at 2x.
+      var dpr=Math.max(1,env.size().pixelRatio||1);
+      var displayScale=Math.max(1,(packetSurface.DISPLAY_H||packetSurface.HEIGHT)/packetSurface.HEIGHT);
+      var scale=Math.min(2,Math.min(1.5,dpr)*displayScale);
+      resource.canvas=makeCanvas('webgl',Math.max(1,Math.floor(template.width*scale/dpr)),Math.max(1,Math.floor(template.height*scale/dpr)));
+      resource.gl=resource.canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,depth:false,stencil:false,antialias:false});
+      if(!resource.gl)throw new Error('PAG tear WebGL context is unavailable');
+      return sdk.PAGView.init(file,resource.canvas,{firstFrame:false});
     }).then(function(view){
       resource.view=view;resource.durationMs=template.durationMs;resource.frameRate=template.frameRate;
       resource.renderCanvas=makeCanvas("2d",resource.canvas.width,resource.canvas.height);
@@ -170,57 +103,14 @@ function create(series) {
     }).catch(function(error){destroy(resource);throw error;});
   });
 }
-function out(value){value=value<0?0:value>1?1:value;var k=1-value;return 1-k*k*k;}
-function smooth(value){value=value<0?0:value>1?1:value;return value*value*(3-2*value);}
-var SMOOTH_RETURN_MS=420;
-function setDirection(resource,progress,direction){
-  var controls=resource.poseControls;
-  if(!controls||!controls.length)return;
-  var p=template.packet,cx=p.x+p.width/2,cy=p.y+p.height/2;
-  var ms=progress*template.durationMs;
-  var baked=p.tiltDegrees*(1-out(ms/p.returnMs));
-  var smoothTilt=p.tiltDegrees*(1-out(ms/SMOOTH_RETURN_MS));
-  var dir=direction===-1?-1:1;
-  var tiltDelta=dir*smoothTilt-baked;
-  // Sync baked packet-body drop/scale (baseline tear-flight: smooth((ms-110)/1210)) to current flight.packet(progress)
-  // so the PAG body and main-Canvas torn foil rim share one exact tear seam without vertical split or card-back gap.
-  var bakedQ=smooth((ms-110)/1210);
-  var bakedDrop=bakedQ*96;
-  var bakedScale=1-bakedQ*0.035;
-  var exit=flight.packet(progress);
-  var dy=exit.drop-bakedDrop;
-  var sRatio=bakedScale>1e-4?exit.scale/bakedScale:1;
-  if(dir!==-1 && Math.abs(tiltDelta)<0.001 && Math.abs(dy)<0.01 && Math.abs(sRatio-1)<0.0005){
-    if(!resource.poseDirty)return;
-    for(var r=0;r<controls.length;r++){controls[r].matrix.reset();controls[r].layer.setMatrix(controls[r].matrix);}
-    resource.poseDirty=false;
-    return;
-  }
-  resource.poseDirty=true;
-  var stripTx=dir===-1?-2*(28+32*out(ms/480/.85)):0;
-  var pivotY=cy+exit.drop;
-  for(var i=0;i<controls.length;i++){
-    var control=controls[i],m=control.matrix;m.reset();
-    if(control.index<=2){if(stripTx)m.setTranslate(stripTx,0);}
-    else if(control.index===4||control.index===5){
-      if(Math.abs(dy)>=0.01)m.setTranslate(0,dy);
-      if(Math.abs(sRatio-1)>=0.0005 && typeof m.postScale==='function')m.postScale(sRatio,sRatio,cx,pivotY);
-      if(Math.abs(tiltDelta)>=0.001){
-        if(typeof m.postRotate==='function')m.postRotate(tiltDelta,cx,pivotY);
-        else m.setRotate(tiltDelta,cx,pivotY);
-      }
-    }
-    control.layer.setMatrix(m);
-  }
-}
 function copyFrame(resource){
   // Consume the GL frame in the flush microtask, before the non-preserved buffer is discarded.
   var c=resource.renderCtx,op=c.globalCompositeOperation;c.globalCompositeOperation="copy";
   if(c.globalCompositeOperation!=="copy")c.clearRect(0,0,resource.renderCanvas.width,resource.renderCanvas.height);
   try{c.drawImage(resource.canvas,0,0);}finally{c.globalCompositeOperation=op;}
 }
-function flush(resource,progress,direction){
-  resource.view.setProgress(progress);setDirection(resource,progress,direction==null?resource.direction:direction);
+function flush(resource,progress){
+  resource.view.setProgress(progress);
   return resource.view.flush().then(function(result){if(result!==false)copyFrame(resource);return result;});
 }
 module.exports={supported:shared.supported,preload:preload,create:create,flush:flush,destroy:destroy};

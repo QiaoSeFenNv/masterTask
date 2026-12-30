@@ -128,7 +128,7 @@ function syncTearPag(st, kind) {
   if (st.tab !== "today" || st.status !== "ready" || !stg || stg === "reveal") { pagTear.release(); return; }
   if (kind === "pack") { pagTear.preload(); return; }
   if (kind === "opening" || kind === "tear" || kind === "tearFinish") {
-    if (assets.pack(st.anim.series) || !assets.pending()) pagTear.prepare(pack.seriesOf(st.anim.series));
+    pagTear.prepare(pack.seriesOf(st.anim.series));
     if (typeof assets.cardBack === "function") assets.cardBack();
     return;
   }
@@ -1255,13 +1255,9 @@ function onTouchEnd(e) {
     if (store.stage() !== "packPick") return;
     if (gesture.active) {
       var position = packFlow.carouselPosition(store.state.packCarousel, animation.now());
-      var target = Math.round(position);
-      // 最近槽位为默认目标；短促快划也能跨过一个包，停住超过 100ms 则不甩动。
-      if (!(e && e.canceled) && gesture.axis === "x" && animation.now() - gesture.lastAt <= 100 && Math.abs(gesture.velocity) > 0.45) {
-        var direction = gesture.velocity < 0 ? 1 : -1;
-        if (target === Math.round(gesture.origin)) target += direction;
-      }
-      store.snapPackCarousel(target);
+      var velocity = !(e && e.canceled) && gesture.axis === "x" && animation.now() - gesture.lastAt < 100
+        ? -gesture.velocity * 1000 / packFlow.CAROUSEL_STEP : 0;
+      store.snapPackCarousel(packFlow.carouselRelease(gesture.origin, position, velocity).target);
     } else if (!(e && e.canceled) && !gesture.moved && gesture.startZone && hitZone(gesture.startZone, carouselPoint.x, carouselPoint.y)) {
       dispatch(carouselPoint.x, carouselPoint.y);
     } else {

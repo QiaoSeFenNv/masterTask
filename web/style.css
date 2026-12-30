@@ -96,7 +96,7 @@ button:hover {
   box-shadow: 0 4px 10px rgba(14, 62, 64, 0.085), 0 1px 0 var(--surface-inner-glow) inset;
 }
 button:active { transform: translateY(0.5px); box-shadow: 0 1px 3px var(--surface-shadow-soft), 0 1px 0 var(--surface-inner-glow) inset; }
-button:focus-visible, textarea:focus-visible, canvas:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 .stage { display: flex; align-items: center; justify-content: center; min-height: 0; }
 .phone-frame {
   position: relative;
@@ -150,6 +150,7 @@ button:focus-visible, textarea:focus-visible, canvas:focus-visible { outline: 2p
 }
 .hint-bar p { margin: 0; }
 #screen { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; background: linear-gradient(180deg, #fdf4dd 0%, #e9f3f0 58%, #dcece9 100%); }
+#game, .pack3d-layer { outline: none; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .role-video-layer { position: absolute; inset: 0; z-index: 20; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .role-video-layer.is-hidden { visibility: hidden; opacity: 0; pointer-events: none; }
@@ -200,4 +201,3 @@ button.primary { background: linear-gradient(180deg, #118a89 0%, var(--teal) 56%
   .toolbar .build-tag { background: transparent; border: 0; box-shadow: none; font-size: 9px; }
   .toolbar button { min-height: 44px; padding: 0 7px; font-size: 10px; border: 0; background: transparent; box-shadow: none; color: var(--muted); }
 }
-.pack3d-layer:focus-visible { outline: 2px solid #125567; outline-offset: -3px; }

@@ -66,13 +66,30 @@ function fakeHost(extra = {}) {
   return {host, created, shown, errors};
 }
 
-test('v145 shared core has true pillow geometry: only front and half-neighbors remain, no back tops', async () => {
+test('v151 the static 3D ring shows all six pouches and keeps confirmation on the front pouch', async () => {
   const h = await sceneHarness({autoRotate: false});
-  assert.deepEqual(h.scene.snapshot().packs.filter(p => p.visible).map(p => p.index), [0, 1, 5]);
+  assert.deepEqual(h.scene.snapshot().packs.filter(p => p.visible).map(p => p.index), [0, 1, 2, 3, 4, 5]);
   const p = h.scene.snapshot().packs; assert.ok(p[0].z > p[1].z && p[0].scale > p[1].scale);
   assert.equal(h.scene.pointerDown(187.5, 220, 1), true); h.scene.pointerUp(187.5, 220, 1);
   assert.deepEqual(h.selected, []); assert.equal(h.scene.snapshot().confirming, true); h.settle();
   assert.deepEqual(h.selected, [0]); h.scene.dispose();
+});
+test('v151 back pouches rise above the front pouch and the six pouches fit the stage', async () => {
+  for (const [width, height] of [[375, 440], [320, 600], [375, 280]]) {
+    const h = await sceneHarness({width, height, autoRotate: false});
+    const p = h.scene.snapshot().packs;
+    for (const {visible, rect: r} of p) {
+      assert.ok(visible && r.x >= 0 && r.y >= 0 && r.x + r.w <= width && r.y + r.h <= height, JSON.stringify(r));
+    }
+    for (const index of [2, 3, 4]) {
+      const rear = p[index], front = p[0];
+      assert.ok(rear.rect.y + 10 < front.rect.y && rear.brightness < p[1].brightness);
+      assert.equal(h.scene.pointerDown(rear.rect.x + rear.rect.w / 2, rear.rect.y + 4), false);
+    }
+    assert.ok(p[1].brightness < p[0].brightness);
+    assert.equal(h.scene.snapshot().index, 0);
+    h.scene.dispose();
+  }
 });
 test('v145 drag follows pointer and snaps; no click, including release without a move event and vertical cancel', async () => {
   for (const mode of ['move', 'release', 'vertical', 'cancel']) {
@@ -182,12 +199,12 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
       normal.forEach((v, j) => assert.ok(Math.abs(v - seams.get(key)[j]) < 1e-6, 'UV boundaries cannot split the surface lighting'));
     } else seams.set(key, normal);
   }
-  assert.ok(maxZ > .04 && maxZ < .06, 'the body swells, but remains a thin foil pouch rather than a box');
+  assert.ok(maxZ > .06 && maxZ < .11, 'the body swells, but remains a thin foil pouch rather than a box');
   const sealZ = Array.from({length: p.count}, (_, i) => Math.abs(p.getY(i)) > 1.66 ? Math.abs(p.getZ(i)) : 0);
   assert.ok(Math.max(...sealZ) < .007, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
-  const neighbors = h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined && o.userData.index !== 0);
-  assert.ok(neighbors.every(o => o.material[4].color.r > .75 && o.material[4].color.r < .85), 'side prints remain readable with a natural depth falloff');
+  const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 5].includes(o.userData.index));
+  assert.ok(neighbors.every(o => o.material[4].color.r > .80 && o.material[4].color.r < .96), 'side prints remain readable with a natural depth falloff');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
 });
 
@@ -290,7 +307,7 @@ test('v147 same short drag coasts to the next pack only when released with speed
 test('v147 side pouches have readable perspectives, soft depth and a shared printable fallback', async () => {
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
-  const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index !== 0);
+  const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 5);
   assert.ok(sides.every(p => Math.abs(p.yaw) > .45 && Math.abs(p.yaw) < .62));
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .8 && p.rect.h / main.rect.h < .9));
   h.scene.dispose();
@@ -302,7 +319,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
     const canvas = {texts, images, getContext: () => ctx}; canvases.push(canvas); return canvas;
   }});
   assert.equal(canvases.length, 2); assert.equal(artwork.front.width / artwork.front.height, .5);
-  assert.deepEqual(artwork.front.texts, ['每日角色', 'D A I L Y   R O L E S', '01', '希腊', '神话', '雅典娜']);
+  assert.deepEqual(artwork.front.texts, ['每日角色', 'D A I L Y   R O L E S', '01', '希腊神话', '雅典娜']);
   assert.equal(artwork.front.images.length, 1); assert.equal(artwork.front.images[0][0], art);
   assert.notEqual(artwork.front, artwork.back);
 });
@@ -341,22 +358,20 @@ test('v149 print tiers require device capacity and GPU support; DPR and unknown 
   }
 });
 
-test('v149 brand band occupies 10.5%; Athena fits between the band and title at both texture tiers', () => {
+test('v151 the brand band stands clear of the illustration, and bottom shading occupies 17%', () => {
   for (const caps of [undefined, {deviceMemory: 8, maxTextureSize: 8192}]) {
     const {front} = artworkHarness(caps);
-    const band = front.fills.find(({style}) => style?.points?.[1] === 14);
+    const band = front.fills.find(({style}) => style?.points?.[1] === 20 && style.points[2] === 512);
     assert.ok(band);
     assert.ok(Math.abs(band.rect[3] / 1024 - .105) < 1e-10);
     const [, sx, sy, sw, sh, dx, dy, dw, dh] = front.images[0];
-    assert.ok(sx <= 617 * .03 && sx + sw >= 617 * .80, 'include the full width of the raised arm and plume');
-    assert.ok(sy <= 1080 * .18 && sy + sh >= 1080 * .76, 'include plume through feet');
+    assert.ok(sx >= 617 * .14 && sx + sw <= 617 * .72, 'crop inside the printed text rail');
+    assert.ok(sy >= 1080 * .23 && sy + sh <= 1080 * .71, 'exclude the source top caption and lower quotation');
     assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
     assert.ok(dy >= band.rect[1] + band.rect[3], 'band cannot paint across Athena');
-    const title = front.texts.find(t => t.text === '希腊');
-    const titleTop = title.y - parseFloat(title.font.match(/([\d.]+)px/)[1]) - 13 / 2;
-    const subjectBottom = dy + (1080 * .70 - sy) * dh / sh;
-    assert.ok(subjectBottom < titleTop, 'title outline stays below the main silhouette');
-    assert.ok(dh > 680, 'the illustration uses the extra headroom without shrinking Athena into a thumbnail');
+    const shade = front.fills.find(({style}) => style?.points?.[1] === 830);
+    assert.ok(shade.rect[3] / 1024 < .18 && dh > 850);
+    assert.equal(front.texts.filter(t => t.text === '希腊神话').length, 1);
     assert.ok(dx >= 0 && dx + dw <= 512);
     assert.ok(front.texts.filter(t => ['每日角色', 'D A I L Y   R O L E S'].includes(t.text)).every(t => t.y < dy));
   }
@@ -405,6 +420,8 @@ test('v149 browser host passes real device/GPU capacity and publishes a print ev
       .replace("import('./vendor/three/examples/jsm/environments/RoomEnvironment.js')", 'Promise.resolve({RoomEnvironment: FakeRoomEnvironment})');
     vm.runInNewContext(source + ';module.exports = {installPack3DHost};', scope);
     scope.module.exports.installPack3DHost({game: {store: {state: {anim: {series: 'joy'}}}, render: noop}, requireGame, surface: {append: noop}});
+    await flush();
+    assert.equal(published.front.width, 512, "home print is available before starting WebGL");
     const factory = await bridge.load();
     assert.equal(published.front.width, expected); assert.equal(published.back.height, expected * 2);
     if (gpu) {factory({}); assert.equal(sceneOptions.artwork.front, published.front); assert.equal(sceneOptions.context, context);}
@@ -424,14 +441,14 @@ test('v149 native host selects the same print tiers from benchmark/GPU capacity 
       createImage: () => ({width: 617, height: 1080, set src(value) {this.onload();}}),
       ...(legacy ? {getSystemInfoSync: device} : {getDeviceInfo: device}),
     };
-    const scope = {module: {exports: {}}, setTimeout: noop, require: name => ({
+    const scope = {module: {exports: {}}, setTimeout: noop, clearTimeout: noop, require: name => ({
       './env.js': {size: () => ({width: 375, pixelRatio: 3})}, './layout.js': {},
       './assets.js': {setPackSurface: (series, front, back) => {published = {front, back}; }},
       './pack3d-flow.js': {createPack3DFlow: (store, host) => {bridge = host; return {snapshot: noop}; }},
       './pack3d-scene.js': {...core, createPackScene: (three, canvas, opts) => {sceneOptions = opts; return {}; }},
     })[name]};
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'game/js/pack3d-host-wx.js'), 'utf8'), scope);
-    scope.module.exports.installWxPack3D({wx: w, game: {store: {state: {anim: {series: 'joy'}}}},
+    scope.module.exports.installWxPack3D({wx: w, game: {store: {state: {anim: {series: 'joy'}}}, render: noop},
       app: {setPack3DHost: noop}, adapter: {createScopedThreejs: () => ({Math: {}})}});
     const factory = await bridge.load();
     assert.equal(published.front.width, expected); assert.equal(published.back.height, expected * 2);

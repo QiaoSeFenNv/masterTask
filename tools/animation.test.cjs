@@ -220,6 +220,7 @@ test("runtime adapter preserves canvas binding and falls back to a 16 ms timer",
 function storeWith(api, feedback = []) {
   const store = loadModule("game/js/store.js", {
     "./api.js": api,
+    "./env.js": require("../game/js/env.js"),
     "./layout.js": { normalizeDraw: (d) => d },
     "./pack.js": pack,
     "./animation.js": animation,
@@ -339,6 +340,8 @@ test("flipped card flies up and reveals from the centre, never the left edge", (
   const translates = [];
   const saved = [];
   const ctx = {
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
@@ -822,6 +825,8 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   const events = [];
   const saved = [];
   const ctx = {
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
@@ -893,16 +898,16 @@ test("packview renders tear blue line and completion flash on both PAG and Canva
   assert.ok(Math.abs(events[0].seam.w - expectedPacket.w) < 1e-9);
   assert.ok(Math.abs(events[0].seam.y - expectedSeamY) < 1e-9);
 
-  // 3. PAG tearFinish path: overlay draws AFTER pagTear.paint, aligned to seam, then clears after 420ms.
+  // 3. PAG tearFinish path: draw the seam and flash under the PAG fibers, then clears after 420ms.
   pagPaintResult = true;
   events.length = 0;
   const pagState = { offer, anim: { kind: "tearFinish", series: "joy", p: 1, doneAt: BASE + 200, finishMode: "pag", finishMs: 2200, tearDirection: -1 } };
   animation.withTime(BASE + 280, () => packview.render(vp, pagState));
-  assert.deepEqual(events.map((e) => e.kind), ["pag", "line", "flash"]);
-  assert.equal(events[1].dir, -1);
-  assert.ok(events[1].alpha > 0 && events[1].alpha < 1);
-  assert.ok(events[2].p > 0 && events[2].p < 1);
-  assert.ok(Math.abs(events[2].seam.y - expectedSeamY) < 1e-9);
+  assert.deepEqual(events.map((e) => e.kind), ["line", "flash", "pag"]);
+  assert.equal(events[0].dir, -1);
+  assert.ok(events[0].alpha > 0 && events[0].alpha < 1);
+  assert.ok(events[1].p > 0 && events[1].p < 1);
+  assert.ok(Math.abs(events[1].seam.y - expectedSeamY) < 1e-9);
 
   events.length = 0;
   animation.withTime(BASE + 200 + 450, () => packview.render(vp, pagState));
@@ -1072,6 +1077,7 @@ test("opening zooms pack toward user and flips smoothly back to front when click
   const drawn = [];
   const saved = [];
   const ctx = {
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
@@ -1159,6 +1165,8 @@ test("reveal card scales monotonically to center, no ring", () => {
   const translates = [];
   const saved = [];
   const ctx = {
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     save() { saved.push(this.globalAlpha); },
     restore() { this.globalAlpha = saved.pop(); },
@@ -1206,7 +1214,8 @@ test("reveal card scales monotonically to center, no ring", () => {
 test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
   const store = storeWith({ post: () => Promise.resolve({}), get: () => Promise.resolve({}) });
   store.state.anim = { kind: "tear", at: BASE, series: "joy", p: 0, doneAt: 0, recoilAt: 0, tilt: 0, tiltAt: 0, tearDirection: 1 };
-  animation.withTime(BASE + 100, () => store.swipeTear(pack.TEAR_SWIPE, 1));
+  const width = pack.tearRect(0, require("../game/js/env.js").viewport()).w;
+  animation.withTime(BASE + 100, () => store.swipeTear(width * .78, 1));
   assert.equal(store.state.anim.tilt, 8);
   assert.ok(store.state.anim.tiltAt > 0);
   // Still smoothly returning past old 260ms cutoff, fully upright by 420ms.
@@ -1937,6 +1946,7 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
   const events = [];
   const saved = [];
   const ctx = {
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 0.9,
     fillStyle: "",
     strokeStyle: "",
@@ -2044,7 +2054,7 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
     assert.ok(midStripTranslate, `${finishMode} must draw flipped foil strip arcing upper-right`);
     assert.ok(midStripTranslate[1] > earlyStripTranslate[1] && midStripTranslate[2] < earlyStripTranslate[2]);
     assert.ok(ops.some((op) => op[0] === "quad"), `${finishMode} keeps curved silhouette on foil back`);
-    if (finishMode === "pag") assert.equal(packetDraws, 0, "flipped foil back paints silver lining instead of front artwork");
+    assert.equal(packetDraws, 1, "only the pouch body draws print; the flipped strip paints its silver lining");
 
     // Tail droop frame (580ms & 680ms): brushed foil back stays clear of archway/title before exiting right edge at 780ms.
     ops.length = 0;
@@ -2067,10 +2077,8 @@ test("both PAG and Canvas fallback render the curling upper-right flying strip a
     assert.equal(poseEnd.active, false);
     animation.withTime(doneAt + packview.TEAR_STRIP_FLY_MS + 20, () => packview.render(vp, state));
     assert.equal(ctx.globalAlpha, 0.9);
-    if (finishMode === "pag") {
-      assert.equal(packetDraws, 0);
-      assert.equal(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseEnd.x) < 1e-6), false);
-    }
+    assert.equal(packetDraws, 1, "the pouch remains after the strip exits");
+    assert.equal(ops.some((op) => op[0] === "translate" && Math.abs(op[1] - poseEnd.x) < 1e-6), false);
   }
 });
 
@@ -2216,6 +2224,7 @@ test("both PAG and Canvas paths render silver foil pouch interior during drag an
   const log = [];
   const saved = [];
   const ctx = {
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 0.9,
     fillStyle: "",
     strokeStyle: "",
@@ -2329,7 +2338,7 @@ test("both PAG and Canvas paths render silver foil pouch interior during drag an
   assert.equal(log[fbBack].tearP, 1);
   assert.equal(log[fbBack].showCardEdge, false);
 
-  // 4. PAG tearFinish at 300ms: back silver wall -> cards -> PAG front body + packet-mouth silver front lip.
+  // 4. Left tear with PAG: silver wall, card backs, printed body, silver lip, then fibers.
   log.length = 0;
   animation.withTime(doneAt + 300, () => packview.render(vp, {
     offer,
@@ -2338,14 +2347,16 @@ test("both PAG and Canvas paths render silver foil pouch interior during drag an
   const pagBack = log.findIndex((e) => e.kind === "interior" && e.part === "back");
   const pagCard = log.findIndex((e) => e.kind === "card");
   const pagPaint = log.findIndex((e) => e.kind === "pag");
-  assert.ok(pagBack >= 0 && pagCard > pagBack && pagPaint > pagCard, "PAG path sandwiches emerging cards between silver back inner wall and PAG packet-body/packet-mouth");
+  const pagBody = log.findIndex((e) => e.kind === "body");
+  const pagLip = log.findIndex((e) => e.kind === "interior" && e.part === "front");
+  assert.ok(pagBack >= 0 && pagCard > pagBack && pagBody > pagCard && pagLip > pagBody && pagPaint > pagLip);
   assert.equal(log[pagBack].dir, -1);
   assert.equal(log[pagBack].tearP, 1);
   assert.equal(ctx.globalAlpha, 0.9);
 
-  // 5. PAG rear silver wall fades cleanly with packet exit opacity and stops once exited (2000ms).
+  // 5. PAG rear silver wall fades cleanly with packet exit opacity and stops once exited (2120ms).
   log.length = 0;
-  animation.withTime(doneAt + 2000, () => packview.render(vp, {
+  animation.withTime(doneAt + 2120, () => packview.render(vp, {
     offer,
     anim: { kind: "tearFinish", series: "joy", p: 1, doneAt, finishMode: "pag", finishMs: 2200, tearDirection: 1, tilt: 0, tiltFrom: 8 },
   }));
@@ -2362,6 +2373,7 @@ test("torn strip curls wide neutral-gray aluminum underside during drag, flips o
   const gradientStops = [];
   const saved = [];
   const ctx = {
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     fillStyle: "",
     strokeStyle: "",
@@ -2487,6 +2499,7 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
   const clipRects = [];
   const saved = [];
   const ctx = {
+    createRadialGradient() { return { addColorStop() {} }; },
     globalAlpha: 1,
     fillStyle: "",
     strokeStyle: "",
@@ -2574,11 +2587,11 @@ test("both PAG and Canvas tearFinish keep pouch face clean, clip extracted stack
     // Soft yet clearly legible card stack layer lines + rounded top-right corner hull (neither harsh barcode moire nor flat eraser spine).
     assert.equal(fillStyles.filter((s) => s === "rgba(12,8,4,0.95)").length, 0, `${finishMode} avoids harsh black barcode grooves`);
     // Zero translucent mist fillRect bands washing out the pouch archway below the tear seam.
-    assert.equal(fillRects.length, 0, `${finishMode} paintFrontWallBendShading avoids washing out archway with grey-blue mist fillRects`);
+    assert.equal(fillRects.filter(([x, y, w, h]) => x !== 0 || y !== layout.contentTop(vp) || w !== layout.W || h !== layout.contentH(vp)).length, 0, `${finishMode} paintFrontWallBendShading avoids washing out archway with grey-blue mist fillRects`);
     if (finishMode === "pag") {
       const pagIdx = events.findIndex((e) => e.kind === "pag");
       const frontIdx = events.findIndex((e) => e.kind === "interior" && e.part === "front");
-      assert.ok(pagIdx > 0 && frontIdx > pagIdx, "PAG paints torn front lip over open-mouth-clipped PAG body");
+      assert.ok(frontIdx >= 0 && pagIdx > frontIdx, "PAG overlays fibers after the Canvas pouch lip");
       assert.ok(events.slice(0, pagIdx).some((e) => e.kind === "clip"), "PAG clips open mouth before pagTear.paint");
     }
 
