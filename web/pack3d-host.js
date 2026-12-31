@@ -11,10 +11,9 @@ export function installPack3DHost({game, requireGame, surface}) {
   const assets = requireGame('js/assets.js');
   const createArtwork = requireGame('js/pack3d-scene.js').createPackArtwork;
   const createCanvas = () => document.createElement('canvas');
-  const art = new Image(); art.src = './athena-sample.jpg';
-  const artReady = art.decode().then(() => art, () => null);
+  const artReady = assets.waitPackArt('joy');
   artReady.then(source => {
-    if (ended || !source) return;
+    if (ended) return;
     const print = createArtwork({art: source, createCanvas});
     assets.setPackSurface('joy', print.front, print.back);
     game.render();
@@ -46,7 +45,7 @@ export function installPack3DHost({game, requireGame, surface}) {
     onError(error) { console.warn('真3D选包不可用，已回退到2D轮播。', error); },
     async load() {
       const series = game.store.state.anim.series;
-      const source = await Promise.race([artReady, new Promise(resolve => setTimeout(resolve, 1500))]);
+      const source = await artReady;
       let context = null, maxTextureSize = 0;
       try {
         context = canvas.getContext('webgl2', {alpha: true, antialias: true}) || canvas.getContext('webgl', {alpha: true, antialias: true});

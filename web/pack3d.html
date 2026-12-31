@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8fbfc">
-  <meta name="description" content="每日角色 · 希腊神话第一弹，环形选包样张 v145。">
-  <title>选一个卡包 · 每日角色 v145</title>
+  <meta name="description" content="每日角色 · 希腊神话第一弹，环形选包样张 v153。">
+  <title>选一个卡包 · 每日角色 v153</title>
   <link rel="icon" href="data:,">
-  <link rel="preload" href="./athena-sample.jpg" as="image">
+  <link rel="preload" href="./cards/pack-front-bluehair-1024x2048.jpg" as="image">
   <style>
     :root {
       color-scheme: light; --paper: #f8fbfc; --ink: #103b49; --muted: #52706f; --gold: #886b32;
@@ -56,7 +56,7 @@
 <body>
   <main class="page">
     <header class="heading">
-      <p class="eyebrow">DAILY ROLES · GREEK MYTHOLOGY</p>
+      <p class="eyebrow">DAILY ROLE · GREEK MYTHOLOGY</p>
       <h1>选一个卡包</h1>
       <p class="subtitle">希腊神话 · 第一弹</p>
     </header>
@@ -84,7 +84,7 @@
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     async function start() {
       const [THREE, {RoomEnvironment}] = await Promise.all([import('three'), import('three/addons/environments/RoomEnvironment.js')]);
-      const art = new Image(); art.src = './athena-sample.jpg';
+      const art = new Image(); art.src = './cards/pack-front-bluehair-1024x2048.jpg';
       try { await art.decode(); } catch (error) { console.warn('本地包面图未能加载，使用程序化主视觉。', error); }
       const environment = new RoomEnvironment();
       const dimensions = () => ({width: stage.clientWidth, height: stage.clientHeight, focusHeight: .8});
@@ -135,7 +135,7 @@
         loading.textContent = 'WebGL 上下文已暂停，请刷新恢复样张。'; autoButton.disabled = true;
       });
       // Read-only diagnostics for real-browser geometry, interaction and idle-RAF checks.
-      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v147'};
+      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v153'};
     }
     start().catch(error => {
       console.error('Three.js 卡包样张加载失败', error); loading.classList.add('error');

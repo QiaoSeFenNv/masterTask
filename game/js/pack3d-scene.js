@@ -11,7 +11,7 @@ function createPackArtwork(opts) {
   const capable = caps.deviceMemory >= 4 || caps.hardwareConcurrency >= 6 || caps.benchmarkLevel >= 20;
   // Unknown devices stay conservative; DPR alone says nothing about memory.
   const printScale = !lowEnd && capable && caps.maxTextureSize >= 2048 ? 2 : 1;
-  const bandTop = 20, bandHeight = PRINT_H * BRAND_BAND_RATIO, artTop = bandTop + bandHeight;
+  const bandHeight = PRINT_H * BRAND_BAND_RATIO, bandTop = 1004 - bandHeight;
   function surface(w, h) {
     const image = opts.createCanvas(w, h); image.width = w; image.height = h;
     return {image, c: image.getContext('2d')};
@@ -54,51 +54,27 @@ function createPackArtwork(opts) {
       fold.addColorStop(.51, '#061f3366'); fold.addColorStop(1, '#061f3300');
       c.fillStyle = fold; c.fillRect(246, 20, 23, 984);
     } else {
-      // Full-bleed illustration, one brand band, one set title, one nameplate.
+      // Keep the main portrait between the top crimp and the brand band.
+      // The upper 18% is a second, already cropped close-up in the source.
+      const artTop = 20, artHeight = bandTop - artTop;
       if (opts.art) {
         const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
-        // This source contains text around the illustration. Crop below the
-        // top caption, inside the left rail and above the lower quote panel.
-        const artH = 1004 - artTop, cropH = sh * .47;
-        const cropW = cropH * PRINT_W / artH;
-        c.drawImage(opts.art, sw * .15, sh * .239, cropW, cropH, 0, artTop, PRINT_W, artH);
-      } else {
-        const sky = c.createLinearGradient(0, artTop, 0, 1008);
-        sky.addColorStop(0, '#d9e9e5'); sky.addColorStop(.5, '#91aca8'); sky.addColorStop(1, '#345d61');
-        c.fillStyle = sky; c.fillRect(0, artTop, 512, 1008 - artTop);
-        c.fillStyle = '#e8d6aa';
-        for (let x = 22; x < 490; x += 74) c.fillRect(x, 486, 24, 522);
-        c.fillRect(12, 466, 488, 20);
+        const cropH = Math.min(sh * .82, sw * artHeight / PRINT_W);
+        const cropW = cropH * PRINT_W / artHeight;
+        c.drawImage(opts.art, (sw - cropW) / 2, sh - cropH, cropW, cropH, 0, artTop, PRINT_W, artHeight);
       }
-      const band = c.createLinearGradient(0, bandTop, 512, artTop);
-      band.addColorStop(0, '#176274'); band.addColorStop(.54, '#125567'); band.addColorStop(1, '#073646');
-      c.fillStyle = band; c.fillRect(0, bandTop, 512, bandHeight);
-      c.strokeStyle = '#d8e9da'; c.lineWidth = 2; c.save(); c.globalAlpha = .065;
-      for (let y = 36; y < artTop - 14; y += 40) for (let x = 20; x < 512; x += 58) {
-        c.beginPath(); c.moveTo(x, y - 13); c.lineTo(x + 11, y); c.lineTo(x, y + 13); c.lineTo(x - 11, y); c.closePath(); c.stroke();
-      }
-      c.restore();
-      c.fillStyle = '#e8c886'; c.fillRect(0, artTop - 6, 512, 3);
-      c.fillStyle = '#eff9f7'; c.fillRect(0, artTop - 3, 512, 3);
-      c.font = `bold 44px ${serif}`; c.lineWidth = 5; c.strokeStyle = '#073646';
-      c.strokeText('每日角色', 246, 77); c.fillStyle = '#f9e9c3'; c.fillText('每日角色', 246, 77);
-      c.font = `15px ${sans}`; c.fillStyle = '#dbeae8'; c.fillText('D A I L Y   R O L E S', 246, 104);
-      c.fillStyle = '#072632'; c.fillRect(432, 28, 58, 30);
-      c.strokeStyle = '#e8ddbd'; c.lineWidth = 1.5; c.strokeRect(432, 28, 58, 30);
-      c.fillStyle = '#fff9e8'; c.font = `bold 18px ${sans}`; c.fillText('01', 461, 50);
       const shade = c.createLinearGradient(0, 830, 0, 1004);
-      shade.addColorStop(0, '#062d3200'); shade.addColorStop(.45, '#062d325c'); shade.addColorStop(1, '#062d32e8');
-      c.fillStyle = shade; c.fillRect(0, 830, 512, 174);
-      c.font = `bold 47px ${serif}`; c.lineJoin = 'round';
-      for (const [label, y] of [['希腊神话', 906]]) {
-        c.strokeStyle = '#042833'; c.lineWidth = 13; c.strokeText(label, 256, y);
-        c.strokeStyle = '#d5b16e'; c.lineWidth = 3; c.strokeText(label, 256, y);
-        c.fillStyle = '#fff0c6'; c.fillText(label, 256, y);
-      }
-      c.beginPath(); c.moveTo(110, 956); c.lineTo(146, 932); c.lineTo(366, 932);
-      c.lineTo(402, 956); c.lineTo(366, 980); c.lineTo(146, 980); c.closePath();
-      c.fillStyle = '#093845'; c.fill(); c.strokeStyle = '#e8c886'; c.lineWidth = 5; c.stroke();
-      c.font = `bold 30px ${serif}`; c.fillStyle = '#fff0c6'; c.fillText('雅典娜', 256, 966);
+      shade.addColorStop(0, '#0b224600'); shade.addColorStop(1, '#0b2246bb');
+      c.fillStyle = shade; c.fillRect(0, 830, PRINT_W, 174);
+      const band = c.createLinearGradient(0, bandTop, PRINT_W, 1004);
+      band.addColorStop(0, '#0d2144'); band.addColorStop(.5, '#1b4077'); band.addColorStop(1, '#0b1d40');
+      c.fillStyle = band; c.fillRect(0, bandTop, PRINT_W, bandHeight);
+      c.fillStyle = '#efd197'; c.fillRect(0, bandTop, PRINT_W, 3);
+      c.fillRect(0, bandTop + 6, PRINT_W, 1);
+      c.font = 'bold 58px Georgia, "Times New Roman", serif';
+      c.fillStyle = '#fff1cd'; c.fillText('DAILY ROLE', 256, 958, 402);
+      c.font = 'bold 24px Arial, sans-serif';
+      c.fillStyle = '#f7f6ed'; c.fillText('GREEK MYTHOLOGY · VOL. 1', 256, 989, 406);
     }
     const edge = c.createLinearGradient(0, 0, 512, 0);
     // A narrow reflection on the raised lip and occlusion just inside the

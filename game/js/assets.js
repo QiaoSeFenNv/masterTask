@@ -45,9 +45,9 @@ var ROLE_IDS = [
   "psycheeros",
 ];
 
-// 远端托管卡包封面（双人图）、统一希腊卡背、专属角色卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
+// 远端托管卡包封面、统一希腊卡背、专属角色卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
 var REMOTE_FILES = {
-  "pack:joy": "greek-psyche-eros.jpg",
+  "pack:joy": config.CARD_FILES.cover,
   "cardback:shared": "card-back-greek.jpg",
   "cardback:psycheeros": "back-psyche-eros.jpg",
   "role:athena": "greek-athena.jpg",
@@ -200,7 +200,7 @@ function get(key) {
   return e && e.state === "ok" ? e.img : null;
 }
 
-/** 卡包外表（9:16 竖图，远端 greek-psyche-eros.jpg） */
+/** 优先使用合成后的包面，否则返回远端封面原图。 */
 function pack(seriesId) {
   if (packSurfaces[seriesId]) return packSurfaces[seriesId];
   var key = "pack:" + seriesId;
@@ -383,7 +383,15 @@ function cancelPreloadRoles() {
 /** Wait for a target role portrait to finish loading (or fail/timeout) before baking bitmaps. */
 function waitRole(roleId, timeoutMs) {
   if (!roleId) return Promise.resolve(null);
-  var key = "role:" + roleId;
+  return waitImage("role:" + roleId, timeoutMs);
+}
+
+/** Reuse the startup request, even when pack() already returns a printed surface. */
+function waitPackArt(seriesId) {
+  return waitImage("pack:" + seriesId);
+}
+
+function waitImage(key, timeoutMs) {
   if (!hasAsset(key)) return Promise.resolve(null);
   load(key);
   var entry = table[key];
@@ -502,6 +510,7 @@ module.exports = {
   cancelPreloadRoles: cancelPreloadRoles,
   PRELOAD_CONCURRENCY: PRELOAD_CONCURRENCY,
   waitRole: waitRole,
+  waitPackArt: waitPackArt,
   onLoad: onLoad,
   pending: pending,
   FILES: FILES,

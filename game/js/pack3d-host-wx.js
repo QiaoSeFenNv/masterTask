@@ -7,35 +7,30 @@ var createPackScene = packScene.createPackScene;
 var assets = require('./assets.js');
 function installWxPack3D(options) {
   var w = options.wx, game = options.game, app = options.app;
-  if (!w || typeof w.loadSubpackage !== 'function' || typeof w.createCanvas !== 'function') return null;
+  if (!w || typeof w.createCanvas !== 'function') return null;
   var canvas = null, visible = false, hidden = false, active = null, last = null, ended = false;
-  var artReady = null;
+  var packageReady = null;
   function createPrintCanvas(width, height) {
     var c = typeof w.createOffscreenCanvas === 'function' ? w.createOffscreenCanvas({type: '2d', width: width, height: height}) : w.createCanvas();
     c.width = width; c.height = height; return c;
   }
-  function loadArtwork() {
-    if (!artReady) {
-      artReady = new Promise(function (resolve, reject) {
+  // The 2D print is independent of the optional Three.js subpackage.
+  var artReady = assets.waitPackArt('joy');
+  artReady.then(function (art) {
+    if (ended) return;
+    var print = packScene.createPackArtwork({art: art, createCanvas: createPrintCanvas});
+    assets.setPackSurface('joy', print.front, print.back);
+    game.render();
+  }).catch(function () { /* Home may continue with its existing cover. */ });
+  if (typeof w.loadSubpackage !== 'function') return null;
+  function loadPackage() {
+    if (!packageReady) {
+      packageReady = new Promise(function (resolve, reject) {
         w.loadSubpackage({name: 'pack3d', success: resolve, fail: reject});
-      }).then(function () {
-        return new Promise(function (resolve) {
-          var art = w.createImage();
-          var timeout = setTimeout(function () { finish(null); }, 1500);
-          function finish(value) {
-            clearTimeout(timeout);
-            art.onload = art.onerror = null;
-            resolve(value);
-          }
-          art.onload = function () { finish(art); };
-          art.onerror = function () { finish(null); };
-          try { art.src = 'subpackages/pack3d/pack-art.jpg'; }
-          catch (_) { finish(null); }
-        });
       });
-      artReady.catch(function () { artReady = null; });
+      packageReady.catch(function () { packageReady = null; });
     }
-    return artReady;
+    return packageReady;
   }
   function dimensions() {
     var vp = env.viewport(), scale = env.size().width / 375;
@@ -52,7 +47,7 @@ function installWxPack3D(options) {
     onError: function (error) { console.warn('微信3D选包回退2D', error); },
     load: function () {
       var series = game.store.state.anim.series;
-      return loadArtwork().then(function (art) {
+      return loadPackage().then(function () { return artReady; }).then(function (art) {
         var adapter = options.adapter || require('../subpackages/pack3d/index.js');
         // The primary canvas was created by app.boot; subsequent canvases are offscreen in mini-games.
         canvas = w.createCanvas();
@@ -119,12 +114,7 @@ function installWxPack3D(options) {
     },
   };
   app.setPack3DHost(host);
-  loadArtwork().then(function (art) {
-    if (ended || !art) return;
-    var print = packScene.createPackArtwork({art: art, createCanvas: createPrintCanvas});
-    assets.setPackSurface('joy', print.front, print.back);
-    game.render();
-  }).catch(function () { /* Home may continue with its existing cover. */ });
+  loadPackage();
   return host;
 }
 module.exports = {installWxPack3D: installWxPack3D};

@@ -33,9 +33,10 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v152';
+const buildTag = (config && config.BUILD_TAG) || 'v153';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) buildTagEl.textContent = buildTag;
+config.COVER_BASE_URL = './cards/';
 const game = app.start();
 // Also exposes the production modules for repeatable browser integration checks.
 const pack3d = installPack3DHost({game, requireGame, surface});

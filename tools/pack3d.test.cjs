@@ -343,19 +343,19 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .8 && p.rect.h / main.rect.h < .9));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');
-  const canvases = [], art = {width: 617, height: 1080};
+  const canvases = [], art = {width: 1024, height: 2048};
   const artwork = createPackArtwork({art, createCanvas() {
     const texts = [], images = [];
     const ctx = new Proxy({fillText: text => texts.push(text), drawImage: (...args) => images.push(args), createLinearGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
     const canvas = {texts, images, getContext: () => ctx}; canvases.push(canvas); return canvas;
   }});
   assert.equal(canvases.length, 2); assert.equal(artwork.front.width / artwork.front.height, .5);
-  assert.deepEqual(artwork.front.texts, ['每日角色', 'D A I L Y   R O L E S', '01', '希腊神话', '雅典娜']);
+  assert.deepEqual(artwork.front.texts, ['DAILY ROLE', 'GREEK MYTHOLOGY · VOL. 1']);
   assert.equal(artwork.front.images.length, 1); assert.equal(artwork.front.images[0][0], art);
   assert.notEqual(artwork.front, artwork.back);
 });
 
-function artworkHarness(deviceCapabilities, art = {width: 617, height: 1080}) {
+function artworkHarness(deviceCapabilities, art = {width: 1024, height: 2048}) {
   return require('../game/js/pack3d-scene.js').createPackArtwork({art, deviceCapabilities, createCanvas() {
     const fills = [], images = [], texts = [], scales = [];
     const c = new Proxy({
@@ -389,23 +389,40 @@ test('v149 print tiers require device capacity and GPU support; DPR and unknown 
   }
 });
 
-test('v151 the brand band stands clear of the illustration, and bottom shading occupies 17%', () => {
+test('v153 portrait fits between the crimp and the 10.5% bottom band at both print resolutions', () => {
   for (const caps of [undefined, {deviceMemory: 8, maxTextureSize: 8192}]) {
-    const {front} = artworkHarness(caps);
-    const band = front.fills.find(({style}) => style?.points?.[1] === 20 && style.points[2] === 512);
+    const {front, back} = artworkHarness(caps);
+    const band = front.fills.find(({style}) => style?.points?.[2] === 512 && style.points[3] === 1004);
     assert.ok(band);
-    assert.ok(Math.abs(band.rect[3] / 1024 - .105) < 1e-10);
+    const [, top, , height] = band.rect;
+    assert.ok(Math.abs(height / 1024 - .105) < 1e-10);
+    assert.equal(top + height, 1004);
     const [, sx, sy, sw, sh, dx, dy, dw, dh] = front.images[0];
-    assert.ok(sx >= 617 * .14 && sx + sw <= 617 * .72, 'crop inside the printed text rail');
-    assert.ok(sy >= 1080 * .23 && sy + sh <= 1080 * .71, 'exclude the source top caption and lower quotation');
+    assert.ok(sx >= 0 && sx + sw <= 1024 && sy >= 0 && sy + sh <= 2048);
     assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
-    assert.ok(dy >= band.rect[1] + band.rect[3], 'band cannot paint across Athena');
+    assert.deepEqual([dx, dy, dw, dy + dh], [0, 20, 512, top]);
+    // Source landmarks span the hairline, both eyes, and the chin.
+    assert.ok(sx < 175 && sx + sw > 790 && sy < 480 && sy + sh > 1130);
     const shade = front.fills.find(({style}) => style?.points?.[1] === 830);
     assert.ok(shade.rect[3] / 1024 < .18 && dh > 850);
-    assert.equal(front.texts.filter(t => t.text === '希腊神话').length, 1);
-    assert.ok(dx >= 0 && dx + dw <= 512);
-    assert.ok(front.texts.filter(t => ['每日角色', 'D A I L Y   R O L E S'].includes(t.text)).every(t => t.y < dy));
+    assert.deepEqual(front.texts.map(t => t.text), ['DAILY ROLE', 'GREEK MYTHOLOGY · VOL. 1']);
+    assert.ok(front.texts.every(t => t.x === 256 && t.y > top && t.y < 1004));
+    assert.equal(back.images.length, 0);
+    assert.equal(back.texts[0].text, '每日角色');
   }
+});
+
+test('v153 preview mirrors the server JPEG for the game and standalone pack sample', async t => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pack-cover-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const cover = require('../game/js/config.js').CARD_FILES.cover;
+  await require('./build-web.cjs').copyAthenaSample(dir);
+  const src = fs.readFileSync(path.join(ROOT, 'static/cards', cover));
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'cards', cover)), src);
+  assert.ok(fs.readFileSync(path.join(dir, 'pack3d.html'), 'utf8').includes("art.src = './cards/" + cover + "'"));
+  const main = fs.readFileSync(path.join(ROOT, 'web/main.js'), 'utf8');
+  assert.ok(main.split('app.start()')[0].includes("config.COVER_BASE_URL = './cards/'"));
+  assert.ok(!fs.existsSync(path.join(ROOT, 'game/assets', cover)));
 });
 
 test('v149 lit front/back handoff keeps the chosen texture tier, independent of render DPR', async () => {
@@ -435,13 +452,13 @@ test('v149 browser host passes real device/GPU capacity and publishes a print ev
       'js/env.js': {viewport: () => ({}), size: () => ({width: 375})},
       'js/layout.js': {contentTop: () => 0, contentBottom: () => 700},
       'js/pack3d-flow.js': {createPack3DFlow: (store, host) => {bridge = host; return {}; }},
-      'js/assets.js': {setPackSurface: (series, front, back) => {published = {front, back}; }},
+      'js/assets.js': {waitPackArt: async () => ({width: 1024, height: 2048}), setPackSurface: (series, front, back) => {published = {front, back}; }},
       'js/pack3d-scene.js': {...core, createPackScene: (three, canvas, opts) => {sceneOptions = opts; return {}; }},
     })[name];
     const scope = {module: {exports: {}}, navigator: {deviceMemory: memory, hardwareConcurrency: 8},
       document: {createElement: canvas, addEventListener: noop}, window: {addEventListener: noop},
       matchMedia: () => ({matches: false, addEventListener: noop}),
-      ResizeObserver: class {observe() {}}, Image: class {naturalWidth = 617; naturalHeight = 1080; decode() {return Promise.resolve();}},
+      ResizeObserver: class {observe() {}},
       setTimeout: noop, devicePixelRatio: 3, performance: {now: () => 0},
       fakeThree: {}, FakeRoomEnvironment: class {dispose() {}},
     };
@@ -469,12 +486,11 @@ test('v149 native host selects the same print tiers from benchmark/GPU capacity 
     const device = () => benchmark == null ? null : {benchmarkLevel: benchmark};
     const w = {loadSubpackage: o => o.success(), createCanvas: () => ({getContext: () => context}),
       createOffscreenCanvas: () => ({getContext: () => c}),
-      createImage: () => ({width: 617, height: 1080, set src(value) {this.onload();}}),
       ...(legacy ? {getSystemInfoSync: device} : {getDeviceInfo: device}),
     };
     const scope = {module: {exports: {}}, setTimeout: noop, clearTimeout: noop, require: name => ({
       './env.js': {size: () => ({width: 375, pixelRatio: 3})}, './layout.js': {},
-      './assets.js': {setPackSurface: (series, front, back) => {published = {front, back}; }},
+      './assets.js': {waitPackArt: async () => ({width: 1024, height: 2048}), setPackSurface: (series, front, back) => {published = {front, back}; }},
       './pack3d-flow.js': {createPack3DFlow: (store, host) => {bridge = host; return {snapshot: noop}; }},
       './pack3d-scene.js': {...core, createPackScene: (three, canvas, opts) => {sceneOptions = opts; return {}; }},
     })[name]};

@@ -11,6 +11,10 @@ async function copyAthenaSample(output = OUTPUT) {
   await fs.mkdir(output, {recursive: true});
   for (const name of ['athena3d.html', 'pack3d.html', 'athena-sample.jpg'])
     await fs.copyFile(path.join(WEB, name), path.join(output, name));
+  // Mirror the server-hosted pack cover for both offline preview entry points.
+  const cover = require('../game/js/config.js').CARD_FILES.cover;
+  await fs.mkdir(path.join(output, 'cards'), {recursive: true});
+  await fs.copyFile(path.join(ROOT, 'static/cards', cover), path.join(output, 'cards', cover));
   // The sample imports an ESM build of the same canonical CommonJS scene used by the game.
   const sceneSource = await fs.readFile(path.join(ROOT, 'game/js/pack3d-scene.js'), 'utf8');
   const flowSource = await fs.readFile(path.join(ROOT, 'game/js/pack-flow.js'), 'utf8');
@@ -75,7 +79,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v152');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v153');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
@@ -91,7 +95,7 @@ export function requireGame(requested, parent = '') {
     .replace('./wx-bridge.js', './wx-bridge.js?v=' + buildVer)
     .replace('./pack3d-host.js', './pack3d-host.js?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'main.js'), mainJs);
-  // Copy only local packaged image assets (bg/foil); remote pack cover and role portraits are loaded from CARD_BASE_URL.
+  // Copy only local packaged image assets (bg/foil); role portraits are loaded from CARD_BASE_URL.
   for (const name of Object.values(require('../game/js/assets.js').FILES)) {
     if (/^https?:\/\//i.test(name)) continue;
     const target=path.join(OUTPUT,'assets',name);

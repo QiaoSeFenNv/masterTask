@@ -14,10 +14,10 @@ var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 /** 微信激励视频广告位 ID（留空时走模拟完播发奖；上线接入微信流量主后填入真实 adUnitId） */
 var REWARDED_AD_UNIT_ID = '';
 /** 可见构建版本号标记（供 Web 预览确认已加载最新 bundle） */
-var BUILD_TAG = 'v152';
+var BUILD_TAG = 'v153';
 
 var CARD_FILES = {
-  cover: 'greek-psyche-eros.jpg',
+  cover: 'pack-front-bluehair-1024x2048.jpg',
   cardBack: 'card-back-greek.jpg',
   backPsycheeros: 'back-psyche-eros.jpg',
   athena: 'greek-athena.jpg',
@@ -32,18 +32,19 @@ var PARALLAX_FILES = {
   },
 };
 
-function baseUrl() {
+function envVersion() {
   try {
     var w = env.getWx();
     if (w && typeof w.getAccountInfoSync === 'function') {
       var info = w.getAccountInfoSync();
-      var version = info && info.miniProgram && info.miniProgram.envVersion;
-      if ((version === 'trial' || version === 'release') && PROD_BASE_URL) {
-        return PROD_BASE_URL;
-      }
+      return info && info.miniProgram && info.miniProgram.envVersion;
     }
   } catch (e) {}
-  return DEV_BASE_URL;
+}
+
+function baseUrl() {
+  var version = envVersion();
+  return (version === 'trial' || version === 'release') && PROD_BASE_URL ? PROD_BASE_URL : DEV_BASE_URL;
 }
 
 var configExports = {
@@ -55,6 +56,7 @@ var configExports = {
   DEV_BASE_URL: DEV_BASE_URL,
   VIDEO_BASE_URL: VIDEO_BASE_URL,
   CARD_BASE_URL: CARD_BASE_URL,
+  COVER_BASE_URL: undefined, // Web 预览仅重定向包面，角色与卡背仍用 CARD_BASE_URL。
   REWARDED_AD_UNIT_ID: REWARDED_AD_UNIT_ID,
   adUnitId: REWARDED_AD_UNIT_ID,
   BUILD_TAG: BUILD_TAG,
@@ -85,6 +87,11 @@ function cardUrl(fileOrId, baseOverride) {
   var key = String(fileOrId).replace(/^\/+/, '');
   if (!key) return '';
   var filename = Object.prototype.hasOwnProperty.call(CARD_FILES, key) ? CARD_FILES[key] : key;
+  if (filename === CARD_FILES.cover && typeof baseOverride !== 'string') {
+    // 本地 API 通过 /static/ 提供仓库内资源，体验版和正式版沿用卡图服务器。
+    baseOverride = configExports.COVER_BASE_URL;
+    if (!baseOverride && envVersion() === 'develop') baseOverride = DEV_BASE_URL + '/static/cards/';
+  }
   var base = typeof baseOverride === 'string' ? baseOverride : configExports.CARD_BASE_URL;
   if (!base) return '';
   if (base.charAt(base.length - 1) !== '/') base += '/';
