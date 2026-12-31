@@ -661,9 +661,12 @@ function traceCarouselFace(c) {
   c.beginPath(); c.moveTo(0, 4);
   c.quadraticCurveTo(0, 1.2, 4, 1.2);
   for (var x = 4; x < 135; x += 3.5) { c.lineTo(x + 1.75, 0); c.lineTo(Math.min(135, x + 3.5), 1.3); }
-  c.quadraticCurveTo(139, 1.3, 139, 5); c.lineTo(139, 273); c.quadraticCurveTo(139, 276.7, 135, 276.7);
+  c.quadraticCurveTo(139, 1.3, 139, 5);
+  c.quadraticCurveTo(136, 15, 136.5, 24); c.quadraticCurveTo(138, 139, 136.5, 254);
+  c.quadraticCurveTo(136, 263, 139, 273); c.quadraticCurveTo(139, 276.7, 135, 276.7);
   for (var bx = 135; bx > 4; bx -= 3.5) { c.lineTo(bx - 1.75, 278); c.lineTo(Math.max(4, bx - 3.5), 276.7); }
-  c.quadraticCurveTo(0, 276.7, 0, 273); c.lineTo(0, 4); c.closePath();
+  c.quadraticCurveTo(0, 276.7, 0, 273); c.quadraticCurveTo(3, 263, 2.5, 254);
+  c.quadraticCurveTo(1, 139, 2.5, 24); c.quadraticCurveTo(3, 15, 0, 4); c.closePath();
 }
 function paintCarouselPacket(c, image, r, s, pose) {
   var tex = getCarouselTextures();
@@ -675,11 +678,16 @@ function paintCarouselPacket(c, image, r, s, pose) {
   c.save(); c.translate(r.x, r.y); c.scale(r.w / 139, r.h / 278);
   var thickness = pose.thickness * 139 / (0.46 + 0.54 * Math.abs(pose.depth));
   var edge = thickness >= 0 ? 139 : 0;
-  c.beginPath(); c.moveTo(edge, 2); c.lineTo(edge + thickness, 6);
-  c.lineTo(edge + thickness * .85, 273); c.lineTo(edge, 277); c.closePath();
+  // The visible side grows out of the same rolled shoulder and tapers to
+  // zero at the crimps. Overlap the print slightly so no light leaks through.
+  var inner = edge + (thickness >= 0 ? -3 : 3), outer = inner + thickness;
+  c.beginPath(); c.moveTo(edge, 5); c.quadraticCurveTo(outer, 14, outer, 26);
+  c.quadraticCurveTo(outer + thickness * .22, 139, outer, 252);
+  c.quadraticCurveTo(outer, 264, edge, 273); c.lineTo(inner, 254); c.lineTo(inner, 24); c.closePath();
   c.save(); c.clip();
-  if (tex.side) c.drawImage(tex.side, Math.min(edge, edge + thickness), 0, Math.abs(thickness), 278);
-  else { c.fillStyle = "#56747c"; c.fillRect(Math.min(edge, edge + thickness), 0, Math.abs(thickness), 278); }
+  var sideX = Math.min(inner, outer, edge) - 1, sideW = Math.max(inner, outer, edge) - sideX + 1;
+  if (tex.side) c.drawImage(tex.side, sideX, 0, sideW, 278);
+  else { c.fillStyle = "#56747c"; c.fillRect(sideX, 0, sideW, 278); }
   c.restore(); c.strokeStyle = "rgba(220,241,235,.64)"; c.lineWidth = .55; c.stroke();
   traceCarouselFace(c); c.restore(); c.clip();
   packetSurface.draw(c, image, r, s, { shadow: false, softTilt: false });
@@ -690,9 +698,7 @@ function paintCarouselPacket(c, image, r, s, pose) {
   if (tex.beam) c.drawImage(tex.beam, -19, -210, 38, 420);
   else { c.fillStyle = "rgba(242,255,246,.20)"; c.fillRect(-9, -210, 18, 420); c.fillStyle = "rgba(250,255,247,.24)"; c.fillRect(-2, -210, 4, 420); }
   c.restore();
-  var rear = (1 - pose.depth) / 2;
-  c.fillStyle = "rgba(14,44,53," + (rear * .24) + ")"; c.fillRect(0, 0, 139, 278);
-  c.fillStyle = "rgba(225,237,230," + (rear * .10) + ")"; c.fillRect(0, 0, 139, 278);
+  c.fillStyle = "rgba(13,30,61," + (1 - pose.light) + ")"; c.fillRect(0, 0, 139, 278);
   traceCarouselFace(c); c.strokeStyle = "rgba(237,252,244,.72)"; c.lineWidth = .7; c.stroke();
   c.restore(); c.restore();
 }

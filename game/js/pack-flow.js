@@ -57,13 +57,18 @@ function carouselRect(top, bottom, offsetFromCenter, out) {
   var frontY = top + 50 + (stageH - h) / 2 + 10;
   // 在整槽处，相邻包的中心落在正面包边沿，由前包遮住约一半。
   var radius = h / 4 * (1 + CAROUSEL_PERSPECTIVE * 0.5) / Math.sin(CAROUSEL_ANGLE);
-  var lift = Math.max(0, Math.min(h * 0.15, frontY - top - 52));
+  // Expose the crimp and meander, without a second row of eyes over the hero.
+  var lift = Math.max(0, Math.min(h * 0.05, frontY - top - 52));
   var w = h / 2 * scale * (0.46 + 0.54 * Math.abs(depth));
   out = out || {};
   out.x = 187.5 + Math.sin(angle) * radius * scale - w / 2;
   out.y = frontY - lift * (1 - depth) / 2;
   out.w = w; out.h = h * scale;
   return out;
+}
+// Shared continuous spotlight, including when two packs share the front.
+function carouselFocus(depth) {
+  return smooth((depth - .42) / .58);
 }
 /** 与 rect 分开，opening/quantity/PAG 继续只接收 x/y/w/h。 */
 function carouselPose(offsetFromCenter, out) {
@@ -75,7 +80,7 @@ function carouselPose(offsetFromCenter, out) {
   out.skew = -0.16 * out.turn;
   out.thickness = 0.008 + 0.032 * out.turn;
   out.sheen = 0.28 + 0.34 * out.turn;
-  out.light = 0.62 + 0.38 * Math.max(0, Math.cos(out.angle - 0.35));
+  out.light = .52 + .13 * (out.depth + 1) / 2 + .35 * carouselFocus(out.depth);
   return out;
 }
 function pickerRect(top, bottom, index, quantity) {
@@ -146,4 +151,5 @@ module.exports = {
   carouselRelease: carouselRelease, snapDuration: snapDuration, snapProgress: snapProgress,
   packIndex: packIndex, createCarousel: createCarousel,
   carouselPosition: carouselPosition, carouselBusy: carouselBusy, carouselRect: carouselRect, carouselPose: carouselPose,
+  carouselFocus: carouselFocus,
 };

@@ -204,7 +204,7 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
   assert.ok(Math.max(...sealZ) < .012, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
   const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 5].includes(o.userData.index));
-  assert.ok(neighbors.every(o => o.material[4].color.r > .80 && o.material[4].color.r < .96), 'side prints remain readable with a natural depth falloff');
+  assert.ok(neighbors.every(o => o.material[4].color.r > .24 && o.material[4].color.r < .55), 'side prints stay readable and visibly dimmer');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
 });
 
@@ -287,6 +287,32 @@ test('v147 neighboring pouch skins stay separated through rest, half-slot and wr
   }
 });
 
+test('v154 the pouch rounds across the print and gathers gradually into both flared seals', async () => {
+  const h = await sceneHarness({autoRotate: false});
+  const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
+  const p = mesh.geometry.attributes.position;
+  const {width, height} = h.scene.snapshot().parameters;
+  const row = y => {
+    const points = [];
+    for (let i = 0; i < p.count; i++) {
+      if (p.getZ(i) > 0 && Math.abs(p.getY(i) / height - y) < .005) points.push({x: p.getX(i), z: p.getZ(i)});
+    }
+    return points;
+  };
+  const middle = row(0), rim = Math.max(...middle.map(v => Math.abs(v.x)));
+  const crown = Math.max(...middle.map(v => v.z));
+  const cheek = middle.find(v => Math.abs(v.x / width - .25) < .01);
+  assert.ok(cheek.z < crown * .925 && cheek.z > crown * .85, 'print bends before it reaches the shoulder');
+  for (const sign of [-1, 1]) {
+    const seal = row(sign * .49), gather = row(sign * .4375);
+    assert.ok(Math.max(...seal.map(v => Math.abs(v.x))) > rim + width * .015, 'flat seals flare out');
+    const depths = gather.filter(v => Math.abs(v.x) < width * .2).map(v => v.z);
+    assert.ok(depths.every(z => z > crown * .2 && z < crown * .65));
+    assert.ok(Math.max(...depths) - Math.min(...depths) > crown * .05, 'folds break up the straight specular stripe');
+  }
+  h.scene.dispose();
+});
+
 test('v147 handoff bakes front/back from the same geometry once, restores DPR cap and stops at idle', async () => {
   const copies = [], surfaces = [];
   const c = new Proxy({drawImage: (...args) => copies.push(args), createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}})}, {get: (o, k) => k in o ? o[k] : () => {}});
@@ -351,7 +377,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   }});
   assert.equal(canvases.length, 2); assert.equal(artwork.front.width / artwork.front.height, .5);
   assert.deepEqual(artwork.front.texts, ['DAILY ROLE', 'GREEK MYTHOLOGY · VOL. 1']);
-  assert.equal(artwork.front.images.length, 1); assert.equal(artwork.front.images[0][0], art);
+  assert.equal(artwork.front.images.length, 2); assert.ok(artwork.front.images.every(draw => draw[0] === art));
   assert.notEqual(artwork.front, artwork.back);
 });
 
@@ -389,7 +415,7 @@ test('v149 print tiers require device capacity and GPU support; DPR and unknown 
   }
 });
 
-test('v153 portrait fits between the crimp and the 10.5% bottom band at both print resolutions', () => {
+test('v154 upper close-up and main portrait clear the crimp and 10.5% brand band at both resolutions', () => {
   for (const caps of [undefined, {deviceMemory: 8, maxTextureSize: 8192}]) {
     const {front, back} = artworkHarness(caps);
     const band = front.fills.find(({style}) => style?.points?.[2] === 512 && style.points[3] === 1004);
@@ -397,14 +423,22 @@ test('v153 portrait fits between the crimp and the 10.5% bottom band at both pri
     const [, top, , height] = band.rect;
     assert.ok(Math.abs(height / 1024 - .105) < 1e-10);
     assert.equal(top + height, 1004);
-    const [, sx, sy, sw, sh, dx, dy, dw, dh] = front.images[0];
-    assert.ok(sx >= 0 && sx + sw <= 1024 && sy >= 0 && sy + sh <= 2048);
-    assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
-    assert.deepEqual([dx, dy, dw, dy + dh], [0, 20, 512, top]);
-    // Source landmarks span the hairline, both eyes, and the chin.
-    assert.ok(sx < 175 && sx + sw > 790 && sy < 480 && sy + sh > 1130);
+    assert.equal(front.images.length, 2);
+    const [close, portrait] = front.images;
+    for (const [, sx, sy, sw, sh, dx, dy, dw, dh] of front.images) {
+      assert.ok(sx >= 0 && sx + sw <= 1024 && sy >= 0 && sy + sh <= 2048);
+      assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
+      assert.ok(dx === 0 && dw === 512 && dy >= 20 && dy + dh <= top);
+    }
+    const projectY = (draw, y) => draw[6] + (y - draw[2]) * draw[8] / draw[4];
+    assert.ok(close[3] < .65 * portrait[3], 'detail must read larger than the foreground');
+    assert.ok(close[1] < 360 && close[1] + close[3] > 750, 'both eyes fit horizontally');
+    assert.ok(projectY(close, 715) > 65 && projectY(close, 930) < projectY(portrait, 350) - 10, 'eyes clear the border and foreground hair');
+    assert.ok(projectY(close, 1060) < projectY(portrait, 400), 'the upper smile is above the crown');
+    assert.ok(projectY(portrait, 350) > 220 && projectY(portrait, 1120) < top - 80);
+    assert.equal(portrait[6] + portrait[8], top);
     const shade = front.fills.find(({style}) => style?.points?.[1] === 830);
-    assert.ok(shade.rect[3] / 1024 < .18 && dh > 850);
+    assert.ok(shade.rect[3] / 1024 < .18 && projectY(portrait, 1120) < shade.rect[1]);
     assert.deepEqual(front.texts.map(t => t.text), ['DAILY ROLE', 'GREEK MYTHOLOGY · VOL. 1']);
     assert.ok(front.texts.every(t => t.x === 256 && t.y > top && t.y < 1004));
     assert.equal(back.images.length, 0);
@@ -412,14 +446,16 @@ test('v153 portrait fits between the crimp and the 10.5% bottom band at both pri
   }
 });
 
-test('v153 preview mirrors the server JPEG for the game and standalone pack sample', async t => {
+test('v154 preview mirrors the server JPEG for the game and standalone pack sample', async t => {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pack-cover-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const cover = require('../game/js/config.js').CARD_FILES.cover;
   await require('./build-web.cjs').copyAthenaSample(dir);
   const src = fs.readFileSync(path.join(ROOT, 'static/cards', cover));
   assert.deepEqual(fs.readFileSync(path.join(dir, 'cards', cover)), src);
-  assert.ok(fs.readFileSync(path.join(dir, 'pack3d.html'), 'utf8').includes("art.src = './cards/" + cover + "'"));
+  const sample = fs.readFileSync(path.join(dir, 'pack3d.html'), 'utf8');
+  assert.ok(sample.includes("art.src = './cards/" + cover + "'"));
+  assert.ok(sample.includes("version: '" + require('../game/js/config.js').BUILD_TAG + "'"));
   const main = fs.readFileSync(path.join(ROOT, 'web/main.js'), 'utf8');
   assert.ok(main.split('app.start()')[0].includes("config.COVER_BASE_URL = './cards/'"));
   assert.ok(!fs.existsSync(path.join(ROOT, 'game/assets', cover)));
@@ -501,5 +537,37 @@ test('v149 native host selects the same print tiers from benchmark/GPU capacity 
     assert.equal(published.front.width, expected); assert.equal(published.back.height, expected * 2);
     if (gpu) {factory({}); assert.equal(sceneOptions.artwork.front, published.front); assert.equal(sceneOptions.context, context);}
     else assert.throws(() => factory({}), /WebGL context unavailable/);
+  }
+});
+
+test('v154 rear arc shows printed shoulders instead of a raised teal back, even across the wrap', async () => {
+  for (const position of [0, .25, .5, .75, 5.99, 6]) {
+    const h = await sceneHarness({position, autoRotate: false});
+    const {packs, index} = h.scene.snapshot();
+    const rear = packs.filter(p => p.z < 0);
+    assert.ok(rear.every(p => p.visible && Math.cos(p.yaw) > .1), 'the back seam must stay turned away');
+    if (Number.isInteger(position)) {
+      const opposite = packs[(index + 3) % 6], front = packs[index];
+      assert.ok(front.rect.y - opposite.rect.y < front.rect.h * .065, 'no tall central protrusion');
+    }
+    h.scene.dispose();
+  }
+});
+
+test('v154 focus follows continuous slot depth in WebGL and Canvas including the half-slot', async () => {
+  const flow = require('../game/js/pack-flow.js');
+  let previous;
+  for (const position of [0, .25, .49, .5, .51, .75, 1]) {
+    const h = await sceneHarness({position, autoRotate: false});
+    const [a, b] = h.scene.snapshot().packs;
+    const pair = [a.brightness, b.brightness, flow.carouselPose(position).light, flow.carouselPose(1 - position).light];
+    for (const i of [0, 2]) {
+      if (!position) assert.ok(pair[i] > pair[i+1] * 1.45);
+      if (position === .5) assert.ok(Math.abs(pair[i] - pair[i+1]) < 1e-6);
+      if (previous) assert.ok(pair[i] <= previous[i] && pair[i+1] >= previous[i+1]);
+      if (position === .51) assert.ok(Math.abs(pair[i] - previous[i]) < .05);
+    }
+    previous = pair;
+    h.scene.dispose();
   }
 });

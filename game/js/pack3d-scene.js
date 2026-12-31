@@ -34,6 +34,80 @@ function createPackArtwork(opts) {
       c.fillStyle = '#829da966'; c.fillRect(0, y + 18, 512, 1);
     }
   }
+  function paintPortraits(c, art) {
+    // The original inset only has a cheek and the corner of one eye. Reframe
+    // the intact eyes on the same 1024x2048 sheet for the background portrait.
+    const unit = (art.naturalWidth || art.width) / 1024;
+    const detailWidth = 624, detailHeight = 472;
+    c.save(); c.translate(PRINT_W, 0); c.transform(-1, 0, 0, 1, 0, 0);
+    c.drawImage(art, 270 * unit, 651 * unit, detailWidth * unit, detailHeight * detailWidth / PRINT_W * unit,
+      0, 20, PRINT_W, detailHeight);
+    c.restore();
+    const veil = c.createLinearGradient(0, 48, 0, 415);
+    veil.addColorStop(0, '#10275099'); veil.addColorStop(.36, '#285aa744');
+    veil.addColorStop(.7, '#153c7888'); veil.addColorStop(1, '#0b1e48dd');
+    c.fillStyle = veil; c.fillRect(0, 20, PRINT_W, detailHeight);
+
+    // Follow the ponytail and crown, overlapping the detail without a hard split.
+    const top = 162, height = bandTop - top;
+    c.save(); c.beginPath(); c.moveTo(0, top + 202);
+    c.bezierCurveTo(54, top + 161, 109, top + 178, 172, top + 211);
+    c.bezierCurveTo(231, top + 189, 287, top + 207, 320, top + 240);
+    c.bezierCurveTo(370, top + 245, 384, top + 308, 480, top + 312);
+    c.lineTo(512, top + 323); c.lineTo(512, bandTop); c.lineTo(0, bandTop); c.closePath();
+    c.strokeStyle = '#fce2a9'; c.lineWidth = 7; c.stroke(); c.clip();
+    c.drawImage(art, 0, 0, 1024 * unit, 2 * height * unit, 0, top, PRINT_W, height);
+    c.restore();
+    paintLaurel(c, 66, top + 364);
+  }
+  function paintLaurel(c, left, base) {
+    c.save(); c.translate(left, base); c.rotate(-.96);
+    const gold = c.createLinearGradient(0, -26, 165, 28);
+    gold.addColorStop(0, '#cf8f3d'); gold.addColorStop(.38, '#fff2b1');
+    gold.addColorStop(.7, '#deb05d'); gold.addColorStop(1, '#fff4c9');
+    c.strokeStyle = gold; c.fillStyle = gold; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(68, -31, 158, 1); c.stroke();
+    for (let i = 0; i < 6; i++) {
+      const x = 10 + i * 24, y = -.0025 * x * (158 - x);
+      for (const sign of [-1, 1]) {
+        c.save(); c.translate(x, y); c.rotate((x - 79) * .005 + sign * .72);
+        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(16, -13, 35, 0);
+        c.quadraticCurveTo(16, 11, 0, 0); c.fill(); c.restore();
+      }
+    }
+    c.restore();
+  }
+  function greekTrim(c) {
+    c.fillStyle = '#102756'; c.fillRect(0, 20, 512, 37);
+    c.fillStyle = '#f9d99a'; c.fillRect(0, 55, 512, 2);
+    c.beginPath();
+    for (let x = 0; x < 512; x += 32) {
+      c.moveTo(x, 48); c.lineTo(x + 24, 48); c.lineTo(x + 24, 34);
+      c.lineTo(x + 15, 34); c.lineTo(x + 15, 41); c.lineTo(x + 8, 41);
+      c.lineTo(x + 8, 27); c.lineTo(x + 32, 27);
+    }
+    c.strokeStyle = '#f6d492'; c.lineWidth = 3.5; c.stroke();
+  }
+  // Tapered, paired highlights and shadows where the laminate bunches at
+  // the corners. Baked into the print once, also visible without WebGL.
+  function cornerFolds(c) {
+    const folds = [[9, 71, 100, 14], [28, 90, 73, 8], [58, 120, 86, 12], [4, 42, 155, 11]];
+    for (const x of [0, PRINT_W]) for (const y of [20, 1004]) {
+      // Narrow the lower gathers so they never run through the brand type.
+      const span = y === 20 ? 1 : .42;
+      c.save(); c.translate(x, y); c.transform(x ? -span : span, 0, 0, y === 20 ? 1 : -1, 0, 0);
+      for (const sign of [-1, 1]) {
+        const crease = c.createLinearGradient(0, 0, 0, 110);
+        crease.addColorStop(0, '#07173300'); crease.addColorStop(.34, sign > 0 ? '#fff8dd72' : '#07173370');
+        crease.addColorStop(1, '#07173300'); c.fillStyle = crease;
+        for (const [start, end, length, width] of folds) {
+          c.beginPath(); c.moveTo(start, 0);
+          c.quadraticCurveTo((start + end) / 2 + sign * width, length / 2, end, length); c.fill();
+        }
+      }
+      c.restore();
+    }
+  }
   function makeFace(back = false) {
     const {image, c} = surface(PRINT_W * printScale, PRINT_H * printScale);
     c.scale(printScale, printScale);
@@ -54,15 +128,8 @@ function createPackArtwork(opts) {
       fold.addColorStop(.51, '#061f3366'); fold.addColorStop(1, '#061f3300');
       c.fillStyle = fold; c.fillRect(246, 20, 23, 984);
     } else {
-      // Keep the main portrait between the top crimp and the brand band.
-      // The upper 18% is a second, already cropped close-up in the source.
-      const artTop = 20, artHeight = bandTop - artTop;
-      if (opts.art) {
-        const sw = opts.art.naturalWidth || opts.art.width, sh = opts.art.naturalHeight || opts.art.height;
-        const cropH = Math.min(sh * .82, sw * artHeight / PRINT_W);
-        const cropW = cropH * PRINT_W / artHeight;
-        c.drawImage(opts.art, (sw - cropW) / 2, sh - cropH, cropW, cropH, 0, artTop, PRINT_W, artHeight);
-      }
+      if (opts.art) paintPortraits(c, opts.art);
+      greekTrim(c);
       const shade = c.createLinearGradient(0, 830, 0, 1004);
       shade.addColorStop(0, '#0b224600'); shade.addColorStop(1, '#0b2246bb');
       c.fillStyle = shade; c.fillRect(0, 830, PRINT_W, 174);
@@ -105,6 +172,7 @@ function createPackArtwork(opts) {
       fold.addColorStop(1, 'rgba(242,251,245,0)');
       c.fillStyle = fold; c.fillRect(0, Math.min(start, end), PRINT_W, Math.abs(end - start));
     }
+    if (!back) cornerFolds(c);
     foilBands(c); return image;
   }
   return {front: makeFace(), back: makeFace(true)};
@@ -164,8 +232,10 @@ function createPackScene(THREE, canvas, opts) {
   key.position.set(-3.5, 5.5, 6); scene.add(key);
   const rim = new THREE.DirectionalLight(0xe8f5ff, 1.75);
   rim.position.set(4, 3, -2); scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xffffff, .45);
-  fill.position.set(0, 1, 4); scene.add(fill);
+  // Keep the contact highlight off the upper eyes when the bag turns square
+  // for the tear surface, especially with the native cube-map lighting.
+  const fill = new THREE.DirectionalLight(0xffffff, .38);
+  fill.position.set(-2.2, 1, 4); scene.add(fill);
   // Broad front-side studio fills keep both half-visible pouches readable as
   // their curved shoulders turn away from the key light.
   const leftFill = new THREE.DirectionalLight(0xe3f4ff, .45);
@@ -216,22 +286,24 @@ function createPackScene(THREE, canvas, opts) {
     // The card stack holds most of the pouch open. The laminate rolls over
     // the sides and pinches flat only where the ends are heat-sealed.
     const across = Math.max(0, Math.min(u, 1 - u)), along = Math.min(v, 1 - v);
-    const seal = smooth(.02, .092, along);
+    const seal = smooth(.02, .095 - .016 * Math.cos(u * Math.PI * 2), along);
     // Quarter ellipse: tangential to the print on the inside and to the
     // side wall on the outside. The edge catches light even straight on.
-    const shoulder = Math.sqrt(1 - Math.pow(1 - clamp(across / .108), 2));
-    const crown = .84 + .16 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+    const shoulder = Math.sqrt(1 - Math.pow(1 - clamp(across / .133), 2));
+    const crown = .69 + .31 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
     const section = SHOULDER_DEPTH + (BODY_DEPTH * crown - SHOULDER_DEPTH) * shoulder;
     z *= (SEAL_DEPTH + (section - SEAL_DEPTH) * seal) / BODY_DEPTH;
-    // Small folds at the shoulders, with the artwork area kept smooth.
-    const rim = 1 - smooth(.025, .14, across);
+    // Film drawn taut over the stack, gathering in diagonal pleats at each
+    // end. Ease them out before reaching the quiet central portrait area.
+    const rim = 1 - smooth(.025, .21, across);
     const ripple = Math.sin(17 * y + 6 * x) + .5 * Math.sin(39 * y - 11 * x);
-    const fold = Math.sin(across * 119 + along * 34 + 2 * y) * (1 - smooth(.045, .17, along));
-    z += Math.sign(z) * seal * rim * (.003 * ripple + .009 * fold);
+    const fold = Math.sin(across * 66 - along * 87 + 2 * y) * (1 - smooth(.045, .2, along));
+    const pleat = Math.sin(34 * x + 5 * y) * (1 - smooth(.035, .13, along));
+    z += Math.sign(z) * seal * (rim * (.005 * ripple + .016 * fold) + .007 * pleat);
     if (v < .025 || v > .975) z += Math.sign(z) * .0012 * Math.cos(x * 190);
     // Wrapping the stack uses up film width. The flat seals flare out at
     // both ends, with a slight crinkle where they meet the side fold.
-    x *= 1 - seal * (.025 + rim * (.003 * ripple + .006 * fold));
+    x *= 1 - seal * (.045 + rim * (.005 * ripple + .012 * fold));
     const r = .045, cx = Math.max(Math.abs(x) - (PACK_W / 2 - r), 0), cy = Math.max(Math.abs(y) - (PACK_H / 2 - r), 0);
     if (cx > 0 && cy > 0) {
       const length = Math.hypot(cx, cy);
@@ -305,8 +377,11 @@ function createPackScene(THREE, canvas, opts) {
     const confirmation = selected ? smooth(0, 1, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1) : 0;
     glow.visible = selected; glow.position.set(0, 0, RADIUS - .14);
     glow.material.opacity = confirmation * .8;
+    // Short stages bring the camera closer. Compensate for the extra
+    // perspective so only the upper trim peeks out along the rear arc.
+    const rearLift = .72 + .26 * smooth(.5, 1.1, camera.aspect);
     for (let i = 0; i < COUNT; i++) {
-      const pack = packs[i], a = wrap(angle + i * STEP), depth = Math.cos(a);
+      const pack = packs[i], a = wrap(angle + i * STEP), depth = Math.cos(a), lateral = Math.sin(a);
       // Keep the far semicircle in view so the six pouches read as a complete ring.
       // Draw ordering and depth shading keep the selected pouch in front.
       const rear = (1 - depth) / 2;
@@ -319,15 +394,18 @@ function createPackScene(THREE, canvas, opts) {
       const frontLift = .24 * Math.pow(Math.max(0, depth), 4);
       // Continue the same turn through the fading side sliver: stopping at one
       // slot lets its swollen shoulder cut into the nearer pouch during a drag.
-      const turn = Math.sign(a) * .36 * Math.sin(Math.abs(a) * 3);
-      pack.mesh.position.set(Math.sin(a) * RADIUS, 1.02 * rear, depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
+      const turn = .36 * Math.sin(a * 3);
+      const rise = rearLift * rear + .17 * lateral * lateral;
+      pack.mesh.position.set(lateral * RADIUS, rise, depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
       // Show a little of the hero's rolled shoulder at rest. Face the camera
       // squarely at the end of confirmation for the Canvas hand-off.
       const facing = .17 * Math.pow(Math.max(0, depth), 12) * (1 - confirmation);
-      const yaw = a * .52 + turn + Math.sign(a) * 1.51 * smooth(.78, 1, rear) + facing;
-      pack.mesh.rotation.set(-.10 * rear, yaw, .045 * Math.sin(a), 'YXZ'); pack.mesh.scale.setScalar(scale);
-      const brightness = .62 + .38 * smooth(-.55, 1, depth);
-      pack.front.envMapIntensity = pack.back.envMapIntensity = .29 + .26 * smooth(-.7, 1, depth);
+      // Keep the rear arc facing the viewer so the back seam can't protrude above the hero.
+      const yaw = (a * .52 + turn) * (1 - smooth(.65, 1, rear)) + facing;
+      pack.mesh.rotation.set(-.045 * rear, yaw, .045 * lateral, 'YXZ'); pack.mesh.scale.setScalar(scale);
+      const focus = packFlow.carouselFocus(depth);
+      const brightness = .15 + .18 * (1 - rear) + .67 * focus;
+      pack.front.envMapIntensity = pack.back.envMapIntensity = .12 + .43 * focus;
       pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
       pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
       shadows[i].position.x = pack.mesh.position.x; shadows[i].position.z = pack.mesh.position.z;
