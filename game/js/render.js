@@ -19,6 +19,7 @@ var glass = require("./glass.js");
 var roleLines = require("./role-lines.js");
 var roleVideo = require("./role-video.js");
 var fusion = require("./fusion.js");
+var catalog = require("./catalog.js");
 var athenaFx = require("./athena-fx.js");
 var effects = require("./effects.js");
 var pack = require("./pack.js");
@@ -479,7 +480,7 @@ function stageHintText(state, opts) {
   if (st.sharePreview) return "分享预览：保存或分享今日卡图";
   if (st.fusionCelebration) return "合成成功！点收下新卡返回合成";
   if (st.status !== "ready") return "等一下，翻翻今天的包…";
-  if (st.tab === "fusion") return "选卡看库存，还差几张一目了然";
+  if (st.tab === "fusion") return "左右滑卡或点箭头切换 · 查看库存与合成进度";
   if (st.tab === "collection") {
     var viewerOpenNow = typeof o.viewerOpen === "boolean"
       ? o.viewerOpen
@@ -720,7 +721,7 @@ function renderCollection(vp, state) {
     r.y += top - scroll;
 
     // Do not decode offscreen/locked portraits; scroll clipping also bounds hit zones.
-    if (r.y + r.h <= listTop || r.y >= listBottom) continue;
+    if (r.y + r.h + 42 <= listTop || r.y >= listBottom) continue;
     if (card.owned) {
       var hasFusionInv = Boolean(state && state.fusion);
       var colCounts = hasFusionInv ? fusion.getRoleCounts(state.fusion, card.id) : card.fusionCounts;
@@ -732,13 +733,20 @@ function renderCollection(vp, state) {
             ? card.tier
             : (typeof card.level === "number" && card.level > 0 ? card.level : 1));
       }
-      roleArt.paint(r, card, { showLevel: true, showBadgeCount: true, caption: true, tier: colTier, counts: colCounts });
+      roleArt.paint(r, card, { showLevel: true, showBadgeCount: true, caption: false, tier: colTier, counts: colCounts });
     } else {
       cardback.paint(r.x, r.y, r.w, r.h, r.r);
     }
+    draw.text(card.name || card.id, r.x + r.w / 2, r.y + r.h + 18, {
+      size: fitSingleLineSize(card.name || card.id, r.w, 13, 10, "600", true),
+      weight: "600", serif: true, color: theme.text, align: "center",
+    });
+    draw.text("希腊神话 · 第一弹 · " + (card.owned ? "已拥有" : "未拥有"), r.x + r.w / 2, r.y + r.h + 34, {
+      size: 10.5, color: theme.muted, align: "center",
+    });
     // Invisible parts of cards must not capture clicks on the summary or navigation.
     var hitTop = Math.max(listTop, r.y);
-    var hitBottom = Math.min(listBottom, r.y + r.h);
+    var hitBottom = Math.min(listBottom, r.y + r.h + 42);
     if (hitBottom > hitTop) {
       zones.push({ id: "card", card: card, rect: { x: r.x, y: hitTop, w: r.w, h: hitBottom - hitTop }, radius: r.r });
     }
@@ -763,36 +771,32 @@ function renderFusion(vp, state) {
     if (col.error) zones.push({ id: "retry-collection", rect: { x: PAD, y: top + 30, w: layout.innerW(), h: 70 } });
     return { zones: zones, contentH: layout.contentH(vp) };
   }
-  var cards = col.cards;
-  var selId = state.fusionRoleId || resolvePreferredRoleId(state);
-  var sel = null;
-  for (var i = 0; i < cards.length; i++) if (cards[i].id === selId) sel = cards[i];
-  if (!sel) { for (var j = 0; j < cards.length; j++) if (cards[j].owned) { sel = cards[j]; break; } }
-  if (!sel) sel = cards[0];
+  var selection = catalog.fusionSelection(state);
+  var cards = selection.cards, sel = selection.card;
   var scroll = state.scroll || 0;
   var y = top - scroll;
   if (cards.length > 2) {
     // 18 张仍只保留一个鉴赏焦点；左右切换沿用 fusion-select 命中与状态逻辑。
-    var selectedIndex = cards.indexOf(sel);
+    var selectedIndex = selection.index;
     var arrowW = 34, selectorH = 44;
-    var prevCard = cards[(selectedIndex + cards.length - 1) % cards.length];
-    var nextCard = cards[(selectedIndex + 1) % cards.length];
+    var prevCard = cards[selectedIndex - 1];
+    var nextCard = cards[selectedIndex + 1];
     var arrows = [{x: PAD, label: "‹", card: prevCard}, {x: W - PAD - arrowW, label: "›", card: nextCard}];
     for (var ai = 0; ai < arrows.length; ai++) {
       var arrow = arrows[ai];
       fill({x: arrow.x, y: y + 5, w: arrowW, h: 34}, "#ffffff", 17);
       draw.text(arrow.label, arrow.x + arrowW / 2, y + 28, {
-        size: 24, color: theme.text, align: "center",
+        size: 24, color: arrow.card ? theme.text : theme.muted, alpha: arrow.card ? 1 : .35, align: "center",
       });
-      if (y + selectorH > top && y < top + layout.contentH(vp)) {
+      if (arrow.card && y + selectorH > top && y < top + layout.contentH(vp)) {
         zones.push({id: "fusion-select", roleId: arrow.card.id, rect: {x: arrow.x, y: y, w: arrowW, h: selectorH}, radius: 17});
       }
     }
-    draw.text(sel.name || sel.id, W / 2, y + 18, {
-      size: fitSingleLineSize(sel.name || sel.id, layout.innerW() - 88, 15, 11, "600", true),
+    draw.text("希腊神话 · 第一弹", W / 2, y + 18, {
+      size: 13,
       weight: "600", serif: true, color: theme.text, align: "center",
     });
-    draw.text((selectedIndex + 1) + " / " + cards.length, W / 2, y + 36, {
+    draw.text((selectedIndex + 1) + " / " + cards.length + (selectedIndex === 0 ? " · 第一张" : selectedIndex === cards.length - 1 ? " · 最后一张" : ""), W / 2, y + 36, {
       size: 11, color: theme.muted, align: "center",
     });
     y += selectorH + 14;
@@ -819,18 +823,21 @@ function renderFusion(vp, state) {
   var availH = layout.contentH(vp);
   var cardH = Math.max(180, Math.min(300, availH - 330));
   var cardW = Math.round(cardH * 2 / 3);
-  var cardRect = { x: Math.round((W - cardW) / 2), y: y, w: cardW, h: cardH, r: 16 };
+  var cardRect = { x: Math.round((W - cardW) / 2) + (state.fusionSwipeOffset || 0), y: y, w: cardW, h: cardH, r: 16 };
   if (sel.owned) {
     roleArt.paint(cardRect, sel, { showLevel: true, showBadgeCount: false, caption: false, tier: fInfo.displayTier || 1, counts: fInfo.counts });
   } else {
     cardback.paint(cardRect.x, cardRect.y, cardRect.w, cardRect.h, cardRect.r);
   }
+  var hitTop = Math.max(top, cardRect.y), hitBottom = Math.min(top + availH, cardRect.y + cardRect.h);
+  if (hitBottom > hitTop) zones.push({id: "fusion-card", roleId: sel.id, rect: {x: cardRect.x, y: hitTop, w: cardW, h: hitBottom - hitTop}});
   y += cardH + 24;
   draw.text(sel.name || "", W / 2, y, {
     size: fitSingleLineSize(sel.name || "", layout.innerW(), 17, 12, "600", true),
     weight: "600", serif: true, color: theme.text, align: "center",
   });
-  y += 12;
+  draw.text((cards.length <= 2 ? "希腊神话 · 第一弹 · " : "") + (sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料"), W / 2, y + 18, {size: 11, color: theme.muted, align: "center"});
+  y += 30;
   var panelH = 156;
   var panelZones = paintSheetFusionPanel(draw.getCtx(), y, panelH, fInfo, top, top + availH, { interactiveTiers: true, tierZoneId: "fusion-tier", onDark: false });
   for (var zi = 0; zi < panelZones.length; zi++) zones.push(panelZones[zi]);
@@ -2060,7 +2067,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   var o = opts || {};
   // interactiveTiers=true（合成直达视图）：3 格同时承担档位切换与库存展示，上方不再叠加第二排档位选择器（#40 去重）
   // interactiveTiers=false（常规详情下滑）：上方已有独立三档选择器，此处改为单行库存摘要，绝不重复画第二排三档卡片
-  var interactiveTiers = Boolean(o.interactiveTiers && !fInfo.isLocked);
+  var interactiveTiers = Boolean(o.interactiveTiers);
   var dark = Boolean(o.onDark);
   var x = PAD;
   var w = W - PAD * 2;
@@ -2075,7 +2082,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   var fusionTitle = fInfo.roleName ? (fInfo.roleName + " · 卡牌合成") : "卡牌合成";
   if (titleY >= bodyTop - 12 && titleY <= bodyBottom - 2) {
     var hasEffectTop = fInfo.counts.effect >= 1;
-    var noteLabel = hasEffectTop ? "" : "特效卡只能合成获得";
+    var noteLabel = hasEffectTop || draw.measure(fusionTitle, 11, "600", true) > w - 136 ? "" : "特效卡只能合成获得";
     var noteMaxW = noteLabel ? 112 : 0;
     var titleMaxW = Math.max(110, w - 24 - noteMaxW);
     draw.text(fusionTitle, x + 12, titleY, {

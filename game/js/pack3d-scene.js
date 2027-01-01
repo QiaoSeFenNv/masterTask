@@ -182,7 +182,7 @@ function createPackArtwork(opts) {
 function createPackScene(THREE, canvas, opts) {
   opts = opts || {};
   // Twenty physical slots turn past a quiet front stage; the rear arc stays hidden.
-  const COUNT = packFlow.PACK_COUNT, STEP = Math.PI * 2 / COUNT, RADIUS = 6.65;
+  const COUNT = packFlow.PACK_COUNT, STEP = Math.PI * 2 / COUNT, RADIUS = 5.6;
   const PACK_W = 1.74, PACK_H = 3.4, TOOTH = .022;
   const SEAL_DEPTH = .012, SHOULDER_DEPTH = .065, BODY_DEPTH = .245;
   const AUTO_SECONDS = 6.8, CONFIRM_MS = opts.confirmMs == null ? 440 : Math.max(0, opts.confirmMs);
@@ -354,8 +354,8 @@ function createPackScene(THREE, canvas, opts) {
     c.drawImage(source, 0, 0, 256, 512);
     c.globalCompositeOperation = 'destination-in';
     const fade = c.createLinearGradient(0, 512, 0, 0);
-    fade.addColorStop(0, '#ffffff38'); fade.addColorStop(.14, '#ffffff17');
-    fade.addColorStop(.34, '#ffffff00'); fade.addColorStop(1, '#ffffff00');
+    fade.addColorStop(0, '#ffffff50'); fade.addColorStop(.14, '#ffffff22');
+    fade.addColorStop(.38, '#ffffff00'); fade.addColorStop(1, '#ffffff00');
     c.fillStyle = fade; c.fillRect(0, 0, 256, 512);
     return texture(image);
   }
@@ -417,7 +417,7 @@ function createPackScene(THREE, canvas, opts) {
       const reflection = reflections[i]; reflection.visible = pose.visible;
       reflection.position.set(pack.mesh.position.x, -PACK_H * scale - .10, z);
       reflection.rotation.copy(pack.mesh.rotation); reflection.scale.set(scale, -scale, scale);
-      reflection.material[4].opacity = reflection.material[5].opacity = pose.opacity * (.2 + .8 * focus);
+      reflection.material[4].opacity = reflection.material[5].opacity = pose.opacity * (.6 + .4 * focus);
     }
     scene.updateMatrixWorld(true);
     opts.onPose?.({position: -angle / STEP, index: current, auto, dragging: Boolean(dragging), settling: target !== null});
@@ -454,9 +454,9 @@ function createPackScene(THREE, canvas, opts) {
     if (disposed) return;
     width = Math.max(1, w); height = Math.max(1, h);
     renderer.setSize(width, height, false); camera.aspect = width / height;
-    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .86, .52, .74));
+    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .95, .56, .8));
     // Leave air around the front pack and room under it for a short reflection.
-    const fitWidth = 4.55 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    const fitWidth = 4.32 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
     camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     layout(opts.now()); renderer.render(scene, camera); requestRender();
@@ -579,7 +579,13 @@ function createPackScene(THREE, canvas, opts) {
   resize(opts.width, opts.height, opts.focusHeight);
   return {
     pointerDown, pointerMove, pointerUp, resize, setAuto, setSuspended, setEnabled,
-    step(direction) { if (disposed || suspended || !enabled || dragging || confirmPending) return; selected = false; stopAuto(); snapToIndex((current + direction + COUNT) % COUNT); },
+    step(direction) {
+      if (disposed || suspended || !enabled || dragging || confirmPending) return;
+      selected = false; stopAuto();
+      const origin = Math.round(-(target === null ? angle : target) / STEP);
+      const delta = direction > 0 ? 1 : direction < 0 ? -1 : 0;
+      beginSnap(-(origin + delta) * STEP); notify();
+    },
     selectCurrent() { if (disposed || suspended || !enabled) return; stopAuto(); select(); },
     snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls,
       parameters: {

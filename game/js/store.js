@@ -11,6 +11,7 @@ var animation = require("./animation.js");
 var fusion = require("./fusion.js");
 var packFlow = require("./pack-flow.js");
 var packMotion = require("./pack-motion.js");
+var catalog = require("./catalog.js");
 
 var ROLE_DATES_KEY = "roles.roleDates.v1";
 
@@ -116,6 +117,7 @@ function resolveRoleDays(roleId, times, explicitDays) {
 var state = {
   tab: "today", // today | fusion | collection
   fusionRoleId: "", // 合成页当前选中的卡
+  fusionSwipeOffset: 0,
   drawCount: 1, // 本次撕包数量（1..可用机会，默认全部）
   selectedPacks: [], // 同一系列中本次选中的实体卡包槽位
   pack3dActive: false, // Host activates only after a successful WebGL render
@@ -781,11 +783,20 @@ function backToPackPick() {
 }
 function selectFusionRole(roleId) {
   var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
-  if (!id) return;
+  if (!id || !state.collection.cards.some(function (card) { return card.id === id; })) return;
   state.fusionRoleId = id;
+  state.fusionSwipeOffset = 0;
   state.lastRoleId = id;
   state.scroll = 0;
   emit();
+}
+function stepFusionRole(direction) {
+  if (state.tab !== "fusion" || state.selected || state.confirmModal || state.fusionCelebration || state.sharePreview || state.adMock) return false;
+  var selected = catalog.fusionSelection(state);
+  var next = selected.index + (direction > 0 ? 1 : direction < 0 ? -1 : 0);
+  if (next === selected.index || next < 0 || next >= selected.cards.length) return false;
+  selectFusionRole(selected.cards[next].id);
+  return true;
 }
 
 /** Move the selected packet into place before accepting tear gestures. */
@@ -1612,7 +1623,6 @@ function loadCollection() {
   state.collection.error = "";
   emit();
 
-  var roles = require("../data/roles.js");
   return fetchStats()
     .then(function (s) {
       if (reqId !== collectionReqId) return;
@@ -1628,7 +1638,7 @@ function loadCollection() {
       state.collection = {
         loading: false,
         error: "",
-        cards: roles.roles.map(function (r) {
+        cards: catalog.roles().map(function (r) {
           var counts = fusion.getRoleCounts(inv, r.id);
           var owned = Boolean(map[r.id]) || fusion.hasOwned(inv, r.id);
           var maxTier = fusion.tierOf(inv, r.id) || (owned ? 1 : 0);
@@ -1671,11 +1681,10 @@ function loadCollection() {
 /* ---------------- 通用 ---------------- */
 
 function buildCollectionCardsFromLocal() {
-  var roles = require("../data/roles.js");
   var inv = state.fusion || fusion.createEmptyInventory();
   var timesMap = state.roleTimes || {};
   var daysMap = state.roleDays || {};
-  return roles.roles.map(function (r) {
+  return catalog.roles().map(function (r) {
     var counts = fusion.getRoleCounts(inv, r.id);
     var roleTimes = Math.max(timesMap[r.id] || 0, counts.seenTimes || 0);
     var owned = roleTimes > 0 || fusion.hasOwned(inv, r.id);
@@ -1711,6 +1720,7 @@ function setTab(tab) {
   if (state.tab === nextTab) return;
   if (state.anim.kind === "packPick") pausePackCarousel();
   state.tab = nextTab;
+  state.fusionSwipeOffset = 0;
   state.selected = null;
   state.fusionCelebration = null;
   state.scroll = 0;
@@ -1880,6 +1890,7 @@ module.exports = {
   confirmDrawCount: confirmDrawCount,
   backToPackPick: backToPackPick,
   selectFusionRole: selectFusionRole,
+  stepFusionRole: stepFusionRole,
   completeTear: completeTear,
   advanceReveal: advanceReveal,
   enterTear: enterTear,

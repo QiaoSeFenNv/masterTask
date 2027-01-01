@@ -249,7 +249,7 @@ function normalizeDraw(draw) {
   return {
     date: draw.date,
     seed: draw.seed || "",
-    role: draw.role,
+    role: require('./catalog.js').currentRole(draw.role),
     tasks: tasks,
     doneCount: done,
     noteDraft: note,
@@ -326,7 +326,7 @@ function collectionCardRect(i) {
   var col = i % 2;
   return {
     x: PAD + col * (w + COL_GAP),
-    y: 50 + row * (w * 1.5 + COL_GAP),
+    y: 50 + row * (w * 1.5 + 42 + COL_GAP),
     w: w,
     h: w * 1.5,
     r: 14,
@@ -336,7 +336,7 @@ function collectionCardRect(i) {
 function collectionContentH(count) {
   var w = (innerW() - COL_GAP) / 2;
   var rows = Math.ceil(count / 2);
-  return 50 + rows * (w * 1.5 + COL_GAP) + 24;
+  return 50 + rows * (w * 1.5 + 42 + COL_GAP) + 24;
 }
 
 function isCollectionScrollable(count, vp) {

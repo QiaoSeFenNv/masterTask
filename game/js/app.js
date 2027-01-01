@@ -21,6 +21,7 @@ var assets = require("./assets.js");
 var animation = require("./animation.js");
 var pack = require("./pack.js");
 var packFlow = require("./pack-flow.js");
+var catalog = require("./catalog.js");
 var pagReveal = require("./pag-reveal.js");
 var pagTear = require("./pag-tear.js");
 var sfx = require("./sfx.js");
@@ -822,11 +823,18 @@ function onTouchStart(e) {
   if (ringDragging(store.state)) { store.beginRing(Date.now()); requestFrame(); }
   if(drag && drag.card) return; // A second finger must not restart the card gesture.
   if (drag && drag.packCarousel) return;
+  if (drag && drag.fusionCard) return;
   var t = firstTouch(e);
   if (!t) return;
   sfx.unlock();
   var p = toDesign(t);
   var vp = env.viewport();
+  var fusionZone = store.state.tab === "fusion" && !store.state.selected && !store.state.sharePreview && topZoneAt(p.x, p.y);
+  if (!(e && e.scrollOnly) && fusionZone && fusionZone.id === "fusion-card") {
+    drag = {fusionCard: true, primaryId: t.identifier, roleId: fusionZone.roleId,
+      startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, scroll: store.state.scroll, axis: ""};
+    return;
+  }
   if (store.state.tab === "today" && store.stage() === "packPick" && !store.state.selected && !store.state.sharePreview) {
     // 自动轮播按下即冻结；更新命中区后记录当时的中间包，长按抬手也不会换包。
     if (store.state.packCarousel && store.state.packCarousel.auto) {
@@ -1008,6 +1016,22 @@ function onTouchMove(e) {
     return;
   }
   if (!drag || drag.dismissVideo) return;
+  if (drag.fusionCard) {
+    var ft = findTouchById(e && e.touches, drag.primaryId);
+    if (!ft) return;
+    var fp = toDesign(ft), fx = fp.x - drag.startX, fy = fp.y - drag.startY;
+    drag.lastX = fp.x; drag.lastY = fp.y;
+    if (!drag.axis) {
+      if (shouldEngageSwipe(fx, fy, true)) drag.axis = "x";
+      else if (Math.abs(fy) > 12 && Math.abs(fy) > Math.abs(fx) * 1.35) drag.axis = "y";
+    }
+    if (drag.axis === "x") {
+      var fs = catalog.fusionSelection(store.state);
+      var edge = fx > 0 ? fs.index === 0 : fs.index === fs.cards.length - 1;
+      store.state.fusionSwipeOffset = computeSwipeOffset(fx, edge);
+    } else if (drag.axis === "y") store.state.scroll = Math.max(0, Math.min(store.state.scrollMax, drag.scroll - fy));
+    requestFrame(); return;
+  }
   if (drag.confirmModal) {
     var ct = firstTouch(e);
     if (!ct) return;
@@ -1253,6 +1277,17 @@ function onTouchMove(e) {
 function onTouchEnd(e) {
   if (pack3DHost && pack3DHost.touchEnd(e)) return;
   if (!drag) return;
+  if (drag.fusionCard) {
+    if (!(e && e.canceled) && e && e.changedTouches && e.changedTouches.length && !findTouchById(e.changedTouches, drag.primaryId)) return;
+    var fe = findTouchById(e && e.changedTouches, drag.primaryId);
+    var fep = fe ? toDesign(fe) : {x: drag.lastX, y: drag.lastY};
+    var fdx = fep.x - drag.startX, fdy = fep.y - drag.startY;
+    var activeFusion = catalog.fusionSelection(store.state).card;
+    var canStep = !(e && e.canceled) && drag.axis !== "y" && activeFusion && activeFusion.id === drag.roleId;
+    drag = null; store.state.fusionSwipeOffset = 0;
+    if (canStep && shouldCommitSwipe(fdx, fdy)) store.stepFusionRole(fdx < 0 ? 1 : -1);
+    requestFrame(); return;
+  }
   if (drag.packCarousel) {
     var carouselEnd = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);
     if (!carouselEnd && !(e && e.canceled) && e && e.changedTouches && e.changedTouches.length) return;

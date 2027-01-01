@@ -714,12 +714,12 @@ function paintCarouselReflection(c, image, p) {
     var rc = bitmap.getContext('2d');
     rc.drawImage(image, 0, 0, 256, 512);
     rc.globalCompositeOperation = 'destination-in';
-    rc.fillStyle = carouselGradient(rc, 0, 512, 0, 0, [[0, '#ffffff38'], [.14, '#ffffff17'], [.34, '#ffffff00'], [1, '#ffffff00']]);
+    rc.fillStyle = carouselGradient(rc, 0, 512, 0, 0, [[0, '#ffffff50'], [.14, '#ffffff22'], [.38, '#ffffff00'], [1, '#ffffff00']]);
     rc.fillRect(0, 0, 256, 512);
     carouselReflection.source = image; carouselReflection.bitmap = bitmap;
   }
   var r = p.rect;
-  c.save(); c.globalAlpha *= p.pose.opacity * (.2 + .8 * p.pose.focus);
+  c.save(); c.globalAlpha *= p.pose.opacity * (.6 + .4 * p.pose.focus);
   c.translate(r.x, r.y + r.h * 2 + 8); c.scale(1, -1);
   c.drawImage(carouselReflection.bitmap, 0, 0, r.w, r.h); c.restore();
 }

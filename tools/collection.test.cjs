@@ -200,7 +200,7 @@ test('Canvas image drawing errors retain a complete gradient fallback', () => {
   assert.ok(ops.some(op => op[0] === 'fill'));
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
 });
-test('Locked and offscreen roles never request or reveal their portraits, and use shared remote card-back-greek with text-free fallback', () => {
+test('Locked and offscreen roles keep portraits hidden; card backs stay text-free and external captions identify the role', () => {
   const {view, requests, ops} = setup(); const list = cards();
   // Keep both cards locked first to ensure zero role portraits are requested on locked collection grid.
   // First paint before remote card-back loads: requests only shared card-back-greek.jpg (never any role portrait), draws text-free gradient fallback.
@@ -209,7 +209,7 @@ test('Locked and offscreen roles never request or reveal their portraits, and us
   assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.ok(ops.some(op => op[0] === 'fill'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'), 'no 希腊弹 text overlay on card-back fallback');
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气' && op[3] > layout.collectionCardRect(0).y + layout.collectionCardRect(0).h + layout.contentTop(env.viewport())), 'name is outside the card back');
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('For the one who doesn')), 'motto never appears on locked card-back');
 
@@ -223,7 +223,7 @@ test('Locked and offscreen roles never request or reveal their portraits, and us
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '童话弹'), 'no double-layered text over remote card-back');
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '还没抽到'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'), 'loaded back keeps its external name');
 });
 test('Failed remote card-back decoding retains text-free gradient fallback without retry storms', () => {
   const {view, assets, requests, ops} = setup(); const list = cards();

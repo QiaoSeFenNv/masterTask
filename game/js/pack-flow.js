@@ -47,7 +47,7 @@ function carouselPosition(carousel, time) {
 function carouselBusy(carousel, time) {
   return Boolean(carousel && (carousel.auto || carousel.dragging || (carousel.snap && time < carousel.snap.at + carousel.snap.ms)));
 }
-/** 二十槽转盘：完整中包、孤立间距、侧立邻包。后半圈不抢画面。 */
+/** 二十槽转盘：完整中包、孤立间距、保留包面颜色的邻包。后半圈不抢画面。 */
 function carouselPose(offsetFromCenter, out) {
   out = out || {};
   out.angle = Math.atan2(Math.sin(offsetFromCenter * CAROUSEL_ANGLE), Math.cos(offsetFromCenter * CAROUSEL_ANGLE));
@@ -57,12 +57,12 @@ function carouselPose(offsetFromCenter, out) {
   out.focus = carouselFocus(out.depth);
   out.turn = Math.sign(out.offset) * smooth(near);
   out.scale = 1 - .09 * near;
-  out.yaw = 1.52 * out.turn;
+  out.yaw = 1.13 * out.turn;
   out.width = Math.cos(out.yaw) + .14 * Math.abs(Math.sin(out.yaw));
   out.skew = -.055 * out.turn;
   out.thickness = .008 + .032 * out.turn;
   out.sheen = .28 + .34 * out.turn;
-  out.light = .23 + .77 * out.focus;
+  out.light = .66 + .34 * out.focus;
   out.opacity = 1 - smooth((distance - 1.05) / .40);
   out.visible = out.opacity > .001;
   return out;
@@ -76,11 +76,12 @@ var rectPose = {};
 function carouselRect(top, bottom, offsetFromCenter, out) {
   var pose = carouselPose(offsetFromCenter, rectPose);
   var stageH = bottom - top - 98;
-  var h = Math.max(24, Math.min(316, stageH * .72));
+  var h = Math.max(24, Math.min(324, stageH * .80));
   var frontY = top + 50 + (stageH - h) * .35;
   var w = h / 2 * pose.scale * pose.width;
   // Keep narrow neighbors inside the viewport, with air on both sides of the hero.
-  var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * (170 - h * .015);
+  var spread = Math.min(154 - h * .012, 187.5 - w / 2 - 2);
+  var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * spread;
   out = out || {};
   out.x = x - w / 2;
   out.y = frontY + h * (1 - pose.scale) / 2;

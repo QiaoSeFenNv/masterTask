@@ -74,19 +74,37 @@ test('v155 the static 20-slot carousel isolates the hero with two narrow neighbo
   assert.deepEqual(h.selected, []); assert.equal(h.scene.snapshot().confirming, true); h.settle();
   assert.deepEqual(h.selected, [0]); h.scene.dispose();
 });
-test('v155 the hero has air around it, with dark side edges and no visible rear row', async () => {
+test('v157 / 156: neighbors retain a readable colored face around an isolated hero', async () => {
   for (const [width, height] of [[375, 440], [320, 600], [375, 280]]) {
     const h = await sceneHarness({width, height, autoRotate: false});
     const p = h.scene.snapshot().packs, hero = p[0];
     assert.equal(p.length, 20); assert.equal(p.filter(p => p.visible).length, 3);
     for (const side of [p[1], p[19]]) {
-      assert.ok(side.rect.w < hero.rect.w * .26 && side.brightness < hero.brightness * .3);
+      assert.ok(side.rect.w >= hero.rect.w * .3 && side.rect.w <= hero.rect.w * .55, 'neighbor shows a face, not a thin edge');
+      assert.ok(side.brightness >= hero.brightness * .6, 'neighbor retains the printed colors');
       assert.ok(side.rect.y >= 0 && side.rect.y + side.rect.h <= height);
-      assert.ok(Math.min(Math.abs(side.rect.x + side.rect.w - hero.rect.x), Math.abs(side.rect.x - hero.rect.x - hero.rect.w)) > width * .13, 'hero stays isolated');
+      assert.ok(Math.min(Math.abs(side.rect.x + side.rect.w - hero.rect.x), Math.abs(side.rect.x - hero.rect.x - hero.rect.w)) > width * .07, 'hero stays isolated');
     }
     assert.ok(p.filter(p => ![0, 1, 19].includes(p.index)).every(p => !p.visible));
     assert.ok(p.filter(p => p.visible).every(p => p.reflection), 'floor reflection accompanies every visible pouch');
     assert.equal(h.scene.snapshot().index, 0); h.scene.dispose();
+  }
+});
+test('v157 / 157: rapid key presses count against the pending destination at any frame rate, including wrap and reversal', async () => {
+  for (const interval of [0, 16, 50, 100]) {
+    const h = await sceneHarness({position: 2, autoRotate: false});
+    for (let i = 0; i < 9; i++) { h.scene.step(1); if (interval) h.frame(interval); }
+    h.settle();
+    assert.equal(h.scene.snapshot().position, 11, '03 + nine keys = 12');
+    h.scene.step(1); h.settle(); h.scene.step(1); h.settle();
+    assert.equal(h.scene.snapshot().index, 13);
+    for (let i = 0; i < 6; i++) { h.scene.step(-1); if (interval) h.frame(interval); }
+    h.settle(); assert.equal(h.scene.snapshot().index, 7, '14 - six keys = 08');
+    for (let i = 0; i < 23; i++) h.scene.step(1);
+    for (let i = 0; i < 4; i++) h.scene.step(-1);
+    h.settle(); assert.equal(h.scene.snapshot().position, 26, 'continuous slots count across 20/01');
+    assert.equal(h.scene.snapshot().index, 6);
+    assert.deepEqual(h.selected, []); h.scene.dispose();
   }
 });
 test('v145 drag follows pointer and snaps; no click, including release without a move event and vertical cancel', async () => {
@@ -202,7 +220,7 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
   assert.ok(Math.max(...sealZ) < .012, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
   const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 19].includes(o.userData.index));
-  assert.ok(neighbors.every(o => o.material[4].color.r > .15 && o.material[4].color.r < .3), 'side prints stay readable and visibly dimmer');
+  assert.ok(neighbors.every(o => o.material[4].color.r >= .6 && o.material[4].color.r < .8), 'side prints retain their color below hero brightness');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
 });
 
@@ -363,7 +381,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
   const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 19);
-  assert.ok(sides.every(p => Math.abs(p.yaw) > 1.45 && Math.abs(p.yaw) < 1.57));
+  assert.ok(sides.every(p => Math.abs(p.yaw) > 1.05 && Math.abs(p.yaw) < 1.2));
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .85 && p.rect.h / main.rect.h < .95));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');

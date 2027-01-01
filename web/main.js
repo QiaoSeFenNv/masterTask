@@ -28,14 +28,18 @@ form.addEventListener('submit', event => { event.preventDefault(); closeModal(tr
 document.querySelector('#note-cancel').addEventListener('click', () => closeModal(false));
 dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(false); });
 
-const api = createPreviewAPI(requireGame('data/roles.js').roles);
+const catalogRoles = requireGame('data/roles.js').roles;
+const api = createPreviewAPI(catalogRoles);
 installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v156';
+const buildTag = (config && config.BUILD_TAG) || 'v157';
 const buildTagEl = document.querySelector('#build-tag');
-if (buildTagEl) buildTagEl.textContent = buildTag;
+if (buildTagEl) {
+  buildTagEl.textContent = buildTag + ' · ' + catalogRoles.length + '卡';
+  buildTagEl.title = '当前运行卡池：' + catalogRoles.length + ' 张希腊卡';
+}
 config.COVER_BASE_URL = './cards/';
 config.ROLE_BASE_URL = './cards/';
 const game = app.start();
@@ -168,6 +172,9 @@ canvas.addEventListener('keydown',event=>{
     event.preventDefault();
     const vr=renderView.cardViewer.rect(env.viewport());
     if (vr) game.dispatch(vr.x+vr.w/2, vr.y+vr.h/2);
+  } else if((event.key==='ArrowLeft' || event.key==='ArrowRight') && state.tab==='fusion' && !state.selected) {
+    event.preventDefault();
+    game.store.stepFusionRole(event.key==='ArrowRight' ? 1 : -1);
   } else if(event.key==='ArrowLeft' && state.tab==='today' && state.draw && !game.store.stage() && requireGame('js/today-card.js').dedupeDrawsToday(state.drawsToday).length > 1) {
     event.preventDefault();
     if (typeof game.stepTodayCard === 'function') game.stepTodayCard(-1);

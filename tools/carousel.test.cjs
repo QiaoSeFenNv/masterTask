@@ -120,12 +120,12 @@ function assertCentered(h, index) {
   assert.equal(zones.filter(z => z.id === 'pack-side').length, 2);
   const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
   const left = h.flow.carouselRect(top, bottom, -1), right = h.flow.carouselRect(top, bottom, 1);
-  assert.ok(center.rect.w > left.w * 4 && center.rect.h > left.h, '侧包侧立，中央完整包保持唯一重点');
-  assert.ok(left.x + left.w + 45 < center.rect.x && center.rect.x + center.rect.w + 45 < right.x, '主包两边留空');
+  assert.ok(center.rect.w > left.w * 1.8 && center.rect.w < left.w * 2.2 && center.rect.h > left.h, '邻包露出可辨认包面，中央完整包保持唯一重点');
+  assert.ok(left.x + left.w + 20 < center.rect.x && center.rect.x + center.rect.w + 20 < right.x, '主包两边留空');
   const leftZone = zones.find(z => z.id === 'pack-side' && z.rect.x < center.rect.x);
   const rightZone = zones.find(z => z.id === 'pack-side' && z.rect.x > 187.5);
-  near(leftZone.rect.w, left.w, '窄侧包整体可点');
-  near(rightZone.rect.w, right.w, '窄侧包整体可点');
+  near(leftZone.rect.w, Math.min(375, left.x + left.w) - Math.max(0, left.x), '邻包屏内部分完整可点');
+  near(rightZone.rect.w, Math.min(375, right.x + right.w) - Math.max(0, right.x), '邻包屏内部分完整可点');
   assert.equal(leftZone.packIndex, h.flow.packIndex(index - 1)); assert.equal(rightZone.packIndex, h.flow.packIndex(index + 1));
   const back = zones.find(z => z.id === 'pack-pick-back');
   for (const z of zones.filter(z => /^pack-(option|side)$/.test(z.id))) {
@@ -212,7 +212,7 @@ test('v147: 圆柱朝向控制压缩、斜边、厚度和镜面亮带，默认�
   assert.equal(front.depth, 1); near(front.skew, 0, '正面无斜边'); assert.ok(front.thickness > 0, '正面仍有轻微厚度');
   assert.ok(left.skew > 0 && right.skew < 0 && Math.abs(left.thickness) > front.thickness && right.thickness > front.thickness);
   assert.ok(left.sheen < front.sheen && right.sheen > front.sheen, '亮带随朝向移动');
-  assert.ok(!back.visible && left.light < front.light * .3, '后排更小、更暗');
+  assert.ok(!back.visible && left.light >= front.light * .6 && left.light < front.light, '后圈隐藏，邻包保留可辨认包面色');
   const h = await harness(); h.enter(); h.render();
   near(h.packets.at(-1).w / h.packets.at(-1).h, .5, '正面封面比例仍为1:2');
   h.tap(h.zone('pack-option')); h.render();

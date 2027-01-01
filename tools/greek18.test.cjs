@@ -181,9 +181,7 @@ test('v156: today, collection and fusion paint the correct loaded face for every
     assert.ok(ops.some(op => op[0] === 'image' && op[1] === img), role.id + ': fusion face');
     assert.ok(ops.some(op => op[0] === 'text' && op[1] === role.name));
     const switches = result.zones.filter(z => z.id === 'fusion-select');
-    assert.equal(switches.length, 2);
-    assert.equal(switches[1].roleId, roles[(i + 1) % 18].id);
-    assert.equal(switches[0].roleId, roles[(i + 17) % 18].id);
+    assert.deepEqual(switches.map(z => z.roleId), [roles[i - 1], roles[i + 1]].filter(Boolean).map(r => r.id));
     assert.ok(switches.every(z => z.rect.w >= 34 && z.rect.x >= layout.PAD && z.rect.x + z.rect.w <= 375 - layout.PAD));
     assert.equal(fusion.tierOf(inventory, role.id), fusion.TIER_PLAIN, 'duplicates never auto-upgrade');
     const fused = fusion.fuse(inventory, role.id, 'holo');
@@ -191,4 +189,110 @@ test('v156: today, collection and fusion paint the correct loaded face for every
     assert.equal(fusion.getRoleCounts(fused.inventory, role.id).holo, 1);
     assert.equal(assets.peekRole(role.id), img, 'synthesis preserves face mapping');
   }
+});
+
+test('v157 / 158: every locked collection and fusion card identifies its full name and Greek series without revealing its art', () => {
+  const {vp, ops, view, assets} = setup();
+  const layout = require('../game/js/layout.js');
+  const cards = roles.map(r => ({...r, owned: false, times: 0}));
+  const state = {tab: 'collection', status: 'ready', anim: {kind: ''}, scroll: 0, fusion: {version: 1, roles: {}}, collection: {cards, loading: false}};
+  for (let i = 0; i < cards.length; i++) {
+    ops.length = 0;
+    view.renderCollection(vp, {...state, scroll: Math.max(0, layout.collectionCardRect(i).y - 44)});
+    assert.ok(ops.some(op => op[0] === 'text' && op[1] === cards[i].name), cards[i].id + ': locked collection full name');
+    assert.ok(ops.some(op => op[0] === 'text' && /希腊神话/.test(op[1])), 'series identity');
+    assert.ok(!ops.some(op => op[0] === 'image' && op[1] === assets.peekRole(cards[i].id)), 'locked face stays hidden');
+    ops.length = 0;
+    const result = view.renderFusion(vp, {...state, tab: 'fusion', fusionRoleId: cards[i].id});
+    assert.ok(ops.some(op => op[0] === 'text' && op[1] === cards[i].name));
+    assert.ok(ops.some(op => op[0] === 'text' && /希腊神话/.test(op[1])));
+    assert.ok(result.zones.some(z => z.id === 'fusion-card' && z.roleId === cards[i].id), 'locked card accepts swipe');
+    assert.ok(!result.zones.some(z => /^fuse-/.test(z.id) && !z.disabled), 'zero materials cannot fuse');
+  }
+});
+
+test('v157 / 154–155: real collection entry uses all 18 intent names, bounded fusion steps, card swipes and current inventory', async () => {
+  const {vp, ops} = setup();
+  for (const name of ['store', 'app']) delete require.cache[require.resolve('../game/js/' + name + '.js')];
+  const api = require('../game/js/api.js');
+  const oldGet = api.get;
+  api.get = () => Promise.resolve({collected: [{roleId: 'athena', times: 1}]});
+  try {
+    const store = require('../game/js/store.js'), app = require('../game/js/app.js');
+    const draw = require('../game/js/draw.js');
+    app.setCanvas(draw.getCanvas());
+    Object.assign(store.state, {status: 'ready', anim: {kind: ''}, tab: 'today', fusion: {version: 1, roles: {}}, collection: {cards: [], loading: true}});
+    store.setTab('collection');
+    await store.loadCollection();
+    assert.equal(store.state.collection.cards.length, 18);
+    assert.deepEqual(store.state.collection.cards.map(c => c.id), EXPECTED.map(r => r[0]), 'intent order, independent of draw pool ordering');
+    assert.equal(store.state.collection.cards.filter(c => c.owned).length, 1);
+    store.setTab('fusion'); store.selectFusionRole('psycheeros');
+    assert.equal(store.stepFusionRole(-1), false, 'first has no previous');
+    for (let i = 1; i < 18; i++) {
+      assert.equal(store.stepFusionRole(1), true);
+      assert.equal(store.state.fusionRoleId, EXPECTED[i][0]);
+    }
+    assert.equal(store.stepFusionRole(1), false, 'last has no next');
+    store.selectFusionRole('athena'); app.render();
+    const view = require('../game/js/render.js');
+    const zone = view.renderFusion(vp, store.state).zones.find(z => z.id === 'fusion-card');
+    const x = zone.rect.x + zone.rect.w / 2, y = zone.rect.y + zone.rect.h / 2;
+    const evt = (px, py) => ({touches: [{identifier: 1, clientX: px, clientY: py}], changedTouches: [{identifier: 1, clientX: px, clientY: py}]});
+    app.onTouchStart(evt(x, y)); app.onTouchMove(evt(x - 85, y + 2)); app.onTouchEnd(evt(x - 85, y + 2));
+    assert.equal(store.state.fusionRoleId, 'chronos', 'real horizontal card gesture switches');
+    ops.length = 0; view.renderFusion(vp, store.state);
+    assert.ok(ops.some(op => op[0] === 'text' && op[1] === '普卡 ×0'), 'inventory follows selection');
+    app.render();
+    app.onTouchStart(evt(x, y)); app.onTouchMove(evt(x + 13, y + 2)); app.onTouchMove(evt(x + 85, y)); app.onTouchEnd(evt(x + 85, y));
+    assert.equal(store.state.fusionRoleId, 'athena');
+    ops.length = 0; view.renderFusion(vp, store.state);
+    assert.ok(ops.some(op => op[0] === 'text' && op[1] === '普卡 ×1'));
+    app.render();
+    app.onTouchStart(evt(x, y)); app.onTouchMove(evt(x, y - 85)); app.onTouchEnd(evt(x, y - 85));
+    assert.equal(store.state.fusionRoleId, 'athena', 'vertical gesture scrolls without changing identity');
+    app.render();
+    app.onTouchStart(evt(x, y)); app.onTouchMove(evt(x - 85, y)); app.onTouchEnd({...evt(x - 85, y), canceled: true});
+    assert.equal(store.state.fusionRoleId, 'athena', 'cancel never changes identity');
+    store.state.fusion = {version: 1, roles: {}}; store.state.roleTimes = {}; store.state.roleDays = {};
+    api.get = () => Promise.resolve({collected: []});
+    delete require.cache[require.resolve('../game/js/store.js')];
+    const resetStore = require('../game/js/store.js');
+    resetStore.state.fusion = {version: 1, roles: {}};
+    await resetStore.loadCollection();
+    assert.equal(resetStore.state.collection.cards.length, 18);
+    assert.equal(resetStore.state.collection.cards.filter(c => c.owned).length, 0, 'reset/reload clears ownership, not the catalog');
+  } finally { api.get = oldGet; }
+});
+
+test('v157 / 155: the real preview keyboard handler switches fusion roles and respects both ends and overlays', () => {
+  setup();
+  const store = require('../game/js/store.js');
+  Object.assign(store.state, {tab: 'fusion', status: 'ready', anim: {kind: ''}, selected: null,
+    collection: {cards: roles.map(r => ({...r, owned: false})), loading: false}, fusionRoleId: roles[0].id});
+  const elements = new Map();
+  const element = selector => {
+    if (!elements.has(selector)) elements.set(selector, {events: {}, setAttribute() {}, close() {},
+      addEventListener(name, fn) { this.events[name] = fn; }});
+    return elements.get(selector);
+  };
+  const main = fs.readFileSync(path.join(ROOT, 'web/main.js'), 'utf8').replace(/^import .*;$/gm, '');
+  require('node:vm').runInNewContext(main, {
+    document: {querySelector: element}, window: {addEventListener() {}},
+    ResizeObserver: class { observe() {} },
+    createPreviewAPI: () => ({reset() {}}), installWechatBridge() {}, installPack3DHost: () => ({}),
+    requireGame(name) {
+      if (name === 'js/app.js') return {start: () => ({store})};
+      return require('../game/' + name);
+    },
+  });
+  const key = eventKey => element('#game').events.keydown({key: eventKey, preventDefault() {}});
+  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, roles[0].id);
+  key('ArrowRight'); assert.equal(store.state.fusionRoleId, roles[1].id);
+  for (let i = 0; i < 25; i++) key('ArrowRight');
+  assert.equal(store.state.fusionRoleId, roles.at(-1).id);
+  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, roles.at(-2).id);
+  store.state.confirmModal = {}; key('ArrowLeft');
+  assert.equal(store.state.fusionRoleId, roles.at(-2).id); store.state.confirmModal = null;
+  assert.equal(element('#build-tag').textContent, 'v157 · 18卡', 'badge reports the running catalog');
 });
