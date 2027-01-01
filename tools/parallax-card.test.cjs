@@ -320,9 +320,9 @@ test("Today view renders 3-layer parallax for effect-tier psycheeros on drag/til
   assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "non-effect psycheeros never requests parallax layers");
   todayCard.reset();
 
-  // Effect-tier psycheeros before parallax layers load: triggers load and falls back to static greek-psyche-eros.jpg
+  // Effect-tier psycheeros before parallax layers load: triggers load and falls back to static greek18-v156/01-psyche-eros.jpg
   animation.withTime(1000, () => todayCard.render(vp, state));
-  const staticReq = requests.find((r) => r.source.endsWith("greek-psyche-eros.jpg"));
+  const staticReq = requests.find((r) => r.source.endsWith("greek18-v156/01-psyche-eros.jpg"));
   assert.ok(staticReq, "static fallback portrait requested");
   staticReq.onload();
   assert.equal(todayCard.snapshot().parallax.ready, false);
@@ -485,8 +485,8 @@ test("Draw/flip/reveal: ring card backs and reveal always stay static plain card
 
   animation.withTime(revealAt, () => app.render(revealAt));
   assert.ok(requests.every((r) => !r.source.includes("/parallax/")), "reveal never requests parallax layers");
-  const staticImg = requests.find((r) => r.source.endsWith("greek-psyche-eros.jpg"));
-  assert.ok(staticImg, "reveal uses static greek-psyche-eros.jpg");
+  const staticImg = requests.find((r) => r.source.endsWith("greek18-v156/01-psyche-eros.jpg"));
+  assert.ok(staticImg, "reveal uses static greek18-v156/01-psyche-eros.jpg");
   staticImg.onload();
   mainOps.length = 0;
   animation.withTime(revealAt + 700, () => app.render(revealAt + 700));
@@ -577,7 +577,7 @@ test("Calendar drag-to-flip priority, redline gameplay constants, and wx-bridge 
   }
 });
 
-test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and ring flip-up / top flight always stay static plain card", () => {
+test("Layer draw failure falls back safely to static greek18-v156/01-psyche-eros.jpg, and ring flip-up / top flight always stay static plain card", () => {
   let failFg = true;
   const { vp, requests, mainOps, packview, todayCard } = setupEnv({
     offscreen: false,
@@ -598,15 +598,15 @@ test("Layer draw failure falls back safely to static greek-psyche-eros.jpg, and 
     scroll: 0,
   };
   animation.withTime(1000, () => todayCard.render(vp, state));
-  const staticImg = requests.find((r) => r.source.endsWith("greek-psyche-eros.jpg"));
+  const staticImg = requests.find((r) => r.source.endsWith("greek18-v156/01-psyche-eros.jpg"));
   assert.ok(staticImg);
   staticImg.onload();
   loadParallaxImages(requests);
 
-  // When fg drawImage throws, Today card restores canvas and falls back to static greek-psyche-eros.jpg
+  // When fg drawImage throws, Today card restores canvas and falls back to static greek18-v156/01-psyche-eros.jpg
   mainOps.length = 0;
   animation.withTime(1016, () => todayCard.render(vp, state));
-  assert.ok(mainOps.some((op) => op.img === staticImg), "falls back to static greek-psyche-eros.jpg when layer draw throws");
+  assert.ok(mainOps.some((op) => op.img === staticImg), "falls back to static greek18-v156/01-psyche-eros.jpg when layer draw throws");
 
   // Reveal always static plain card (never parallax)
   failFg = false;

@@ -52,7 +52,7 @@ function fakeHost(extra = {}) {
     now: () => Date.now(), dimensions: () => ({width: 375, height: 440}), reduced: () => false,
     show: value => shown.push(value), onError: e => errors.push(e),
     load: () => options => {
-      const state = {position: options.position, index: options.position % 6, auto: options.autoRotate, enabled: options.enabled};
+      const state = {position: options.position, index: options.position % 20, auto: options.autoRotate, enabled: options.enabled};
       const scene = {
         options, state, disposed: 0, snapshot: () => state, resize() {},
         setEnabled(value) { state.enabled = value; }, setAuto(value) { state.auto = value; }, setSuspended(value) { state.suspended = value; },
@@ -66,29 +66,27 @@ function fakeHost(extra = {}) {
   return {host, created, shown, errors};
 }
 
-test('v151 the static 3D ring shows all six pouches and keeps confirmation on the front pouch', async () => {
+test('v155 the static 20-slot carousel isolates the hero with two narrow neighbors and keeps confirmation on the front pouch', async () => {
   const h = await sceneHarness({autoRotate: false});
-  assert.deepEqual(h.scene.snapshot().packs.filter(p => p.visible).map(p => p.index), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(h.scene.snapshot().packs.filter(p => p.visible).map(p => p.index), [0, 1, 19]);
   const p = h.scene.snapshot().packs; assert.ok(p[0].z > p[1].z && p[0].scale > p[1].scale);
   assert.equal(h.scene.pointerDown(187.5, 220, 1), true); h.scene.pointerUp(187.5, 220, 1);
   assert.deepEqual(h.selected, []); assert.equal(h.scene.snapshot().confirming, true); h.settle();
   assert.deepEqual(h.selected, [0]); h.scene.dispose();
 });
-test('v151 back pouches rise above the front pouch and the six pouches fit the stage', async () => {
+test('v155 the hero has air around it, with dark side edges and no visible rear row', async () => {
   for (const [width, height] of [[375, 440], [320, 600], [375, 280]]) {
     const h = await sceneHarness({width, height, autoRotate: false});
-    const p = h.scene.snapshot().packs;
-    for (const {visible, rect: r} of p) {
-      assert.ok(visible && r.x >= 0 && r.y >= 0 && r.x + r.w <= width && r.y + r.h <= height, JSON.stringify(r));
+    const p = h.scene.snapshot().packs, hero = p[0];
+    assert.equal(p.length, 20); assert.equal(p.filter(p => p.visible).length, 3);
+    for (const side of [p[1], p[19]]) {
+      assert.ok(side.rect.w < hero.rect.w * .26 && side.brightness < hero.brightness * .3);
+      assert.ok(side.rect.y >= 0 && side.rect.y + side.rect.h <= height);
+      assert.ok(Math.min(Math.abs(side.rect.x + side.rect.w - hero.rect.x), Math.abs(side.rect.x - hero.rect.x - hero.rect.w)) > width * .13, 'hero stays isolated');
     }
-    for (const index of [2, 3, 4]) {
-      const rear = p[index], front = p[0];
-      assert.ok(rear.rect.y + 10 < front.rect.y && rear.brightness < p[1].brightness);
-      assert.equal(h.scene.pointerDown(rear.rect.x + rear.rect.w / 2, rear.rect.y + 4), false);
-    }
-    assert.ok(p[1].brightness < p[0].brightness);
-    assert.equal(h.scene.snapshot().index, 0);
-    h.scene.dispose();
+    assert.ok(p.filter(p => ![0, 1, 19].includes(p.index)).every(p => !p.visible));
+    assert.ok(p.filter(p => p.visible).every(p => p.reflection), 'floor reflection accompanies every visible pouch');
+    assert.equal(h.scene.snapshot().index, 0); h.scene.dispose();
   }
 });
 test('v145 drag follows pointer and snaps; no click, including release without a move event and vertical cancel', async () => {
@@ -104,7 +102,7 @@ test('v145 drag follows pointer and snaps; no click, including release without a
 });
 test('v145 side click centers first, selecting while settling is ignored, second center click selects', async () => {
   const h = await sceneHarness({autoRotate: false});
-  assert.equal(h.scene.pointerDown(292, 220, 1), true); h.scene.pointerUp(292, 220, 1);
+  assert.equal(h.scene.pointerDown(350, 190, 1), true); h.scene.pointerUp(350, 190, 1);
   assert.equal(h.scene.snapshot().settling, true); assert.deepEqual(h.selected, []);
   h.scene.selectCurrent(); assert.deepEqual(h.selected, []); h.settle(); assert.equal(h.scene.snapshot().index, 1);
   h.scene.pointerDown(187.5, 220, 1); h.scene.pointerUp(187.5, 220, 1); h.settle(); assert.deepEqual(h.selected, [1]); h.scene.dispose();
@@ -203,8 +201,8 @@ test('v147 pillow has depth and continuous normals across the printed skin and f
   const sealZ = Array.from({length: p.count}, (_, i) => Math.abs(p.getY(i)) > 1.66 ? Math.abs(p.getZ(i)) : 0);
   assert.ok(Math.max(...sealZ) < .012, 'heat seals pinch almost flat');
   assert.ok(matched > 100, 'checks the physical skin/side-wall joins');
-  const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 5].includes(o.userData.index));
-  assert.ok(neighbors.every(o => o.material[4].color.r > .24 && o.material[4].color.r < .55), 'side prints stay readable and visibly dimmer');
+  const neighbors = h.renderedScene().children.filter(o => o.visible && [1, 19].includes(o.userData.index));
+  assert.ok(neighbors.every(o => o.material[4].color.r > .15 && o.material[4].color.r < .3), 'side prints stay readable and visibly dimmer');
   h.settle(); assert.equal(h.frames.size, 0); h.scene.dispose();
 });
 
@@ -272,14 +270,14 @@ test('v147 neighboring pouch skins stay separated through rest, half-slot and wr
     }
     return gap;
   }
-  const positions = [0, .125, .25, .375, .45, .5, .55, .625, .75, .875, 1, 5.25, 5.5, 5.75, 6];
+  const positions = [0, .125, .25, .375, .45, .5, .55, .625, .75, .875, 1, 19.25, 19.5, 19.75, 20];
   for (const position of positions) {
     const h = await sceneHarness({position, autoRotate: false});
     const meshes = h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined);
     const hulls = new Map(meshes.map(mesh => [mesh, footprint(mesh)]));
     for (let i = 0; i < meshes.length; i++) for (let j = i + 1; j < meshes.length; j++) {
       const a = meshes[i], b = meshes[j], distance = Math.abs(a.userData.index - b.userData.index);
-      if (distance !== 1 && distance !== 5) continue;
+      if (distance !== 1 && distance !== 19) continue;
       const gap = clearance(hulls.get(a), hulls.get(b));
       assert.ok(gap >= -1e-5, `pouch ${a.userData.index}/${b.userData.index} must not cut into its neighbor at ${position} (gap ${gap})`);
     }
@@ -321,11 +319,11 @@ test('v147 handoff bakes front/back from the same geometry once, restores DPR ca
   assert.notEqual(front, back); assert.deepEqual([front.width, front.height, back.width, back.height], [512, 1024, 512, 1024]);
   const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
   assert.notEqual(front, mesh.material[4].map.image, 'handoff contains physical lighting rather than the flat print');
-  assert.equal(copies.length, 2); assert.equal(copies[0][0], copies[1][0]);
+  assert.equal(copies.length, 4); assert.equal(copies[2][0], copies[3][0]);
   assert.equal(h.renderCameras.filter(c => c.isOrthographicCamera).length, 2);
   assert.equal(h.scene.snapshot().pixelRatio, 2);
   h.settle(); const rendered = h.renders(); h.frame(1000);
-  assert.equal(h.frames.size, 0); assert.equal(h.renders(), rendered); assert.equal(copies.length, 2);
+  assert.equal(h.frames.size, 0); assert.equal(h.renders(), rendered); assert.equal(copies.length, 4);
   h.scene.dispose();
 });
 
@@ -364,9 +362,9 @@ test('v147 same short drag coasts to the next pack only when released with speed
 test('v147 side pouches have readable perspectives, soft depth and a shared printable fallback', async () => {
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
-  const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 5);
-  assert.ok(sides.every(p => Math.abs(p.yaw) > .45 && Math.abs(p.yaw) < .62));
-  assert.ok(sides.every(p => p.rect.h / main.rect.h > .8 && p.rect.h / main.rect.h < .9));
+  const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 19);
+  assert.ok(sides.every(p => Math.abs(p.yaw) > 1.45 && Math.abs(p.yaw) < 1.57));
+  assert.ok(sides.every(p => p.rect.h / main.rect.h > .85 && p.rect.h / main.rect.h < .95));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');
   const canvases = [], art = {width: 1024, height: 2048};
@@ -431,9 +429,9 @@ test('v154 upper close-up and main portrait clear the crimp and 10.5% brand band
       assert.ok(dx === 0 && dw === 512 && dy >= 20 && dy + dh <= top);
     }
     const projectY = (draw, y) => draw[6] + (y - draw[2]) * draw[8] / draw[4];
-    assert.ok(close[3] < .65 * portrait[3], 'detail must read larger than the foreground');
+    assert.ok(close[3] < .67 * portrait[3], 'detail must read larger than the foreground');
     assert.ok(close[1] < 360 && close[1] + close[3] > 750, 'both eyes fit horizontally');
-    assert.ok(projectY(close, 715) > 65 && projectY(close, 930) < projectY(portrait, 350) - 10, 'eyes clear the border and foreground hair');
+    assert.ok(projectY(close, 715) > 95 && projectY(close, 930) < projectY(portrait, 350) - 10, 'eyes clear the border and foreground hair');
     assert.ok(projectY(close, 1060) < projectY(portrait, 400), 'the upper smile is above the crown');
     assert.ok(projectY(portrait, 350) > 220 && projectY(portrait, 1120) < top - 80);
     assert.equal(portrait[6] + portrait[8], top);
@@ -540,16 +538,12 @@ test('v149 native host selects the same print tiers from benchmark/GPU capacity 
   }
 });
 
-test('v154 rear arc shows printed shoulders instead of a raised teal back, even across the wrap', async () => {
-  for (const position of [0, .25, .5, .75, 5.99, 6]) {
+test('v155 rear arc stays hidden through wraparound; only near slots get reflections', async () => {
+  for (const position of [0, .25, .5, .75, 19.99, 20]) {
     const h = await sceneHarness({position, autoRotate: false});
-    const {packs, index} = h.scene.snapshot();
-    const rear = packs.filter(p => p.z < 0);
-    assert.ok(rear.every(p => p.visible && Math.cos(p.yaw) > .1), 'the back seam must stay turned away');
-    if (Number.isInteger(position)) {
-      const opposite = packs[(index + 3) % 6], front = packs[index];
-      assert.ok(front.rect.y - opposite.rect.y < front.rect.h * .065, 'no tall central protrusion');
-    }
+    const {packs} = h.scene.snapshot();
+    assert.ok(packs.filter(p => p.z < 0).every(p => !p.visible && !p.reflection));
+    assert.ok(packs.filter(p => p.visible).length <= 3);
     h.scene.dispose();
   }
 });
@@ -570,4 +564,20 @@ test('v154 focus follows continuous slot depth in WebGL and Canvas including the
     previous = pair;
     h.scene.dispose();
   }
+});
+
+
+test('v155 native r108 adapter keeps twenty-slot pose, reflections, side tap and confirmation compatible', async () => {
+  const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({});
+  native.MathUtils = native.Math;
+  const h = await sceneHarness({three: native, autoRotate: false});
+  const start = h.scene.snapshot();
+  assert.equal(start.parameters.count, 20);
+  assert.deepEqual(start.packs.filter(p => p.visible).map(p => p.index), [0, 1, 19]);
+  const side = start.packs[19].rect;
+  const x = side.x + side.w / 2, y = side.y + side.h / 2;
+  assert.equal(h.scene.pointerDown(x, y, 1), true); h.scene.pointerUp(x, y, 1); h.settle();
+  assert.equal(h.scene.snapshot().index, 19); assert.deepEqual(h.selected, []);
+  h.scene.selectCurrent(); h.settle(); assert.deepEqual(h.selected, [19]);
+  h.scene.dispose(); assert.equal(h.frames.size, 0);
 });

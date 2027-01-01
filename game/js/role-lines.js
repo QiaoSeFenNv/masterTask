@@ -1,28 +1,18 @@
-/**
- * 希腊弹测试 2 位角色的客户端台词与今日任务表（文案-v2：一句话 / 今日任务 / 专属句）。
- * 专属句（motto）文案保留在数据表中（已固化进专属卡背整图），前端不再以代码叠字方式绘制。
- */
-
-var LINES = {
-  athena: {
-    pronoun: "她",
-    line: "别光在脑子里想了，真动手干一件。",
-    task: "把最近拖着没办的一件事写下来，今晚九点前先动手做完第一步。",
-    doneReply: "干得利落，今天替雅典娜记一功。",
-    motto: "",
-    reveal: "「别光在脑子里想了，真动手干一件。」",
-    today: "别光在脑子里想了，真动手干一件。",
-  },
-  psycheeros: {
-    pronoun: "他们",
-    line: "心里挑个人，今天的事就当做给他看。",
-    task: "心里选定一个人，今晚睡前默默做完一件拖了很久的正事，别发朋友圈。",
-    doneReply: "心里那盏灯亮了一点，今天算没白过。",
-    motto: "For the one who doesn't know. 心有所向，行有所往。",
-    reveal: "「心里挑个人，今天的事就当做给他看。」",
-    today: "心里挑个人，今天的事就当做给他看。",
-  },
-};
+/** 共用希腊 18 卡立意：今日/揭晓台词与任务不再维护第二份名单。 */
+var roles = require("../data/roles.js").roles;
+var LINES = {};
+roles.forEach(function (role) {
+  LINES[role.id] = {
+    pronoun: role.pronoun || "这位",
+    line: role.tagline,
+    task: role.trait,
+    doneReply: role.id === "athena" ? "干得利落，今天替雅典娜记一功。" :
+      (role.id === "psycheeros" ? "心里那盏灯亮了一点，今天算没白过。" : "今天这一步，给自己记下了。"),
+    motto: role.id === "psycheeros" ? "For the one who doesn't know. 心有所向，行有所往。" : "",
+    reveal: "「" + role.tagline + "」",
+    today: role.tagline,
+  };
+});
 
 function of(roleOrId) {
   var id = typeof roleOrId === "string" ? roleOrId : roleOrId && roleOrId.id;
@@ -60,7 +50,7 @@ function todayOf(roleOrId) {
   return item ? (item.line || item.today || "") : "";
 }
 
-// 希腊弹测试 2 位角色暂未生成小传视频；无视频不显示长按提示。
+// 希腊 18 卡未配置小传视频；无视频不显示长按提示。
 var VIDEO_ROLE_IDS = {};
 
 function hasVideo(roleOrId) {

@@ -1,5 +1,5 @@
 /** 实体卡包选取与逐张滑出；只计算几何，不分配动画帧数组。 */
-var PACK_COUNT = 6;
+var PACK_COUNT = 20, PICKER_COUNT = 6;
 var DRAG_SLOT_RATIO = .49, TEAR_RATIO = .78;
 var CAROUSEL_STEP = 375 * DRAG_SLOT_RATIO; // 2D 触摸已经换算到 375 宽的设计坐标
 var FLING_MIN_MS = 95, FLING_MAX_MS = 165;
@@ -8,7 +8,6 @@ var SNAP_MIN_MS = 260, SNAP_MAX_MS = 420;
 var SNAP_DECAY = 6.12; // 原临界阻尼 18/s × 0.34s，按本次吸附时长归一化
 var CAROUSEL_AUTO_MS = 3600; // Optional rotation used by the carousel preview.
 var CAROUSEL_ANGLE = Math.PI * 2 / PACK_COUNT;
-var CAROUSEL_PERSPECTIVE = 0.32;
 function clamp(n) { return Math.max(0, Math.min(1, n)); }
 // 两条渲染路径都用连续槽位和槽/秒，外推只决定落点，不额外等待。
 function carouselRelease(origin, position, velocity) {
@@ -48,42 +47,65 @@ function carouselPosition(carousel, time) {
 function carouselBusy(carousel, time) {
   return Boolean(carousel && (carousel.auto || carousel.dragging || (carousel.snap && time < carousel.snap.at + carousel.snap.ms)));
 }
-/** 六个实体槽位绕圆柱连续投影；正面包保留原来的尺寸与精确中心。 */
-function carouselRect(top, bottom, offsetFromCenter, out) {
-  var angle = offsetFromCenter * CAROUSEL_ANGLE;
-  var depth = Math.cos(angle), scale = 1 / (1 + CAROUSEL_PERSPECTIVE * (1 - depth));
-  var stageH = bottom - top - 98;
-  var h = Math.max(24, Math.min(366, stageH - 34));
-  var frontY = top + 50 + (stageH - h) / 2 + 10;
-  // 在整槽处，相邻包的中心落在正面包边沿，由前包遮住约一半。
-  var radius = h / 4 * (1 + CAROUSEL_PERSPECTIVE * 0.5) / Math.sin(CAROUSEL_ANGLE);
-  // Expose the crimp and meander, without a second row of eyes over the hero.
-  var lift = Math.max(0, Math.min(h * 0.05, frontY - top - 52));
-  var w = h / 2 * scale * (0.46 + 0.54 * Math.abs(depth));
-  out = out || {};
-  out.x = 187.5 + Math.sin(angle) * radius * scale - w / 2;
-  out.y = frontY - lift * (1 - depth) / 2;
-  out.w = w; out.h = h * scale;
-  return out;
-}
-// Shared continuous spotlight, including when two packs share the front.
-function carouselFocus(depth) {
-  return smooth((depth - .42) / .58);
-}
-/** 与 rect 分开，opening/quantity/PAG 继续只接收 x/y/w/h。 */
+/** 二十槽转盘：完整中包、孤立间距、侧立邻包。后半圈不抢画面。 */
 function carouselPose(offsetFromCenter, out) {
   out = out || {};
-  out.angle = offsetFromCenter * CAROUSEL_ANGLE;
+  out.angle = Math.atan2(Math.sin(offsetFromCenter * CAROUSEL_ANGLE), Math.cos(offsetFromCenter * CAROUSEL_ANGLE));
+  out.offset = out.angle / CAROUSEL_ANGLE;
+  var distance = Math.abs(out.offset), near = clamp(distance);
   out.depth = Math.cos(out.angle);
-  out.turn = Math.sin(out.angle);
-  out.scale = 1 / (1 + CAROUSEL_PERSPECTIVE * (1 - out.depth));
-  out.skew = -0.16 * out.turn;
-  out.thickness = 0.008 + 0.032 * out.turn;
-  out.sheen = 0.28 + 0.34 * out.turn;
-  out.light = .52 + .13 * (out.depth + 1) / 2 + .35 * carouselFocus(out.depth);
+  out.focus = carouselFocus(out.depth);
+  out.turn = Math.sign(out.offset) * smooth(near);
+  out.scale = 1 - .09 * near;
+  out.yaw = 1.52 * out.turn;
+  out.width = Math.cos(out.yaw) + .14 * Math.abs(Math.sin(out.yaw));
+  out.skew = -.055 * out.turn;
+  out.thickness = .008 + .032 * out.turn;
+  out.sheen = .28 + .34 * out.turn;
+  out.light = .23 + .77 * out.focus;
+  out.opacity = 1 - smooth((distance - 1.05) / .40);
+  out.visible = out.opacity > .001;
   return out;
 }
+// Use angular distance in slots so focus stays narrow as the ring gains packs.
+function carouselFocus(depth) {
+  var distance = Math.acos(Math.max(-1, Math.min(1, depth))) / CAROUSEL_ANGLE;
+  return 1 - smooth(distance);
+}
+var rectPose = {};
+function carouselRect(top, bottom, offsetFromCenter, out) {
+  var pose = carouselPose(offsetFromCenter, rectPose);
+  var stageH = bottom - top - 98;
+  var h = Math.max(24, Math.min(316, stageH * .72));
+  var frontY = top + 50 + (stageH - h) * .35;
+  var w = h / 2 * pose.scale * pose.width;
+  // Keep narrow neighbors inside the viewport, with air on both sides of the hero.
+  var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * (170 - h * .015);
+  out = out || {};
+  out.x = x - w / 2;
+  out.y = frontY + h * (1 - pose.scale) / 2;
+  out.w = w; out.h = h * pose.scale;
+  return out;
+}
+/** Keep six quantity choices while retaining high-numbered carousel selections. */
+function pickerPacks(selected) {
+  selected = selected || [];
+  var packs = [0, 1, 2, 3, 4, 5];
+  for (var i = 0; i < selected.length; i++) {
+    var index = selected[i];
+    if (index < PICKER_COUNT) continue;
+    var cell = index % PICKER_COUNT, free = 0;
+    while (free < PICKER_COUNT && selected.indexOf(packs[free]) >= 0) free++;
+    if (selected.indexOf(packs[cell]) >= 0) {
+      if (packs[cell] >= PICKER_COUNT) cell = free;
+      else packs[free] = packs[cell];
+    }
+    packs[cell] = index;
+  }
+  return packs;
+}
 function pickerRect(top, bottom, index, quantity) {
+  index = index % PICKER_COUNT;
   var gridTop = top + 60;
   var gridBottom = bottom - (quantity ? 146 : 48);
   var h = Math.max(32, Math.min(164, (gridBottom - gridTop - 12) / 2));
@@ -142,7 +164,7 @@ function extractionPouch(progress, finishMs, out) {
   return out;
 }
 module.exports = {
-  PACK_COUNT: PACK_COUNT, pickerRect: pickerRect, sampleSlide: sampleSlide, extractionPouch: extractionPouch,
+  PACK_COUNT: PACK_COUNT, PICKER_COUNT: PICKER_COUNT, pickerPacks: pickerPacks, pickerRect: pickerRect, sampleSlide: sampleSlide, extractionPouch: extractionPouch,
   EXTRACTION_TURN_MS: EXTRACTION_TURN_MS, extractionTurn: extractionTurn,
   CAROUSEL_STEP: CAROUSEL_STEP, CAROUSEL_AUTO_MS: CAROUSEL_AUTO_MS,
   DRAG_SLOT_RATIO: DRAG_SLOT_RATIO, TEAR_RATIO: TEAR_RATIO,

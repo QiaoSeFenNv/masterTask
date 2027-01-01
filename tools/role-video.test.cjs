@@ -180,9 +180,9 @@ test("role-lines.js provides pronouns for both Greek test roles and hides video 
     athena: "她",
     psycheeros: "他们",
   };
-  assert.equal(roles.length, 2);
+  assert.equal(roles.length, 18);
   for (const role of roles) {
-    assert.equal(roleLines.pronounOf(role), expected[role.id], role.id);
+    assert.equal(roleLines.pronounOf(role), role.pronoun, role.id);
     assert.equal(roleLines.hasVideo(role), false, role.id);
     assert.equal(roleLines.videoHintOf(role), "", role.id);
     assert.equal(roleVideo.canPlay({ ...role, owned: true }), false, role.id);
@@ -1148,18 +1148,10 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
 });
 
 test("serve-web CSP allows role videos and card images from https://roles-api.keyseek.online", async () => {
-  const { createServer } = require("./serve-web.cjs");
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const port = server.address().port;
-    const res = await fetch(`http://127.0.0.1:${port}/health`);
-    const csp = res.headers.get("content-security-policy") || "";
-    assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
-    assert.match(csp, /media-src[^;]*'self'[^;]*https:\/\/roles-api\.keyseek\.online/);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
+  const res = await require('./test-http.cjs').previewRequest('/health');
+  const csp = res.headers.get("content-security-policy") || "";
+  assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
+  assert.match(csp, /media-src[^;]*'self'[^;]*https:\/\/roles-api\.keyseek\.online/);
 });
 
 test("redline constants remain untouched and resize updates active video bounds", () => {

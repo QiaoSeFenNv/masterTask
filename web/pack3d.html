@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8fbfc">
-  <meta name="description" content="每日角色 · 希腊神话第一弹，环形选包样张 v154。">
-  <title>选一个卡包 · 每日角色 v154</title>
+  <meta name="description" content="每日角色 · 希腊神话第一弹，转盘选包样张 v156。">
+  <title>选一个卡包 · 每日角色 v156</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="./cards/pack-front-bluehair-1024x2048.jpg" as="image">
   <style>
@@ -61,14 +61,14 @@
       <p class="subtitle">希腊神话 · 第一弹</p>
     </header>
     <div class="stage" id="stage">
-      <canvas id="packs" tabindex="0" role="group" aria-label="六包环形轮播。左右拖动或按方向键切换，点击中间卡包或按回车选中。"></canvas>
+      <canvas id="packs" tabindex="0" role="group" aria-label="二十包转盘。左右拖动或按方向键切换，点击中间卡包或按回车选中。"></canvas>
       <div class="loading" id="loading" role="status">正在准备卡包与光影…</div>
     </div>
     <div class="controls">
       <p class="status" id="status" role="status" aria-live="polite">选一个属于今天的故事</p>
       <p class="hint">左右拖动 · 点击中间卡包</p>
       <div class="transport">
-        <span class="counter" id="counter">01 / 06</span>
+        <span class="counter" id="counter">01 / 20</span>
         <button class="auto" id="auto" type="button" aria-pressed="true" disabled>暂停自动旋转</button>
       </div>
     </div>
@@ -95,7 +95,7 @@
         deviceCapabilities: {deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency},
         now: () => performance.now(), requestFrame: callback => requestAnimationFrame(callback), cancelFrame: id => cancelAnimationFrame(id),
         onState(next) {
-          state = next; counter.textContent = `${String(next.index + 1).padStart(2, '0')} / 06`;
+          state = next; counter.textContent = `${String(next.index + 1).padStart(2, '0')} / 20`;
           status.textContent = next.selected ? '已选中' : next.dragging ? '松手，卡包会自动就位' : next.settling ? '卡包就位中…' : '选一个属于今天的故事';
           autoButton.textContent = next.auto ? '暂停自动旋转' : '开始自动旋转'; autoButton.setAttribute('aria-pressed', String(next.auto));
         }
@@ -135,7 +135,7 @@
         loading.textContent = 'WebGL 上下文已暂停，请刷新恢复样张。'; autoButton.disabled = true;
       });
       // Read-only diagnostics for real-browser geometry, interaction and idle-RAF checks.
-      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v154'};
+      globalThis.pack3dPreview = {scene: packScene, THREE, version: 'v156'};
     }
     start().catch(error => {
       console.error('Three.js 卡包样张加载失败', error); loading.classList.add('error');

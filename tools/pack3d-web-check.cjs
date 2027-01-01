@@ -7,7 +7,7 @@ const {chromium} = require('playwright-core');
 const {build} = require('./build-web.cjs');
 const {createServer} = require('./serve-web.cjs');
 const {browserExecutable} = require('./build-pag-template.cjs');
-const OUT = path.resolve(__dirname, '../docs/v147');
+const OUT = path.resolve(__dirname, '../docs/v155');
 async function run() {
   await build(); await fs.mkdir(OUT, {recursive: true});
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -62,18 +62,18 @@ async function run() {
       const before = await page.evaluate(() => JSON.stringify(rolesPreview.game.store.state.quota));
       if (mode !== 'fallback') {
         const automatic = await page.evaluate(() => rolesPreview.pack3d.snapshot().scene.auto);
-        assert.equal(automatic, mode !== 'reduced');
+        assert.equal(automatic, false, 'entry waits for an intentional swipe');
         await page.evaluate(() => rolesPreview.pack3d.step(0));
         await page.waitForFunction(() => !rolesPreview.pack3d.snapshot().scene.settling);
         const s = await page.evaluate(() => rolesPreview.pack3d.snapshot().scene);
         assert.equal(s.packs.filter(p => p.visible).length, 3);
         const right = s.packs.find(p => p.visible && p.index !== s.index && p.x > 0);
         const layer = await page.locator('.pack3d-layer').boundingBox();
-        await page.touchscreen.tap(layer.x + Math.min(layer.width - 12, right.rect.x + right.rect.w * .85), layer.y + right.rect.y + right.rect.h * .5);
+        await page.touchscreen.tap(layer.x + Math.min(layer.width - 12, right.rect.x + right.rect.w * .5), layer.y + right.rect.y + right.rect.h * .5);
         await page.waitForFunction(index => rolesPreview.pack3d.snapshot().scene.index === index && !rolesPreview.pack3d.snapshot().scene.settling, right.index);
         assert.equal(await stage(), 'packPick', 'side tap only centers');
         assert.equal(await page.evaluate(() => rolesPreview.game.store.state.selectedPacks.length), 0);
-        await page.screenshot({path: path.join(OUT, 'sol-v147-' + mode + '-pick.png')});
+        await page.screenshot({path: path.join(OUT, 'v155-' + mode + '-pick.png')});
         // A real captured horizontal drag follows the finger and settles without selecting.
         const cdp = await context.newCDPSession(page), x = layer.x + layer.width / 2, y = layer.y + layer.height / 2;
         await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]});
@@ -93,7 +93,7 @@ async function run() {
         await page.touchscreen.tap(box.x + main.x + main.w / 2, box.y + main.y + main.h / 2);
       } else {
         assert.ok(await page.evaluate(() => rolesPreview.requireGame('js/assets.js').pack(rolesPreview.game.store.state.anim.series)._pack3dFace));
-        await page.screenshot({path: path.join(OUT, 'sol-v147-fallback-pick.png')}); await tapZone('pack-option');
+        await page.screenshot({path: path.join(OUT, 'v155-fallback-pick.png')}); await tapZone('pack-option');
       }
       if (mode === 'multi') {
         await page.waitForFunction(() => rolesPreview.game.store.stage() === 'quantity');
@@ -106,7 +106,7 @@ async function run() {
         const {requireGame} = rolesPreview, vp = requireGame('js/env.js').viewport(); return requireGame('js/pack.js').tearRect(requireGame('js/layout.js').contentTop(vp), vp);
       });
       if (mode === 'touch') {
-        await page.screenshot({path: path.join(OUT, 'sol-v147-tear.png')});
+        await page.screenshot({path: path.join(OUT, 'v155-tear.png')});
         const stamp = Date.now(); await page.clock.install({time: stamp}); await page.clock.pauseAt(stamp + 100);
       }
       const start = await designPoint(packet.x + 10, packet.y + packet.h / 2), end = await designPoint(packet.x + 180, packet.y + packet.h / 2);
@@ -117,13 +117,13 @@ async function run() {
       if (mode === 'touch') { await page.clock.runFor(32); await page.evaluate(() => rolesPreview.game.render(rolesPreview.game.store.state.anim.doneAt + 32)); }
       await page.waitForFunction(() => rolesPreview.game.store.stage() === 'tearFinish');
       if (mode === 'touch') {
-        await page.screenshot({path: path.join(OUT, 'sol-v147-flash.png')}); await page.clock.runFor(368); await page.evaluate(() => rolesPreview.game.render(rolesPreview.game.store.state.anim.doneAt + 400));
-        await page.screenshot({path: path.join(OUT, 'sol-v147-slide.png')}); await page.clock.runFor(2100);
+        await page.screenshot({path: path.join(OUT, 'v155-flash.png')}); await page.clock.runFor(368); await page.evaluate(() => rolesPreview.game.render(rolesPreview.game.store.state.anim.doneAt + 400));
+        await page.screenshot({path: path.join(OUT, 'v155-slide.png')}); await page.clock.runFor(2100);
       }
       await page.waitForFunction(() => rolesPreview.game.store.stage() === 'reveal');
       const after = await page.evaluate(() => ({count: rolesPreview.game.store.state.revealDraws.length, draws: rolesPreview.game.store.state.drawsToday.length, quota: rolesPreview.game.store.state.quota.remaining}));
       assert.equal(after.count, mode === 'multi' ? 3 : 1); assert.equal(after.draws, after.count);
-      if (mode === 'touch' || mode === 'multi') await page.screenshot({path: path.join(OUT, 'sol-v147-' + mode + '-reveal.png')});
+      if (mode === 'touch' || mode === 'multi') await page.screenshot({path: path.join(OUT, 'v155-' + mode + '-reveal.png')});
       if (mode === 'multi') {
         for (const index of [1, 2]) { await page.evaluate(() => rolesPreview.game.store.advanceReveal()); assert.equal(await page.evaluate(() => rolesPreview.game.store.state.revealIndex), index); }
       }

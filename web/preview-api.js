@@ -406,6 +406,8 @@ export function createPreviewAPI(roles, options = {}) {
     const days = daysSet && daysSet.size > 0 ? Math.min(daysSet.size, times) : (times > 0 ? 1 : 0);
     return {
       ...draw,
+      // 已存的旧两卡预览记录沿用库存/任务 ID，卡名与身份使用当前立意。
+      role: clone(roles.find(role => role.id === draw.role.id) || draw.role),
       days,
       times,
       level: roleLevel(times),

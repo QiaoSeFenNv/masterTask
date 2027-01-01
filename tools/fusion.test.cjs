@@ -10,7 +10,7 @@ const animation = require("../game/js/animation.js");
 const fusion = require("../game/js/fusion.js");
 const athenaFx = require("../game/js/athena-fx.js");
 const cardLevel = require("../game/js/card-level.js");
-const roles = require("../game/data/roles.js").roles;
+const roles = require("../game/data/roles.js").roles.slice(0, 2); // Existing two-card interaction fixture.
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -2113,10 +2113,10 @@ test("Feedback #53-#54: unified share-save toast (no 典藏版) & balanced large
   assert.equal(atContent.bodyText, roleLines.taskOf("athena"));
   const atCanvas = makeMetricCanvas(false);
   shareCard.renderSharePoster(atCanvas, atContent, null);
-  const atTaskItems = atCanvas.drawn.filter((d) => d.text.includes("最近拖着") || d.text.includes("今晚九点"));
+  const atTaskItems = atCanvas.drawn.filter((d) => d.text.includes("试一件没做过") || d.text.includes("不能改变"));
   assert.equal(atTaskItems.length, 2, "#54: Athena task balances into 2 clean lines");
-  assert.equal(atTaskItems[0].text, "把最近拖着没办的一件事写下来，", "#54: balanced break right at comma");
-  assert.equal(atTaskItems[1].text, "今晚九点前先动手做完第一步。", "#54: balanced second line with zero orphan");
+  assert.equal(atTaskItems.map(d => d.text).join(""), roleLines.taskOf("athena"), "#54: complete courage task without omitted text");
+  assert.ok(Math.abs(atTaskItems[0].text.length - atTaskItems[1].text.length) <= 3, "#54: balanced lines with no orphan");
   assert.ok(atTaskItems[0].size >= 32, `#54: Athena today task enlarged (${atTaskItems[0].size}px)`);
   assert.ok(atTaskItems[1].y - atTaskItems[0].y >= 44, "#54: Athena task lines have generous line height (not cramped)");
 
@@ -2155,11 +2155,11 @@ test("Feedback #53-#54: unified share-save toast (no 典藏版) & balanced large
     store.openSharePreview(athena, "2026-12-24");
     previewDrawn.length = 0;
     render.renderSharePreview(vp, store.state);
-    const pvTask = previewDrawn.filter((d) => d.text.includes("最近拖着") || d.text.includes("今晚九点"));
+    const pvTask = previewDrawn.filter((d) => d.text.includes("试一件没做过") || d.text.includes("不能改变"));
     assert.ok(previewDrawn.some((d) => d.text === "今日任务"), "#54 preview: Athena shows 今日任务 label");
     assert.equal(pvTask.length, 2, "#54 preview: Athena task wraps into 2 balanced lines");
-    assert.equal(pvTask[0].text, "把最近拖着没办的一件事写下来，");
-    assert.equal(pvTask[1].text, "今晚九点前先动手做完第一步。");
+    assert.equal(pvTask.map(d => d.text).join(""), roleLines.taskOf("athena"));
+    assert.ok(Math.min(pvTask[0].text.length, pvTask[1].text.length) >= 8, 'neither semantic line is an orphan');
     assert.ok(pvTask[0].size >= 15, `#54 preview: Athena task enlarged (${pvTask[0].size}px)`);
   } finally {
     previewCtx.measureText = origMeasure;
@@ -2699,7 +2699,7 @@ test("Feedback #62-#68: shared light reveal stage and deep teal fusion stage, ze
   const atPoster = makePosterProbe();
   shareCard.renderSharePoster(atPoster, shareCard.shareContentOf(athena, "2026-12-25"), null);
   const posterDate = atPoster.drawn.find((d) => d.text === "2026 · 12 · 25");
-  const posterTask = atPoster.drawn.find((d) => d.text.includes("最近拖着"));
+  const posterTask = atPoster.drawn.find((d) => d.text.includes("试一件没做过"));
   const posterFooter = atPoster.drawn.find((d) => d.text.includes(shareCard.BRAND_FOOTER));
   assert.ok(posterDate && posterDate.size >= 24 && posterDate.color === "#4a2d02", `#68 poster date enlarged & darkened (${posterDate && posterDate.size}px ${posterDate && posterDate.color})`);
   assert.ok(posterTask && posterTask.size >= 34 && posterTask.color === "#10191c", `#68 poster task enlarged & darkened (${posterTask && posterTask.size}px ${posterTask && posterTask.color})`);
@@ -3996,7 +3996,7 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   const app = require("../game/js/app.js");
   const fs = require("node:fs");
   const path = require("node:path");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
   const { createPreviewAPI } = await import("../web/preview-api.js");
 
   // === #95 [Priority, Round 4]: REAL preview-api + store 2026-12-25 holiday playthrough ===
@@ -4164,7 +4164,9 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
   assert.ok(!col96Texts.some((t) => t.includes("明日目标") || t.includes("下一步")), "图鉴只鉴赏无目标面板");
 
   // === #97: Detail sheet background count dedup (background layer omits x/N, tier×N, and encounter counts while sheet is open) ===
-  store.selectCard(store.state.collection.cards[0]);
+  const owned97 = store.state.collection.cards.find(card => card.owned);
+  assert.ok(owned97, 'playthrough yielded an owned card for the encounter-count assertion');
+  store.selectCard(owned97);
   clock += 1000;
   animation.withTime(clock, () => app.render(clock));
   probe.reset();
@@ -4243,7 +4245,7 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
   const { createPreviewAPI } = await import("../web/preview-api.js");
 
   // === #101 [Priority]: REAL store + preview-api 2026-12-25 holiday playthrough ===
@@ -4481,7 +4483,7 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
 
   const atPosterCanvas = makeSpyCanvas({ width: 375, height: 590 });
   shareCard.renderSharePoster(atPosterCanvas, shareCard.shareContentOf(athenaRole, "2026-12-25"), null);
-  const atPosterTask = atPosterCanvas.events.filter((e) => e.op === "fillText").find((e) => e.text.includes("最近拖着"));
+  const atPosterTask = atPosterCanvas.events.filter((e) => e.op === "fillText").find((e) => e.text.includes("试一件没做过"));
   assert.ok(atPosterTask && atPosterTask.size >= 34, `#103 poster Athena task large & uncramped (${atPosterTask && atPosterTask.size}px)`);
 
   // Preview sheet: Psyche English readable + Athena task large + clean light bottom dock bar
@@ -4499,7 +4501,7 @@ test("Feedback #101-#105: direct 今日视频已用完 button across all screens
       assert.ok(pvZh && pvZh.size >= 18, `#103 preview Psyche Chinese primary (${pvZh && pvZh.size}px)`);
       assert.ok(pvEn && pvEn.size >= 11 && pvEn.size <= 13 && pvEn.size < pvZh.size * 0.70, `#124 preview Psyche English clearly readable yet subordinate (${pvEn && pvEn.size}px vs ${pvZh && pvZh.size}px)`);
     } else {
-      const pvAtTask = pvTexts.find((e) => e.text.includes("最近拖着"));
+      const pvAtTask = pvTexts.find((e) => e.text.includes("试一件没做过"));
       assert.ok(pvAtTask && pvAtTask.size >= 15.5, `#103 preview Athena task large (${pvAtTask && pvAtTask.size}px)`);
     }
     const dockTopY = pvBrand.y - 19;
@@ -4564,7 +4566,7 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
   const { createPreviewAPI } = await import("../web/preview-api.js");
 
   let curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
@@ -4822,7 +4824,7 @@ test("Feedback #111-#115: legacy localStorage quota exhausted:false reconciliati
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
   const { createPreviewAPI } = await import("../web/preview-api.js");
 
   let curVp = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
@@ -5289,7 +5291,7 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   const vpCfg = { width: 390, height: 844, safeTop: 16, safeBottom: 12 };
   const fakeWx = {
@@ -5440,8 +5442,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v154", "#116/SE132 config.js exports BUILD_TAG=v154 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v154</, "#116/SE132 web/index.html displays restrained visible v154 build tag");
+  assert.equal(config.BUILD_TAG, "v156", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v156</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("./main.js?v=") && buildWeb116.includes("./game.bundle.js?v="), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5541,12 +5543,12 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
-  // 1. Version tag synced to v154
-  assert.equal(config.BUILD_TAG, "v154", "SE128/SE132: config.BUILD_TAG === v154");
+  // 1. Version tag synced to v155
+  assert.equal(config.BUILD_TAG, "v156", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v154</, "SE128/SE132: web/index.html build-tag === v154");
+  assert.match(html128, /id="build-tag"[^>]*>v156</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5699,16 +5701,16 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
-  // 0. Version v154 synced everywhere
-  assert.equal(config.BUILD_TAG, "v154", "SE131/SE132: config.BUILD_TAG === v154");
+  // 0. Version v155 synced everywhere
+  assert.equal(config.BUILD_TAG, "v156", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v154</, "SE131/SE132: web/index.html build-tag === v154");
-  assert.ok(main131.includes("'v154'"), "SE131/SE132: web/main.js fallback buildTag === v154");
-  assert.ok(build131.includes("'v154'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v154");
+  assert.match(html131, /id="build-tag"[^>]*>v156</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v156'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v156'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6020,12 +6022,12 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const render = require("../game/js/render.js");
   const store = require("../game/js/store.js");
   const app = require("../game/js/app.js");
-  const roles = require("../shared/roles.json").roles;
+  const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
   const { pathToFileURL } = require("node:url");
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
-  // 0. Version v154 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v154", "SE132: config.BUILD_TAG === v154");
+  // 0. Version v155 & redlines preserved
+  assert.equal(config.BUILD_TAG, "v156", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

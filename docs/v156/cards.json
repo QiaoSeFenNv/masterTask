@@ -1,0 +1,164 @@
+[
+  {
+    "roleId": "psycheeros",
+    "name": "普绪克×厄洛斯·正源之爱",
+    "file": "greek18-v156/01-psyche-eros.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 215726,
+    "sha256": "36f2262012429450a946daaf22ca50415366f1bd2d0a903616622dbf45c11e2a"
+  },
+  {
+    "roleId": "athena",
+    "name": "雅典娜·勇气",
+    "file": "greek18-v156/02-athena.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 303057,
+    "sha256": "19949425b757ca31b68cb73c141d79d27993a9cd39054f93a4c548ca155e91e8"
+  },
+  {
+    "roleId": "chronos",
+    "name": "克洛诺斯·停滞",
+    "file": "greek18-v156/03-chronos.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 326975,
+    "sha256": "5af93d9df7dd7a588c204b36a058a88d6c544e1c87281ac8c57e07483571f96a"
+  },
+  {
+    "roleId": "hypnos",
+    "name": "许普诺斯·长眠",
+    "file": "greek18-v156/04-hypnos.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 250203,
+    "sha256": "2a6ae5228b69048449eb7e47f3c99dadf19042cdf17b5a42becbce8ccf953067"
+  },
+  {
+    "roleId": "hestia",
+    "name": "赫斯提亚·厨神",
+    "file": "greek18-v156/05-hestia.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 248121,
+    "sha256": "1bb208b0a95988558c51431f43c63f60bd94364086aba60d7c08ff316836b531"
+  },
+  {
+    "roleId": "nyx",
+    "name": "倪克斯·熬夜",
+    "file": "greek18-v156/06-nyx.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 247409,
+    "sha256": "18eb16c1ad339a6f21ffc23300904e3ad8033ffadf3dc6977f7e5cd0d4cd227b"
+  },
+  {
+    "roleId": "hades",
+    "name": "哈迪斯·告别",
+    "file": "greek18-v156/07-hades.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 218884,
+    "sha256": "6bf1af8faa5a17ecd170bddb73284b93eebf9ae88fe4d9d7d846274108e68ed3"
+  },
+  {
+    "roleId": "artemis",
+    "name": "阿尔忒弥斯·独行",
+    "file": "greek18-v156/08-artemis.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 262478,
+    "sha256": "2dd736d1da575df3e6aa9e2fbdde8d1af49da5cd5800c28edfb7a8402b7850ab"
+  },
+  {
+    "roleId": "muse",
+    "name": "缪斯·嘴甜",
+    "file": "greek18-v156/09-muse.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 254724,
+    "sha256": "33386dad82ddeedb25530b64253eed1b34ec19ae912a5be40a9fa1f09e2d6820"
+  },
+  {
+    "roleId": "eros",
+    "name": "厄洛斯·告白",
+    "file": "greek18-v156/10-eros.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 224041,
+    "sha256": "3fbda656e345b4eb4f6ebe8d8f36f25fed9d2643f824c5d2e910d831a79872dd"
+  },
+  {
+    "roleId": "ares",
+    "name": "阿瑞斯·破坏",
+    "file": "greek18-v156/11-ares.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 262171,
+    "sha256": "582357e80341a429e1f9d0583a551a48975735edbe2454e861cc8fd16c42784c"
+  },
+  {
+    "roleId": "dionysus",
+    "name": "狄俄尼索斯·任性",
+    "file": "greek18-v156/12-dionysus.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 280234,
+    "sha256": "404d8f4e4df0e04ff1f153cda42c209978ee2abc57f6acbdac7f4564e5f541b8"
+  },
+  {
+    "roleId": "momus",
+    "name": "摩摩斯·笨蛋",
+    "file": "greek18-v156/13-momus.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 298765,
+    "sha256": "a5fb2e83f41cc5ebfa96a768bbce7d3eeb970f03bbfeda2de96fc547b610c255"
+  },
+  {
+    "roleId": "aphrodite",
+    "name": "阿佛洛狄忒·收拾",
+    "file": "greek18-v156/14-aphrodite.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 246087,
+    "sha256": "5ca18060066700294d0a695a86cb9e63a3babcda1d258402853c980b1a324d32"
+  },
+  {
+    "roleId": "persephone",
+    "name": "珀尔塞福涅·素颜",
+    "file": "greek18-v156/15-persephone.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 241353,
+    "sha256": "af468897a9d5e791617277eef8dac2c15972755057cdcbc507cf9c3652da3ad9"
+  },
+  {
+    "roleId": "hebe",
+    "name": "赫柏·撒娇",
+    "file": "greek18-v156/16-hebe.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 232784,
+    "sha256": "1ac0285ad513a40676fa03724533fe928465e41c108efc023e25647ce936cc87"
+  },
+  {
+    "roleId": "nike",
+    "name": "尼刻·认输",
+    "file": "greek18-v156/17-nike.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 238101,
+    "sha256": "70fd8573a7a9ff92ff3992366fb2b80d4e661fd1746f5b0639e6d69679888dd1"
+  },
+  {
+    "roleId": "pothos",
+    "name": "波托斯·渴望",
+    "file": "greek18-v156/18-pothos.jpg",
+    "width": 768,
+    "height": 1152,
+    "bytes": 247565,
+    "sha256": "8632bfc26a8a002cae33b2a99412525aadb1dba0bc87fefe09e47ef12b6f3bdd"
+  }
+]

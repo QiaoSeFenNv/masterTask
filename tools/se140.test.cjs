@@ -162,18 +162,18 @@ test('SE140/138: 基础1+两次视频攒3次，真实点击多个卡包再选数
   assert.equal(options.length, 1, '中间大包才可选');
   assert.equal(h.render().filter(z => z.id === 'pack-side').length, 2, '相邻侧包入口保留');
   assert.equal(h.packview.busy(h.store.state), false, '视频补机会后重新进入选包保持静止');
-  h.app.render(10001); h.click(h.render().find(z => z.id === 'pack-side' && z.packIndex === 5));
+  h.app.render(10001); h.click(h.render().find(z => z.id === 'pack-side' && z.packIndex === 19));
   assert.equal(h.store.stage(), 'packPick', '侧包只居中');
   h.app.render(h.store.state.packCarousel.snap.at + 260);
   assert.equal(h.store.state.packCarousel.auto, null, '侧包不触发自动轮播');
   assert.equal(h.packview.busy(h.store.state), false, '侧包吸附停稳后停止出帧');
   h.click(h.render().find(z => z.id === 'pack-option'));
   assert.equal(h.store.stage(), 'quantity');
-  assert.equal(h.store.state.selectedPacks[0], 5);
+  assert.equal(h.store.state.selectedPacks[0], 19);
   h.store.setDrawCount(2);
   assert.equal(h.store.state.selectedPacks.length, 2);
   h.store.togglePack(0); h.store.togglePack(3);
-  assert.deepEqual(h.store.state.selectedPacks, [5, 3], '可以具体选多个包');
+  assert.deepEqual(h.store.state.selectedPacks, [19, 3], '可以具体选多个包');
   assert.equal(h.store.state.drawCount, 2);
   h.store.confirmDrawCount(); h.store.enterTear(); h.store.openPack();
   const p = h.store.completeTear();
@@ -303,7 +303,7 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v154', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v156', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -319,7 +319,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v154');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v154</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v154'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v156');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v156</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v156'"));
 });

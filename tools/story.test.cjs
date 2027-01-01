@@ -10,7 +10,7 @@ const animation = require("../game/js/animation.js");
 const pack = require("../game/js/pack.js");
 const storyData = require("../game/js/story-data.js");
 const story = require("../game/js/story.js");
-const roles = require("../game/data/roles.js").roles;
+const roles = require("../game/data/roles.js").roles.slice(0, 2); // Existing two-card interaction fixture.
 const buildStory = require("./build-story-data.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -653,8 +653,8 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.ok(store.state.sheetScroll > 0, "expanding intro auto-scrolls so full text and collapse button stay in view");
   const atExpandedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   const atJoined = atExpandedTexts.join("");
-  assert.ok(atJoined.includes("而不是围着谁的回信转。"), "expanded Athena intro shows full ending without ellipsis");
-  assert.ok(!atJoined.includes("而不是围着谁的回信转。。"), "expanded Athena intro has single period (no double 。。)");
+  assert.ok(atJoined.includes("也不必把第一次尝试做成一次证明。"), "expanded Athena intro shows full ending without ellipsis");
+  assert.ok(!atJoined.includes("也不必把第一次尝试做成一次证明。。"), "expanded Athena intro has single period (no double 。。)");
   assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro immediately exposes visible collapse button");
 
   // Tap "收起 ▴" -> collapses intro ONLY, restores scroll cleanly, and STAYS on Athena detail sheet (never exits to collection list!)

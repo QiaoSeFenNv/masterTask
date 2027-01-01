@@ -36,35 +36,32 @@ const card = id => ({...roles.find(role => role.id === id), owned: true, times: 
 const rect = {x: 20, y: 100, w: 162.5, h: 243.75, r: 14};
 const cards = () => roles.map(role => ({...role, owned: false, times: 0, taskCount: role.tasks.length}));
 
-const EXPECTED_CARD_FILES = {
-  athena: 'greek-athena.jpg',
-  psycheeros: 'greek-psyche-eros.jpg',
-};
+const EXPECTED_CARD_FILES = require('../game/js/config.js').CARD_FILES;
 
 test('config.js exposes CARD_BASE_URL and formats cover, card-back-greek, exclusive psyche back, and Greek 2-card URLs', () => {
   const config = require('../game/js/config.js');
   assert.equal(config.CARD_BASE_URL, 'https://roles-api.keyseek.online/cards/');
   assert.equal(config.CARD_FILES.cardBack, 'card-back-greek.jpg');
   assert.equal(config.CARD_FILES.backPsycheeros, 'back-psyche-eros.jpg');
-  assert.equal(config.cardUrl('greek-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
-  assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.equal(config.cardUrl('greek18-v156/01-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/greek18-v156/01-psyche-eros.jpg');
+  assert.equal(config.cardUrl('cover'), 'https://roles-api.keyseek.online/cards/pack-front-bluehair-1024x2048.jpg');
   assert.equal(config.cardUrl('card-back-greek.jpg'), 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.equal(config.cardUrl('cardBack'), 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.equal(config.cardUrl('back-psyche-eros.jpg'), 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
   assert.equal(config.cardUrl('backPsycheeros'), 'https://roles-api.keyseek.online/cards/back-psyche-eros.jpg');
   assert.equal(config.cardUrl(''), '');
   assert.equal(config.cardUrl(null), '');
-  assert.equal(config.cardUrl('cover', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/greek-psyche-eros.jpg');
+  assert.equal(config.cardUrl('cover', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/pack-front-bluehair-1024x2048.jpg');
   assert.equal(config.cardUrl('cardBack', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/card-back-greek.jpg');
   assert.equal(config.cardUrl('backPsycheeros', 'https://cdn.example.com/cards'), 'https://cdn.example.com/cards/back-psyche-eros.jpg');
-  for (const [id, file] of Object.entries(EXPECTED_CARD_FILES)) {
+  for (const [id, file] of roles.map(role => [role.id, EXPECTED_CARD_FILES[role.id]])) {
     const expected = 'https://roles-api.keyseek.online/cards/' + file;
     assert.equal(config.cardUrl(file), expected, file);
     assert.equal(config.cardUrl(id), expected, id);
   }
   const prev = config.CARD_BASE_URL;
   config.CARD_BASE_URL = 'http://127.0.0.1:8080/cards';
-  assert.equal(config.cardUrl('athena'), 'http://127.0.0.1:8080/cards/greek-athena.jpg');
+  assert.equal(config.cardUrl('athena'), 'http://127.0.0.1:8080/cards/greek18-v156/02-athena.jpg');
   config.CARD_BASE_URL = prev;
 });
 
@@ -73,7 +70,7 @@ test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and po
   const localFiles = Object.values(assets.FILES);
   assert.deepEqual(Object.keys(assets.FILES).sort(), ['bg:joy', 'bg:light', 'foil:shared']);
   assert.ok(localFiles.every(file => !file.includes('pack-joy') && !/^role-.*\.jpg$/i.test(file)));
-  assert.equal(assets.REMOTE_FILES['pack:joy'], 'greek-psyche-eros.jpg');
+  assert.equal(assets.REMOTE_FILES['pack:joy'], 'pack-front-bluehair-1024x2048.jpg');
   assert.equal(assets.REMOTE_FILES['cardback:shared'], 'card-back-greek.jpg');
   assert.equal(assets.REMOTE_FILES['cardback:psycheeros'], 'back-psyche-eros.jpg');
   const assetsDir = path.join(__dirname, '../game/assets');
@@ -89,22 +86,49 @@ test('Local manifest keeps only bg/foil/sfx, remote cover preloads first, and po
   }
   assets.preload(); assets.preload();
   assert.equal(requests.length, 2);
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/pack-front-bluehair-1024x2048.jpg');
   assert.equal(requests[1].source, 'assets/bg-light.jpg');
 });
+test('v153 cover shares one request across home and 3D, keeps the original for re-entry, and preserves the card-back routes', async t => {
+  const config = require('../game/js/config.js');
+  const previous = env.getWx();
+  t.after(() => { env.setWx(previous); config.COVER_BASE_URL = undefined; });
+  for (const [version, base] of [
+    ['develop', 'http://127.0.0.1:3000/static/cards/'], ['trial', config.CARD_BASE_URL],
+    ['release', config.CARD_BASE_URL], ['web', './cards/'],
+  ]) {
+    const {assets, requests} = setup();
+    env.getWx().getAccountInfoSync = () => ({miniProgram: {envVersion: version}});
+    if (version === 'web') config.COVER_BASE_URL = base;
+    assets.preload();
+    const home = assets.waitPackArt('joy'), scene = assets.waitPackArt('joy');
+    assert.equal(requests[0].source, base + 'pack-front-bluehair-1024x2048.jpg');
+    requests[0].onload();
+    assert.equal(await home, requests[0]);
+    assert.equal(await scene, requests[0]);
+    const front = {width: 512, height: 1024};
+    assets.setPackSurface('joy', front, {});
+    assert.equal(assets.pack('joy'), front);
+    assert.equal(await assets.waitPackArt('joy'), requests[0]);
+    assert.equal(requests.length, 2, 'one cover and one background');
+    assert.equal(config.cardUrl('cardBack'), config.CARD_BASE_URL + 'card-back-greek.jpg');
+    assert.equal(config.cardUrl('psycheeros'), (version === 'develop' ? base : config.CARD_BASE_URL) + 'greek18-v156/01-psyche-eros.jpg');
+  }
+});
+
 test('Portraits load once on demand via remote URL and notify the renderer when ready', () => {
   const {assets, requests} = setup(); let redraws = 0;
   assets.onLoad(() => redraws++);
   assert.equal(assets.role('athena'), null); assets.role('athena');
   assert.equal(requests.length, 2); assert.equal(assets.pending(), 2);
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-athena.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek18-v156/02-athena.jpg');
   assert.equal(requests[1].source, 'assets/bg-joy.jpg');
   requests[0].onload();
   assert.equal(assets.role('athena'), requests[0]); assert.equal(redraws, 1); assert.equal(assets.pending(), 1);
 });
-test('Both Greek portraits map to exact remote filenames and load on demand without requesting nonexistent files', () => {
+test('All 18 Greek portraits map to exact remote filenames and load on demand without requesting nonexistent files', () => {
   const {assets, requests} = setup(); assets.preload(); requests.forEach(image => image.onload());
-  assert.equal(roles.length, 2);
+  assert.equal(roles.length, 18);
   const before = requests.length;
   for (const role of roles) assets.role(role.id);
   const roleReqs = requests.slice(before).filter(image => image.source.startsWith('https://roles-api.keyseek.online/cards/'));
@@ -122,7 +146,7 @@ test('Both Greek portraits map to exact remote filenames and load on demand with
 });
 test('Failed cover and portrait decoding retain gradient/scenery fallback without retry storms', () => {
   const {assets, requests} = setup(); assets.preload();
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/pack-front-bluehair-1024x2048.jpg');
   requests[0].onerror();
   assert.equal(assets.pack('joy'), null);
   assert.equal(assets.pack('joy'), null);
@@ -145,8 +169,8 @@ test('Collection preloadRoles bounds concurrency, skips unknown roles, and settl
   assets.preloadRoles(ids);
   assert.equal(requests.length, 2);
   assert.deepEqual(requests.map(r => r.source), [
-    'https://roles-api.keyseek.online/cards/greek-athena.jpg',
-    'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg',
+    'https://roles-api.keyseek.online/cards/greek18-v156/02-athena.jpg',
+    'https://roles-api.keyseek.online/cards/greek18-v156/01-psyche-eros.jpg',
   ]);
   requests[0].onload();
   requests[1].onerror();
@@ -160,7 +184,7 @@ test('First frame is a complete gradient card, without the old emoji artwork', (
   assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['雅典娜·清醒'], '极简卡面只留卡名');
+  assert.deepEqual(text, ['雅典娜·勇气'], '极简卡面只留卡名');
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
   const {art, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
@@ -174,7 +198,7 @@ test('Canvas image drawing errors retain a complete gradient fallback', () => {
   const {art, assets, requests, ops, failDraw} = setup(); assets.role('athena'); requests[0].onload(); failDraw();
   assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
 });
 test('Locked and offscreen roles never request or reveal their portraits, and use shared remote card-back-greek with text-free fallback', () => {
   const {view, requests, ops} = setup(); const list = cards();
@@ -185,7 +209,7 @@ test('Locked and offscreen roles never request or reveal their portraits, and us
   assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.ok(ops.some(op => op[0] === 'fill'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'), 'no 希腊弹 text overlay on card-back fallback');
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
+  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('For the one who doesn')), 'motto never appears on locked card-back');
 
@@ -199,7 +223,7 @@ test('Locked and offscreen roles never request or reveal their portraits, and us
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '童话弹'), 'no double-layered text over remote card-back');
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
   assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '还没抽到'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'));
+  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
 });
 test('Failed remote card-back decoding retains text-free gradient fallback without retry storms', () => {
   const {view, assets, requests, ops} = setup(); const list = cards();
@@ -263,6 +287,24 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), 'psycheeros 详情无合成引导');
   assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文 ▾' && !String(op[1]).startsWith('阅读完整故事')).every(op => op[3] < peClose.rect.y));
   assert.ok(peZones.filter(z => z.id === 'sheet-story-jump').every(z => z.rect.y + z.rect.h <= peClose.rect.y || z.rect.x + z.rect.w <= peClose.rect.x), '故事入口不压关闭按钮');
+});
+
+test('v156 / 153: every owned detail shows the full card name above its art at small and tall sizes', () => {
+  const {view, ops} = setup(false);
+  for (const height of [568, 667, 812, 844]) {
+    const vp = {...env.viewport(), height, safeTop: height === 568 ? 20 : 44, safeBottom: height === 568 ? 0 : 34};
+    for (const role of roles) {
+      ops.length = 0;
+      const selected = {...role, owned: true, times: 1, tier: 1};
+      const zones = view.renderSheet(vp, {selected, sheetScroll: 0});
+      const names = ops.filter(op => op[0] === 'text' && op[1] === role.name);
+      assert.equal(names.length, 1, role.id + '/' + height + ': full name appears once');
+      const r = layout.sheetCardRect(vp);
+      assert.ok(names[0][3] > layout.sheetRect(vp).y + 16, 'title clears safe top');
+      assert.ok(names[0][3] < r.y - 6, 'title clears artwork');
+      assert.ok(names[0][3] < zones.find(z => z.id === 'sheet-close').rect.y, 'title clears close');
+    }
+  }
 });
 
 test('Sheet holo card tilts with a drag and returns to rest on release', () => {
@@ -736,7 +778,7 @@ test('app.js preloads only owned collection cards on collection tab and handles 
   const session = app.start();
   await new Promise(resolve => setTimeout(resolve, 20));
   // Boot preloads cover first and bg-light, zero role portraits (foil may load lazily on pack paint).
-  assert.equal(imageRequests[0].source, 'https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  assert.equal(imageRequests[0].source, 'https://roles-api.keyseek.online/cards/pack-front-bluehair-1024x2048.jpg');
   assert.equal(imageRequests[1].source, 'assets/bg-light.jpg');
   assert.ok(imageRequests.slice(1).every(r => r.source.startsWith('assets/')));
 
@@ -744,13 +786,13 @@ test('app.js preloads only owned collection cards on collection tab and handles 
   const beforeCollection = imageRequests.length;
   session.store.setTab('collection');
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(session.store.state.collection.cards.length, 2);
+  assert.equal(session.store.state.collection.cards.length, 18);
   assert.equal(session.store.state.collection.cards.find(c => c.id === 'athena').owned, true);
   assert.equal(session.store.state.collection.cards.find(c => c.id === 'psycheeros').owned, false);
   const remoteReqs = imageRequests.slice(beforeCollection).filter(r => r.source.startsWith('https://roles-api.keyseek.online/cards/'));
   const roleReqs = remoteReqs.filter(r => r.source !== 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
   assert.deepEqual(roleReqs.map(r => r.source), [
-    'https://roles-api.keyseek.online/cards/greek-athena.jpg',
+    'https://roles-api.keyseek.online/cards/greek18-v156/02-athena.jpg',
   ]);
   session.store.setTab('today');
   roleReqs.forEach(img => img.onload());
@@ -759,16 +801,9 @@ test('app.js preloads only owned collection cards on collection tab and handles 
 });
 
 test('serve-web CSP allows remote card images from https://roles-api.keyseek.online', async () => {
-  const {createServer} = require('./serve-web.cjs');
-  const server = createServer();
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/health`);
-    const csp = res.headers.get('content-security-policy') || '';
-    assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
-  } finally {
-    await new Promise(resolve => server.close(resolve));
-  }
+  const res = await require('./test-http.cjs').previewRequest('/health');
+  const csp = res.headers.get('content-security-policy') || '';
+  assert.match(csp, /img-src[^;]*'self'[^;]*data:[^;]*https:\/\/roles-api\.keyseek\.online/);
 });
 
 test('Shared pack drag-flip state machine and axis classifier handle over-half flip, under-half spring-back, cancel, and x/y direction lock', () => {
@@ -1247,7 +1282,7 @@ test('Feedback #3: Collection summary renders once (no header duplication) and A
   ops.length = 0;
   animation.withTime(1000, () => app.render(1000));
   const texts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  const fullMatches = texts.filter(t => t === '已收集 2/2');
+  const fullMatches = texts.filter(t => t === '已收集 18/18');
   assert.equal(fullMatches.length, 1, 'collection full summary shows 2/2 exactly once (not duplicated in header + body)');
 
   // Partial collection also renders summary only once in X/Y format
@@ -1256,7 +1291,7 @@ test('Feedback #3: Collection summary renders once (no header duplication) and A
   ops.length = 0;
   animation.withTime(1050, () => app.render(1050));
   const partialTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.equal(partialTexts.filter(t => t === '已收集 1/2').length, 1, 'partial collection progress shows 1/2 exactly once');
+  assert.equal(partialTexts.filter(t => t === '已收集 1/18').length, 1, 'partial collection progress shows 1/2 exactly once');
 
   // Athena scrolled detail sheet footer displays "卡牌合成" without any scroll percentage (no 100% / 98%)
   const athenaOwned = allOwned.find(c => c.id === 'athena');
@@ -1290,7 +1325,7 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
     removeItem: k => mem.delete(k),
   };
   let curDate = '2026-12-24';
-  const api = preview.createPreviewAPI(roles, {storage, getToday: () => curDate});
+  const api = preview.createPreviewAPI(roles.slice(0, 2), {storage, getToday: () => curDate});
   assert.equal(api.request('POST', '/api/draw', {roleId: 'athena'}).statusCode, 200);
   assert.equal(api.request('POST', '/api/draw/ad-grant').statusCode, 200);
   const d2 = api.request('POST', '/api/draw', {roleId: 'athena'});
@@ -1329,7 +1364,7 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
   const sameDayCard = {...roles.find(r => r.id === 'athena'), owned: true, days: 1, times: 2, tier: 1, level: 1};
   ops.length = 0;
   art.paint(rect, sameDayCard);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·清醒'), '极简网格卡只留卡名');
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'), '极简网格卡只留卡名');
   ops.length = 0;
   view.renderSheet(vp, {selected: sameDayCard});
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
@@ -1370,7 +1405,7 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   // 2. Fix #5: 2-card collection is not scrollable -> hides "向上滑" hint and renders compact guide panel with zero extra hit zones;
   //            18-card collection IS scrollable -> shows "向上滑" hint and scrolls cleanly to the 18th card.
   store.closeSelected();
-  const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 1, tier: 1, level: 1}));
+  const twoCards = roles.slice(0, 2).map(r => ({...r, owned: true, days: 1, times: 1, tier: 1, level: 1}));
   assert.equal(layout.isCollectionScrollable(twoCards.length, vp), false, '2 cards fit in viewport without scrolling');
   assert.ok(!view.collectionHintText(false).includes('往下划'), 'non-scrollable collection hides scroll hint copy');
   assert.ok(view.collectionHintText(true).includes('往下划'), 'scrollable collection shows unified 往下划 copy');
@@ -1468,7 +1503,7 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   }
 
   // #26 & #31 & #34: 2/2 collected shows goal panel + real clickable next-step button(s)
-  const twoCards = roles.map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1}));
+  const twoCards = roles.slice(0, 2).map(r => ({...r, owned: true, days: 1, times: 2, tier: 1, level: 1}));
   const invCanFuse = {
     version: 1,
     roles: {

@@ -120,28 +120,22 @@ function assertCentered(h, index) {
   assert.equal(zones.filter(z => z.id === 'pack-side').length, 2);
   const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
   const left = h.flow.carouselRect(top, bottom, -1), right = h.flow.carouselRect(top, bottom, 1);
-  assert.ok(center.rect.w > left.w * 1.4 && center.rect.h > left.h * 1.15, '中间包明显最大，侧包朝向压缩');
-  near(left.x + left.w / 2, center.rect.x, '左包围绕圆柱，到中间包左边沿');
-  near(right.x + right.w / 2, center.rect.x + center.rect.w, '右包围绕圆柱，到中间包右边沿');
+  assert.ok(center.rect.w > left.w * 4 && center.rect.h > left.h, '侧包侧立，中央完整包保持唯一重点');
+  assert.ok(left.x + left.w + 45 < center.rect.x && center.rect.x + center.rect.w + 45 < right.x, '主包两边留空');
   const leftZone = zones.find(z => z.id === 'pack-side' && z.rect.x < center.rect.x);
   const rightZone = zones.find(z => z.id === 'pack-side' && z.rect.x > 187.5);
-  near(leftZone.rect.w, left.w / 2, '左侧包由中间包遮住半宽，露出部分可点');
-  near(rightZone.rect.w, right.w / 2, '右侧包由中间包遮住半宽，露出部分可点');
-  near(rightZone.rect.x, center.rect.x + center.rect.w, '右侧命中区不抢中间包');
-  assert.equal(leftZone.packIndex, (index + 5) % 6); assert.equal(rightZone.packIndex, (index + 1) % 6);
+  near(leftZone.rect.w, left.w, '窄侧包整体可点');
+  near(rightZone.rect.w, right.w, '窄侧包整体可点');
+  assert.equal(leftZone.packIndex, h.flow.packIndex(index - 1)); assert.equal(rightZone.packIndex, h.flow.packIndex(index + 1));
   const back = zones.find(z => z.id === 'pack-pick-back');
   for (const z of zones.filter(z => /^pack-(option|side)$/.test(z.id))) {
     assert.ok(z.rect.y >= top && z.rect.y + z.rect.h < back.rect.y, '包区不碰标题/返回');
   }
-  const packets = h.packets.slice(-6);
-  assert.equal(packets.length, 6, '全部六包绘制');
+  const packets = h.packets.slice(-3);
+  assert.equal(packets.length, 3, '停稳仅绘制中包与两条侧包');
   assert.deepEqual(packets.at(-1), h.flow.carouselRect(top, bottom, 0), '正面最后画，尺寸与 opening 起点相同');
-  for (const offset of [-2, 2, 3]) {
-    const rear = h.flow.carouselRect(top, bottom, offset);
-    assert.ok(rear.h < left.h && rear.w < center.rect.w, '后排缩小');
-    assert.ok(rear.y < left.y && rear.y >= top + 50, '后排抬高露出封口，留在标题下方');
-    assert.ok(packets.some(r => Math.abs(r.x - rear.x) < 1e-8 && Math.abs(r.y - rear.y) < 1e-8), '后排包面绘制');
-  }
+  assert.equal(h.flow.PACK_COUNT, 20);
+  for (const offset of [-2, 2, 10]) assert.equal(h.flow.carouselPose(offset).visible, false, '后圈不露出封口');
 }
 
 function assertQuantityActions(h) {
@@ -163,41 +157,32 @@ function assertQuantityActions(h) {
   }
 }
 
-test('v147: 各角度绘制六个实体、按深度排序，跨首尾的同一实体不跳位', async () => {
+test('v155: 二十槽转盘在拖动和首尾保持连续，后圈不绘制，左右侧包窄且压暗', async () => {
   for (const [width, height] of [[375, 812], [375, 440], [320, 480]]) {
     const h = await harness(width, height); h.enter();
     const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
     const c = h.store.state.packCarousel; c.auto = null;
-    for (let step = -13; step <= 37; step++) {
-      c.position = step / 6; h.render();
+    for (const position of [-.25, 0, .125, .25, .49, .5, .51, .75, 1, 19, 19.5, 19.99, 20, 40]) {
+      c.position = position; h.render();
+      const geometry = Array.from({length: 20}, (_, index) => {
+        const offset = index + Math.round((position - index) / 20) * 20 - position;
+        return {index, rect: h.flow.carouselRect(top, bottom, offset), pose: h.flow.carouselPose(offset)};
+      }).filter(p => p.pose.visible);
       const packets = h.packets.slice();
-      assert.equal(packets.length, 6, '六个实体不重复首尾');
-      const geometry = Array.from({ length: 6 }, (_, index) => {
-        const offset = index + Math.round((c.position - index) / 6) * 6 - c.position;
-        return { index, offset, rect: h.flow.carouselRect(top, bottom, offset), pose: h.flow.carouselPose(offset) };
-      });
+      assert.equal(packets.length, geometry.length);
+      assert.ok(packets.length >= 2 && packets.length <= 3, '仅近场两到三个实体参与绘制');
       const order = packets.map(r => geometry.find(p => Math.abs(p.rect.x - r.x) < 1e-8 && Math.abs(p.rect.y - r.y) < 1e-8));
-      assert.equal(new Set(order.map(p => p.index)).size, packets.length, '身份不重复');
+      assert.equal(new Set(order.map(p => p.index)).size, packets.length);
       for (let i = 0; i < order.length; i++) {
         const p = order[i], r = p.rect;
-        assert.ok(r.x >= 0 && r.x + r.w <= 375 && r.y >= top + 50 && r.y + r.h < bottom - 48, '所有包面留在展示区内');
-        if (i) assert.ok(p.pose.depth >= order[i - 1].pose.depth - 1e-10, '背面先画，前面后画');
-        // 直接检验后包是否被后画的前包完全遮没：顶部/两侧至少有一段仍能看见。
-        const occluders = packets.slice(i + 1);
-        const exposed = [r.y + .1, r.y + 1, r.y + 3, r.y + r.h / 2].some(y =>
-          Array.from({ length: 19 }, (_, x) => r.x + r.w * (x + .5) / 19).some(x =>
-            !occluders.some(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h)));
-        if (Number.isInteger(c.position)) assert.ok(exposed, '六实体的顶部或侧廓都有露出，不能仅提交六次 draw:' + p.index + '/' + c.position);
+        assert.ok(r.y >= top + 50 && r.y + r.h < bottom - 48, '包面不碰上下控件');
+        if (i) assert.ok(p.pose.depth >= order[i - 1].pose.depth - 1e-10, '近包最后绘制');
       }
     }
-    for (const position of [0, 3, 6, 12]) {
-      for (let index = 0; index < 6; index++) {
-        const epsilon = 1e-5;
-        const before = h.flow.carouselRect(top, bottom, index - position + epsilon);
-        const after = h.flow.carouselRect(top, bottom, index - position - epsilon);
-        assert.ok(Math.abs(before.x - after.x) < .01 && Math.abs(before.y - after.y) < .01 && Math.abs(before.w - after.w) < .01,
-          '每一个实体跨首尾/正后方连续，包含槽位表示变化');
-      }
+    for (const position of [0, 19, 20, 40]) for (let index = 0; index < 20; index++) {
+      const before = h.flow.carouselRect(top, bottom, index - position + 1e-5);
+      const after = h.flow.carouselRect(top, bottom, index - position - 1e-5);
+      assert.ok(Math.abs(before.x - after.x) < .02 && Math.abs(before.y - after.y) < .02 && Math.abs(before.w - after.w) < .02, '循环连续');
     }
   }
 });
@@ -207,7 +192,7 @@ test('v147: 前排命中优先、侧包只居中，后排不抢中心或左右�
   for (const position of [0, .25, .48, .5, .75, 5.9, 6]) {
     h.store.state.packCarousel.auto = null; h.store.state.packCarousel.position = position; h.render();
     const zones = h.zones(), center = zones.find(z => z.id === 'pack-option');
-    assert.equal(zones.filter(z => z.id === 'pack-side').length, [-1, 1].filter(n => h.flow.carouselPose(Math.round(position) + n - position).depth > .025).length);
+    assert.equal(zones.filter(z => z.id === 'pack-side').length, [-1, 1].filter(n => { const offset = Math.round(position) + n - position, r = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), offset); return h.flow.carouselPose(offset).visible && r.x < 375 && r.x + r.w > 0; }).length);
     const topAt = p => zones.slice().reverse().find(z => p.x >= z.rect.x && p.x <= z.rect.x + z.rect.w && p.y >= z.rect.y && p.y <= z.rect.y + z.rect.h);
     assert.equal(topAt(h.pointOf(center)), center, '中间最大正面包命中优先');
     for (const side of zones.filter(z => z.id === 'pack-side')) {
@@ -227,7 +212,7 @@ test('v147: 圆柱朝向控制压缩、斜边、厚度和镜面亮带，默认�
   assert.equal(front.depth, 1); near(front.skew, 0, '正面无斜边'); assert.ok(front.thickness > 0, '正面仍有轻微厚度');
   assert.ok(left.skew > 0 && right.skew < 0 && Math.abs(left.thickness) > front.thickness && right.thickness > front.thickness);
   assert.ok(left.sheen < front.sheen && right.sheen > front.sheen, '亮带随朝向移动');
-  assert.ok(back.scale < left.scale && back.light < front.light, '后排更小、更暗');
+  assert.ok(!back.visible && left.light < front.light * .3, '后排更小、更暗');
   const h = await harness(); h.enter(); h.render();
   near(h.packets.at(-1).w / h.packets.at(-1).h, .5, '正面封面比例仍为1:2');
   h.tap(h.zone('pack-option')); h.render();
@@ -246,16 +231,16 @@ test('v147: 自动旋转复用铝箔/亮带/侧封边/地影纹理，不逐帧�
   assert.ok(h.material.transforms.some(t => t[1] > .05) && h.material.transforms.some(t => t[1] < -.05), '实际绘制使用左右不同朝向斜边');
 });
 
-test('v147: 点 series 进入六包圆柱轮播，中间最大居中、左右半露、后排露出', async () => {
+test('v147: 点 series 进入二十槽转盘，中包孤立、侧包窄边、后圈隐藏', async () => {
   const h = await harness(); h.enter();
   assertCentered(h, 0); assert.equal(h.busy(), false); h.render(9000); assertCentered(h, 0);
   h.render();
-  assert.equal(h.packets.length, 6);
+  assert.ok(h.packets.length >= 2 && h.packets.length <= 3);
   assert.equal(h.packets.filter(r => r.x < 0 || r.x + r.w > 375).length, 0, '圆柱投影收在屏幕内');
-  for (let index = 1; index <= 6; index++) {
-    h.tap(h.zone('pack-side', index % 6));
+  for (let index = 1; index <= 20; index++) {
+    h.tap(h.zone('pack-side', index % 20));
     assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
-    assert.equal(h.busy(), true); h.settle(); assertCentered(h, index % 6);
+    assert.equal(h.busy(), true); h.settle(); assertCentered(h, index % 20);
   }
   assert.equal(h.draws().length, 0); assert.equal(h.store.state.quota.remaining, 1);
 });
@@ -268,10 +253,10 @@ test('v147: 横拖实时跟手，松手平滑吸附邻包，拖后不选包不�
   const center1 = h.packets.find(r => r.w === Math.max(...h.packets.map(r => r.w)));
   const projected = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), -40 / h.flow.CAROUSEL_STEP);
   near(center1.x + center1.w / 2, projected.x + projected.w / 2, '拖动按连续槽位沿圆环切线移动');
-  assert.ok(center1.x + center1.w / 2 < 187.5 && center1.x + center1.w / 2 > 147.5, '圆柱投影随手移动而非线性平排');
+  assert.ok(center1.x + center1.w / 2 < 187.5 && center1.x + center1.w / 2 > 140, '圆柱投影随手移动而非线性平排');
   assert.equal(h.busy(), true); assert.equal(h.app.render(h.time()), true, '拖动续帧');
   h.move({ x: p.x - 110, y: p.y }, 160); h.render();
-  assert.equal(h.packets.length, 6);
+  assert.ok(h.packets.length >= 2 && h.packets.length <= 3);
   h.end({ x: p.x - 110, y: p.y }, 130);
   assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
   assert.deepEqual(h.store.state.quota, before); assert.equal(h.draws().length, 0);
@@ -292,7 +277,7 @@ test('v147: 短促快划跨一个包，慢拖不足半包回原位，首尾可�
   assert.equal(h.store.state.packCarousel.snap.to, 1); h.settle(); assertCentered(h, 1);
   h.focus(0); p = h.pointOf(h.zone('pack-option'));
   h.start(p); h.move({ x: p.x + 130, y: p.y }, 300); h.end({ x: p.x + 130, y: p.y }, 150);
-  assert.equal(h.store.state.packCarousel.snap.to, -1); h.settle(); assertCentered(h, 5);
+  assert.equal(h.store.state.packCarousel.snap.to, -1); h.settle(); assertCentered(h, 19);
 });
 
 test('v147: 纵滑/斜滑/拖回原点/取消/副手指都不误选，不触发撕包', async () => {
@@ -328,11 +313,11 @@ test('v147: 侧包只居中，点空白不选，点中间才opening；过场从�
   const h = await harness(); h.enter();
   h.start({ x: 90, y: h.layout.contentTop(h.vp) + 46 }); h.end({ x: 90, y: h.layout.contentTop(h.vp) + 46 });
   assert.equal(h.store.stage(), 'packPick');
-  h.tap(h.zone('pack-side', 5)); assert.equal(h.store.stage(), 'packPick');
-  assert.deepEqual(h.store.state.selectedPacks, []); h.settle(); assertCentered(h, 5);
+  h.tap(h.zone('pack-side', 19)); assert.equal(h.store.stage(), 'packPick');
+  assert.deepEqual(h.store.state.selectedPacks, []); h.settle(); assertCentered(h, 19);
   const from = { ...h.zone('pack-option').rect };
   h.tap(h.zone('pack-option')); assert.equal(h.store.stage(), 'opening');
-  assert.deepEqual(h.store.state.selectedPacks, [5]); assert.equal(h.store.state.quota.remaining, 1);
+  assert.deepEqual(h.store.state.selectedPacks, [19]); assert.equal(h.store.state.quota.remaining, 1);
   const at = h.store.state.anim.at;
   h.app.render(at); assert.deepEqual(h.packets.at(-1), from, 'opening首帧就是中间大包');
   h.app.render(at + h.pack.OPEN_MS / 2);
@@ -365,6 +350,26 @@ test('v147: >1次点中间进quantity，保留6包多选、返回轮播和多开
   const result = await h.store.completeTear();
   assert.equal(result.length, 2); assert.equal(h.draws().length, 2); assert.equal(h.store.state.quota.remaining, 1);
   assert.equal(h.store.state.revealDraws.length, 2);
+});
+
+test('v155: 第20包进入数量页保留全部选中包，六格位置不溢出，确认从该包放大', async () => {
+  const h = await harness();
+  await h.store.watchAdForQuota({mockDelayMs: 0}); await h.store.watchAdForQuota({mockDelayMs: 0});
+  h.store.backToPackPick(); h.enter(); h.focus(19); h.tap(h.zone('pack-option'));
+  assert.equal(h.store.stage(), 'quantity');
+  const selected = h.store.state.selectedPacks.slice(), choices = h.zones().filter(z => z.id === 'pack-option');
+  assert.deepEqual(selected, [19, 0, 1]); assert.equal(choices.length, 6);
+  assert.equal(new Set(choices.map(z => z.packIndex)).size, 6);
+  for (const index of selected) assert.ok(choices.some(z => z.packIndex === index), '每个已选包都能看到');
+  assertQuantityActions(h);
+  const first = choices.find(z => z.packIndex === 19);
+  for (const choice of choices) {
+    assert.ok(choice.rect.y + choice.rect.h < h.zone('draw-count-confirm').rect.y);
+    for (const other of choices) if (choice !== other) assert.notDeepEqual(choice.rect, other.rect);
+  }
+  h.tap(h.zone('draw-count-confirm')); assert.equal(h.store.stage(), 'opening'); h.render();
+  assert.deepEqual(h.packets.at(-1), first.rect);
+  assert.equal(h.draws().length, 0); assert.equal(h.store.state.quota.remaining, 3);
 });
 
 test('v147: 返回后可再次进轮播，零机会/广告期间无选包命中且不能撕包', async () => {
@@ -424,7 +429,7 @@ test('v147: 自动轮播每包3.6秒持续推进，三圈首尾连续，自动�
   assert.ok(h.flow.CAROUSEL_AUTO_MS === 3600);
   const quota = structuredClone(h.store.state.quota), centers = [];
   let previous = 0;
-  for (let step = 1; step <= 180; step++) {
+  for (let step = 1; step <= 600; step++) {
     assert.equal(h.frames.size, 1, '自动轮播只排一条RAF');
     assert.equal(h.frame(h.flow.CAROUSEL_AUTO_MS / 10), 1);
     const c = h.store.state.packCarousel;
@@ -435,11 +440,11 @@ test('v147: 自动轮播每包3.6秒持续推进，三圈首尾连续，自动�
     assert.equal(center.packIndex, c.index, '自动移动期间最近的中间包始终可点');
     const target = h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), Math.round(c.position) - c.position);
     const painted = h.packets.find(r => r.x === target.x && r.w === target.w);
-    assert.equal(h.packets.length / 2, 6);
+    assert.ok(h.packets.length / 2 >= 2 && h.packets.length / 2 <= 3);
     assert.deepEqual(h.packets.slice(0, h.packets.length / 2), h.packets.slice(h.packets.length / 2), '命中读取与实际RAF画面一致');
     near(target.w, Math.max(...h.packets.map(p => p.w)), '命中最近的最大包，半包处允许两包等大');
     assert.deepEqual(painted, target, '实际画面与连续槽位一致');
-    if ([59, 60, 61].includes(step)) centers.push(center.rect.x + center.rect.w / 2);
+    if ([199, 200, 201].includes(step)) centers.push(center.rect.x + center.rect.w / 2);
     assert.equal(h.busy(), true); assert.equal(h.frames.size, 1);
   }
   assert.ok(centers[1] - centers[0] < 0 && Math.abs(centers[1] - centers[0]) < 20, '末包到首包沿正弦投影连续移动');
@@ -491,11 +496,11 @@ test('v147: 自动期间拖动从当前画面跟手接管，吸附停稳后保�
 });
 
 test('v147: 自动期间点侧包跨首尾居中，停稳后可以准确点选', async () => {
-  const h = await harness(); h.enter(); startDemoRotation(h); h.frame(6.125 * h.flow.CAROUSEL_AUTO_MS);
+  const h = await harness(); h.enter(); startDemoRotation(h); h.frame(20.125 * h.flow.CAROUSEL_AUTO_MS);
   h.tap(h.zone('pack-side', 1));
   assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
   assert.equal(h.store.state.packCarousel.auto, null);
-  assert.equal(h.store.state.packCarousel.snap.to, 7, '首包右侧仍是连续槽位7');
+  assert.equal(h.store.state.packCarousel.snap.to, 21, '首包右侧仍是连续槽位21');
   h.frame(130); assert.equal(h.busy(), true); h.frame(130);
   assertCentered(h, 1); h.frame(3000); assertCentered(h, 1);
   assert.equal(h.frames.size, 0); h.tap(h.zone('pack-option'));

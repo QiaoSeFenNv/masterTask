@@ -39,20 +39,20 @@ PACK_IDS.forEach(function (id) {
 FILES["bg:light"] = "bg-light.jpg";
 FILES["foil:shared"] = "packet-foil-deep.png";
 
-// 希腊弹测试 2 位角色立绘；缺失立绘不发 404 请求。
-var ROLE_IDS = [
-  "athena",
-  "psycheeros",
-];
+// 从统一卡图映射取得 18 个角色 ID；缺失立绘不发 404 请求。
+var ROLE_IDS = Object.keys(config.CARD_FILES).filter(function (id) {
+  return config.CARD_FILES[id].indexOf("greek18-v156/") === 0;
+});
 
-// 远端托管卡包封面、统一希腊卡背、专属角色卡背与 2 张希腊弹角色立绘文件名（托管于 config.CARD_BASE_URL）。
+// 卡面仍由服务器托管，不写入小游戏包；Web 构建镜像相同文件。
 var REMOTE_FILES = {
   "pack:joy": config.CARD_FILES.cover,
   "cardback:shared": "card-back-greek.jpg",
   "cardback:psycheeros": "back-psyche-eros.jpg",
-  "role:athena": "greek-athena.jpg",
-  "role:psycheeros": "greek-psyche-eros.jpg",
 };
+ROLE_IDS.forEach(function (id) {
+  if (config.CARD_FILES[id]) REMOTE_FILES["role:" + id] = config.CARD_FILES[id];
+});
 
 // 2.5D 三层视差远端图层（仅按需在卡面展示态加载，未加载完或任一层失败回退静态整图）。
 var PARALLAX_ROLES = (config && config.PARALLAX_FILES) || {

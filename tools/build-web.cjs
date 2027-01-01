@@ -41,6 +41,16 @@ async function build() {
   await fs.mkdir(path.join(OUTPUT, 'assets'), {recursive: true});
   await fs.mkdir(path.join(OUTPUT, 'vendor', 'pag'), {recursive: true});
   await copyAthenaSample();
+  // Mirror only the static role faces; the shipping mini game fetches them remotely.
+  const cardFiles = require('../game/js/config.js').CARD_FILES;
+  const roleData = JSON.parse(await fs.readFile(path.join(ROOT, 'shared/roles.json'), 'utf8'));
+  for (const role of roleData.roles) {
+    const file = cardFiles[role.id];
+    if (!file) throw new Error('Missing card face: ' + role.id);
+    const target = path.join(OUTPUT, 'cards', file);
+    await fs.mkdir(path.dirname(target), {recursive: true});
+    await fs.copyFile(path.join(ROOT, 'static/cards', file), target);
+  }
   const modules = [];
   const jsRoot = path.join(ROOT, 'game/js');
   for (const name of (await fs.readdir(jsRoot)).filter(name => name.endsWith('.js')).sort()) {
@@ -79,7 +89,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v154');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v156');
   const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])

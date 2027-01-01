@@ -38,18 +38,19 @@ function createPackArtwork(opts) {
     // The original inset only has a cheek and the corner of one eye. Reframe
     // the intact eyes on the same 1024x2048 sheet for the background portrait.
     const unit = (art.naturalWidth || art.width) / 1024;
-    const detailWidth = 624, detailHeight = 472;
+    const detailWidth = 656, detailHeight = 540;
+    c.fillStyle = '#0b1e48'; c.fillRect(0, 20, PRINT_W, bandTop - 20);
     c.save(); c.translate(PRINT_W, 0); c.transform(-1, 0, 0, 1, 0, 0);
-    c.drawImage(art, 270 * unit, 651 * unit, detailWidth * unit, detailHeight * detailWidth / PRINT_W * unit,
+    c.drawImage(art, 254 * unit, 610 * unit, detailWidth * unit, detailHeight * detailWidth / PRINT_W * unit,
       0, 20, PRINT_W, detailHeight);
     c.restore();
-    const veil = c.createLinearGradient(0, 48, 0, 415);
+    const veil = c.createLinearGradient(0, 48, 0, 20 + detailHeight);
     veil.addColorStop(0, '#10275099'); veil.addColorStop(.36, '#285aa744');
-    veil.addColorStop(.7, '#153c7888'); veil.addColorStop(1, '#0b1e48dd');
+    veil.addColorStop(.7, '#153c7888'); veil.addColorStop(1, '#0b1e48');
     c.fillStyle = veil; c.fillRect(0, 20, PRINT_W, detailHeight);
 
     // Follow the ponytail and crown, overlapping the detail without a hard split.
-    const top = 162, height = bandTop - top;
+    const top = 200, height = bandTop - top;
     c.save(); c.beginPath(); c.moveTo(0, top + 202);
     c.bezierCurveTo(54, top + 161, 109, top + 178, 172, top + 211);
     c.bezierCurveTo(231, top + 189, 287, top + 207, 320, top + 240);
@@ -180,9 +181,8 @@ function createPackArtwork(opts) {
 /** Shared Three.js pouch scene. All canvas, artwork, timing and context services are injected by the host. */
 function createPackScene(THREE, canvas, opts) {
   opts = opts || {};
-  // Leave enough physical ring space for the full-width pouches: intersecting
-  // skins exposed neighboring side walls as vertical cuts through the hero.
-  const COUNT = 6, STEP = Math.PI * 2 / COUNT, RADIUS = 1.58;
+  // Twenty physical slots turn past a quiet front stage; the rear arc stays hidden.
+  const COUNT = packFlow.PACK_COUNT, STEP = Math.PI * 2 / COUNT, RADIUS = 6.65;
   const PACK_W = 1.74, PACK_H = 3.4, TOOTH = .022;
   const SEAL_DEPTH = .012, SHOULDER_DEPTH = .065, BODY_DEPTH = .245;
   const AUTO_SECONDS = 6.8, CONFIRM_MS = opts.confirmMs == null ? 440 : Math.max(0, opts.confirmMs);
@@ -236,8 +236,7 @@ function createPackScene(THREE, canvas, opts) {
   // for the tear surface, especially with the native cube-map lighting.
   const fill = new THREE.DirectionalLight(0xffffff, .38);
   fill.position.set(-2.2, 1, 4); scene.add(fill);
-  // Broad front-side studio fills keep both half-visible pouches readable as
-  // their curved shoulders turn away from the key light.
+  // Broad studio fills define the rolled shoulder of the isolated hero.
   const leftFill = new THREE.DirectionalLight(0xe3f4ff, .45);
   leftFill.position.set(-4, 1.5, 4); scene.add(leftFill);
   const rightFill = new THREE.DirectionalLight(0xfff3dd, .55);
@@ -334,7 +333,7 @@ function createPackScene(THREE, canvas, opts) {
     const front = material({map: frontMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
-    mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back});
+    mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back, pose: {}});
   }
   const {image: shadowImage, c: shadowC} = surface(256, 256);
   const shadowGradient = shadowC.createRadialGradient(128, 128, 0, 128, 128, 126);
@@ -347,6 +346,27 @@ function createPackScene(THREE, canvas, opts) {
   const shadows = packs.map(() => {
     const mesh = new THREE.Mesh(shadowGeometry, shadowMaterial.clone()); materials.push(mesh.material);
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = -1.73; scene.add(mesh); return mesh;
+  });
+  // Bake the floor fade once. Mirrored pouch meshes share the print/geometry,
+  // carry no hit targets and add no per-frame canvas work or render targets.
+  function reflectionTexture(source) {
+    const {image, c} = surface(256, 512);
+    c.drawImage(source, 0, 0, 256, 512);
+    c.globalCompositeOperation = 'destination-in';
+    const fade = c.createLinearGradient(0, 512, 0, 0);
+    fade.addColorStop(0, '#ffffff38'); fade.addColorStop(.14, '#ffffff17');
+    fade.addColorStop(.34, '#ffffff00'); fade.addColorStop(1, '#ffffff00');
+    c.fillStyle = fade; c.fillRect(0, 0, 256, 512);
+    return texture(image);
+  }
+  const reflectedFront = reflectionTexture(artwork.front), reflectedBack = reflectionTexture(artwork.back);
+  const reflections = packs.map(() => {
+    const edge = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false});
+    const front = new THREE.MeshBasicMaterial({map: reflectedFront, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide});
+    const back = new THREE.MeshBasicMaterial({map: reflectedBack, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide});
+    materials.push(edge, front, back);
+    const mesh = new THREE.Mesh(geometry, [edge, edge, edge, edge, front, back]);
+    mesh.visible = false; scene.add(mesh); return mesh;
   });
   const {image: glowImage, c: glowC} = surface(128, 128);
   const glowGradient = glowC.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -377,39 +397,27 @@ function createPackScene(THREE, canvas, opts) {
     const confirmation = selected ? smooth(0, 1, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1) : 0;
     glow.visible = selected; glow.position.set(0, 0, RADIUS - .14);
     glow.material.opacity = confirmation * .8;
-    // Short stages bring the camera closer. Compensate for the extra
-    // perspective so only the upper trim peeks out along the rear arc.
-    const rearLift = .72 + .26 * smooth(.5, 1.1, camera.aspect);
     for (let i = 0; i < COUNT; i++) {
-      const pack = packs[i], a = wrap(angle + i * STEP), depth = Math.cos(a), lateral = Math.sin(a);
-      // Keep the far semicircle in view so the six pouches read as a complete ring.
-      // Draw ordering and depth shading keep the selected pouch in front.
-      const rear = (1 - depth) / 2;
-      pack.mesh.visible = true;
-      shadows[i].visible = depth > 0;
-      const scale = .86 + .14 * Math.max(0, depth) + (i === current ? confirmation * .075 : 0);
-      // Lift the foremost pouch continuously and turn the approaching pair
-      // enough to clear one another at a half slot. Resting neighbors still
-      // tuck halfway behind the hero; no discrete depth/order switch is needed.
-      const frontLift = .24 * Math.pow(Math.max(0, depth), 4);
-      // Continue the same turn through the fading side sliver: stopping at one
-      // slot lets its swollen shoulder cut into the nearer pouch during a drag.
-      const turn = .36 * Math.sin(a * 3);
-      const rise = rearLift * rear + .17 * lateral * lateral;
-      pack.mesh.position.set(lateral * RADIUS, rise, depth * RADIUS + frontLift + (i === current ? confirmation * .1 : 0));
-      // Show a little of the hero's rolled shoulder at rest. Face the camera
-      // squarely at the end of confirmation for the Canvas hand-off.
-      const facing = .17 * Math.pow(Math.max(0, depth), 12) * (1 - confirmation);
-      // Keep the rear arc facing the viewer so the back seam can't protrude above the hero.
-      const yaw = (a * .52 + turn) * (1 - smooth(.65, 1, rear)) + facing;
-      pack.mesh.rotation.set(-.045 * rear, yaw, .045 * lateral, 'YXZ'); pack.mesh.scale.setScalar(scale);
-      const focus = packFlow.carouselFocus(depth);
-      const brightness = .15 + .18 * (1 - rear) + .67 * focus;
-      pack.front.envMapIntensity = pack.back.envMapIntensity = .12 + .43 * focus;
+      const pack = packs[i], a = wrap(angle + i * STEP), pose = packFlow.carouselPose(a / STEP, pack.pose);
+      const focus = pose.focus;
+      pack.mesh.visible = pose.visible;
+      const scale = pose.scale + (i === current ? confirmation * .075 : 0);
+      const z = Math.cos(a) * RADIUS + .24 * focus + (i === current ? confirmation * .1 : 0);
+      pack.mesh.position.set(Math.sin(a) * RADIUS, 0, z);
+      const facing = .17 * focus * (1 - confirmation);
+      pack.mesh.rotation.set(0, pose.yaw + facing, 0, 'YXZ'); pack.mesh.scale.setScalar(scale);
+      const brightness = pose.light;
+      pack.front.envMapIntensity = pack.back.envMapIntensity = .06 + .49 * focus;
       pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
       pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
-      shadows[i].position.x = pack.mesh.position.x; shadows[i].position.z = pack.mesh.position.z;
-      shadows[i].material.opacity = (.45 + .55 * Math.max(0, depth)); shadows[i].scale.setScalar(scale);
+      pack.front.opacity = pack.back.opacity = pack.foil.opacity = pose.opacity;
+      const shadow = shadows[i]; shadow.visible = pose.visible;
+      shadow.position.set(pack.mesh.position.x, -PACK_H * scale / 2 - .04, z);
+      shadow.material.opacity = pose.opacity * (.15 + .65 * focus); shadow.scale.setScalar(scale);
+      const reflection = reflections[i]; reflection.visible = pose.visible;
+      reflection.position.set(pack.mesh.position.x, -PACK_H * scale - .10, z);
+      reflection.rotation.copy(pack.mesh.rotation); reflection.scale.set(scale, -scale, scale);
+      reflection.material[4].opacity = reflection.material[5].opacity = pose.opacity * (.2 + .8 * focus);
     }
     scene.updateMatrixWorld(true);
     opts.onPose?.({position: -angle / STEP, index: current, auto, dragging: Boolean(dragging), settling: target !== null});
@@ -446,10 +454,10 @@ function createPackScene(THREE, canvas, opts) {
     if (disposed) return;
     width = Math.max(1, w); height = Math.max(1, h);
     renderer.setSize(width, height, false); camera.aspect = width / height;
-    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight, .6, .88));
-    // Portrait fits the two half-visible neighbors, including very narrow phones.
-    const fitWidth = 4.2 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-    camera.position.set(0, .55, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, .21, RADIUS);
+    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .86, .52, .74));
+    // Leave air around the front pack and room under it for a short reflection.
+    const fitWidth = 4.55 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     layout(opts.now()); renderer.render(scene, camera); requestRender();
   }
@@ -467,7 +475,7 @@ function createPackScene(THREE, canvas, opts) {
   function hit(x, y) {
     layout(opts.now()); pointer.set(x / width * 2 - 1, 1 - y / height * 2);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(packs.filter(p => Math.cos(angle + p.mesh.userData.index * STEP) > .08).map(p => p.mesh), false)[0];
+    const hit = raycaster.intersectObjects(packs.filter(p => p.mesh.visible).map(p => p.mesh), false)[0];
     return hit ? hit.object.userData.index : null;
   }
   function snapToIndex(index) { beginSnap(angle - wrap(angle + index * STEP)); notify(); }
@@ -575,12 +583,12 @@ function createPackScene(THREE, canvas, opts) {
     selectCurrent() { if (disposed || suspended || !enabled) return; stopAuto(); select(); },
     snapshot() { return {angle, position: -angle / STEP, index: current, selected, confirming: confirmPending, auto, enabled, disposed, suspended, dragging: Boolean(dragging), settling: target !== null, scheduled: frame !== null, pixelRatio: renderer.getPixelRatio(), textures: renderer.info.memory.textures, calls: renderer.info.render.calls,
       parameters: {
-        radius: RADIUS, width: PACK_W, height: PACK_H, depth: BODY_DEPTH, autoSeconds: AUTO_SECONDS, autoRotateOnEntry: false, confirmMs: CONFIRM_MS, fov: camera.fov,
+        count: COUNT, radius: RADIUS, width: PACK_W, height: PACK_H, depth: BODY_DEPTH, autoSeconds: AUTO_SECONDS, autoRotateOnEntry: false, confirmMs: CONFIRM_MS, fov: camera.fov,
         dragSlotRatio: packFlow.DRAG_SLOT_RATIO, tearRatio: packFlow.TEAR_RATIO,
         flingMs, flingMsMin: packFlow.FLING_MIN_MS, flingMsMax: packFlow.FLING_MAX_MS,
         snapMs, snapMsMin: packFlow.SNAP_MIN_MS, snapMsMax: packFlow.SNAP_MAX_MS,
       },
-      packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, yaw: p.mesh.rotation.y, scale: p.mesh.scale.x, brightness: p.front.color.r, rect: projectedRect(p.mesh)}))}; },
+      packs: packs.map(p => ({index: p.mesh.userData.index, visible: p.mesh.visible, x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z, yaw: p.mesh.rotation.y, scale: p.mesh.scale.x, brightness: p.front.color.r, reflection: reflections[p.mesh.userData.index].visible, rect: projectedRect(p.mesh)}))}; },
     dispose
   };
   } catch (error) {

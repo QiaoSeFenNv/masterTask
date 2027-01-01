@@ -14,14 +14,30 @@ var CARD_BASE_URL = 'https://roles-api.keyseek.online/cards/';
 /** 微信激励视频广告位 ID（留空时走模拟完播发奖；上线接入微信流量主后填入真实 adUnitId） */
 var REWARDED_AD_UNIT_ID = '';
 /** 可见构建版本号标记（供 Web 预览确认已加载最新 bundle） */
-var BUILD_TAG = 'v154';
+var BUILD_TAG = 'v156';
 
 var CARD_FILES = {
   cover: 'pack-front-bluehair-1024x2048.jpg',
   cardBack: 'card-back-greek.jpg',
   backPsycheeros: 'back-psyche-eros.jpg',
-  athena: 'greek-athena.jpg',
-  psycheeros: 'greek-psyche-eros.jpg',
+  athena: 'greek18-v156/02-athena.jpg',
+  psycheeros: 'greek18-v156/01-psyche-eros.jpg',
+  chronos: 'greek18-v156/03-chronos.jpg',
+  hypnos: 'greek18-v156/04-hypnos.jpg',
+  hestia: 'greek18-v156/05-hestia.jpg',
+  nyx: 'greek18-v156/06-nyx.jpg',
+  hades: 'greek18-v156/07-hades.jpg',
+  artemis: 'greek18-v156/08-artemis.jpg',
+  muse: 'greek18-v156/09-muse.jpg',
+  eros: 'greek18-v156/10-eros.jpg',
+  ares: 'greek18-v156/11-ares.jpg',
+  dionysus: 'greek18-v156/12-dionysus.jpg',
+  momus: 'greek18-v156/13-momus.jpg',
+  aphrodite: 'greek18-v156/14-aphrodite.jpg',
+  persephone: 'greek18-v156/15-persephone.jpg',
+  hebe: 'greek18-v156/16-hebe.jpg',
+  nike: 'greek18-v156/17-nike.jpg',
+  pothos: 'greek18-v156/18-pothos.jpg',
 };
 
 var PARALLAX_FILES = {
@@ -57,6 +73,7 @@ var configExports = {
   VIDEO_BASE_URL: VIDEO_BASE_URL,
   CARD_BASE_URL: CARD_BASE_URL,
   COVER_BASE_URL: undefined, // Web 预览仅重定向包面，角色与卡背仍用 CARD_BASE_URL。
+  ROLE_BASE_URL: undefined, // 仅重定向 18 张角色图；卡背与视差图层沿用现有路径。
   REWARDED_AD_UNIT_ID: REWARDED_AD_UNIT_ID,
   adUnitId: REWARDED_AD_UNIT_ID,
   BUILD_TAG: BUILD_TAG,
@@ -87,6 +104,10 @@ function cardUrl(fileOrId, baseOverride) {
   var key = String(fileOrId).replace(/^\/+/, '');
   if (!key) return '';
   var filename = Object.prototype.hasOwnProperty.call(CARD_FILES, key) ? CARD_FILES[key] : key;
+  if (filename.indexOf('greek18-v156/') === 0 && typeof baseOverride !== 'string') {
+    baseOverride = configExports.ROLE_BASE_URL;
+    if (!baseOverride && envVersion() === 'develop') baseOverride = DEV_BASE_URL + '/static/cards/';
+  }
   if (filename === CARD_FILES.cover && typeof baseOverride !== 'string') {
     // 本地 API 通过 /static/ 提供仓库内资源，体验版和正式版沿用卡图服务器。
     baseOverride = configExports.COVER_BASE_URL;

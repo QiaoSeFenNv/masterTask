@@ -140,11 +140,12 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     assert.equal(t0.drawn, false);
     assert.equal(t0.draw, null);
     assert.deepEqual(t0.drawsToday, []);
-    assert.equal(t0.offer.length, 9);
+    assert.equal(t0.offer.length, 10);
     assert.equal(t0.quota.remaining, 1);
+    const normalRoleId = t0.offer[0].id;
 
     // 1st draw writes to draws
-    const d1 = drawForToday(user.id, normalDay, 'athena');
+    const d1 = drawForToday(user.id, normalDay, normalRoleId);
     assert.equal(d1.seq, 1);
     assert.equal(d1.source, 'base');
     assert.equal(d1.times, 1);
@@ -154,7 +155,7 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     assert.equal(listExtraDraws(user.id, normalDay).length, 0);
 
     // 2nd draw without ad fails with QUOTA_EXCEEDED
-    assert.throws(() => drawForToday(user.id, normalDay, 'athena'), err => err.code === 'QUOTA_EXCEEDED');
+    assert.throws(() => drawForToday(user.id, normalDay, normalRoleId), err => err.code === 'QUOTA_EXCEEDED');
 
     // Grant 2 ads -> 3rd ad fails with AD_LIMIT
     const g1 = grantAdQuota(user.id, normalDay);
@@ -169,15 +170,15 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     const tMid = getTodayState(user.id, normalDay);
     assert.equal(tMid.drawn, true);
     assert.equal(tMid.drawsToday.length, 1);
-    assert.equal(tMid.offer.length, 9);
+    assert.equal(tMid.offer.length, 10);
 
     // 2nd and 3rd draws write to extra_draws and upgrade athena to Lv2 -> Lv3
-    const d2 = drawForToday(user.id, normalDay, 'athena');
+    const d2 = drawForToday(user.id, normalDay, normalRoleId);
     assert.equal(d2.seq, 2);
     assert.equal(d2.source, 'ad');
     assert.equal(d2.times, 2);
     assert.equal(d2.level, 2);
-    const d3 = drawForToday(user.id, normalDay, 'athena');
+    const d3 = drawForToday(user.id, normalDay, normalRoleId);
     assert.equal(d3.seq, 3);
     assert.equal(d3.source, 'ad');
     assert.equal(d3.times, 3);
@@ -186,7 +187,7 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     assert.equal(listExtraDraws(user.id, normalDay).length, 2);
 
     // 4th draw on normal day fails with QUOTA_EXCEEDED
-    assert.throws(() => drawForToday(user.id, normalDay, 'psycheeros'), err => err.code === 'QUOTA_EXCEEDED');
+    assert.throws(() => drawForToday(user.id, normalDay, normalRoleId), err => err.code === 'QUOTA_EXCEEDED');
     const tDone = getTodayState(user.id, normalDay);
     assert.equal(tDone.offer.length, 0);
     assert.equal(tDone.drawsToday.length, 3);
@@ -194,14 +195,15 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
 
     // 3. Holiday (2026-12-25): 4 draws total (base, ad, ad, holiday)
     const holDay = '2026-12-25';
+    const holidayRoleId = getTodayState(user.id, holDay).offer.find(r => r.id !== normalRoleId).id;
     grantAdQuota(user.id, holDay);
     grantAdQuota(user.id, holDay);
     const hSources = [];
     for (let i = 0; i < 4; i++) {
-      hSources.push(drawForToday(user.id, holDay, 'psycheeros').source);
+      hSources.push(drawForToday(user.id, holDay, holidayRoleId).source);
     }
     assert.deepEqual(hSources, ['base', 'ad', 'ad', 'holiday']);
-    assert.throws(() => drawForToday(user.id, holDay, 'psycheeros'), err => err.code === 'QUOTA_EXCEEDED');
+    assert.throws(() => drawForToday(user.id, holDay, holidayRoleId), err => err.code === 'QUOTA_EXCEEDED');
 
     // 4. calendar & stats merge draws + extra_draws
     const cal = calendar(user.id, '2026-12-01', '2026-12-31', holDay);
@@ -209,8 +211,8 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     const st = stats(user.id, holDay);
     assert.equal(st.totalDays, 2, 'totalDays deduplicated by day');
     assert.equal(st.totalDraws, 7);
-    const peStat = st.collected.find(c => c.roleId === 'psycheeros');
-    const atStat = st.collected.find(c => c.roleId === 'athena');
+    const peStat = st.collected.find(c => c.roleId === holidayRoleId);
+    const atStat = st.collected.find(c => c.roleId === normalRoleId);
     assert.equal(peStat.times, 4);
     assert.equal(peStat.level, 3);
     assert.equal(atStat.times, 3);
@@ -230,7 +232,7 @@ test('Server SQLite services enforce quota, ad limits, holiday +1, extra_draws, 
     execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: ROOT,
       env: { ...process.env, DB_PATH: dbPath, NODE_ENV: 'development', ALLOW_REDRAW: '1' },
-      stdio: 'pipe',
+      stdio: 'inherit',
     });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -272,7 +274,7 @@ test('Web preview mock supports multi-draw, ad-grant limit, holiday bonus, sync 
   storage.setItem('roles.web-preview.v1', JSON.stringify(legacyProfile));
 
   let currentDay = '2026-12-25'; // Holiday!
-  const api = preview.createPreviewAPI(roles, { storage, getToday: () => currentDay });
+  const api = preview.createPreviewAPI(roles.slice(0, 2), { storage, getToday: () => currentDay });
 
   // Verify legacy record migrated losslessly
   const cal0 = api.request('GET', '/api/calendar?from=2026-12-01&to=2026-12-31').data.data;
@@ -562,32 +564,53 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   assert.equal(store.stage(), '');
 });
 
-test('Server HTTP API handles login, /api/draw/today, /api/draw, /api/draw/ad-grant, /api/calendar, /api/stats, and /api/draw/redraw end-to-end', async () => {
+test('Server HTTP API handles login, /api/draw/today, /api/draw, /api/draw/ad-grant, /api/calendar, /api/stats, and /api/draw/redraw end-to-end', async t => {
   const { spawn } = require('node:child_process');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-http-'));
   const dbPath = path.join(tmpDir, 'http.db');
-  const port = 34500 + Math.floor(Math.random() * 1000);
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['--experimental-strip-types', 'server/src/index.ts'], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DB_PATH: dbPath, NODE_ENV: 'development', ALLOW_REDRAW: '1', JWT_SECRET: 'test-secret' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
+  const {listen, requestLocal} = require('./test-http.cjs');
+  const probe = require('node:http').createServer();
+  const canListen = await listen(probe);
+  const port = canListen ? probe.address().port : 0;
+  if (canListen) await new Promise(resolve => probe.close(resolve));
+  const settings = {...process.env, PORT: String(port), DB_PATH: dbPath, NODE_ENV: 'development', ALLOW_REDRAW: '1', JWT_SECRET: 'test-secret'};
+  let child, db, request;
   try {
-    // Wait until server is ready
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('server startup timeout')), 5000);
-      child.stdout.on('data', chunk => {
-        if (String(chunk).includes('Roles API')) { clearTimeout(timer); resolve(); }
+    if (canListen) {
+      child = spawn(process.execPath, ['--experimental-strip-types', 'server/src/index.ts'], {
+        cwd: ROOT, env: settings, stdio: ['ignore', 'pipe', 'inherit'],
       });
-      child.on('exit', code => { clearTimeout(timer); reject(new Error(`server exited early: ${code}`)); });
-    });
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('server startup timeout')), 5000);
+        child.stdout.on('data', chunk => {
+          if (String(chunk).includes('Roles API')) { clearTimeout(timer); resolve(); }
+        });
+        child.on('exit', code => { clearTimeout(timer); reject(new Error('server exited early: ' + code)); });
+      });
+      request = (pathname, options) => fetch('http://127.0.0.1:' + port + pathname, options);
+    } else {
+      // Capture the API server before TCP binding, retaining the HTTP parser and SQLite.
+      let server;
+      const binding = t.mock.method(require('node:http').Server.prototype, 'listen', function () { server = this; return this; });
+      const originalEnv = process.env;
+      process.env = settings;
+      try {
+        await import('../server/src/index.ts');
+        db = (await import('../server/src/db/index.ts')).db;
+      } finally { binding.mock.restore(); process.env = originalEnv; }
+      request = (pathname, options) => requestLocal(server, pathname, options);
+    }
+
+    const cover = require('../game/js/config.js').CARD_FILES.cover;
+    const image = await request('/static/cards/' + cover);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), fs.readFileSync(path.join(ROOT, 'static/cards', cover)));
 
     async function req(method, pathname, body, token) {
       const headers = { 'content-type': 'application/json' };
       if (token) headers.authorization = `Bearer ${token}`;
-      const r = await fetch(baseUrl + pathname, {
+      const r = await request(pathname, {
         method,
         headers,
         body: method === 'GET' ? undefined : JSON.stringify(body || {}),
@@ -603,7 +626,7 @@ test('Server HTTP API handles login, /api/draw/today, /api/draw, /api/draw/ad-gr
     const t0 = await req('GET', '/api/draw/today', null, token);
     assert.equal(t0.status, 200);
     assert.equal(t0.body.data.quota.base, 1);
-    assert.equal(t0.body.data.offer.length, 9);
+    assert.equal(t0.body.data.offer.length, 10);
     const firstRole = t0.body.data.offer[0].id;
 
     // 1st draw succeeds
@@ -652,8 +675,11 @@ test('Server HTTP API handles login, /api/draw/today, /api/draw, /api/draw/ad-gr
     assert.equal(tAfter.body.data.drawsToday.length, 0);
     assert.equal(tAfter.body.data.quota.adGrants, 0);
   } finally {
-    child.kill('SIGTERM');
-    await new Promise(resolve => child.once('exit', resolve));
+    if (db) db.close();
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      await new Promise(resolve => child.once('exit', resolve));
+    }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

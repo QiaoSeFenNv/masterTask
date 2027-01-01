@@ -771,22 +771,49 @@ function renderFusion(vp, state) {
   if (!sel) sel = cards[0];
   var scroll = state.scroll || 0;
   var y = top - scroll;
-  // 选卡 chips：全名完整（字号自适应，不截断）
-  var chipH = 34, chipGap = 8;
-  var chipW = (layout.innerW() - chipGap * (cards.length - 1)) / cards.length;
-  for (var ci = 0; ci < cards.length; ci++) {
-    var card = cards[ci];
-    var cx = PAD + ci * (chipW + chipGap);
-    var on = card.id === sel.id;
-    fill({ x: cx, y: y, w: chipW, h: chipH }, on ? "rgba(14,124,123,0.12)" : "#ffffff", chipH / 2);
-    stroke({ x: cx + 0.5, y: y + 0.5, w: chipW - 1, h: chipH - 1 }, on ? theme.gold : "rgba(14,42,46,0.14)", chipH / 2 - 0.5, on ? 1.4 : 1);
-    draw.text(card.name || card.id, cx + chipW / 2, y + chipH / 2 + 4.5, {
-      size: fitSingleLineSize(card.name || card.id, chipW - 14, 13.5, 10, "600", false),
-      weight: "600", color: on ? theme.text : theme.muted, align: "center",
+  if (cards.length > 2) {
+    // 18 张仍只保留一个鉴赏焦点；左右切换沿用 fusion-select 命中与状态逻辑。
+    var selectedIndex = cards.indexOf(sel);
+    var arrowW = 34, selectorH = 44;
+    var prevCard = cards[(selectedIndex + cards.length - 1) % cards.length];
+    var nextCard = cards[(selectedIndex + 1) % cards.length];
+    var arrows = [{x: PAD, label: "‹", card: prevCard}, {x: W - PAD - arrowW, label: "›", card: nextCard}];
+    for (var ai = 0; ai < arrows.length; ai++) {
+      var arrow = arrows[ai];
+      fill({x: arrow.x, y: y + 5, w: arrowW, h: 34}, "#ffffff", 17);
+      draw.text(arrow.label, arrow.x + arrowW / 2, y + 28, {
+        size: 24, color: theme.text, align: "center",
+      });
+      if (y + selectorH > top && y < top + layout.contentH(vp)) {
+        zones.push({id: "fusion-select", roleId: arrow.card.id, rect: {x: arrow.x, y: y, w: arrowW, h: selectorH}, radius: 17});
+      }
+    }
+    draw.text(sel.name || sel.id, W / 2, y + 18, {
+      size: fitSingleLineSize(sel.name || sel.id, layout.innerW() - 88, 15, 11, "600", true),
+      weight: "600", serif: true, color: theme.text, align: "center",
     });
-    if (y + chipH > top && y < top + layout.contentH(vp)) zones.push({ id: "fusion-select", roleId: card.id, rect: { x: cx, y: y, w: chipW, h: chipH }, radius: chipH / 2 });
+    draw.text((selectedIndex + 1) + " / " + cards.length, W / 2, y + 36, {
+      size: 11, color: theme.muted, align: "center",
+    });
+    y += selectorH + 14;
+  } else {
+    // 选卡 chips：全名完整（字号自适应，不截断）
+    var chipH = 34, chipGap = 8;
+    var chipW = (layout.innerW() - chipGap * (cards.length - 1)) / cards.length;
+    for (var ci = 0; ci < cards.length; ci++) {
+      var card = cards[ci];
+      var cx = PAD + ci * (chipW + chipGap);
+      var on = card.id === sel.id;
+      fill({ x: cx, y: y, w: chipW, h: chipH }, on ? "rgba(14,124,123,0.12)" : "#ffffff", chipH / 2);
+      stroke({ x: cx + 0.5, y: y + 0.5, w: chipW - 1, h: chipH - 1 }, on ? theme.gold : "rgba(14,42,46,0.14)", chipH / 2 - 0.5, on ? 1.4 : 1);
+      draw.text(card.name || card.id, cx + chipW / 2, y + chipH / 2 + 4.5, {
+        size: fitSingleLineSize(card.name || card.id, chipW - 14, 13.5, 10, "600", false),
+        weight: "600", color: on ? theme.text : theme.muted, align: "center",
+      });
+      if (y + chipH > top && y < top + layout.contentH(vp)) zones.push({ id: "fusion-select", roleId: card.id, rect: { x: cx, y: y, w: chipW, h: chipH }, radius: chipH / 2 });
+    }
+    y += chipH + 14;
   }
-  y += chipH + 14;
   var fInfo = resolveSheetFusion(state, sel);
   // 大卡焦点（无上方重复小卡）；短屏缩小卡高，面板仍完整可滚
   var availH = layout.contentH(vp);
@@ -2608,13 +2635,23 @@ function paintSheetBackdrop(vp, state, metrics) {
     var cardBottom = cardY + baseCard.h;
     var isLocked = Boolean(sel.owned === false);
 
+    // #153: 原画无印刷卡名，已拥有详情在卡上方独立显示完整名称。
+    var titleY = cardY - 18;
+    if (!isLocked && titleY >= bodyTop + 16 && titleY <= bodyBottom - 2) {
+      draw.text(sel.name || "", W / 2, titleY, {
+        size: fitSingleLineSize(sel.name || "", W - PAD * 2, 19, 15, "600", true),
+        weight: "600", serif: true, color: sheetGoldText, align: "center",
+      });
+    }
+
     var upperBlockBottom = ((m.actionRowBottom || baseCard.y + baseCard.h + 120)) - scrollY;
     if (cardBottom < bodyBottom + 240 && upperBlockBottom > bodyTop - 40) {
       if (isLocked) {
         var lHintY = cardBottom + 18;
         if (lHintY >= bodyTop - 16 && lHintY <= bodyBottom - 2) {
           draw.text(sel.name || "", W / 2, lHintY, {
-            size: 16, weight: "600", serif: true, color: sheetGoldText, align: "center",
+            size: fitSingleLineSize(sel.name || "", W - PAD * 2, 16, 13, "600", true),
+            weight: "600", serif: true, color: sheetGoldText, align: "center",
           });
         }
         var lSubY = lHintY + 20;

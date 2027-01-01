@@ -540,8 +540,11 @@ function renderSeriesPick(vp, state, options) {
 /** 攒了多次机会：选包后选数量（1..可用机会，默认全部），确认后一次撕开多包。 */
 function paintPackOptions(vp, state, quantity) {
   var zones = [], s = pack.seriesOf(state.anim.series);
-  for (var i = 0; i < packFlow.PACK_COUNT; i++) {
-    var rect = packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), i, quantity);
+  // Keep the existing six-pouch quantity grid; include the chosen ring slot.
+  var choices = packFlow.pickerPacks(state.selectedPacks);
+  for (var cell = 0; cell < packFlow.PICKER_COUNT; cell++) {
+    var i = choices[cell];
+    var rect = packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), cell, quantity);
     var selected = state.selectedPacks && state.selectedPacks.indexOf(i) >= 0;
     paintSeriesPacket(s, rect, selected ? 1 : 0.88, 0, 0, "", false);
     if (selected) {
@@ -702,14 +705,23 @@ function paintCarouselPacket(c, image, r, s, pose) {
   traceCarouselFace(c); c.strokeStyle = "rgba(237,252,244,.72)"; c.lineWidth = .7; c.stroke();
   c.restore(); c.restore();
 }
-function paintCarouselStand(c, top, bottom) {
-  var front = packFlow.carouselRect(top, bottom, 0), back = packFlow.carouselRect(top, bottom, 3);
-  var cy = (front.y + front.h + back.y + back.h) / 2 + 7;
-  var ry = (front.y + front.h - back.y - back.h) / 2 + 3;
-  var rx = front.w * .65 + 24;
-  c.save(); c.beginPath(); c.ellipse(W / 2, cy, rx, ry, 0, 0, Math.PI * 2);
-  c.fillStyle = "rgba(74,113,108,.025)"; c.fill();
-  c.strokeStyle = "rgba(74,113,108,.14)"; c.lineWidth = 1.1; c.stroke(); c.restore();
+var carouselReflection = { source: null, bitmap: null };
+function paintCarouselReflection(c, image, p) {
+  if (!image) return;
+  if (carouselReflection.source !== image) {
+    var bitmap = carouselBitmap(256, 512);
+    if (!bitmap) return;
+    var rc = bitmap.getContext('2d');
+    rc.drawImage(image, 0, 0, 256, 512);
+    rc.globalCompositeOperation = 'destination-in';
+    rc.fillStyle = carouselGradient(rc, 0, 512, 0, 0, [[0, '#ffffff38'], [.14, '#ffffff17'], [.34, '#ffffff00'], [1, '#ffffff00']]);
+    rc.fillRect(0, 0, 256, 512);
+    carouselReflection.source = image; carouselReflection.bitmap = bitmap;
+  }
+  var r = p.rect;
+  c.save(); c.globalAlpha *= p.pose.opacity * (.2 + .8 * p.pose.focus);
+  c.translate(r.x, r.y + r.h * 2 + 8); c.scale(1, -1);
+  c.drawImage(carouselReflection.bitmap, 0, 0, r.w, r.h); c.restore();
 }
 function paintCarouselShadow(c, p) {
   var r = p.rect, tex = getCarouselTextures(), width = r.w * 1.30 + 12;
@@ -718,9 +730,10 @@ function paintCarouselShadow(c, p) {
   else { c.beginPath(); c.ellipse(r.x + r.w / 2, r.y + r.h + 5, width / 2, 4 * p.pose.scale, 0, 0, Math.PI * 2); c.fillStyle = "rgba(13,49,51,.10)"; c.fill(); }
   c.restore();
 }
-/** 侧包只把露出的最大矩形交给点击；后排作为展示，不抢前排命中。 */
+/** 侧包只把屏内露出的部分交给点击，不抢中包命中。 */
 function carouselSideHit(r, center) {
   var left = Math.max(0, r.x), right = Math.min(W, r.x + r.w);
+  if (right <= left) return null;
   var x0 = Math.max(left, center.x), x1 = Math.min(right, center.x + center.w);
   var y0 = Math.max(r.y, center.y), y1 = Math.min(r.y + r.h, center.y + center.h);
   if (x1 <= x0 || y1 <= y0) return { x: left, y: r.y, w: right - left, h: r.h };
@@ -761,11 +774,18 @@ function renderPackPick(vp, state) {
   c.save();
   c.beginPath(); c.rect(0, top + 50, W, bottom - top - 98); c.clip();
   // The soft shadows ground the pouches without a visible carousel rail.
-  for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) { if (carouselOrder[shadowIndex].pose.depth > .025) paintCarouselShadow(c, carouselOrder[shadowIndex]); }
+  var image = assets.pack(s.id);
+  for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) {
+    var shadowPacket = carouselOrder[shadowIndex];
+    if (!shadowPacket.pose.visible) continue;
+    paintCarouselShadow(c, shadowPacket);
+    paintCarouselReflection(c, image, shadowPacket);
+  }
   for (var i = 0; i < carouselOrder.length; i++) {
     var packet = carouselOrder[i], r = packet.rect;
-    paintSeriesPacket(s, r, .76 + .24 * Math.max(0, packet.pose.depth), 0, 0, "", false, packet.pose);
-    if (interactive && (packet.slot === centerSlot || (Math.abs(packet.slot - centerSlot) === 1 && packet.pose.depth > .025))) {
+    if (!packet.pose.visible) continue;
+    paintSeriesPacket(s, r, packet.pose.opacity, 0, 0, "", false, packet.pose);
+    if (interactive && (packet.slot === centerSlot || (Math.abs(packet.slot - centerSlot) === 1 && packet.pose.visible))) {
       var hit = packet === center ? { x: r.x, y: r.y, w: r.w, h: r.h } : carouselSideHit(r, center.rect);
       if (hit) zones.push({ id: packet === center ? "pack-option" : "pack-side",
         packIndex: packFlow.packIndex(packet.slot), carouselSlot: packet.slot, rect: hit });
@@ -773,7 +793,7 @@ function renderPackPick(vp, state) {
   }
   c.restore();
   }
-  draw.text("0" + (packFlow.packIndex(Math.round(position)) + 1) + " / 0" + packFlow.PACK_COUNT, W / 2, bottom - 54,
+  draw.text(("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
     { size: 10, color: theme.muted, align: "center" });
   paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
@@ -3664,12 +3684,12 @@ function renderReveal(vp, state, anim) {
 /* ---------------- 入口 ---------------- */
 
 var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };
-function paintPackStage(vp) {
+function paintPackStage(vp, isolated) {
   var c = draw.getCtx(), top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
-  if (packStagePaint.ctx !== c || packStagePaint.top !== top || packStagePaint.bottom !== bottom) {
-    packStagePaint.ctx = c; packStagePaint.top = top; packStagePaint.bottom = bottom;
+  if (packStagePaint.ctx !== c || packStagePaint.top !== top || packStagePaint.bottom !== bottom || packStagePaint.isolated !== isolated) {
+    packStagePaint.ctx = c; packStagePaint.top = top; packStagePaint.bottom = bottom; packStagePaint.isolated = isolated;
     var paper = c.createLinearGradient(0, top, 0, bottom);
-    paper.addColorStop(0, "#fffdf9"); paper.addColorStop(.56, "#e6f0ed"); paper.addColorStop(1, "#fffdfa");
+    paper.addColorStop(0, "#fffdf9"); paper.addColorStop(.56, isolated ? "#f4f7f4" : "#e6f0ed"); paper.addColorStop(1, "#fffdfa");
     packStagePaint.paper = paper;
     var cy = top + (bottom - top) * .45;
     var light = c.createRadialGradient(W / 2, cy, 0, W / 2, cy, Math.max(1, (bottom - top) * .53));
@@ -3686,7 +3706,7 @@ function paintPackStage(vp) {
 function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
-  if (kind === "packPick" || kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp);
+  if (kind === "packPick" || kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp, kind === "packPick");
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
   if (kind === "packPick") return renderPackPick(vp, state);
   if (kind === "quantity") return renderQuantity(vp, state, anim);

@@ -38,7 +38,7 @@ export function installPack3DHost({game, requireGame, surface}) {
     },
     onPose(next) {
       // Keep the existing header/footer in sync without starting a second perpetual Canvas2D RAF.
-      canvas.setAttribute('aria-label', `真3D选包，第 ${next.index + 1} 包，共 6 包。左右拖动或方向键切换，点击中间包或回车选中。`);
+      canvas.setAttribute('aria-label', `真3D选包，第 ${next.index + 1} 包，共 ${requireGame('js/pack-flow.js').PACK_COUNT} 包。左右拖动或方向键切换，点击中间包或回车选中。`);
       const key = next.index + '/' + next.auto;
       if (canvas.dataset.pose !== key) { canvas.dataset.pose = key; game.render(); }
     },

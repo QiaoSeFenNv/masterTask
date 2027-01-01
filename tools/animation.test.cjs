@@ -1226,13 +1226,13 @@ test("tear tilt returns smoothly over 420ms instead of snapping back", () => {
   assert.equal(store.state.anim.tiltAt, 0);
 });
 
-test("Greek 2-card test pool has client-side reveal/today lines, fills 9 ring slots cleanly, handles duplicate ids on ring & old localStorage records safely", async () => {
+test("Greek 18-card pool has client-side reveal/today lines, fills 9 ring slots cleanly, handles duplicate ids on ring & old localStorage records safely", async () => {
   const shared = JSON.parse(fs.readFileSync(path.join(__dirname, "../shared/roles.json"), "utf8"));
   const roleLines = require("../game/js/role-lines.js");
-  assert.equal(shared.roles.length, 2);
-  assert.deepEqual(shared.roles.map((r) => r.id), ["athena", "psycheeros"]);
-  assert.ok(shared.roles[0].name.includes("雅典娜·清醒"));
-  assert.ok(shared.roles[1].name.includes("普绪克与厄洛斯·心动"));
+  assert.equal(shared.roles.length, 18);
+  assert.deepEqual(shared.roles.slice(0, 2).map((r) => r.id), ["athena", "psycheeros"]);
+  assert.ok(shared.roles[0].name.includes("雅典娜·勇气"));
+  assert.ok(shared.roles[1].name.includes("普绪克×厄洛斯·正源之爱"));
   for (const role of shared.roles) {
     assert.ok(role.camp && role.emoji && role.accent && Array.isArray(role.gradient) && role.gradient.length >= 2, `metadata missing for ${role.id}`);
     assert.ok(role.tagline && role.intro && role.trait, `copy missing for ${role.id}`);
@@ -1274,7 +1274,7 @@ test("Greek 2-card test pool has client-side reveal/today lines, fills 9 ring sl
   globalThis.localStorage = { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => kv.set(k, String(v)) };
   globalThis.location = { href: "http://127.0.0.1/" };
   try {
-    const preview = createPreviewAPI(shared.roles);
+    const preview = createPreviewAPI(shared.roles.slice(0, 2));
     const legacyStats = preview.request("GET", "/api/stats");
     assert.equal(legacyStats.statusCode, 200);
     assert.deepEqual(legacyStats.data.data.collected, [], "legacy roles outside new pool are filtered cleanly without crashing");
@@ -1669,10 +1669,10 @@ test("today page task area renders v2 line/task without motto duplication below 
     "心里选定一个人，今晚睡前默默做完一件拖了很久的正事，别发朋友圈。"
   );
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。");
-  assert.equal(roleLines.lineOf("athena"), "别光在脑子里想了，真动手干一件。");
+  assert.equal(roleLines.lineOf("athena"), "今天，去试一件从来没做过的小事。");
   assert.equal(
     roleLines.taskOf("athena"),
-    "把最近拖着没办的一件事写下来，今晚九点前先动手做完第一步。"
+    "试一件没做过的事，把能改变的付诸行动，不能改变的暂时放下。"
   );
   assert.equal(roleLines.mottoOf("athena"), "");
 

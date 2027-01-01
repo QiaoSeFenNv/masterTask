@@ -231,7 +231,7 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   // preloadRole loads only the remote portrait without pulling bg-joy.
   assert.equal(assets.preloadRole('athena'),null);
   assert.equal(requests.length,1);
-  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/greek-athena.jpg');
+  assert.equal(requests[0].source,'https://roles-api.keyseek.online/cards/greek18-v156/02-athena.jpg');
   assert.equal(assets.peekRole('athena'),null);
 
   const paintedWith=[];
@@ -266,7 +266,7 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
     '../data/reveal-pag.js':{encoding:'base64',data:'AAAA',byteLength:3},
   },{WXWebAssembly:{instantiate(){}}});
 
-  const creating=runtime.create(role('athena','雅典娜·清醒'));
+  const creating=runtime.create(role('athena','雅典娜·勇气'));
   await turn();
   // Still waiting for portrait onload; roleBitmap must not bake the unloaded fallback yet.
   assert.equal(paintedWith.length,0);
@@ -274,19 +274,19 @@ test('pag-runtime waits for target role portrait before baking roleBitmap and de
   const res=await creating;
   assert.equal(paintedWith.length,1);
   assert.equal(paintedWith[0],requests[0],'roleBitmap baked after real portrait loaded');
-  assert.equal(runtime.isStale(res,role('athena','雅典娜·清醒')),false);
-  assert.equal(runtime.isStale({...res,portraitImage:null},role('athena','雅典娜·清醒')),true);
+  assert.equal(runtime.isStale(res,role('athena','雅典娜·勇气')),false);
+  assert.equal(runtime.isStale({...res,portraitImage:null},role('athena','雅典娜·勇气')),true);
   runtime.destroy(res);
 
   // Portrait error settles waitRole immediately without stalling the 620ms reveal window.
-  const failing=runtime.create(role('psycheeros','普绪克与厄洛斯·心动'));
+  const failing=runtime.create(role('psycheeros','普绪克×厄洛斯·正源之爱'));
   await turn();
-  const psycheImg=requests.find(r=>r.source==='https://roles-api.keyseek.online/cards/greek-psyche-eros.jpg');
+  const psycheImg=requests.find(r=>r.source==='https://roles-api.keyseek.online/cards/greek18-v156/01-psyche-eros.jpg');
   assert.ok(psycheImg);
   psycheImg.onerror();
   const resFail=await failing;
   assert.equal(paintedWith.length,2);
   assert.equal(paintedWith[1],null);
-  assert.equal(runtime.isStale(resFail,role('psycheeros','普绪克与厄洛斯·心动')),false);
+  assert.equal(runtime.isStale(resFail,role('psycheeros','普绪克×厄洛斯·正源之爱')),false);
   runtime.destroy(resFail);
 });

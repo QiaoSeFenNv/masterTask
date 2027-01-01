@@ -1,0 +1,122 @@
+{
+  "buildVer": "v156-9ebfa35e",
+  "fullCommand": "node --test tools/*.test.cjs",
+  "fullFilesPassed": 22,
+  "totalCases": 339,
+  "caseCountMethod": "Each tools/*.test.cjs invoked separately with node; all exit 0",
+  "files": [
+    {
+      "file": "tools/animation.test.cjs",
+      "cases": 37,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/booster-pack.test.cjs",
+      "cases": 26,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/carousel.test.cjs",
+      "cases": 25,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/collection.test.cjs",
+      "cases": 31,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/draw-count.test.cjs",
+      "cases": 9,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/fusion.test.cjs",
+      "cases": 34,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/greek18.test.cjs",
+      "cases": 6,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/holo-card.test.cjs",
+      "cases": 15,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/imagegen.test.cjs",
+      "cases": 9,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/latest-pages.test.cjs",
+      "cases": 6,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/pack-transition.test.cjs",
+      "cases": 8,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/pack3d.test.cjs",
+      "cases": 30,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/pag-reveal.test.cjs",
+      "cases": 20,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/pag-tear.test.cjs",
+      "cases": 20,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/parallax-card.test.cjs",
+      "cases": 9,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/ring-feel.test.cjs",
+      "cases": 10,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/role-video.test.cjs",
+      "cases": 13,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/se139.test.cjs",
+      "cases": 1,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/se140.test.cjs",
+      "cases": 8,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/sfx.test.cjs",
+      "cases": 7,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/story.test.cjs",
+      "cases": 10,
+      "exitCode": 0
+    },
+    {
+      "file": "tools/tear-stage-layout.test.cjs",
+      "cases": 5,
+      "exitCode": 0
+    }
+  ],
+  "webBuild": "PASS",
+  "staticFacesHTTP": "18/18 HTTP 200 image/jpeg; bytes match static/cards",
+  "visualPreview": "BLOCKED: Chromium crashpad setsockopt Operation not permitted; no preview screenshots"
+}
