@@ -319,7 +319,7 @@ test('v158 / 154,160: preview startup replaces stale two-card runtime data; unfo
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id, 'build disclosure keyboard input does not change game state');
   store.state.confirmModal = {}; key('ArrowLeft');
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id); store.state.confirmModal = null;
-  assert.equal(element('#build-tag').textContent, 'v160 · 18卡', 'badge reports the running catalog');
+  assert.equal(element('#build-tag').textContent, 'v161 · 18卡', 'badge reports the running catalog');
   const flow = require('../game/js/pack-flow.js');
   Object.assign(store.state, {tab: 'today', draw: null, anim: {kind: 'packPick', series: 'joy'},
     quota: {base: 1, holiday: 1, adGrants: 0, adMax: 2, used: 0, remaining: 2},
@@ -334,6 +334,10 @@ test('v158 / 154,160: preview startup replaces stale two-card runtime data; unfo
   assert.equal(packSteps, 1, 'one global event reaches the 3D host exactly once');
   assert.equal(store.state.packCarousel.snap.to, 20, '3D event never also changes the fallback');
   assert.equal(JSON.stringify(store.state.quota), quota, 'keyboard selection never spends quota');
+  element('#restart').events.click();
+  for (const item of ['抽卡记录', '图鉴收集', '卡牌库存', '合成进度'])
+    assert.ok(store.state.confirmModal.message.includes(item), '#165 reset confirmation names ' + item);
+  store.closeConfirm();
 });
 
 test('v158 / 155: even a two-card collection shows both arrows and a bounded position counter', () => {

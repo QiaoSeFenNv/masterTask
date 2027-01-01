@@ -84,6 +84,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('pointerdown', event => {
     if (activePointer !== null || (event.pointerType === 'mouse' && typeof event.button === 'number' && event.button !== 0)) return;
     event.preventDefault();
+    canvas.focus({preventScroll: true});
     pendingHover = null;
     pendingMove = null;
     const pid = pointerIdOf(event);
@@ -129,6 +130,7 @@ export function installWechatBridge({canvas, surface, api, modal}) {
   canvas.addEventListener('mousedown', event => {
     if (activePointer !== null || (typeof event.button === 'number' && event.button !== 0)) return;
     event.preventDefault();
+    canvas.focus({preventScroll: true});
     pendingHover = null;
     pendingMove = null;
     activePointer = 'mouse';

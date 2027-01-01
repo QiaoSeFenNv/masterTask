@@ -38,7 +38,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v160");
+  assert.equal(config.BUILD_TAG, "v161");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -76,7 +76,8 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   assert.equal(store.state.quota.remaining, 2, "取消不发放");
   await store.watchAdForQuota({ mockDelayMs: 30 });
   assert.equal(store.state.quota.remaining, 3, "视频后与已有机会合并攒3次");
-  assert.equal(store.stage(), "packPick", "视频后直接回多包选择");
+  assert.equal(store.stage(), "pack", "视频后停原页，可继续观看");
+  store.chooseSeries('joy');
   events.length = 0;
   let zones = packview.render(vp, store.state).zones;
   assert.equal(zones.filter(z => z.id === "pack-option").length, 1, "只有中间包可选");
@@ -183,7 +184,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v160<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v161<"));
 
   // 短屏自检：packPick/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");

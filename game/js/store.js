@@ -1443,16 +1443,12 @@ function watchAdForQuota(opts) {
           var nextRem = Math.max(0, curNorm.remaining + 1);
           state.quota = normalizeQuotaState(Object.assign({}, curNorm, { adGrants: nextGrants, remaining: nextRem }), state.drawsToday);
         }
-        // SE137：完整观看且领奖成功后直接回多包选择；取消不推进开包状态。
-        return resumeDraw({ pickPack: true }).then(function () {
-          state.adBusy = false;
-          state.adMock = null;
-          // 数据补齐可能跨多帧；领奖期间停转，成功回到新选包页后才开始自动展示。
-          if (state.anim.kind === "packPick") state.packCarousel = newPackCarousel(state.packCarousel ? state.packCarousel.index : 0);
-          toast("已获得 +1 次抽卡机会");
-          emit();
-          return { ok: true, quota: state.quota };
-        });
+        // #166: a reward changes quota only; retain the page and its next-video entry.
+        state.adBusy = false;
+        state.adMock = null;
+        toast("已获得 +1 次抽卡机会");
+        emit();
+        return { ok: true, quota: state.quota };
       });
     })
     .catch(function (err) {

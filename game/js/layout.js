@@ -212,12 +212,13 @@ function isHolidayBonusUsed(quota, drawsToday) {
   return false;
 }
 
-/** #70/#76 节假日 +1 展示标签：12-25 显示「圣诞 +1」，其余节假日显示「节日 +1」；非节日或节日 +1 已用完返回空串 */
+/** 节日名称只用于展示；赠送与消耗仍以权威 quota 为准。 */
 function holidayBonusLabel(dateStr, quota, drawsToday) {
   if (!quota || !(Number(quota.holiday) > 0)) return "";
   if (isHolidayBonusUsed(quota, drawsToday)) return "";
   var d = String(dateStr || "").trim();
   if (/^\d{4}-12-25$/.test(d)) return "圣诞 +1";
+  if (/^\d{4}-01-01$/.test(d)) return "元旦 +1";
   return "节日 +1";
 }
 

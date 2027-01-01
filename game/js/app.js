@@ -750,6 +750,9 @@ function onTouchStart(e) {
       moved: false,
     };
     setPressedZone(drag.pressedZone ? drag.pressedZone.id : "");
+    // #162: cancel on press, before the countdown can settle while the finger is held.
+    // Keep this drag until release so the same gesture cannot select a packet underneath.
+    if (az && az.id === "ad-mock-cancel") store.cancelAdMock();
     return;
   }
   if (store.state.fusionCelebration) {
@@ -1316,19 +1319,9 @@ function onTouchEnd(e) {
     return;
   }
   if (drag.adMock) {
-    var aWasDrag = drag.moved;
-    var aPressed = drag.pressedZone;
-    var atEnd = firstTouch(e);
-    var aPoint = atEnd ? toDesign(atEnd) : { x: drag.lastX, y: drag.lastY };
     drag = null;
     setPressedZone("");
-    if (!e || !e.canceled) {
-      if (!aWasDrag) {
-        dispatch(aPoint.x, aPoint.y);
-      } else if (aPressed && aPressed.id === "ad-mock-cancel" && hitZone(aPressed, aPoint.x, aPoint.y)) {
-        dispatch(aPoint.x, aPoint.y);
-      }
-    }
+    // The overlay owned the press, even if it disappeared before this release.
     return;
   }
   if (drag.fusionCelebration) {

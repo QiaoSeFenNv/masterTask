@@ -91,7 +91,8 @@ test('SE140/137/121: 零机会取消不发奖、不扣次、不撕包，旧会�
   assert.equal(grants(h).length, 1);
   assert.equal(draws(h).length, count, '领奖后不自动抽卡');
   assert.equal(h.store.state.quota.remaining, 1);
-  assert.equal(h.store.stage(), 'packPick', '完整观看后直接进入多包选择');
+  assert.equal(h.store.stage(), 'pack', '完整观看后保留原页');
+  h.store.chooseSeries('joy');
   assert.deepEqual(h.store.state.selectedPacks, [], '领奖后不保留旧包选择');
   h.app.render(Date.now());
   const picks = h.render().filter(z => z.id === 'pack-option');
@@ -138,7 +139,8 @@ test('SE140/137: 原生视频只有 isEnded===true 发奖，加载/领奖期间�
   h.app.render(oldAt + 3000);
   assert.equal(h.store.stage(), 'reveal', '原生视频无模拟蒙层时也暂停自动揭晓');
   onClose({ isEnded: true }); assert.equal((await p).ok, true);
-  assert.equal(h.store.stage(), 'packPick', '从揭晓完播也必须直接回多包选择');
+  assert.equal(h.store.stage(), 'reveal', '从揭晓完播保留原页');
+  await h.store.resumeDraw({pickPack: true});
   assert.equal(h.render().filter(z => z.id === 'pack-option').length, 1);
   assert.equal(h.render().filter(z => z.id === 'pack-side').length, 2);
   assert.equal(grants(h).length, 1);
@@ -298,7 +300,7 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v160', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v161', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -314,7 +316,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v160');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v160</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v160'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v161');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v161</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v161'"));
 });

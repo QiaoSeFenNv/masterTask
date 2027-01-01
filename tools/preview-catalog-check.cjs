@@ -25,7 +25,7 @@ async function check() {
   assert.ok(indexSource.includes(manifest.runtimeFiles['style.css']));
   const {createPreviewAPI} = await import(pathToFileURL(path.join(dist, manifest.runtimeFiles['preview-api.js'])).href);
   const {default: previewCatalog} = await import(pathToFileURL(path.join(dist, manifest.catalogFile)).href);
-  for (const key of ['buildTag', 'buildVer', 'contentSha256', 'sourceRevision', 'buildExplanation'])
+  for (const key of ['buildTag', 'buildVer', 'contentSha256', 'sourceRevision', 'sourceSnapshot', 'buildExplanation'])
     assert.deepEqual(previewCatalog[key], manifest[key]);
   const roles = require('../shared/roles.json').roles;
   const memory = new Map();

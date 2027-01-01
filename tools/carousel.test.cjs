@@ -346,6 +346,7 @@ test('v147: 侧包只居中，点空白不选，点中间才opening；过场从�
 test('v159: 多次机会选中间包直接撕开，按全部机会逐张揭晓', async () => {
   const h = await harness();
   await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 });
+  h.enter();
   h.render(); h.render(300); h.focus(4); assertCentered(h, 4);
   h.tap(h.zone('pack-side', 5)); h.settle(); h.tap(h.zone('pack-option'));
   assert.equal(h.store.stage(), 'opening'); assert.equal(h.store.state.drawCount, 3);
@@ -549,7 +550,7 @@ test('v147: reduced motion不自动轮播，动态启用也停转；手动选包
   assert.equal(h.store.state.packCarousel.auto, null); assert.equal(h.frames.size, 0);
 });
 
-test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选包页保持静止', async t => {
+test('v161 #166: 完播不触发选包数据请求，留在原页可继续观看', async t => {
   const h = await harness(), api = require('../game/js/api.js'), originalGet = api.get;
   let release;
   h.store.state.offer = [];
@@ -558,13 +559,11 @@ test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选�
   }) : originalGet(url, data);
   t.after(() => { api.get = originalGet; });
   const watching = h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.flush();
-  assert.ok(release, '已进入慢数据等待'); assert.equal(h.store.stage(), 'packPick');
-  assert.equal(h.store.state.adBusy, true);
-  h.frame(3000); h.frame(3000);
-  near(h.store.state.packCarousel.position, 0, '领奖等待期间停转'); assert.equal(h.busy(), false);
-  release(); const result = await watching;
+  const result = await watching;
+  assert.equal(release, undefined, '领奖不请求选包数据');
+  assert.equal(h.store.stage(), 'pack');
   assert.equal(result.ok, true); assert.equal(h.store.state.adBusy, false);
-  h.render(9000); assert.equal(h.busy(), false); assertCentered(h, 0);
+  assert.equal(h.store.state.packCarousel, null);
   assert.equal(h.draws().length, 0); assert.equal(h.store.state.quota.remaining, 2);
 });
 

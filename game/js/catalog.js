@@ -25,4 +25,4 @@ function fusionSelection(state) {
   if (index < 0 && cards.length) index = 0;
   return {cards: cards, index: index, card: cards[index] || null};
 }
-module.exports = {roles: roles, currentRole: currentRole, fusionSelection: fusionSelection};
+module.exports = {roles: roles, numberOf: numberOf, currentRole: currentRole, fusionSelection: fusionSelection};

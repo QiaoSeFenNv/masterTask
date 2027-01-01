@@ -519,7 +519,8 @@ test('v159 client selects one pack, tears for all available draws, reveals each 
   assert.equal(adRes.ok, true);
   assert.equal(store.state.quota.remaining, 3);
   assert.equal(store.state.quota.adGrants, 1);
-  assert.equal(store.stage(), 'packPick', '视频完播直接回多包选择');
+  assert.equal(store.stage(), 'pack', '视频完播保留原页，可继续观看');
+  store.chooseSeries('joy');
 
   // 选一个包直接撕开，自动揭晓全部3张，无数量页。
   store.choosePack(0);
@@ -544,6 +545,7 @@ test('v159 client selects one pack, tears for all available draws, reveals each 
   await store.resumeDraw();
   await store.watchAdForQuota({ mockDelayMs: 0 });
   assert.equal(store.state.quota.remaining, 1);
+  store.chooseSeries('joy');
   store.centerPack(1);
   store.tickPackCarousel(Date.now() + 300);
   store.choosePack(1);

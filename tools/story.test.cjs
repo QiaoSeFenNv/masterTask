@@ -266,7 +266,8 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   assert.ok(lockedJoined.includes("尾声：灵魂与爱"), "locked sheet renders epilogue title");
   assert.ok(lockedJoined.includes("未解锁"), "locked sheet renders locked indicator");
   assert.ok(!lockedJoined.includes(firstParaSnippet), "locked sheet NEVER renders story body text");
-  assert.ok(!lockedJoined.includes("心有所向，行有所往"), "locked sheet NEVER renders epilogue body text");
+  assert.ok(lockedJoined.includes("心有所向，行有所往"), "#164 locked sheet includes its public motto");
+  assert.ok(!lockedJoined.includes("灵魂找到了爱，而爱也终于拥有了灵魂"), "locked chapter bodies remain hidden");
   assert.ok(
     !requests.slice(reqCountBeforeLockedSheet).some((img) => img.source.includes("greek-psyche-eros")),
     "locked psycheeros sheet never requests psycheeros portrait"
@@ -653,8 +654,8 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.ok(store.state.sheetScroll > 0, "expanding intro auto-scrolls so full text and collapse button stay in view");
   const atExpandedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   const atJoined = atExpandedTexts.join("");
-  assert.ok(atJoined.includes("也不必把第一次尝试做成一次证明。"), "expanded Athena intro shows full ending without ellipsis");
-  assert.ok(!atJoined.includes("也不必把第一次尝试做成一次证明。。"), "expanded Athena intro has single period (no double 。。)");
+  assert.ok(atJoined.includes(athena.intro.slice(-20)), "expanded Athena intro shows full ending without ellipsis");
+  assert.ok(!atJoined.includes("。。"), "expanded Athena intro has single period");
   assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro immediately exposes visible collapse button");
 
   // Tap "收起 ▴" -> collapses intro ONLY, restores scroll cleanly, and STAYS on Athena detail sheet (never exits to collection list!)
@@ -693,13 +694,14 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.ok(jumpedTexts.includes("第一章：被众人赞美的少女"), "jumping lands on Chapter 1");
   assert.ok(jumpedTexts.includes("很久以前"), "Chapter 1 body text is readable immediately after jump");
 
-  // 3. Locked Psycheeros: NO expand/jump buttons and NEVER leaks story body
+  // 3. Locked Psycheeros: public intro expands; chapter body still needs ownership.
   const lockedPe = { ...roles.find((r) => r.id === "psycheeros"), owned: false, days: 0, times: 0, tier: 0, level: 0 };
   store.selectCard(lockedPe);
   ops.length = 0;
   animation.withTime(1200, () => app.render(1200));
   const lockedZones = view.renderSheet(vp, store.state);
-  assert.ok(!lockedZones.some((z) => z.id === "sheet-intro-toggle" || z.id === "sheet-story-jump"), "locked role exposes no expand/jump buttons");
+  assert.ok(lockedZones.some((z) => z.id === "sheet-intro-toggle"), "#164 locked role exposes public intro");
+  assert.ok(!lockedZones.some((z) => z.id === "sheet-story-jump"), "locked chapters have no unlocked-story jump");
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("");
   assert.ok(!lockedTexts.includes("很久以前"), "locked psycheeros never leaks story body");
 });

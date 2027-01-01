@@ -8,7 +8,9 @@ roles.forEach(function (role) {
     task: role.trait,
     doneReply: role.id === "athena" ? "干得利落，今天替雅典娜记一功。" :
       (role.id === "psycheeros" ? "心里那盏灯亮了一点，今天算没白过。" : "今天这一步，给自己记下了。"),
-    motto: role.id === "psycheeros" ? "For the one who doesn't know. 心有所向，行有所往。" : "",
+    // The existing share poster uses Psyche's bilingual signature only.
+    // All detail-sheet mottos live on the shared role records.
+    motto: role.id === "psycheeros" ? role.motto : "",
     reveal: "「" + role.tagline + "」",
     today: role.tagline,
   };
@@ -69,6 +71,7 @@ function videoHintOf(roleOrId) {
 }
 
 module.exports = {
+  DETAIL_HINT: "按住看反光 · 点一下看大图",
   LINES: LINES,
   of: of,
   lineOf: lineOf,

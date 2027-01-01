@@ -45,6 +45,8 @@ async function check() {
           assert.equal(await page.locator('#build-info').textContent(), manifest.buildExplanation);
           assert.equal(await page.evaluate(() => rolesPreview.buildVer), manifest.buildVer);
           assert.deepEqual(await page.evaluate(() => rolesPreview.sourceRevision), manifest.sourceRevision);
+          assert.deepEqual(await page.evaluate(() => rolesPreview.sourceSnapshot), manifest.sourceSnapshot);
+          assert.equal(await page.locator('#build-source').getAttribute('href'), './' + manifest.sourceSnapshot.bundleFile);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'toolbar fits viewport');
         };
         await page.goto('http://build-identity-preview.test/');

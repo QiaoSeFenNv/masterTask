@@ -1020,6 +1020,7 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
         for (const fn of (listeners.get(type) || []).slice()) fn(ev);
       },
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 375, height: 812 }),
+      focus() { globalThis.document.activeElement = el; },
       setPointerCapture() { throw new Error("NotFoundError"); },
       releasePointerCapture() {},
       play() { return Promise.resolve(); },
@@ -1092,6 +1093,7 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
 
     // 1) Left mouse pointerdown (even when setPointerCapture fails and pointerup lands on window) preloads during 3s charge, bursts -> reveals & plays video once.
     canvas.dispatch("pointerdown", { pointerType: "mouse", button: 0, pointerId: 1, clientX: cx, clientY: cy });
+    assert.equal(globalThis.document.activeElement, canvas, '#163: pointer press transfers focus to game canvas');
     t.mock.timers.tick(2999);
     assert.equal(roleVideo.isActive(), false);
     const preloadLayer = surface.children.find((c) => c.className === "role-video-layer");
@@ -1126,7 +1128,9 @@ test("web preview mouse long-press via wx-bridge pointerdown and mousedown fallb
 
     // 2) Synthetic mousedown/mouseup fallback (without pointerdown) also triggers 3s + burst long press, and ended auto-closes cleanly.
     t.mock.timers.tick(100);
+    globalThis.document.activeElement = {tagName: 'SUMMARY'};
     canvas.dispatch("mousedown", { button: 0, clientX: cx, clientY: cy });
+    assert.equal(globalThis.document.activeElement, canvas, '#163: mouse fallback releases toolbar focus');
     t.mock.timers.tick(3000);
     assert.equal(roleVideo.chargeSnapshot().phase, "bursting");
     t.mock.timers.tick(roleVideo.CHARGE_BURST_MS);

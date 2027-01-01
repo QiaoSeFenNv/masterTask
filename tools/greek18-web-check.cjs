@@ -1,4 +1,4 @@
-/** Actual preview pixels and mobile pointer checks. Writes docs/v160/*.png. */
+/** Actual preview pixels and mobile pointer checks. Writes docs/v161/*.png. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -8,7 +8,7 @@ const {build} = require('./build-web.cjs');
 const {createServer} = require('./serve-web.cjs');
 const {requestLocal} = require('./test-http.cjs');
 const {browserExecutable} = require('./build-pag-template.cjs');
-const OUT = path.resolve(__dirname, '../docs/v160');
+const OUT = path.resolve(__dirname, '../docs/v161');
 
 async function run() {
   if (!process.argv.includes('--no-build')) await build();
@@ -38,8 +38,8 @@ async function run() {
       await page.route('https://roles-api.keyseek.online/**', route => route.abort());
       await page.goto('http://greek18-preview.test/');
       await page.waitForFunction(() => globalThis.rolesPreview?.game.store.state.status === 'ready');
-      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v160');
-      assert.equal(await page.locator('#build-tag').textContent(), 'v160 · 18卡');
+      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v161');
+      assert.equal(await page.locator('#build-tag').textContent(), 'v161 · 18卡');
       const shot = async name => {
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         return page.screenshot({path: path.join(OUT, width + '-' + name + '.png')});
@@ -170,7 +170,7 @@ async function run() {
       assert.deepEqual(errors, []); assert.deepEqual(failures, []);
       await context.close();
     }
-    console.log('PASS: real fresh/reset 18-card entries; locked names; mobile card swipe and keyboard; 18 loaded faces; bounded fusion traversal; 390/320 screenshots in docs/v160.');
+    console.log('PASS: real fresh/reset 18-card entries; locked names; mobile card swipe and keyboard; 18 loaded faces; bounded fusion traversal; 390/320 screenshots in docs/v161.');
   } finally { await browser.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

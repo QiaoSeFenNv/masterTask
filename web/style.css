@@ -74,6 +74,7 @@ h1 { font-family: STSong, SimSun, serif; font-size: 21px; font-weight: 600; lett
 }
 .build-info summary { list-style: none; cursor: pointer; }
 .build-info summary::-webkit-details-marker { display: none; }
+.build-info a { display: block; color: var(--teal); margin-top: 8px; }
 .build-info summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 .build-info p {
   position: absolute;

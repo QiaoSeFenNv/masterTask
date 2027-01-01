@@ -494,12 +494,12 @@ function stageHintText(state, opts) {
     if (st.selected && st.selected.id) {
       var scrollVerb = desktop ? "滚轮" : "往下划";
       if (st.selected.owned === false) {
-        return st.sheetScrollMax > 0 ? ("未拥有 · " + scrollVerb + "查看详情与章节") : "未拥有 · 抽到后解锁立绘与详情";
+        return st.sheetScrollMax > 0 ? ("未拥有 · " + scrollVerb + "看故事与寄语") : "未拥有 · 抽到后解锁立绘";
       }
       var sheetVid = Boolean(o.sheetVideo);
       return (st.sheetScrollMax > 0
-        ? ("按住看反光 · 点一下看大图 · " + scrollVerb + "看详情")
-        : "按住看反光 · 点一下看大图") +
+        ? (roleLines.DETAIL_HINT + " · " + scrollVerb + "看详情")
+        : roleLines.DETAIL_HINT) +
         (sheetVid ? " · 长按3秒看角色动起来" : "");
     }
     return collectionHintText(Boolean(o.colScrollable), desktop);
@@ -2388,13 +2388,13 @@ function sheetMetricsFor(vp, state) {
   var actionRowH = introExpanded ? 24 : 18;
   var actionRowBottom = 0;
   var hasStoryJump = Boolean(unlock && unlock.allUnlocked);
-  if (fInfo && !fInfo.isLocked) {
+  if (sel && sel.id) {
     // 图鉴详情只鉴赏：无档位选择、无合成面板，信息紧跟大卡上移
     var canVid = roleVideo.canPlay(sel);
     if (canVid) videoHintY = baseCardBottom + 32;
-    infoTop = baseCardBottom + (canVid ? 48 : 34);
-    encounterY = infoTop + 15;
-    introStart = encounterY + 17;
+    infoTop = baseCardBottom + (sel.owned === false ? 64 : canVid ? 50 : 38);
+    encounterY = infoTop + 20;
+    introStart = sel.owned === false ? infoTop + 24 : encounterY + 24;
     var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
     introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded, collapsedLimit) : null;
     var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
@@ -2403,8 +2403,14 @@ function sheetMetricsFor(vp, state) {
     actionRowTop = introLinesCount ? (introTextBottom + (introExpanded ? 8 : 3)) : (encounterY + 6);
     actionRowBottom = showActionRow ? (actionRowTop + actionRowH) : introTextBottom;
   }
-  var storyStartY = Math.max(bodyBottom + 14, (actionRowBottom || baseCardBottom + 56) + 18);
-  var contentBottomY = Math.max(bodyBottom, (actionRowBottom || 0) + 16);
+  var seriesText = sel && sel.id ? (sel.series || "希腊神话") + " · " +
+    String(catalog.numberOf(sel)).padStart(2, "0") + "/18" : "";
+  var motto = sel && (sel.motto || roleLines.mottoOf(sel.id));
+  var mottoLayout = motto ? {lines: wrapStoryText(motto, W - PAD * 2, 12.5, "400", false)} : null;
+  var mottoStart = actionRowBottom + 28;
+  var mottoBottom = mottoLayout ? mottoStart + 22 + (mottoLayout.lines.length - 1) * 19 : actionRowBottom;
+  var storyStartY = Math.max(bodyBottom + 14, (mottoBottom || baseCardBottom + 56) + 24);
+  var contentBottomY = Math.max(bodyBottom, (mottoBottom || 0) + 20);
   if (storyLayout) contentBottomY = Math.max(contentBottomY, storyStartY + storyLayout.totalH);
   var maxScroll = Math.max(0, Math.ceil(contentBottomY - bodyBottom));
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
@@ -2454,6 +2460,9 @@ function sheetMetricsFor(vp, state) {
     tierSelectorH: tierSelectorH,
     tierSelectorRects: tierSelectorRects,
     videoHintY: videoHintY,
+    seriesText: seriesText,
+    mottoLayout: mottoLayout,
+    mottoStart: mottoStart,
     infoTop: infoTop,
     encounterY: encounterY,
     introStart: introStart,
@@ -2651,13 +2660,14 @@ function paintSheetBackdrop(vp, state, metrics) {
             size: 12, weight: "500", color: sheetMutedText, align: "center",
           });
         }
-      } else {
+      }
+      {
         var canVideo = roleVideo.canPlay(sel);
         var hasFooterScrollCue = false;
         // #130/#132 一屏最多一处操作提示 + 统一「按住看反光 · 点一下看大图」口径
         var flipHintY = cardBottom + 16;
-        if (!hasFooterScrollCue && flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text("按住看反光 · 点一下看大图", W / 2, flipHintY, {
+        if (!isLocked && !hasFooterScrollCue && flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
+          draw.text(roleLines.DETAIL_HINT, W / 2, flipHintY, {
             size: 12.5, weight: "500", color: sheetMutedText, align: "center",
           });
         }
@@ -2674,11 +2684,11 @@ function paintSheetBackdrop(vp, state, metrics) {
           }
         }
         if (hasInfoTop && infoTop >= bodyTop - 16 && infoTop <= bodyBottom - 2) {
-          draw.text(cleanTrailingPeriod(sel.tagline || ""), W / 2, infoTop, {
+          draw.text(m.seriesText, W / 2, infoTop, {
             size: 12.5, weight: "500", color: sheetBodyText, align: "center",
           });
         }
-        if (encounterDrawY >= bodyTop - 16 && encounterDrawY <= bodyBottom - 2) {
+        if (!isLocked && encounterDrawY >= bodyTop - 16 && encounterDrawY <= bodyBottom - 2) {
           var encounterCopy = formatEncounter(sel);
           draw.text(encounterCopy, W / 2, encounterDrawY, {
             size: fitSingleLineSize(encounterCopy, W - PAD * 2, 12, 10.5, "500", false),
@@ -2766,6 +2776,18 @@ function paintSheetBackdrop(vp, state, metrics) {
       }
     }
 
+    if (m.mottoLayout) {
+      var mottoY = m.mottoStart - scrollY;
+      if (mottoY >= bodyTop + 8 && mottoY <= bodyBottom - 2) {
+        draw.text("寄语", PAD, mottoY, {size: 11, weight: "600", color: sheetKickerText});
+      }
+      for (var mi = 0; mi < m.mottoLayout.lines.length; mi++) {
+        var my = mottoY + 22 + mi * 19;
+        if (my >= bodyTop + 8 && my <= bodyBottom - 2) {
+          draw.text(m.mottoLayout.lines[mi], PAD, my, {size: 12.5, color: sheetBodyText});
+        }
+      }
+    }
     if (m.storyLayout) {
       paintStoryBlocks(c, m.storyLayout, m.storyStartY - scrollY, bodyTop, bodyBottom, false);
     }
@@ -3942,6 +3964,7 @@ module.exports = {
   collectionHintText: collectionHintText,
   stageHintText: stageHintText,
   renderSheet: renderSheet,
+  sheetMetricsFor: sheetMetricsFor,
   renderFusionCelebration: renderFusionCelebration,
   renderConfirmModal: renderConfirmModal,
   renderAdMockOverlay: renderAdMockOverlay,

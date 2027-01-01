@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -21,6 +22,43 @@ function readSourceRevision(root = ROOT) {
   } catch (_) {
     return {commit: null, dirty: null};
   }
+}
+// A standalone Git commit captures every build input, including local edits.
+// Its downloadable bundle can be cloned and inspected without this checkout's .git.
+async function writeSourceSnapshot(output = OUTPUT) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'roles-source-'));
+  const git = args => execFileSync('git', args, {cwd: temp, encoding: 'utf8',
+    env: {...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_AUTHOR_NAME: 'Roles build', GIT_AUTHOR_EMAIL: 'build@example.invalid',
+      GIT_COMMITTER_NAME: 'Roles build', GIT_COMMITTER_EMAIL: 'build@example.invalid',
+      GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z'},
+    stdio: ['ignore', 'pipe', 'pipe']}).trim();
+  try {
+    const inputs = ['game', 'shared/roles.json', 'package.json', 'package-lock.json',
+      'web/main.js', 'web/index.html', 'web/style.css', 'web/preview-api.js', 'web/wx-bridge.js',
+      'web/pack3d-host.js', 'web/pack3d.html', 'web/athena3d.html', 'web/athena-sample.jpg', 'web/favicon.svg', 'web/vendor',
+      'tools/build-web.cjs', 'tools/pack-pag-tear.cjs', 'tools/pag/tear-template.json', 'tools/pag/tear.pag'];
+    for (const file of new Set(Object.values(require('../game/js/config.js').CARD_FILES))) inputs.push('static/cards/' + file);
+    // Some role-specific backs are remote-only and are not inputs to this build.
+    const files = [];
+    for (const name of inputs) {
+      try { await fs.access(path.join(ROOT, name)); } catch (_) {
+        if (name.startsWith('static/cards/')) continue;
+        throw new Error('Missing source snapshot input: ' + name);
+      }
+      await fs.mkdir(path.dirname(path.join(temp, name)), {recursive: true});
+      await fs.cp(path.join(ROOT, name), path.join(temp, name), {recursive: true});
+      files.push(name);
+    }
+    git(['init', '--quiet', '--initial-branch=source']);
+    git(['add', '--force', '--', ...files]);
+    git(['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', 'commit', '--quiet', '-m', 'Exact preview build inputs']);
+    const commit = git(['rev-parse', 'HEAD']);
+    const bundleFile = 'source.' + commit.slice(0, 12) + '.bundle';
+    git(['bundle', 'create', path.join(output, bundleFile), 'source', 'HEAD']);
+    const bundleSha256 = crypto.createHash('sha256').update(await fs.readFile(path.join(output, bundleFile))).digest('hex');
+    return {commit, bundleFile, bundleSha256};
+  } finally { await fs.rm(temp, {recursive: true, force: true}); }
 }
 // Also supports the sample by itself in checkouts without the generated PAG/game assets.
 async function copyAthenaSample(output = OUTPUT) {
@@ -110,26 +148,27 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v160');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v161');
   const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
   const indexSource = await fs.readFile(path.join(WEB, 'index.html'), 'utf8');
   const builderSource = await fs.readFile(__filename, 'utf8');
   const sourceRevision = readSourceRevision();
+  const sourceSnapshot = await writeSourceSnapshot();
   const catalogSource = 'export default ' + JSON.stringify(roleData) + ';\n';
   const dependencyNames = ['preview-api.js', 'wx-bridge.js', 'pack3d-host.js', 'style.css'];
   const dependencies = await Promise.all(dependencyNames.map(async name => [name, await fs.readFile(path.join(WEB, name), 'utf8')]));
   const contentHash = crypto.createHash('sha256').update(bundle).update(entrySource).update(indexSource)
-    .update(catalogSource).update(builderSource).update(JSON.stringify(sourceRevision));
+    .update(catalogSource).update(builderSource).update(sourceSnapshot.commit);
   for (const [name, source] of dependencies) contentHash.update(name).update(source);
   const contentSha256 = contentHash.digest('hex');
   const buildVer = buildTag + '-' + contentSha256.slice(0, 8);
   const baseline = sourceRevision.commit
     ? sourceRevision.commit + (sourceRevision.dirty ? '（含未提交改动）' : '（工作区干净）')
     : '未提供 Git 信息';
-  const buildExplanation = '构建：' + buildVer + '\n内容指纹：' + contentSha256.slice(0, 8) +
-    '（预览资源 SHA-256，不是 Git commit）\n源码基线：' + baseline +
-    '\n同步提交由同步仓库生成；与内容指纹属于不同标识，数值无需相同。';
-  const buildIdentity = {buildTag, buildVer, contentSha256, sourceRevision, buildExplanation};
+  const buildExplanation = '构建：' + buildVer + '\n源码提交：' + sourceSnapshot.commit +
+    '（本次完整构建输入的 Git 快照，含当前改动）\n下载下方 Git 包可验证此提交。\n工作区基线：' + baseline +
+    '\n内容指纹：' + contentSha256 + '（SHA-256）';
+  const buildIdentity = {buildTag, buildVer, contentSha256, sourceRevision, sourceSnapshot, buildExplanation};
   const bundleFile = 'game.bundle.' + buildVer + '.js';
   const mainFile = 'main.' + buildVer + '.js';
   const catalogFile = 'catalog.' + buildVer + '.js';
@@ -147,6 +186,7 @@ export function requireGame(requested, parent = '') {
   // #116 给 dist/index.html 与 dist/main.js 的脚本/样式引用附加构建版本 query，避免刷新命中旧 bundle 缓存
   const indexHtml = indexSource
     .replace('__BUILD_EXPLANATION__', buildExplanation)
+    .replace('__SOURCE_BUNDLE__', sourceSnapshot.bundleFile)
     .replace('./style.css', './' + runtimeFiles['style.css'] + '?v=' + buildVer)
     .replace('./main.js', './' + mainFile + '?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'index.html'), indexHtml);
@@ -190,4 +230,4 @@ export function requireGame(requested, parent = '') {
 if (require.main === module) (process.argv.includes('--athena-only') ? copyAthenaSample() : build()).then(() => {
   if (process.argv.includes('--serve')) require('./serve-web.cjs').start();
 }).catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = {build, copyAthenaSample, readSourceRevision, OUTPUT};
+module.exports = {build, copyAthenaSample, readSourceRevision, writeSourceSnapshot, OUTPUT};
