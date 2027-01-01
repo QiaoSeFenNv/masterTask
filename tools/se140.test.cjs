@@ -66,7 +66,7 @@ function select(h, first, count) {
   h.store.chooseSeries('joy');
   assert.equal(h.store.stage(), 'packPick');
   focus(h, first); h.store.choosePack(first);
-  if (h.store.stage() === 'quantity') { h.store.setDrawCount(count); h.store.confirmDrawCount(); }
+  assert.equal(h.store.state.drawCount, count);
   assert.equal(h.store.stage(), 'opening');
   h.store.enterTear(); h.store.openPack();
 }
@@ -145,7 +145,7 @@ test('SE140/137: 原生视频只有 isEnded===true 发奖，加载/领奖期间�
   assert.equal(h.store.state.quota.remaining, 1);
 });
 
-test('SE140/138: 基础1+两次视频攒3次，真实点击多个卡包再选数量，扣次与逐张揭晓准确', async () => {
+test('SE140/138: 基础1+两次视频攒3次，真实选一个卡包直接撕开，扣次与逐张揭晓准确', async () => {
   const h = await harness();
   assert.equal(h.store.state.quota.remaining, 1);
   await h.store.watchAdForQuota({ mockDelayMs: 0 });
@@ -168,31 +168,27 @@ test('SE140/138: 基础1+两次视频攒3次，真实点击多个卡包再选数
   assert.equal(h.store.state.packCarousel.auto, null, '侧包不触发自动轮播');
   assert.equal(h.packview.busy(h.store.state), false, '侧包吸附停稳后停止出帧');
   h.click(h.render().find(z => z.id === 'pack-option'));
-  assert.equal(h.store.stage(), 'quantity');
-  assert.equal(h.store.state.selectedPacks[0], 19);
-  h.store.setDrawCount(2);
-  assert.equal(h.store.state.selectedPacks.length, 2);
-  h.store.togglePack(0); h.store.togglePack(3);
-  assert.deepEqual(h.store.state.selectedPacks, [19, 3], '可以具体选多个包');
-  assert.equal(h.store.state.drawCount, 2);
-  h.store.confirmDrawCount(); h.store.enterTear(); h.store.openPack();
+  assert.equal(h.store.stage(), 'opening');
+  assert.deepEqual(h.store.state.selectedPacks, [19]);
+  assert.equal(h.store.state.drawCount, 3);
+  assert.equal(h.store.state.quota.remaining, 3, '选包不扣次');
+  h.store.enterTear(); h.store.openPack();
   const p = h.store.completeTear();
   assert.deepEqual(await h.store.completeTear(), [], '连点不重复抽取');
   const multi = await p;
-  assert.equal(multi.length, 2); assert.equal(draws(h).length, 2);
-  assert.equal(h.store.state.quota.remaining, 1); assert.equal(h.store.state.quota.used, 2);
-  assert.equal(h.store.state.revealIndex, 0); assert.equal(h.store.state.draw, multi[0]);
-  h.render();
-  assert.ok(h.texts.some(t => t.text === '第 1 / 2 张'));
-  assert.ok(h.texts.some(t => t.text === '下一张'));
-  assert.ok(!h.texts.some(t => t.text === '去今日'), '还有卡未滑出时不能提前结束');
-  assert.equal(h.store.advanceReveal(), true);
-  assert.equal(h.store.state.draw, multi[1]);
-  h.render(); assert.ok(h.texts.some(t => t.text === '第 2 / 2 张'));
+  assert.equal(multi.length, 3); assert.equal(draws(h).length, 3);
+  assert.equal(h.store.state.quota.remaining, 0); assert.equal(h.store.state.quota.used, 3);
+  for (let i = 0; i < multi.length; i++) {
+    assert.equal(h.store.state.revealIndex, i); assert.equal(h.store.state.draw, multi[i]);
+    h.render();
+    assert.ok(h.texts.some(t => t.text === '第 ' + (i + 1) + ' / 3 张'));
+    if (i < multi.length - 1) {
+      assert.ok(h.texts.some(t => t.text === '下一张'));
+      assert.ok(!h.texts.some(t => t.text === '去今日'), '还有卡未揭晓时不能提前结束');
+      assert.equal(h.store.advanceReveal(), true);
+    }
+  }
   assert.equal(h.store.advanceReveal(), false); assert.equal(h.store.stage(), '');
-  await h.store.resumeDraw();
-  select(h, 2, 1); await h.store.completeTear(); h.store.finishReveal();
-  assert.equal(h.store.state.quota.remaining, 0); assert.equal(draws(h).length, 3);
   assert.equal(h.store.state.drawsToday.length, 3);
 });
 
@@ -201,8 +197,7 @@ test('SE141/140: 多开3包等待也不跳张，真实触摸下一张逐张揭�
   t.mock.method(Date, 'now', () => Date.parse('2026-12-26T04:00:00Z'));
   const h = await harness();
   await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 });
-  h.store.chooseSeries('joy'); focus(h, 4); h.store.choosePack(4);
-  h.store.setDrawCount(2); h.store.backToPackPick();
+  h.store.chooseSeries('joy'); focus(h, 4);
   assert.equal(h.store.stage(), 'packPick'); assert.equal(draws(h).length, 0);
   h.store.backToPackPick(); assert.equal(h.store.stage(), 'pack');
   select(h, 3, 3); const multi = await h.store.completeTear();
@@ -294,16 +289,16 @@ test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/�
       }
       h.store.closeSelected();
     }
-    for (const kind of ['packPick', 'quantity']) {
+    for (const kind of ['packPick']) {
       const st = { ...h.store.state, drawCount: 3, selectedPacks: [0, 2, 4], anim: { kind, series: 'joy' }, quota: { base: 1, adGrants: 2, adMax: 2, holiday: 0, cap: 3, used: 0, remaining: 3 } };
       const zones = h.packview.render(vp, st).zones;
       for (const z of zones) assert.ok(z.rect.y >= layout.contentTop(vp) && z.rect.y + z.rect.h <= layout.contentBottom(vp) + 1, kind + ':' + z.id);
-      assert.equal(h.packview.busy(st), false, '选包与数量页静止停帧');
+      assert.equal(h.packview.busy(st), false, '选包页静止停帧');
     }
   }
 });
 
-test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v157', () => {
+test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数组；构建标记v159', () => {
   const flow = require('../game/js/pack-flow.js');
   const out = {}, packet = { x: 90, y: 220, w: 195, h: 390 };
   for (const count of [1, 2, 3, 4]) {
@@ -319,7 +314,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v157');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v157</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v157'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v159');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v159</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v159'"));
 });

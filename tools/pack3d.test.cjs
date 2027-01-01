@@ -90,6 +90,15 @@ test('v157 / 156: neighbors retain a readable colored face around an isolated he
     assert.equal(h.scene.snapshot().index, 0); h.scene.dispose();
   }
 });
+test('v158 / 156: portrait stages enlarge the hero while leaving its entire pouch and a short reflection visible', async () => {
+  for (const [width, height] of [[375, 440], [320, 600], [375, 280]]) {
+    const h = await sceneHarness({width, height, autoRotate: false});
+    const r = h.scene.snapshot().packs[0].rect;
+    assert.ok(r.h >= Math.min(height * .74, width * .95), 'portrait stage is occupied by the hero');
+    assert.ok(r.y >= 0 && r.y + r.h <= height - 8, 'full hero fits, with floor space below');
+    h.scene.dispose();
+  }
+});
 test('v157 / 157: rapid key presses count against the pending destination at any frame rate, including wrap and reversal', async () => {
   for (const interval of [0, 16, 50, 100]) {
     const h = await sceneHarness({position: 2, autoRotate: false});
@@ -168,13 +177,23 @@ test('v145 zero chances/ad/motion controls stop auto and prevent selection; reco
     assert.equal(draws.length, 0); flow.dispose();
   }
 });
-test('v145 multi-open retains quantity/confirm/back; selecting another time creates a fresh 3D scene', async () => {
-  const {store, draws} = await realStore(); store.state.quota.remaining = 3;
-  const f = fakeHost(), flow = createPack3DFlow(store, f.host); store.chooseSeries('joy'); await flush(); flow.selectCurrent();
-  assert.equal(store.stage(), 'quantity'); assert.equal(store.state.drawCount, 3); assert.equal(f.created[0].disposed, 1);
-  store.backToPackPick(); await flush(); assert.equal(f.created.length, 2); assert.equal(store.state.pack3dActive, true);
-  flow.selectCurrent(); store.setDrawCount(2); store.confirmDrawCount(); assert.equal(store.stage(), 'opening');
-  assert.equal(store.state.drawCount, 2); assert.equal(draws.length, 0); flow.dispose();
+test('v159 3D选中一个包直接进入撕包，多张自动使用全部机会且过场不扣次', async () => {
+  for (const count of [1, 2, 3, 4]) {
+    const {store, draws} = await realStore(); store.state.quota.remaining = count;
+    const f = fakeHost(), flow = createPack3DFlow(store, f.host);
+    store.chooseSeries('joy'); await flush();
+    store.backToPackPick(); store.chooseSeries('joy'); await flush();
+    assert.equal(f.created.length, 2, '返回后重进创建新的3D场景');
+    f.created[1].state.index = 19;
+    flow.selectCurrent();
+    assert.equal(store.stage(), 'opening'); assert.equal(store.state.drawCount, count);
+    assert.deepEqual(store.state.selectedPacks, [19]);
+    assert.equal(f.created[1].disposed, 1); assert.equal(store.state.pack3dActive, false);
+    assert.equal(store.state.quota.remaining, count); assert.equal(draws.length, 0);
+    flow.selectCurrent(); assert.equal(store.stage(), 'opening', '移除场景后重复选择无效');
+    store.enterTear(); assert.equal(store.stage(), 'tear');
+    assert.equal(draws.length, 0); flow.dispose();
+  }
 });
 test('v145 unavailable/import/render failures retain usable 2D fallback; retry only on re-entry', async () => {
   for (const load of [() => Promise.reject(new Error('import failed')), () => () => { throw new Error('WebGL unavailable'); }]) {

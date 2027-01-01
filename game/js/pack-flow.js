@@ -1,5 +1,5 @@
 /** 实体卡包选取与逐张滑出；只计算几何，不分配动画帧数组。 */
-var PACK_COUNT = 20, PICKER_COUNT = 6;
+var PACK_COUNT = 20;
 var DRAG_SLOT_RATIO = .49, TEAR_RATIO = .78;
 var CAROUSEL_STEP = 375 * DRAG_SLOT_RATIO; // 2D 触摸已经换算到 375 宽的设计坐标
 var FLING_MIN_MS = 95, FLING_MAX_MS = 165;
@@ -76,44 +76,18 @@ var rectPose = {};
 function carouselRect(top, bottom, offsetFromCenter, out) {
   var pose = carouselPose(offsetFromCenter, rectPose);
   var stageH = bottom - top - 98;
-  var h = Math.max(24, Math.min(324, stageH * .80));
-  var frontY = top + 50 + (stageH - h) * .35;
+  var h = Math.max(24, Math.min(408, stageH * .82));
+  var frontY = top + 50 + (stageH - h) * .28;
   var w = h / 2 * pose.scale * pose.width;
-  // Keep narrow neighbors inside the viewport, with air on both sides of the hero.
-  var spread = Math.min(154 - h * .012, 187.5 - w / 2 - 2);
+  // 高屏放大主包时，侧包允许裁切外缘，仍给主包两侧留出明确间隔。
+  var sideW = h / 2 * .91 * (Math.cos(1.13) + .14 * Math.sin(1.13));
+  var spread = Math.max(150, h / 4 + sideW / 2 + 24);
   var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * spread;
   out = out || {};
   out.x = x - w / 2;
   out.y = frontY + h * (1 - pose.scale) / 2;
   out.w = w; out.h = h * pose.scale;
   return out;
-}
-/** Keep six quantity choices while retaining high-numbered carousel selections. */
-function pickerPacks(selected) {
-  selected = selected || [];
-  var packs = [0, 1, 2, 3, 4, 5];
-  for (var i = 0; i < selected.length; i++) {
-    var index = selected[i];
-    if (index < PICKER_COUNT) continue;
-    var cell = index % PICKER_COUNT, free = 0;
-    while (free < PICKER_COUNT && selected.indexOf(packs[free]) >= 0) free++;
-    if (selected.indexOf(packs[cell]) >= 0) {
-      if (packs[cell] >= PICKER_COUNT) cell = free;
-      else packs[free] = packs[cell];
-    }
-    packs[cell] = index;
-  }
-  return packs;
-}
-function pickerRect(top, bottom, index, quantity) {
-  index = index % PICKER_COUNT;
-  var gridTop = top + 60;
-  var gridBottom = bottom - (quantity ? 146 : 48);
-  var h = Math.max(32, Math.min(164, (gridBottom - gridTop - 12) / 2));
-  var w = h / 2;
-  var gap = 22;
-  var left = (375 - w * 3 - gap * 2) / 2;
-  return { x: left + (index % 3) * (w + gap), y: gridTop + Math.floor(index / 3) * (h + 12), w: w, h: h };
 }
 var SLIDE_START_MS = 125, SLIDE_MS = 820, SLIDE_STAGGER_MS = 60;
 function sampleSlide(out, index, count, progress, packet, finishMs, minimumY) {
@@ -165,7 +139,7 @@ function extractionPouch(progress, finishMs, out) {
   return out;
 }
 module.exports = {
-  PACK_COUNT: PACK_COUNT, PICKER_COUNT: PICKER_COUNT, pickerPacks: pickerPacks, pickerRect: pickerRect, sampleSlide: sampleSlide, extractionPouch: extractionPouch,
+  PACK_COUNT: PACK_COUNT, sampleSlide: sampleSlide, extractionPouch: extractionPouch,
   EXTRACTION_TURN_MS: EXTRACTION_TURN_MS, extractionTurn: extractionTurn,
   CAROUSEL_STEP: CAROUSEL_STEP, CAROUSEL_AUTO_MS: CAROUSEL_AUTO_MS,
   DRAG_SLOT_RATIO: DRAG_SLOT_RATIO, TEAR_RATIO: TEAR_RATIO,

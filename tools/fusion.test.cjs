@@ -41,7 +41,7 @@ async function tearDraw(store, count) {
   if (!store.state.inPackFlow || store.state.anim.kind !== "pack") await store.resumeDraw();
   store.chooseSeries("joy");
   store.choosePack(0);
-  if (store.state.anim.kind === "quantity") { store.setDrawCount(count || 1); store.confirmDrawCount(); }
+  assert.equal(store.state.drawCount, count || 1);
   store.enterTear(); store.openPack();
   const revealed = await store.completeTear();
   for (let i = 0; i < revealed.length; i++) store.advanceReveal();
@@ -367,20 +367,13 @@ test("Effect cards are never in draw pool/offer (preview-api & store): draws alw
     store.state.inPackFlow = true;
     store.state.anim = { kind: "pack", at: 100, series: "joy" };
 
-    // Draw 1: athena (选包->数量选1->撕包揭晓)
-    await tearDraw(store, 1);
-    assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
-    assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
-    assert.deepEqual(fusion.getRoleCounts(store.state.fusion, "athena"), {
-      plain: 1,
-      holo: 0,
-      effect: 0,
-      seenTimes: 1,
-      total: 1,
-    });
-
-    // Draw 2: duplicate athena -> plain becomes 2, still tier 1 (NO auto Lv2/holo/effect)
-    await tearDraw(store, 1);
+    // 两次机会一次撕开，重复 athena 仍分别作为普卡材料入库。
+    await tearDraw(store, 2);
+    assert.equal(store.state.drawsToday.length, 2);
+    for (const draw of store.state.drawsToday) {
+      assert.equal(draw.tier, fusion.TIER_PLAIN);
+      assert.equal(draw.level, fusion.TIER_PLAIN);
+    }
     assert.equal(store.state.draw.tier, fusion.TIER_PLAIN);
     assert.equal(store.state.draw.level, fusion.TIER_PLAIN);
     assert.equal(fusion.tierOf(store.state.fusion, "athena"), fusion.TIER_PLAIN);
@@ -5442,8 +5435,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v157", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v157</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
+  assert.equal(config.BUILD_TAG, "v159", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v159</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("mainFile + '?v='") && buildWeb116.includes("bundleFile + '?v='"), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5546,9 +5539,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 1. Version tag synced to v155
-  assert.equal(config.BUILD_TAG, "v157", "SE128/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v159", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v157</, "SE128/SE132: web/index.html build-tag === v155");
+  assert.match(html128, /id="build-tag"[^>]*>v159</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5704,13 +5697,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 0. Version v155 synced everywhere
-  assert.equal(config.BUILD_TAG, "v157", "SE131/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v159", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v157</, "SE131/SE132: web/index.html build-tag === v155");
-  assert.ok(main131.includes("'v157'"), "SE131/SE132: web/main.js fallback buildTag === v155");
-  assert.ok(build131.includes("'v157'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
+  assert.match(html131, /id="build-tag"[^>]*>v159</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v159'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v159'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6027,7 +6020,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v155 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v157", "SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v159", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

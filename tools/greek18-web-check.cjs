@@ -1,4 +1,4 @@
-/** Actual preview pixels and mobile pointer checks. Writes docs/v157/*.png. */
+/** Actual preview pixels and mobile pointer checks. Writes docs/v159/*.png. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -8,7 +8,7 @@ const {build} = require('./build-web.cjs');
 const {createServer} = require('./serve-web.cjs');
 const {requestLocal} = require('./test-http.cjs');
 const {browserExecutable} = require('./build-pag-template.cjs');
-const OUT = path.resolve(__dirname, '../docs/v157');
+const OUT = path.resolve(__dirname, '../docs/v159');
 
 async function run() {
   if (!process.argv.includes('--no-build')) await build();
@@ -38,9 +38,12 @@ async function run() {
       await page.route('https://roles-api.keyseek.online/**', route => route.abort());
       await page.goto('http://greek18-preview.test/');
       await page.waitForFunction(() => globalThis.rolesPreview?.game.store.state.status === 'ready');
-      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v157');
-      assert.equal(await page.locator('#build-tag').textContent(), 'v157 · 18卡');
-      const shot = name => page.screenshot({path: path.join(OUT, width + '-' + name + '.png')});
+      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v159');
+      assert.equal(await page.locator('#build-tag').textContent(), 'v159 · 18卡');
+      const shot = async name => {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        return page.screenshot({path: path.join(OUT, width + '-' + name + '.png')});
+      };
       const point = rect => page.evaluate(rect => {
         const box = document.querySelector('#game').getBoundingClientRect();
         return {x: box.left + (rect.x + rect.w / 2) * box.width / 375, y: box.top + (rect.y + rect.h / 2) * box.width / 375};
@@ -57,7 +60,7 @@ async function run() {
       assert.equal(await page.evaluate(() => rolesPreview.game.store.state.collection.cards.filter(c => c.owned).length), 0);
       await shot('collection-locked');
       await tapTab('fusion'); await shot('fusion-locked');
-      await page.locator('#game').focus(); await page.keyboard.press('ArrowRight');
+      await page.locator('#copy-link').focus(); await page.keyboard.press('ArrowRight');
       assert.equal(await page.evaluate(() => rolesPreview.game.store.state.fusionRoleId), 'athena');
       const cardRect = await page.evaluate(() => {
         const {game, requireGame} = rolesPreview;
@@ -84,7 +87,7 @@ async function run() {
       await shot('pack-picker');
       const beforeQuota = await page.evaluate(() => JSON.stringify(rolesPreview.game.store.state.quota));
       if (await page.evaluate(() => rolesPreview.pack3d.snapshot().active)) {
-        await page.locator('.pack3d-layer').focus();
+        await page.locator('#copy-link').focus();
         const keys = async (key, count) => {
           for (let i = 0; i < count; i++) await page.keyboard.press(key);
           await page.waitForFunction(() => !rolesPreview.pack3d.snapshot().scene.settling);
@@ -96,6 +99,11 @@ async function run() {
         await keys('ArrowRight', 2); await keys('ArrowLeft', 6);
         assert.equal(await page.evaluate(() => rolesPreview.pack3d.snapshot().scene.index), 7, '14 - 6 = 08');
         await shot('pack-rapid-keys');
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => rolesPreview.game.store.stage() === 'tear');
+        assert.equal(await page.evaluate(() => rolesPreview.game.store.state.drawCount), JSON.parse(beforeQuota).remaining);
+        await shot('direct-tear');
       }
       assert.equal(await page.evaluate(() => JSON.stringify(rolesPreview.game.store.state.quota)), beforeQuota);
       await tapTab('collection');
@@ -150,7 +158,7 @@ async function run() {
         if (target.id === 'psycheeros') await shot('fusion-long-name');
       }
       assert.equal(await page.evaluate(() => rolesPreview.game.store.state.fusionRoleId), 'pothos');
-      await page.locator('#game').focus(); await page.keyboard.press('ArrowRight');
+      await page.locator('#copy-link').focus(); await page.keyboard.press('ArrowRight');
       assert.equal(await page.evaluate(() => rolesPreview.game.store.state.fusionRoleId), 'pothos');
       await shot('fusion-last');
       await page.evaluate(() => {
@@ -162,7 +170,7 @@ async function run() {
       assert.deepEqual(errors, []); assert.deepEqual(failures, []);
       await context.close();
     }
-    console.log('PASS: real fresh/reset 18-card entries; locked names; mobile card swipe and keyboard; 18 loaded faces; bounded fusion traversal; 390/320 screenshots in docs/v157.');
+    console.log('PASS: real fresh/reset 18-card entries; locked names; mobile card swipe and keyboard; 18 loaded faces; bounded fusion traversal; 390/320 screenshots in docs/v159.');
   } finally { await browser.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

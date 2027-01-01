@@ -1,0 +1,68 @@
+{
+  "buildVer": "v158-9a38118a",
+  "bundleSha256": "92bbfe0a02a8a24b6beda9a10e4543ae6904a860b0cacc2b88c61b7d2922037f",
+  "roleFacesHTTP200": 18,
+  "runtime": [
+    {
+      "scenario": "fresh",
+      "catalog": 18,
+      "badge": "v158 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "legacy two-card history",
+      "catalog": 18,
+      "badge": "v158 · 18卡",
+      "owned": 1,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": "雅典娜·勇气"
+    },
+    {
+      "scenario": "after reset/reload",
+      "catalog": 18,
+      "badge": "v158 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "stale two-card module repaired at actual main entry",
+      "catalog": 18,
+      "badge": "v158 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    }
+  ],
+  "actualEntryDrawPool": [
+    "nyx",
+    "artemis",
+    "aphrodite",
+    "chronos",
+    "nike",
+    "ares",
+    "pothos",
+    "hades",
+    "dionysus",
+    "hebe",
+    "hypnos",
+    "muse",
+    "athena",
+    "persephone",
+    "eros",
+    "hestia",
+    "psycheeros",
+    "momus"
+  ],
+  "visualVerified": false
+}

@@ -138,24 +138,36 @@ function assertCentered(h, index) {
   for (const offset of [-2, 2, 10]) assert.equal(h.flow.carouselPose(offset).visible, false, '后圈不露出封口');
 }
 
-function assertQuantityActions(h) {
-  const zones = h.zones(), back = zones.find(z => z.id === 'draw-count-back');
-  assert.ok(back, 'quantity返回选包始终存在');
-  assert.ok(zones.some(z => z.id === 'draw-count-confirm'), 'quantity确认按钮存在');
-  assert.equal(zones.filter(z => z.id === 'draw-count').length, h.store.state.quota.remaining);
-  const actions = zones.filter(z => z.id.startsWith('draw-count'));
-  for (const z of actions) {
-    const r = z.rect;
-    assert.ok(r.x >= 0 && r.x + r.w <= 375 && r.y >= h.layout.contentTop(h.vp) &&
-      r.y + r.h <= h.layout.contentBottom(h.vp), 'quantity按钮在可见内容区内:' + z.id);
-    for (const other of actions) {
-      if (z === other) continue;
-      const b = other.rect;
-      assert.ok(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y,
-        'quantity按钮互不重叠:' + z.id + '/' + other.id);
-    }
+test('v159: 选一个包直接进入撕包，多次机会无数量页、确认按钮或已选标签', async () => {
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    const h = await harness(width, height);
+    h.store.state.quota = {base: 1, adGrants: 0, adMax: 2, holiday: 1, used: 0, remaining: 2};
+    const draw = require('../game/js/draw.js'), original = draw.text, labels = [];
+    draw.text = (text, ...args) => { labels.push(text); return original(text, ...args); };
+    try {
+      h.enter(); h.focus(19); h.tap(h.zone('pack-option'));
+      assert.equal(h.store.stage(), 'opening');
+      assert.equal(h.store.state.drawCount, 2);
+      assert.deepEqual(h.store.state.selectedPacks, [19], '只需选择一个实体卡包');
+      for (const ms of [0, h.pack.OPEN_MS]) {
+        h.render(ms);
+        assert.ok(!h.zones().some(z => z.id.startsWith('draw-count') || z.id === 'pack-option'));
+      }
+      assert.equal(h.store.stage(), 'tear');
+      assert.ok(!labels.some(text => /已选|开几包|撕开 \d+ 包/.test(text)));
+      assert.equal(h.draws().length, 0, '横划撕通前不发抽取请求');
+      assert.equal(h.store.state.quota.remaining, 2);
+    } finally { draw.text = original; }
   }
-}
+});
+
+test('v158 / 156: the fallback hero uses the tall stage while retaining space for labels and its reflection', async () => {
+  const h = await harness(390, 844); h.enter();
+  const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
+  const r = h.flow.carouselRect(top, bottom, 0);
+  assert.ok(r.h >= (bottom - top - 98) * .73, 'hero occupies the available height');
+  assert.ok(r.y >= top + 50 && r.y + r.h < bottom - 64);
+});
 
 test('v155: 二十槽转盘在拖动和首尾保持连续，后圈不绘制，左右侧包窄且压暗', async () => {
   for (const [width, height] of [[375, 812], [375, 440], [320, 480]]) {
@@ -236,7 +248,9 @@ test('v147: 点 series 进入二十槽转盘，中包孤立、侧包窄边、后
   assertCentered(h, 0); assert.equal(h.busy(), false); h.render(9000); assertCentered(h, 0);
   h.render();
   assert.ok(h.packets.length >= 2 && h.packets.length <= 3);
-  assert.equal(h.packets.filter(r => r.x < 0 || r.x + r.w > 375).length, 0, '圆柱投影收在屏幕内');
+  assert.ok(h.packets.every(r => r.x < 375 && r.x + r.w > 0), '放大后侧包外缘可裁切，包面仍在屏内可见');
+  const hero = h.zone('pack-option').rect;
+  assert.ok(hero.x >= 0 && hero.x + hero.w <= 375, '主包仍完整收在屏幕内');
   for (let index = 1; index <= 20; index++) {
     h.tap(h.zone('pack-side', index % 20));
     assert.equal(h.store.stage(), 'packPick'); assert.deepEqual(h.store.state.selectedPacks, []);
@@ -329,46 +343,30 @@ test('v147: 侧包只居中，点空白不选，点中间才opening；过场从�
   h.app.render(at + h.pack.OPEN_MS); assert.equal(h.store.stage(), 'tear'); assert.equal(h.draws().length, 0);
 });
 
-test('v147: >1次点中间进quantity，保留6包多选、返回轮播和多开扣次', async () => {
+test('v159: 多次机会选中间包直接撕开，按全部机会逐张揭晓', async () => {
   const h = await harness();
   await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 });
   h.render(); h.render(300); h.focus(4); assertCentered(h, 4);
-  h.tap(h.zone('pack-option')); assert.equal(h.store.stage(), 'quantity');
-  assert.equal(h.store.state.drawCount, 3); assert.equal(h.store.state.selectedPacks[0], 4);
-  assert.equal(h.zones().filter(z => z.id === 'pack-option').length, 6, 'quantity保留网格');
-  assertQuantityActions(h);
-  h.tap(h.zone('draw-count-back')); assert.equal(h.store.stage(), 'packPick'); assertCentered(h, 4);
   h.tap(h.zone('pack-side', 5)); h.settle(); h.tap(h.zone('pack-option'));
-  assert.equal(h.store.stage(), 'quantity'); assert.equal(h.store.state.selectedPacks[0], 5);
-  h.at(() => h.store.setDrawCount(2)); h.at(() => h.store.togglePack(0)); h.at(() => h.store.togglePack(3));
-  assert.deepEqual(h.store.state.selectedPacks, [5, 3]);
-  h.tap(h.zone('draw-count-confirm')); assert.equal(h.store.stage(), 'opening');
-  assert.equal(h.store.state.quota.remaining, 3, '选包/数量/确认都不提前扣次');
+  assert.equal(h.store.stage(), 'opening'); assert.equal(h.store.state.drawCount, 3);
+  assert.deepEqual(h.store.state.selectedPacks, [5]);
+  assert.equal(h.store.state.quota.remaining, 3, '选包不提前扣次');
   const anim = h.store.state.anim;
-  h.app.render(anim.at); assert.deepEqual(h.packets.at(-1), h.flow.pickerRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), 5, true), 'quantity仍从网格选中包开场');
+  h.app.render(anim.at); assert.deepEqual(h.packets.at(-1), h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), 0), '从转盘中选中的包连续过渡');
   h.at(() => { h.store.enterTear(); h.store.openPack(); });
   const result = await h.store.completeTear();
-  assert.equal(result.length, 2); assert.equal(h.draws().length, 2); assert.equal(h.store.state.quota.remaining, 1);
-  assert.equal(h.store.state.revealDraws.length, 2);
+  assert.equal(result.length, 3); assert.equal(h.draws().length, 3); assert.equal(h.store.state.quota.remaining, 0);
+  assert.equal(h.store.state.revealDraws.length, 3);
 });
 
-test('v155: 第20包进入数量页保留全部选中包，六格位置不溢出，确认从该包放大', async () => {
+test('v159: 多开选第20包直接从转盘放大，无额外选包步骤', async () => {
   const h = await harness();
   await h.store.watchAdForQuota({mockDelayMs: 0}); await h.store.watchAdForQuota({mockDelayMs: 0});
   h.store.backToPackPick(); h.enter(); h.focus(19); h.tap(h.zone('pack-option'));
-  assert.equal(h.store.stage(), 'quantity');
-  const selected = h.store.state.selectedPacks.slice(), choices = h.zones().filter(z => z.id === 'pack-option');
-  assert.deepEqual(selected, [19, 0, 1]); assert.equal(choices.length, 6);
-  assert.equal(new Set(choices.map(z => z.packIndex)).size, 6);
-  for (const index of selected) assert.ok(choices.some(z => z.packIndex === index), '每个已选包都能看到');
-  assertQuantityActions(h);
-  const first = choices.find(z => z.packIndex === 19);
-  for (const choice of choices) {
-    assert.ok(choice.rect.y + choice.rect.h < h.zone('draw-count-confirm').rect.y);
-    for (const other of choices) if (choice !== other) assert.notDeepEqual(choice.rect, other.rect);
-  }
-  h.tap(h.zone('draw-count-confirm')); assert.equal(h.store.stage(), 'opening'); h.render();
-  assert.deepEqual(h.packets.at(-1), first.rect);
+  assert.equal(h.store.stage(), 'opening');
+  assert.deepEqual(h.store.state.selectedPacks, [19]);
+  assert.equal(h.store.state.drawCount, 3); h.render();
+  assert.deepEqual(h.packets.at(-1), h.flow.carouselRect(h.layout.contentTop(h.vp), h.layout.contentBottom(h.vp), 0));
   assert.equal(h.draws().length, 0); assert.equal(h.store.state.quota.remaining, 3);
 });
 
@@ -395,9 +393,10 @@ test('v147: 320px/短屏/长屏几何不越界，触摸坐标按375设计宽度�
     h.start(p); h.move({ x: p.x - 120, y: p.y }, 300); h.end({ x: p.x - 120, y: p.y }, 150);
     h.settle(); assertCentered(h, 1);
     await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 });
-    h.focus(1); h.tap(h.zone('pack-option')); assert.equal(h.store.stage(), 'quantity');
-    assertQuantityActions(h);
-    h.tap(h.zone('draw-count-back')); assert.equal(h.store.stage(), 'packPick'); assertCentered(h, 1);
+    h.focus(1); h.tap(h.zone('pack-option')); assert.equal(h.store.stage(), 'opening');
+    assert.equal(h.store.state.drawCount, 3);
+    h.render(h.pack.OPEN_MS); assert.equal(h.store.stage(), 'tear');
+    assert.ok(!h.zones().some(z => z.id.startsWith('draw-count')));
   }
 });
 
@@ -570,15 +569,15 @@ test('v147: 完播后慢数据补齐期间不自动转，领奖结束的新选�
 });
 
 test('v147: 全流程点卡包→静止选包→滑动→中间撕包→短白闪→滑出→单卡逐张揭晓', async () => {
-  for (const count of [1, 3]) {
+  for (const count of [1, 2, 3]) {
     const h = await harness(); h.enter();
-    if (count > 1) { await h.store.watchAdForQuota({ mockDelayMs: 0 }); await h.store.watchAdForQuota({ mockDelayMs: 0 }); h.render(); }
+    for (let i = 1; i < count; i++) await h.store.watchAdForQuota({ mockDelayMs: 0 });
+    h.render();
     h.frame(9000); near(h.store.state.packCarousel.position, 0, '静置时选包编号不变');
     let p = h.pointOf(h.zone('pack-option'));
     h.start(p); h.move({ x: p.x - 130, y: p.y }, 300); h.end({ x: p.x - 130, y: p.y }, 150);
     h.settle(); assertCentered(h, 1); h.tap(h.zone('pack-option'));
-    assert.equal(h.store.stage(), count > 1 ? 'quantity' : 'opening');
-    if (count > 1) { assert.equal(h.store.state.drawCount, 3); h.tap(h.zone('draw-count-confirm')); }
+    assert.equal(h.store.state.drawCount, count);
     assert.equal(h.store.stage(), 'opening'); assert.equal(h.draws().length, 0);
     h.render(h.pack.OPEN_MS); assert.equal(h.store.stage(), 'tear');
     const packet = h.pack.tearRect(h.layout.contentTop(h.vp), h.vp);

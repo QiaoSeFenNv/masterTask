@@ -101,9 +101,11 @@ export function installPack3DHost({game, requireGame, surface}) {
   };
   const up = event => finish(event), cancel = event => finish(event, true);
   const keydown = event => {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); flow.step(event.key === 'ArrowRight' ? 1 : -1); }
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); flow.selectCurrent(); }
-    if (event.key === 'Escape') { event.preventDefault(); game.store.backToPackPick(); }
+    if (canvas.hidden || !flow.snapshot().active || game.store.state.tab !== 'today' || game.store.stage() !== 'packPick') return false;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); flow.step(event.key === 'ArrowRight' ? 1 : -1); return true; }
+    if ((event.key === 'Enter' || event.key === ' ') && !/^(BUTTON|A)$/.test(event.target?.tagName || '')) { event.preventDefault(); flow.selectCurrent(); return true; }
+    if (event.key === 'Escape') { event.preventDefault(); game.store.backToPackPick(); return true; }
+    return false;
   };
   const lost = event => { event.preventDefault(); flow.fail(new Error('WebGL context lost')); };
   const sync = () => flow.sync();
@@ -111,7 +113,7 @@ export function installPack3DHost({game, requireGame, surface}) {
   const observer = new ResizeObserver(resize); observer.observe(surface);
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel);
-  canvas.addEventListener('lostpointercapture', cancel); canvas.addEventListener('keydown', keydown);
+  canvas.addEventListener('lostpointercapture', cancel);
   canvas.addEventListener('webglcontextlost', lost);
   document.addEventListener('visibilitychange', sync); motion.addEventListener('change', sync);
   const pagehide = () => { pageHidden = true; if (activePointer !== null) flow.pointerUp(lastPoint.x, lastPoint.y, activePointer, true); flow.sync(); };
@@ -119,6 +121,7 @@ export function installPack3DHost({game, requireGame, surface}) {
   window.addEventListener('pagehide', pagehide); window.addEventListener('pageshow', pageshow);
   return {
     ...flow,
+    handleKeydown: keydown,
     dispose() {
       if (ended) return; ended = true;
       observer.disconnect(); document.removeEventListener('visibilitychange', sync); motion.removeEventListener('change', sync);

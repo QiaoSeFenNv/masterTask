@@ -537,25 +537,7 @@ function renderSeriesPick(vp, state, options) {
   return {zones:zones,contentH:layout.contentH(vp)};
 }
 
-/** 攒了多次机会：选包后选数量（1..可用机会，默认全部），确认后一次撕开多包。 */
-function paintPackOptions(vp, state, quantity) {
-  var zones = [], s = pack.seriesOf(state.anim.series);
-  // Keep the existing six-pouch quantity grid; include the chosen ring slot.
-  var choices = packFlow.pickerPacks(state.selectedPacks);
-  for (var cell = 0; cell < packFlow.PICKER_COUNT; cell++) {
-    var i = choices[cell];
-    var rect = packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), cell, quantity);
-    var selected = state.selectedPacks && state.selectedPacks.indexOf(i) >= 0;
-    paintSeriesPacket(s, rect, selected ? 1 : 0.88, 0, 0, "", false);
-    if (selected) {
-      draw.strokeRoundRect(rect.x - 3, rect.y - 3, rect.w + 6, rect.h + 6, 4, theme.gold, 2);
-      draw.text("已选", rect.x + rect.w / 2, rect.y + rect.h - 8, { size: 11, weight: "600", color: "#fffdf8", align: "center" });
-    }
-    if (!state.adBusy && !state.adMock) zones.push({ id: "pack-option", packIndex: i, rect: rect });
-  }
-  return zones;
-}
-// 轮播专用材质；原 packetSurface 的撕包、数量网格与 PAG 默认绘制不变。
+// 轮播专用材质；原 packetSurface 的撕包与 PAG 默认绘制不变。
 var carouselTextures = null;
 var carouselPackets = [], carouselOrder = [];
 var carouselFolds = [
@@ -799,41 +781,11 @@ function renderPackPick(vp, state) {
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
   return { zones: zones, contentH: layout.contentH(vp) };
 }
-function renderQuantity(vp, state, anim) {
-  var zones = [], top = layout.contentTop(vp);
-  var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
-  var chances = q && typeof q.remaining === "number" ? Math.max(1, q.remaining) : 1;
-  var count = Math.max(1, Math.min(chances, state.drawCount || chances));
-  draw.text("开几包？", W / 2, top + 18, { size: 18, weight: "600", serif: true, color: theme.text, align: "center" });
-  draw.text("可用机会 " + chances + " 次 · 一包一张", W / 2, top + 42, { size: 12.5, color: theme.muted, align: "center" });
-  zones = paintPackOptions(vp, state, true);
-  var btnH = 40, gap = 10;
-  var numW = 52;
-  var rowW = chances * numW + (chances - 1) * gap;
-  var rowX = (W - rowW) / 2;
-  var rowY = layout.contentBottom(vp) - 132;
-  for (var n = 1; n <= chances; n++) {
-    var bx = rowX + (n - 1) * (numW + gap);
-    paintActionPill(bx, rowY, numW, btnH, String(n), n === count ? "primary" : "ghost", 1, state.pressedZoneId === "draw-count-" + n);
-    zones.push({ id: "draw-count", count: n, rect: { x: bx, y: rowY, w: numW, h: btnH }, radius: btnH / 2 });
-  }
-  // 确认与返回共用一行，短屏也不把返回挤到内容区外。
-  var confirmW = 200, backW = 120, actionGap = 12, confirmY = rowY + btnH + 14;
-  var confirmX = (W - confirmW - backW - actionGap) / 2;
-  paintActionPill(confirmX, confirmY, confirmW, 42, "撕开 " + count + " 包", "primary", 1, state.pressedZoneId === "draw-count-confirm");
-  zones.push({ id: "draw-count-confirm", rect: { x: confirmX, y: confirmY, w: confirmW, h: 42 }, radius: 21 });
-  var backX = confirmX + confirmW + actionGap, backY = confirmY + 5;
-  paintActionPill(backX, backY, backW, 32, "返回选包", "ghost", 1, state.pressedZoneId === "draw-count-back");
-  zones.push({ id: "draw-count-back", rect: { x: backX, y: backY, w: backW, h: 32 }, radius: 16 });
-  return { zones: zones, contentH: layout.contentH(vp) };
-}
 function renderOpening(vp, state, anim) {
   packMotion.leave();
   var at = anim.at, s = pack.seriesOf(anim.series), index = pack.SERIES.indexOf(s);
   if (!(typeof assets.hasPackSurface === "function" && assets.hasPackSurface(s.id))) renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
-  var from = anim.fromQuantity
-    ? packFlow.pickerRect(layout.contentTop(vp), layout.contentBottom(vp), anim.packIndex || 0, true)
-    : anim.from3dRect || packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
+  var from = anim.from3dRect || packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
   var target = pack.tearRect(layout.contentTop(vp),vp);
   var rect = {x:animation.tween(from.x,target.x,at,pack.OPEN_MS,"inOutCubic"),
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
@@ -2173,7 +2125,7 @@ function renderTear(vp, state, anim) {
     if (pouchClipBottom) c.restore();
   }
 
-  // 2. 本次已选数量逐张探出，包口裁切遮住袋内部分。
+  // 2. 按本次可用机会对应的张数逐张探出，包口裁切遮住袋内部分。
   if (fin > 0) {
     paintExtractedCards(c, state, packet, top, fin, s, dropPx, exit.opacity, exit.scale, seamY, anim.finishMs || tearFlight.DURATION_MS);
   }
@@ -3706,10 +3658,9 @@ function paintPackStage(vp, isolated) {
 function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
-  if (kind === "packPick" || kind === "quantity" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp, kind === "packPick");
+  if (kind === "packPick" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp, kind === "packPick");
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
   if (kind === "packPick") return renderPackPick(vp, state);
-  if (kind === "quantity") return renderQuantity(vp, state, anim);
   if (kind === "opening") return renderOpening(vp, state, anim);
   if (kind === "tear") return renderTear(vp, state, anim);
   if (kind === "tearFinish") return renderTearFinish(vp, state, anim);
@@ -3720,7 +3671,6 @@ function render(vp, state) {
 /** 过场还在动吗（需要连续出帧） */
 function busy(state) {
   var anim = state.anim || {};
-  if (anim.kind === "quantity") return false;
   if (anim.kind === "packPick") return !state.pack3dActive && state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting &&
     (!state.quota || state.quota.remaining > 0) &&
     !(state.packCarousel && state.packCarousel.auto && packMotion.reduced()) && packFlow.carouselBusy(state.packCarousel, now());

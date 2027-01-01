@@ -28,6 +28,12 @@ async function copyAthenaSample(output = OUTPUT) {
   return output;
 }
 async function build() {
+  const roleData = JSON.parse(await fs.readFile(path.join(ROOT, 'shared/roles.json'), 'utf8'));
+  const miniData = require('../game/data/roles.js');
+  if (roleData.roles.length !== 18 || new Set(roleData.roles.map(role => role.id)).size !== 18)
+    throw new Error('The Greek catalog must contain all 18 unique roles.');
+  if (JSON.stringify(miniData) !== JSON.stringify({version: roleData.version, roles: roleData.roles}))
+    throw new Error('Mini-game catalog is out of sync. Run node tools/sync-roles.cjs before building.');
   // Repackage the existing tear asset; generated Base64 is never required in a fresh clone.
   await require("./pack-pag-tear.cjs").packTearTemplate(
     JSON.parse(await fs.readFile(path.join(ROOT,"tools/pag/tear-template.json"),"utf8")),
@@ -43,10 +49,6 @@ async function build() {
   await copyAthenaSample();
   // Mirror only the static role faces; the shipping mini game fetches them remotely.
   const cardFiles = require('../game/js/config.js').CARD_FILES;
-  const roleData = JSON.parse(await fs.readFile(path.join(ROOT, 'shared/roles.json'), 'utf8'));
-  const miniData = require('../game/data/roles.js');
-  if (JSON.stringify(miniData) !== JSON.stringify({version: roleData.version, roles: roleData.roles}))
-    throw new Error('Mini-game catalog is out of sync. Run node tools/sync-roles.cjs before building.');
   for (const role of roleData.roles) {
     const file = cardFiles[role.id];
     if (!file) throw new Error('Missing card face: ' + role.id);
@@ -59,7 +61,7 @@ async function build() {
   for (const name of (await fs.readdir(jsRoot)).filter(name => name.endsWith('.js')).sort()) {
     modules.push(['js/' + name, await fs.readFile(path.join(jsRoot, name), 'utf8')]);
   }
-  const roles = JSON.parse(await fs.readFile(path.join(ROOT, 'shared/roles.json'), 'utf8'));
+  const roles = roleData;
   modules.push(['data/roles.js', 'module.exports = ' + JSON.stringify({version: roles.version, roles: roles.roles}) + ';']);
   for (const name of ['data/reveal-pag.js', 'data/tear-pag.js', 'vendor/pag/libpag.js'])
     modules.push([name, await fs.readFile(path.join(ROOT, 'game', name), 'utf8')]);
@@ -92,24 +94,39 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v157');
-  const buildVer = buildTag + '-' + bundleSha256.slice(0, 8);
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v159');
+  const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
+  const catalogSource = 'export default ' + JSON.stringify(roleData) + ';\n';
+  const dependencyNames = ['preview-api.js', 'wx-bridge.js', 'pack3d-host.js', 'style.css'];
+  const dependencies = await Promise.all(dependencyNames.map(async name => [name, await fs.readFile(path.join(WEB, name), 'utf8')]));
+  const contentHash = crypto.createHash('sha256').update(bundle).update(entrySource).update(catalogSource);
+  for (const [name, source] of dependencies) contentHash.update(name).update(source);
+  const buildVer = buildTag + '-' + contentHash.digest('hex').slice(0, 8);
   const bundleFile = 'game.bundle.' + buildVer + '.js';
   const mainFile = 'main.' + buildVer + '.js';
+  const catalogFile = 'catalog.' + buildVer + '.js';
+  await fs.writeFile(path.join(OUTPUT, catalogFile), 'export default ' + JSON.stringify({...roleData, buildVer}) + ';\n');
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   await fs.writeFile(path.join(OUTPUT, bundleFile), bundle);
-  for (const name of ['pack3d-host.js', 'style.css', 'preview-api.js', 'wx-bridge.js', 'favicon.svg'])
-    await fs.copyFile(path.join(WEB, name), path.join(OUTPUT, name));
+  const runtimeFiles = {catalog: catalogFile, bundle: bundleFile, main: mainFile};
+  for (const [name, source] of dependencies) {
+    const ext = path.extname(name), filename = name.slice(0, -ext.length) + '.' + buildVer + ext;
+    runtimeFiles[name] = filename;
+    await fs.writeFile(path.join(OUTPUT, filename), source);
+    await fs.writeFile(path.join(OUTPUT, name), source);
+  }
+  await fs.copyFile(path.join(WEB, 'favicon.svg'), path.join(OUTPUT, 'favicon.svg'));
   // #116 给 dist/index.html 与 dist/main.js 的脚本/样式引用附加构建版本 query，避免刷新命中旧 bundle 缓存
   const indexHtml = (await fs.readFile(path.join(WEB, 'index.html'), 'utf8'))
-    .replace('./style.css', './style.css?v=' + buildVer)
+    .replace('./style.css', './' + runtimeFiles['style.css'] + '?v=' + buildVer)
     .replace('./main.js', './' + mainFile + '?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'index.html'), indexHtml);
-  const mainJs = (await fs.readFile(path.join(WEB, 'main.js'), 'utf8'))
+  const mainJs = entrySource
     .replace('./game.bundle.js', './' + bundleFile + '?v=' + buildVer)
-    .replace('./preview-api.js', './preview-api.js?v=' + buildVer)
-    .replace('./wx-bridge.js', './wx-bridge.js?v=' + buildVer)
-    .replace('./pack3d-host.js', './pack3d-host.js?v=' + buildVer);
+    .replace('./catalog.js', './' + catalogFile + '?v=' + buildVer)
+    .replace('./preview-api.js', './' + runtimeFiles['preview-api.js'] + '?v=' + buildVer)
+    .replace('./wx-bridge.js', './' + runtimeFiles['wx-bridge.js'] + '?v=' + buildVer)
+    .replace('./pack3d-host.js', './' + runtimeFiles['pack3d-host.js'] + '?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'main.js'), mainJs);
   await fs.writeFile(path.join(OUTPUT, mainFile), mainJs);
   // Copy only local packaged image assets (bg/foil); role portraits are loaded from CARD_BASE_URL.
@@ -128,8 +145,11 @@ export function requireGame(requested, parent = '') {
     zlib.brotliDecompressSync(await fs.readFile(path.join(ROOT, 'game/vendor/pag/libpag.wasm.br'))));
   for (const name of ['LICENSE.txt', 'NOTICE.txt'])
     await fs.copyFile(path.join(ROOT, 'game/vendor/pag', name), path.join(OUTPUT, 'vendor/pag', name));
+  const files = {};
+  for (const file of Object.values(runtimeFiles))
+    files[file] = crypto.createHash('sha256').update(await fs.readFile(path.join(OUTPUT, file))).digest('hex');
   await fs.writeFile(path.join(OUTPUT, 'manifest.json'), JSON.stringify({
-    version: 1, buildTag, buildVer, bundleFile, mainFile, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
+    version: 1, buildTag, buildVer, bundleFile, mainFile, catalogFile, runtimeFiles, files, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
     sdk: 'libpag-miniprogram@4.3.51', bundleSha256,
     dataMode: 'browser-local-preview',
     pages: {today:'3d-double-sided-card',calendar:'card-grid-3d-viewer',collection:'oil-painted-cards'},

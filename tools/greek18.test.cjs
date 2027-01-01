@@ -265,7 +265,7 @@ test('v157 / 154–155: real collection entry uses all 18 intent names, bounded 
   } finally { api.get = oldGet; }
 });
 
-test('v157 / 155: the real preview keyboard handler switches fusion roles and respects both ends and overlays', () => {
+test('v158 / 154,160: preview startup replaces stale two-card runtime data; unfocused keys respect ends, inputs and overlays', async t => {
   setup();
   const store = require('../game/js/store.js');
   Object.assign(store.state, {tab: 'fusion', status: 'ready', anim: {kind: ''}, selected: null,
@@ -277,22 +277,73 @@ test('v157 / 155: the real preview keyboard handler switches fusion roles and re
     return elements.get(selector);
   };
   const main = fs.readFileSync(path.join(ROOT, 'web/main.js'), 'utf8').replace(/^import .*;$/gm, '');
+  const gameData = require('../game/data/roles.js'), previousRoles = gameData.roles;
+  const api = require('../game/js/api.js'), previousGet = api.get;
+  gameData.roles = roles.slice(0, 2).map(r => ({...r, name: r.id === 'athena' ? '雅典娜·清醒' : '普绪克与厄洛斯·心动'}));
+  api.get = () => Promise.resolve({collected: []});
+  t.after(() => {gameData.roles = previousRoles; api.get = previousGet;});
+  const globalEvents = {};
+  let packSteps = 0;
   require('node:vm').runInNewContext(main, {
-    document: {querySelector: element}, window: {addEventListener() {}},
+    document: {querySelector: element}, window: {addEventListener(name, fn) { globalEvents[name] = fn; }},
     ResizeObserver: class { observe() {} },
-    createPreviewAPI: () => ({reset() {}}), installWechatBridge() {}, installPack3DHost: () => ({}),
+    previewCatalog: JSON.parse(JSON.stringify(require('../shared/roles.json'))),
+    createPreviewAPI: () => ({reset() {}}), installWechatBridge() {}, installPack3DHost: () => ({
+      handleKeydown(event) {
+        if (!store.state.pack3dActive || !/^Arrow(Left|Right)$/.test(event.key)) return false;
+        packSteps += event.key === 'ArrowRight' ? 1 : -1; return true;
+      },
+    }),
     requireGame(name) {
       if (name === 'js/app.js') return {start: () => ({store})};
       return require('../game/' + name);
     },
   });
-  const key = eventKey => element('#game').events.keydown({key: eventKey, preventDefault() {}});
-  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, roles[0].id);
-  key('ArrowRight'); assert.equal(store.state.fusionRoleId, roles[1].id);
+  await store.loadCollection();
+  assert.equal(store.state.collection.cards.length, 18, 'actual store receives the complete catalog even with stale bundled two-card data');
+  assert.equal(store.state.collection.cards[0].name, '普绪克×厄洛斯·正源之爱');
+  assert.equal(store.state.collection.cards[1].name, '雅典娜·勇气');
+  const ordered = store.state.collection.cards;
+  store.selectFusionRole(ordered[0].id);
+  const key = (eventKey, target = {}) => globalEvents.keydown({key: eventKey, target, preventDefault() {}});
+  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, ordered[0].id);
+  key('ArrowRight'); assert.equal(store.state.fusionRoleId, ordered[1].id);
   for (let i = 0; i < 25; i++) key('ArrowRight');
-  assert.equal(store.state.fusionRoleId, roles.at(-1).id);
-  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, roles.at(-2).id);
+  assert.equal(store.state.fusionRoleId, ordered.at(-1).id);
+  key('ArrowLeft'); assert.equal(store.state.fusionRoleId, ordered.at(-2).id);
+  key('ArrowLeft', {isContentEditable: true});
+  assert.equal(store.state.fusionRoleId, ordered.at(-2).id, 'typing never switches cards');
+  key('ArrowLeft', {tagName: 'TEXTAREA'});
+  assert.equal(store.state.fusionRoleId, ordered.at(-2).id);
   store.state.confirmModal = {}; key('ArrowLeft');
-  assert.equal(store.state.fusionRoleId, roles.at(-2).id); store.state.confirmModal = null;
-  assert.equal(element('#build-tag').textContent, 'v157 · 18卡', 'badge reports the running catalog');
+  assert.equal(store.state.fusionRoleId, ordered.at(-2).id); store.state.confirmModal = null;
+  assert.equal(element('#build-tag').textContent, 'v159 · 18卡', 'badge reports the running catalog');
+  const flow = require('../game/js/pack-flow.js');
+  Object.assign(store.state, {tab: 'today', draw: null, anim: {kind: 'packPick', series: 'joy'},
+    quota: {base: 1, holiday: 1, adGrants: 0, adMax: 2, used: 0, remaining: 2},
+    pack3dActive: false, packCarousel: flow.createCarousel(2)});
+  const quota = JSON.stringify(store.state.quota);
+  for (let i = 0; i < 5; i++) key('ArrowRight');
+  assert.equal(store.state.packCarousel.snap.to, 7, 'unfocused fallback keeps all five pending steps');
+  for (let i = 0; i < 13; i++) key('ArrowRight');
+  assert.equal(store.state.packCarousel.snap.to, 20, 'fallback crosses 20/01 without losing keys');
+  store.state.pack3dActive = true;
+  key('ArrowRight');
+  assert.equal(packSteps, 1, 'one global event reaches the 3D host exactly once');
+  assert.equal(store.state.packCarousel.snap.to, 20, '3D event never also changes the fallback');
+  assert.equal(JSON.stringify(store.state.quota), quota, 'keyboard selection never spends quota');
+});
+
+test('v158 / 155: even a two-card collection shows both arrows and a bounded position counter', () => {
+  const {vp, ops, view} = setup();
+  const cards = roles.slice(0, 2).map(r => ({...r, owned: false, times: 0}));
+  const state = {tab: 'fusion', status: 'ready', anim: {kind: ''}, scroll: 0, fusion: {version: 1, roles: {}}, collection: {cards, loading: false}};
+  for (let i = 0; i < cards.length; i++) {
+    ops.length = 0;
+    const result = view.renderFusion(vp, {...state, fusionRoleId: cards[i].id});
+    const texts = ops.filter(op => op[0] === 'text').map(op => op[1]);
+    assert.ok(texts.includes('‹') && texts.includes('›'), 'both arrows remain visible at the ends');
+    assert.ok(texts.some(text => text.startsWith((i + 1) + ' / 2')), 'position is visible for two cards too');
+    assert.deepEqual(result.zones.filter(z => z.id === 'fusion-select').map(z => z.roleId), [cards[1 - i].id]);
+  }
 });

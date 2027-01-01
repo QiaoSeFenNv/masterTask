@@ -357,7 +357,7 @@ function runAll() {
   }));
 
   // 2. Ring idle (stationary, not sliding, not flipping)
-  for (const kind of ["packPick", "quantity"]) {
+  for (const kind of ["packPick"]) {
     results.push(measureScenario(kind + "-idle", ({ store, roles }) => {
       Object.assign(store.state, {
         tab: "today", status: "ready", date: "2026-12-26", offer: roles,

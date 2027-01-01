@@ -480,7 +480,7 @@ test('ad.showRewardedAd mocks when adUnitId is empty and enforces wx onClose.isE
   ad.resetCache();
 });
 
-test('Client store supports one-tear continuous ring flips, blocks re-flipping same slot, allows duplicate roles on different slots, and supports finish/resume', async () => {
+test('v159 client selects one pack, tears for all available draws, reveals each in order and supports finish/resume', async () => {
   const preview = await import('../web/preview-api.js');
   const mem = new Map();
   const storage = {
@@ -521,39 +521,38 @@ test('Client store supports one-tear continuous ring flips, blocks re-flipping s
   assert.equal(store.state.quota.adGrants, 1);
   assert.equal(store.stage(), 'packPick', '视频完播直接回多包选择');
 
-  // 选包 -> 数量(默认3) -> 选1包撕开一张揭晓，无环
-  store.chooseSeries('joy');
+  // 选一个包直接撕开，自动揭晓全部3张，无数量页。
   store.choosePack(0);
-  assert.equal(store.stage(), 'quantity');
-  store.setDrawCount(1);
-  store.confirmDrawCount();
-  store.enterTear();
-  store.openPack();
-  const first = await store.completeTear();
-  assert.equal(first.length, 1);
+  assert.equal(store.stage(), 'opening');
+  assert.equal(store.state.drawCount, 3);
+  assert.equal(store.state.quota.remaining, 3);
+  store.enterTear(); store.openPack();
+  const multi = await store.completeTear();
+  assert.equal(multi.length, 3);
   assert.equal(store.stage(), 'reveal');
-  assert.equal(store.state.quota.remaining, 2);
-  assert.equal(store.state.drawsToday.length, 1);
+  assert.equal(store.state.quota.remaining, 0);
+  assert.equal(store.state.drawsToday.length, 3);
+  for (let i = 0; i < multi.length; i++) {
+    assert.equal(store.state.draw, multi[i]);
+    assert.equal(multi[i].level, 1, '抽到永远普卡材料');
+    if (i < multi.length - 1) store.advanceReveal();
+  }
   store.finishReveal();
-  assert.equal(store.stage(), '', '揭晓后去今日');
+  assert.equal(store.stage(), '', '逐张揭晓后去今日');
 
-  // 回抽卡页选2包一次多开，重复卡也是普卡材料
+  // 再获得一次机会仍直接选包撕开，自动恢复单张流程。
   await store.resumeDraw();
-  assert.equal(store.stage(), 'pack');
-  store.chooseSeries('joy');
+  await store.watchAdForQuota({ mockDelayMs: 0 });
+  assert.equal(store.state.quota.remaining, 1);
   store.centerPack(1);
   store.tickPackCarousel(Date.now() + 300);
   store.choosePack(1);
-  assert.equal(store.stage(), 'quantity');
-  store.confirmDrawCount();
-  store.enterTear();
-  store.openPack();
-  const multi = await store.completeTear();
-  assert.equal(multi.length, 2);
+  assert.equal(store.stage(), 'opening');
+  assert.equal(store.state.drawCount, 1);
+  store.enterTear(); store.openPack();
+  assert.equal((await store.completeTear()).length, 1);
   assert.equal(store.state.quota.remaining, 0);
-  assert.equal(store.state.drawsToday.length, 3);
-  for (const d of multi) assert.equal(d.level, 1, '抽到永远普卡材料');
-  store.advanceReveal();
+  assert.equal(store.state.drawsToday.length, 4);
   store.finishReveal();
   assert.equal(store.stage(), '');
 

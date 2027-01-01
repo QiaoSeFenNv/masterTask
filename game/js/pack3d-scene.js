@@ -456,7 +456,7 @@ function createPackScene(THREE, canvas, opts) {
     renderer.setSize(width, height, false); camera.aspect = width / height;
     const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .95, .56, .8));
     // Leave air around the front pack and room under it for a short reflection.
-    const fitWidth = 4.32 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    const fitWidth = 3.55 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
     camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     layout(opts.now()); renderer.render(scene, camera); requestRender();

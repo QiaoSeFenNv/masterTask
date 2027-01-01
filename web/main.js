@@ -2,6 +2,7 @@ import {requireGame} from './game.bundle.js';
 import {createPreviewAPI} from './preview-api.js';
 import {installWechatBridge} from './wx-bridge.js';
 import {installPack3DHost} from './pack3d-host.js';
+import previewCatalog from './catalog.js';
 
 const canvas = document.querySelector('#game');
 const surface = document.querySelector('#screen');
@@ -28,24 +29,31 @@ form.addEventListener('submit', event => { event.preventDefault(); closeModal(tr
 document.querySelector('#note-cancel').addEventListener('click', () => closeModal(false));
 dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(false); });
 
-const catalogRoles = requireGame('data/roles.js').roles;
+// 构建单独输出完整且带内容版本的目录；预览 API 与游戏模块共享同一个运行数组。
+// 旧两卡 bundle 数据不会成为本轮预览的抽卡或图鉴来源。
+if (previewCatalog.roles.length !== 18 || new Set(previewCatalog.roles.map(role => role.id)).size !== 18)
+  throw new Error('预览目录不完整，请重新构建 v159。');
+const gameCatalog = requireGame('data/roles.js');
+gameCatalog.version = previewCatalog.version;
+gameCatalog.roles = previewCatalog.roles;
+const catalogRoles = gameCatalog.roles;
 const api = createPreviewAPI(catalogRoles);
 installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v157';
+const buildTag = (config && config.BUILD_TAG) || 'v159';
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) {
   buildTagEl.textContent = buildTag + ' · ' + catalogRoles.length + '卡';
-  buildTagEl.title = '当前运行卡池：' + catalogRoles.length + ' 张希腊卡';
+  buildTagEl.title = '当前运行卡池：' + catalogRoles.length + ' 张希腊卡 · ' + previewCatalog.buildVer;
 }
 config.COVER_BASE_URL = './cards/';
 config.ROLE_BASE_URL = './cards/';
 const game = app.start();
 // Also exposes the production modules for repeatable browser integration checks.
 const pack3d = installPack3DHost({game, requireGame, surface});
-globalThis.rolesPreview = {game, requireGame, buildTag, pack3d};
+globalThis.rolesPreview = {game, requireGame, buildTag, buildVer: previewCatalog.buildVer, pack3d};
 function updateHint() {
   const state = game.store.state;
   const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');
@@ -126,6 +134,10 @@ function updateHint() {
       : '每日角色互动卡包，按屏幕提示选择和拖动'));
 }
 window.addEventListener('keydown', event => {
+  const target = event.target || {};
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || modalRequest ||
+      target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '')) return;
+  const state = game.store.state;
   if (event.key === 'Escape') {
     if (game.store.state.confirmModal) {
       event.preventDefault();
@@ -146,12 +158,28 @@ window.addEventListener('keydown', event => {
     if (roleVideo.isActive()) {
       event.preventDefault();
       roleVideo.close();
+      return;
     }
   }
-});
-canvas.addEventListener('keydown',event=>{
-  const state=game.store.state;
-  if(state.confirmModal) return;
+  if (state.confirmModal || state.adMock || state.adBusy || state.fusionCelebration || state.sharePreview ||
+      requireGame('js/role-video.js').isActive()) return;
+  // 按当前页面分发，只监听一次；无需先点击某个 Canvas 获取焦点。
+  if (typeof pack3d.handleKeydown === 'function' && pack3d.handleKeydown(event)) return;
+  if ((event.key === 'Enter' || event.key === ' ') && /^(BUTTON|A)$/.test(target.tagName || '')) return;
+  if (state.tab === 'today' && game.store.stage() === 'packPick') {
+    const c = state.packCarousel;
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && c && !c.dragging && game.store.canOpenPack()) {
+      event.preventDefault();
+      const flow = requireGame('js/pack-flow.js');
+      const slot = Math.round(c.snap ? c.snap.to : c.position) + (event.key === 'ArrowRight' ? 1 : -1);
+      game.store.centerPack(flow.packIndex(slot), slot);
+    } else if (event.key === 'Escape') {
+      event.preventDefault(); game.store.backToPackPick();
+    } else if ((event.key === 'Enter' || event.key === ' ') && c) {
+      event.preventDefault(); game.store.choosePack(c.index);
+    }
+    return;
+  }
   const renderView=requireGame('js/render.js');
   const viewerOpen=Boolean(renderView.cardViewer && renderView.cardViewer.isOpen());
   if(event.key==='Escape' && viewerOpen) {

@@ -25,7 +25,7 @@ function makeCtx(events) {
   };
 }
 
-test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-多张揭晓无环", async () => {
+test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多张逐张揭晓无环", async () => {
   fresh(["env","api","ad","config","theme","layout","starfield","backdrop","effects","glass","pack","fusion","card-level","role-art","today-card","packview","render","store","app","draw","animation","assets","cardface","cardback","holo-card","parallax-card","role-lines","role-video","story","share-card","athena-fx","sfx","bg","pag-reveal","pag-tear"]);
   const env = require("../game/js/env.js");
   const config = require("../game/js/config.js");
@@ -38,7 +38,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v157");
+  assert.equal(config.BUILD_TAG, "v159");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -83,41 +83,26 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   assert.deepEqual(zones.filter(z => z.id === "pack-side").map(z => z.packIndex), [19, 1], "首尾相连的两侧包可居中");
   assert.ok(texts().includes("选一个卡包"));
 
-  // 选包->数量（默认全部3）->选1包扣1剩2
-  store.chooseSeries("joy");
-  assert.equal(store.state.anim.kind, "packPick", "先显示多个实体卡包");
+  // 再看一次视频攒到4次，转盘选一个包直接撕开并逐张揭晓。
+  await store.watchAdForQuota({ mockDelayMs: 30 });
+  assert.equal(store.state.quota.remaining, 4);
   store.choosePack(0);
-  assert.equal(store.state.anim.kind, "quantity");
+  assert.equal(store.state.anim.kind, "opening");
+  assert.equal(store.state.drawCount, 4);
+  assert.deepEqual(store.state.selectedPacks, [0]);
   events.length = 0;
   zones = packview.render(vp, store.state).zones;
-  assert.deepEqual(zones.filter(z => z.id === "draw-count").map(z => z.count), [1, 2, 3]);
-  assert.ok(texts().some(t => t === "撕开 3 包"), "默认全部");
-  store.setDrawCount(1); store.confirmDrawCount();
-  assert.equal(store.state.anim.kind, "opening");
+  assert.ok(!zones.some(z => z.id.startsWith("draw-count")));
+  assert.ok(!texts().some(t => /已选|开几包/.test(t)));
+  assert.equal(store.state.quota.remaining, 4, "选包不扣次");
   store.enterTear(); store.openPack();
-  const single = await store.completeTear();
-  assert.equal(single.length, 1);
-  assert.equal(store.state.quota.remaining, 2, "选1包扣1剩2");
-  store.finishReveal();
-  assert.equal(store.stage(), "", "揭晓后去今日");
-
-  // 视频后合并多开：再看视频攒到3，一次撕3包揭晓3张扣3
-  await store.resumeDraw();
-  assert.equal(store.stage(), "pack", "抽卡页保留");
-  await store.watchAdForQuota({ mockDelayMs: 30 });
-  assert.equal(store.state.quota.remaining, 3);
-  store.chooseSeries("joy");
-  assert.equal(store.state.anim.kind, "packPick", "先显示多个实体卡包");
-  store.choosePack(0);
-  assert.equal(store.state.anim.kind, "quantity");
-  store.confirmDrawCount(); store.enterTear(); store.openPack();
   const multi = await store.completeTear();
-  assert.equal(multi.length, 3, "攒3次选3包一次揭晓3张");
-  assert.equal(store.state.revealDraws.length, 3);
-  assert.equal(store.state.quota.remaining, 0, "一次扣3");
+  assert.equal(multi.length, 4);
+  assert.equal(store.state.revealDraws.length, 4);
+  assert.equal(store.state.quota.remaining, 0);
   events.length = 0;
   packview.render(vp, store.state);
-  assert.ok(texts().some(t => t === "第 1 / 3 张"));
+  assert.ok(texts().some(t => t === "第 1 / 4 张"));
   for (let i = 0; i < multi.length; i++) {
     events.length = 0;
     packview.render(vp, store.state);
@@ -198,14 +183,14 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-数量-撕包-�
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v157<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v159<"));
 
-  // 短屏自检：quantity/fusion/multi-reveal zones 不越界
+  // 短屏自检：packPick/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");
   for (const shortVp of [{ width: 375, height: 568, safeTop: 20, safeBottom: 0 }, { width: 390, height: 440, safeTop: 16, safeBottom: 12 }]) {
     const bot = layout.contentBottom(shortVp);
-    const qz = packview.render(shortVp, { ...store.state, inPackFlow: true, drawCount: 3, quota: { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 3 }, anim: { kind: "quantity", at: 0, series: "joy" } }).zones;
-    for (const z of qz) assert.ok(z.rect.y + z.rect.h <= bot + 1, "quantity zone in bounds " + z.id);
+    const qz = packview.render(shortVp, { ...store.state, inPackFlow: true, drawCount: 3, quota: { base: 1, adGrants: 2, adMax: 2, holiday: 1, cap: 3, used: 0, remaining: 3 }, anim: { kind: "packPick", at: 0, series: "joy" } }).zones;
+    for (const z of qz) assert.ok(z.rect.y + z.rect.h <= bot + 1, "packPick zone in bounds " + z.id);
     const fz2 = render.renderFusion(shortVp, { ...store.state, tab: "fusion", scroll: 0 }).zones;
     for (const z of fz2) assert.ok(z.rect.y + z.rect.h <= bot + 40, "fusion zone reachable " + z.id);
     const draws3 = store.state.drawsToday.slice(0, 3);

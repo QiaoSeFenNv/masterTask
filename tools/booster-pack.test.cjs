@@ -216,12 +216,12 @@ test('Pack back paints a blue-gold seal band and concise Greek 2-card test copy 
   assert.ok(!texts.some(t=>/测试|stub|SCP|收容|童话弹|18/.test(t)));
 });
 
-test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, quantity stack blind',()=>{
+test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text overlay, extracted stack blind',()=>{
   const {vp,state,ops}=setup(667),view=require('../game/js/packview.js');
   const clock=require('../game/js/animation.js');
   state.quota={base:1,adGrants:0,adMax:2,holiday:1,cap:3,used:0,remaining:3};
   state.drawCount=3;
-  state.anim={kind:'quantity',series:'joy',at:0};
+  state.anim={kind:'tearFinish',series:'joy',at:0,doneAt:1,finishMs:2200,finishMode:'fallback'};
   clock.withTime(1000,()=>view.render(vp,state));
   const backTexts=ops.filter(op=>op[0]==='fillText').map(op=>op[1]);
   assert.ok(!backTexts.includes('希腊弹')&&!backTexts.includes('每日角色'),'card-back zero text overlay');
@@ -230,7 +230,7 @@ test('Card back prefers remote CARD_BASE_URL/card-back-greek.jpg with zero text 
   require('../game/js/cardback.js').paint(20,20,160,240,16);
   const skyStops=cb.ops.filter(op=>op[0]==='gradient').flatMap(op=>op[2].map(s=>s[1]));
   assert.ok(skyStops.includes('#152c52')&&skyStops.includes('#0e1d3b'),'fallback deep blue gradient');
-  assert.ok(backTexts.includes('开几包？'),'quantity page');
+  assert.ok(!backTexts.some(t=>/开几包|已选/.test(t)),'no quantity page or selected labels');
 });
 
 test('Dragging the picker pack flips it with the finger; release past halfway completes the flip',()=>{

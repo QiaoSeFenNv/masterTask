@@ -521,7 +521,6 @@ function stageHintText(state, opts) {
   var hints = {
     pack: "点卡包开始" + remSuffix,
     packPick: "选一个卡包",
-    quantity: "选开几包，确认后一次撕开",
     opening: "卡包就位，准备撕开",
     tear: "划一下，把包撕开",
     tearFinish: "开了，卡牌正在出来",
@@ -775,8 +774,8 @@ function renderFusion(vp, state) {
   var cards = selection.cards, sel = selection.card;
   var scroll = state.scroll || 0;
   var y = top - scroll;
-  if (cards.length > 2) {
-    // 18 张仍只保留一个鉴赏焦点；左右切换沿用 fusion-select 命中与状态逻辑。
+  {
+    // 所有目录统一使用箭头与序号，卡数不再切回旧 chips 布局。
     var selectedIndex = selection.index;
     var arrowW = 34, selectorH = 44;
     var prevCard = cards[selectedIndex - 1];
@@ -785,8 +784,9 @@ function renderFusion(vp, state) {
     for (var ai = 0; ai < arrows.length; ai++) {
       var arrow = arrows[ai];
       fill({x: arrow.x, y: y + 5, w: arrowW, h: 34}, "#ffffff", 17);
+      stroke({x: arrow.x + .5, y: y + 5.5, w: arrowW - 1, h: 33}, "rgba(14,42,46,0.18)", 16.5, 1);
       draw.text(arrow.label, arrow.x + arrowW / 2, y + 28, {
-        size: 24, color: arrow.card ? theme.text : theme.muted, alpha: arrow.card ? 1 : .35, align: "center",
+        size: 24, color: arrow.card ? theme.text : theme.muted, alpha: arrow.card ? 1 : .65, align: "center",
       });
       if (arrow.card && y + selectorH > top && y < top + layout.contentH(vp)) {
         zones.push({id: "fusion-select", roleId: arrow.card.id, rect: {x: arrow.x, y: y, w: arrowW, h: selectorH}, radius: 17});
@@ -800,23 +800,6 @@ function renderFusion(vp, state) {
       size: 11, color: theme.muted, align: "center",
     });
     y += selectorH + 14;
-  } else {
-    // 选卡 chips：全名完整（字号自适应，不截断）
-    var chipH = 34, chipGap = 8;
-    var chipW = (layout.innerW() - chipGap * (cards.length - 1)) / cards.length;
-    for (var ci = 0; ci < cards.length; ci++) {
-      var card = cards[ci];
-      var cx = PAD + ci * (chipW + chipGap);
-      var on = card.id === sel.id;
-      fill({ x: cx, y: y, w: chipW, h: chipH }, on ? "rgba(14,124,123,0.12)" : "#ffffff", chipH / 2);
-      stroke({ x: cx + 0.5, y: y + 0.5, w: chipW - 1, h: chipH - 1 }, on ? theme.gold : "rgba(14,42,46,0.14)", chipH / 2 - 0.5, on ? 1.4 : 1);
-      draw.text(card.name || card.id, cx + chipW / 2, y + chipH / 2 + 4.5, {
-        size: fitSingleLineSize(card.name || card.id, chipW - 14, 13.5, 10, "600", false),
-        weight: "600", color: on ? theme.text : theme.muted, align: "center",
-      });
-      if (y + chipH > top && y < top + layout.contentH(vp)) zones.push({ id: "fusion-select", roleId: card.id, rect: { x: cx, y: y, w: chipW, h: chipH }, radius: chipH / 2 });
-    }
-    y += chipH + 14;
   }
   var fInfo = resolveSheetFusion(state, sel);
   // 大卡焦点（无上方重复小卡）；短屏缩小卡高，面板仍完整可滚
@@ -836,7 +819,7 @@ function renderFusion(vp, state) {
     size: fitSingleLineSize(sel.name || "", layout.innerW(), 17, 12, "600", true),
     weight: "600", serif: true, color: theme.text, align: "center",
   });
-  draw.text((cards.length <= 2 ? "希腊神话 · 第一弹 · " : "") + (sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料"), W / 2, y + 18, {size: 11, color: theme.muted, align: "center"});
+  draw.text(sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料", W / 2, y + 18, {size: 11, color: theme.muted, align: "center"});
   y += 30;
   var panelH = 156;
   var panelZones = paintSheetFusionPanel(draw.getCtx(), y, panelH, fInfo, top, top + availH, { interactiveTiers: true, tierZoneId: "fusion-tier", onDark: false });

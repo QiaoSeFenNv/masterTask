@@ -118,8 +118,8 @@ var state = {
   tab: "today", // today | fusion | collection
   fusionRoleId: "", // 合成页当前选中的卡
   fusionSwipeOffset: 0,
-  drawCount: 1, // 本次撕包数量（1..可用机会，默认全部）
-  selectedPacks: [], // 同一系列中本次选中的实体卡包槽位
+  drawCount: 1, // 本次撕包自动揭晓全部可用机会对应的张数
+  selectedPacks: [], // 本次在转盘选中的一个实体卡包槽位
   pack3dActive: false, // Host activates only after a successful WebGL render
   packCarousel: null, // 连续轮播槽位与吸附；数量页往返保留中间包
   revealDraws: [], // 本次撕包揭晓的全部卡（多包合并展示）
@@ -702,16 +702,8 @@ function choosePack(index) {
   if (c.dragging || c.snap) return;
   if (index !== c.index) { centerPack(index); return; }
   pausePackCarousel();
-  var chances = availableChances();
   state.selectedPacks = [index];
-  if (chances > 1) {
-    // 攒了多次：先选数量（默认全部，确认按钮防误触），只有 1 次时不加这一步
-    setDrawCount(chances);
-    state.anim = { kind: "quantity", at: animation.now(), series: state.anim.series };
-    emit();
-    return;
-  }
-  state.drawCount = 1;
+  state.drawCount = Math.min(availableChances(), packFlow.PACK_COUNT);
   beginOpening(state.anim.series);
 }
 function beginOpening(seriesId) {
@@ -723,7 +715,6 @@ function beginOpening(seriesId) {
     at: now,
     series: seriesId,
     packIndex: state.selectedPacks[0],
-    fromQuantity: prev.kind === "quantity",
     from3dRect: prev.kind === "packPick" && state.packCarousel ? state.packCarousel.from3dRect : null,
     fromCarouselOffset: prev.kind === "packPick" && state.packCarousel
       ? Math.round(state.packCarousel.position) - state.packCarousel.position : 0,
@@ -733,49 +724,8 @@ function beginOpening(seriesId) {
   };
   emit();
 }
-function setDrawCount(n) {
-  if (!canOpenPack()) return state.drawCount;
-  var chances = availableChances();
-  var v = Math.max(1, Math.min(chances, packFlow.PACK_COUNT, Math.floor(Number(n) || 1)));
-  var selected = state.selectedPacks.slice(0, v);
-  for (var i = 0; selected.length < v && i < packFlow.PACK_COUNT; i++) {
-    if (selected.indexOf(i) < 0) selected.push(i);
-  }
-  state.selectedPacks = selected;
-  state.drawCount = v;
-  emit();
-  return v;
-}
-function togglePack(index) {
-  if (state.anim.kind !== "quantity" || !canOpenPack()) return;
-  if (!Number.isInteger(index) || index < 0 || index >= packFlow.PACK_COUNT) return;
-  var selected = state.selectedPacks.slice();
-  var at = selected.indexOf(index);
-  if (at >= 0) {
-    if (selected.length === 1) return;
-    selected.splice(at, 1);
-  } else {
-    if (selected.length >= availableChances()) { toast("最多选 " + availableChances() + " 包"); return; }
-    selected.push(index);
-  }
-  state.selectedPacks = selected;
-  state.drawCount = selected.length;
-  emit();
-}
-function confirmDrawCount() {
-  if (state.anim.kind !== "quantity" || !canOpenPack()) return;
-  setDrawCount(state.drawCount);
-  beginOpening(state.anim.series);
-}
 function backToPackPick() {
   if (state.adBusy || state.shifting) return;
-  if (state.anim.kind === "quantity") {
-    state.selectedPacks = [];
-    state.packCarousel = newPackCarousel(state.packCarousel ? state.packCarousel.index : 0);
-    state.anim = { kind: "packPick", at: animation.now(), series: state.anim.series };
-    emit();
-    return;
-  }
   if (state.anim.kind !== "packPick") return;
   state.packCarousel = null;
   state.anim = { kind: "pack", at: animation.now(), series: state.anim.series };
@@ -979,7 +929,7 @@ function applyDrawResult(d) {
   }
   return norm;
 }
-/** 撕通后一次揭晓 drawCount 张：一包一张、每张独立随机抽取（可重复），配额一次扣 N。无翻牌环。 */
+/** 撕通后按可用机会抽取 drawCount 张，每张独立随机（可重复），随后逐张揭晓。 */
 function completeTear() {
   if (state.anim.kind !== "tear" && state.anim.kind !== "tearFinish") return Promise.resolve([]);
   if (!state.anim.doneAt) return Promise.resolve([]);
@@ -1883,11 +1833,8 @@ module.exports = {
   snapPackCarousel: snapPackCarousel,
   tickPackCarousel: tickPackCarousel,
   pausePackCarousel: pausePackCarousel,
-  togglePack: togglePack,
   availableChances: availableChances,
   canOpenPack: canOpenPack,
-  setDrawCount: setDrawCount,
-  confirmDrawCount: confirmDrawCount,
   backToPackPick: backToPackPick,
   selectFusionRole: selectFusionRole,
   stepFusionRole: stepFusionRole,

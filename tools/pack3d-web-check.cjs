@@ -95,10 +95,6 @@ async function run() {
         assert.ok(await page.evaluate(() => rolesPreview.requireGame('js/assets.js').pack(rolesPreview.game.store.state.anim.series)._pack3dFace));
         await page.screenshot({path: path.join(OUT, 'v155-fallback-pick.png')}); await tapZone('pack-option');
       }
-      if (mode === 'multi') {
-        await page.waitForFunction(() => rolesPreview.game.store.stage() === 'quantity');
-        assert.equal(await page.evaluate(() => rolesPreview.game.store.state.drawCount), 3); await tapZone('draw-count-confirm');
-      }
       try { await page.waitForFunction(() => rolesPreview.game.store.stage() === 'tear'); }
       catch (error) { console.error(mode, await page.evaluate(() => ({stage: rolesPreview.game.store.stage(), flow: rolesPreview.pack3d.snapshot()}))); throw error; }
       assert.equal(await page.evaluate(() => JSON.stringify(rolesPreview.game.store.state.quota)), before, 'selection spends no chances');

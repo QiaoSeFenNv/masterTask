@@ -57,7 +57,7 @@ function createPack3DFlow(store, host) {
         onPose: pose,
         onSelect: function (index, visual) {
           if (!enabled() || id !== ticket) return;
-          // Synchronize an exact centered slot before using the existing quantity/opening transition.
+          // Synchronize an exact centered slot before using the selected pouch opening transition.
           pose({position: index, index: index, auto: false, dragging: false, settling: false});
           if (visual && visual.rect && store.state.packCarousel) {
             var d = host.dimensions(), scale = 375 / d.width, r = visual.rect;

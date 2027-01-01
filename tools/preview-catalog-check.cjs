@@ -14,14 +14,23 @@ async function check() {
   const source = await fs.readFile(path.join(dist, manifest.bundleFile), 'utf8');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'), manifest.bundleSha256);
   assert.equal(source, await fs.readFile(path.join(dist, 'game.bundle.js'), 'utf8'));
-  assert.ok((await fs.readFile(path.join(dist, 'index.html'), 'utf8')).includes(manifest.mainFile));
-  assert.ok((await fs.readFile(path.join(dist, manifest.mainFile), 'utf8')).includes(manifest.bundleFile));
-  const {createPreviewAPI} = await import(pathToFileURL(path.join(dist, 'preview-api.js')).href);
+  const indexSource = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
+  const mainSource = await fs.readFile(path.join(dist, manifest.mainFile), 'utf8');
+  assert.ok(indexSource.includes(manifest.mainFile));
+  for (const [name, hash] of Object.entries(manifest.files)) {
+    assert.equal(crypto.createHash('sha256').update(await fs.readFile(path.join(dist, name))).digest('hex'), hash);
+    assert.ok(name.includes(manifest.buildVer));
+    if (name !== manifest.mainFile && !name.endsWith('.css')) assert.ok(mainSource.includes(name));
+  }
+  assert.ok(indexSource.includes(manifest.runtimeFiles['style.css']));
+  const {createPreviewAPI} = await import(pathToFileURL(path.join(dist, manifest.runtimeFiles['preview-api.js'])).href);
+  const {default: previewCatalog} = await import(pathToFileURL(path.join(dist, manifest.catalogFile)).href);
   const roles = require('../shared/roles.json').roles;
-  const memory = new Map(), date = '2027-01-01';
+  const memory = new Map();
+  let date = '2027-01-01';
   const storage = {getItem: k => memory.get(k) || null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k)};
   let api = createPreviewAPI(roles, {storage, getToday: () => date});
-  async function runtime(scenario, owned) {
+  async function runtime(scenario, owned, staleCatalog = false) {
     const req = vm.runInNewContext(source.replace('export function requireGame', 'function requireGame') + String.fromCharCode(10) + 'requireGame;', {setTimeout, clearTimeout, console});
     const local = new Map();
     req('js/env.js').setWx({
@@ -31,6 +40,25 @@ async function check() {
     });
     assert.equal(req('js/config.js').BUILD_TAG, manifest.buildTag);
     assert.equal(JSON.stringify(req('data/roles.js').roles), JSON.stringify(roles));
+    if (staleCatalog) req('data/roles.js').roles = roles.slice(0, 2).map(r => ({...r, name: '旧两卡名称'}));
+    const elements = new Map(), globalEvents = {};
+    const element = selector => {
+      if (!elements.has(selector)) elements.set(selector, {setAttribute() {}, addEventListener() {}});
+      return elements.get(selector);
+    };
+    vm.runInNewContext(mainSource.replace(/^import .*;$/gm, ''), {
+      document: {querySelector: element}, window: {addEventListener(name, fn) {globalEvents[name] = fn;}},
+      ResizeObserver: class {observe() {}}, previewCatalog,
+      createPreviewAPI(runtimeRoles) {
+        assert.equal(runtimeRoles.length, 18);
+        api = createPreviewAPI(runtimeRoles, {storage, getToday: () => date});
+        return api;
+      },
+      installWechatBridge() {}, installPack3DHost: () => ({}),
+      requireGame(name) {return name === 'js/app.js' ? {start: () => ({store: req('js/store.js')})} : req(name);},
+    });
+    assert.equal(element('#build-tag').textContent, manifest.buildTag + ' · 18卡');
+    assert.ok(element('#build-tag').title.includes(manifest.buildVer));
     const store = req('js/store.js');
     await store.loadToday({nowDate: date});
     store.setTab('collection'); await store.loadCollection();
@@ -41,19 +69,38 @@ async function check() {
     if (store.state.draw) assert.equal(store.state.draw.role.name, '雅典娜·勇气');
     store.setTab('fusion'); store.selectFusionRole(cards[0].id);
     for (let i = 1; i < 18; i++) {
-      assert.equal(store.stepFusionRole(1), true);
+      globalEvents.keydown({key: 'ArrowRight', target: {}, preventDefault() {}});
       assert.equal(store.state.fusionRoleId, cards[i].id);
     }
     assert.equal(store.stepFusionRole(1), false);
-    return {scenario, catalog: cards.length, owned: cards.filter(c => c.owned).length, first: cards[0].name, last: cards[17].name, fusionLast: store.state.fusionRoleId, today: store.state.draw && store.state.draw.role.name};
+    return {scenario, catalog: cards.length, badge: element('#build-tag').textContent, owned: cards.filter(c => c.owned).length, first: cards[0].name, last: cards[17].name, fusionLast: store.state.fusionRoleId, today: store.state.draw && store.state.draw.role.name};
   }
   const results = [await runtime('fresh', 0)];
-  memory.set('roles.web-preview.v1', JSON.stringify({version: 2, visitor: 'v157-legacy-check',
+  memory.set('roles.web-preview.v1', JSON.stringify({version: 2, visitor: 'v158-legacy-check',
     draws: {[date]: [{date, role: {...roles[0], name: '雅典娜·清醒'}, seed: 'legacy', tasks: [], checkins: [], seq: 1, source: 'base'}]}, rounds: {}, adGrants: {}}));
   api = createPreviewAPI(roles, {storage, getToday: () => date});
   results.push(await runtime('legacy two-card history', 1));
   api.reset(); results.push(await runtime('after reset/reload', 0));
+  results.push(await runtime('stale two-card module repaired at actual main entry', 0, true));
+  api.reset();
+  const drawn = new Set();
+  for (let day = 0; day < 80 && drawn.size < 18; day++) {
+    date = new Date(Date.UTC(2027, 2, 1 + day)).toISOString().slice(0, 10);
+    const today = api.request('GET', '/api/draw/today').data.data;
+    const choice = today.offer.find(role => !drawn.has(role.id)) || today.offer[0];
+    const result = api.request('POST', '/api/draw', {roleId: choice.id});
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.data.data.role.name, roles.find(role => role.id === choice.id).name);
+    assert.equal(result.data.data.quota.remaining, today.quota.remaining - 1);
+    drawn.add(result.data.data.role.id);
+  }
+  assert.equal(drawn.size, 18, 'the API created by the actual main entry can draw every role');
   const server = createServer();
+  for (const file of Object.keys(manifest.files)) {
+    const response = await requestLocal(server, '/' + file);
+    assert.equal(response.status, 200);
+    assert.equal(crypto.createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'), manifest.files[file]);
+  }
   for (const role of roles) {
     const file = require('../game/js/config.js').CARD_FILES[role.id];
     const response = await requestLocal(server, '/cards/' + file);
@@ -61,10 +108,10 @@ async function check() {
     assert.ok(response.headers.get('content-type').includes('image/jpeg'));
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), await fs.readFile(path.join(ROOT, 'static/cards', file)));
   }
-  return {buildVer: manifest.buildVer, bundleSha256: manifest.bundleSha256, roleFacesHTTP200: roles.length, runtime: results, visualVerified: false};
+  return {buildVer: manifest.buildVer, bundleSha256: manifest.bundleSha256, roleFacesHTTP200: roles.length, runtime: results, actualEntryDrawPool: [...drawn], visualVerified: false};
 }
 if (require.main === module) check().then(async result => {
-  const output = path.join(ROOT, 'docs/v157');
+  const output = path.join(ROOT, 'docs/v158');
   await fs.mkdir(output, {recursive: true});
   await fs.writeFile(path.join(output, 'artifact-check.json'), JSON.stringify(result, null, 2) + String.fromCharCode(10));
   console.log(JSON.stringify(result, null, 2));

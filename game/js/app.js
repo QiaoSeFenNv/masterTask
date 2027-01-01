@@ -453,9 +453,6 @@ var PRESSABLE_ZONES = {
   "share-card": true,
   "share-save": true,
   "share-close": true,
-  "draw-count": true,
-  "draw-count-confirm": true,
-  "draw-count-back": true,
   "fusion-select": true,
   "fuse-holo": true,
   "fuse-effect": true,
@@ -1631,17 +1628,13 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
-  if (z.id === "draw-count") { store.setDrawCount(z.count); requestFrame(); return; }
-  if (z.id === "draw-count-confirm") { store.confirmDrawCount(); requestFrame(); return; }
-  if (z.id === "draw-count-back") { store.backToPackPick(); requestFrame(); return; }
   if (z.id === "pack-pick-back") { store.backToPackPick(); requestFrame(); return; }
   if (z.id === "pack-side") {
     if (st.anim.kind === "packPick") store.centerPack(z.packIndex, z.carouselSlot);
     requestFrame(); return;
   }
   if (z.id === "pack-option") {
-    if (st.anim.kind === "quantity") store.togglePack(z.packIndex);
-    else store.choosePack(z.packIndex);
+    store.choosePack(z.packIndex);
     requestFrame(); return;
   }
   if (z.id === "fusion-select") { store.selectFusionRole(z.roleId); requestFrame(); return; }
