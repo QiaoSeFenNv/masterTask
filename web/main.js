@@ -32,7 +32,7 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(
 // 构建单独输出完整且带内容版本的目录；预览 API 与游戏模块共享同一个运行数组。
 // 旧两卡 bundle 数据不会成为本轮预览的抽卡或图鉴来源。
 if (previewCatalog.roles.length !== 18 || new Set(previewCatalog.roles.map(role => role.id)).size !== 18)
-  throw new Error('预览目录不完整，请重新构建 v159。');
+  throw new Error('预览目录不完整，请重新构建 v160。');
 const gameCatalog = requireGame('data/roles.js');
 gameCatalog.version = previewCatalog.version;
 gameCatalog.roles = previewCatalog.roles;
@@ -42,18 +42,23 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v159';
+const buildTag = (config && config.BUILD_TAG) || 'v160';
+if (previewCatalog.buildTag && previewCatalog.buildTag !== buildTag)
+  throw new Error('构建版本不一致，请刷新页面。');
 const buildTagEl = document.querySelector('#build-tag');
 if (buildTagEl) {
   buildTagEl.textContent = buildTag + ' · ' + catalogRoles.length + '卡';
-  buildTagEl.title = '当前运行卡池：' + catalogRoles.length + ' 张希腊卡 · ' + previewCatalog.buildVer;
+  buildTagEl.title = previewCatalog.buildExplanation || '请重新构建以查看版本说明。';
 }
+const buildInfoEl = document.querySelector('#build-info');
+if (buildInfoEl) buildInfoEl.textContent = buildTagEl ? buildTagEl.title : previewCatalog.buildExplanation;
 config.COVER_BASE_URL = './cards/';
 config.ROLE_BASE_URL = './cards/';
 const game = app.start();
 // Also exposes the production modules for repeatable browser integration checks.
 const pack3d = installPack3DHost({game, requireGame, surface});
-globalThis.rolesPreview = {game, requireGame, buildTag, buildVer: previewCatalog.buildVer, pack3d};
+globalThis.rolesPreview = {game, requireGame, buildTag, buildVer: previewCatalog.buildVer,
+  contentSha256: previewCatalog.contentSha256, sourceRevision: previewCatalog.sourceRevision, pack3d};
 function updateHint() {
   const state = game.store.state;
   const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');
@@ -136,7 +141,7 @@ function updateHint() {
 window.addEventListener('keydown', event => {
   const target = event.target || {};
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || modalRequest ||
-      target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '')) return;
+      target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|SUMMARY)$/.test(target.tagName || '')) return;
   const state = game.store.state;
   if (event.key === 'Escape') {
     if (game.store.state.confirmModal) {

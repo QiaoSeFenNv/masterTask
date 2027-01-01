@@ -25,6 +25,8 @@ async function check() {
   assert.ok(indexSource.includes(manifest.runtimeFiles['style.css']));
   const {createPreviewAPI} = await import(pathToFileURL(path.join(dist, manifest.runtimeFiles['preview-api.js'])).href);
   const {default: previewCatalog} = await import(pathToFileURL(path.join(dist, manifest.catalogFile)).href);
+  for (const key of ['buildTag', 'buildVer', 'contentSha256', 'sourceRevision', 'buildExplanation'])
+    assert.deepEqual(previewCatalog[key], manifest[key]);
   const roles = require('../shared/roles.json').roles;
   const memory = new Map();
   let date = '2027-01-01';
@@ -59,6 +61,8 @@ async function check() {
     });
     assert.equal(element('#build-tag').textContent, manifest.buildTag + ' · 18卡');
     assert.ok(element('#build-tag').title.includes(manifest.buildVer));
+    assert.equal(element('#build-tag').title, manifest.buildExplanation);
+    assert.equal(element('#build-info').textContent, manifest.buildExplanation);
     const store = req('js/store.js');
     await store.loadToday({nowDate: date});
     store.setTab('collection'); await store.loadCollection();
@@ -108,10 +112,11 @@ async function check() {
     assert.ok(response.headers.get('content-type').includes('image/jpeg'));
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), await fs.readFile(path.join(ROOT, 'static/cards', file)));
   }
-  return {buildVer: manifest.buildVer, bundleSha256: manifest.bundleSha256, roleFacesHTTP200: roles.length, runtime: results, actualEntryDrawPool: [...drawn], visualVerified: false};
+  return {buildVer: manifest.buildVer, contentSha256: manifest.contentSha256, sourceRevision: manifest.sourceRevision,
+    buildExplanation: manifest.buildExplanation, bundleSha256: manifest.bundleSha256, roleFacesHTTP200: roles.length, runtime: results, actualEntryDrawPool: [...drawn], visualVerified: false};
 }
 if (require.main === module) check().then(async result => {
-  const output = path.join(ROOT, 'docs/v158');
+  const output = path.join(ROOT, 'docs', require('../game/js/config.js').BUILD_TAG);
   await fs.mkdir(output, {recursive: true});
   await fs.writeFile(path.join(output, 'artifact-check.json'), JSON.stringify(result, null, 2) + String.fromCharCode(10));
   console.log(JSON.stringify(result, null, 2));

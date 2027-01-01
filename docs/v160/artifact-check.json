@@ -1,0 +1,74 @@
+{
+  "buildVer": "v160-a2142109",
+  "contentSha256": "a2142109fb884fdc06ff279f24ac04b143e9b9ffb662ae4aa9f902c18ba8491b",
+  "sourceRevision": {
+    "commit": "eb0c6f5dd578c591d38854df812a6c4db0b783ed",
+    "dirty": true
+  },
+  "buildExplanation": "构建：v160-a2142109\n内容指纹：a2142109（预览资源 SHA-256，不是 Git commit）\n源码基线：eb0c6f5dd578c591d38854df812a6c4db0b783ed（含未提交改动）\n同步提交由同步仓库生成；与内容指纹属于不同标识，数值无需相同。",
+  "bundleSha256": "9394f009e204f532d1f5c4028633f6cdaa8495bc619cd73b691c4ff729d0f3f7",
+  "roleFacesHTTP200": 18,
+  "runtime": [
+    {
+      "scenario": "fresh",
+      "catalog": 18,
+      "badge": "v160 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "legacy two-card history",
+      "catalog": 18,
+      "badge": "v160 · 18卡",
+      "owned": 1,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": "雅典娜·勇气"
+    },
+    {
+      "scenario": "after reset/reload",
+      "catalog": 18,
+      "badge": "v160 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "stale two-card module repaired at actual main entry",
+      "catalog": 18,
+      "badge": "v160 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    }
+  ],
+  "actualEntryDrawPool": [
+    "nyx",
+    "athena",
+    "nike",
+    "pothos",
+    "artemis",
+    "dionysus",
+    "eros",
+    "momus",
+    "psycheeros",
+    "aphrodite",
+    "hestia",
+    "muse",
+    "hypnos",
+    "ares",
+    "hades",
+    "hebe",
+    "chronos",
+    "persephone"
+  ],
+  "visualVerified": false
+}

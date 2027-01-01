@@ -3,9 +3,25 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
+const {execFileSync} = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const OUTPUT = path.join(WEB, 'dist');
+function readSourceRevision(root = ROOT) {
+  const git = args => execFileSync('git', args, {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim();
+  try {
+    const commit = git(['rev-parse', 'HEAD']);
+    if (!/^[a-f0-9]{40,64}$/.test(commit)) throw new Error('Invalid Git revision');
+    // Generated dist files do not make an otherwise clean source checkout dirty.
+    const dirty = Boolean(git(['status', '--porcelain=v1', '--untracked-files=normal', '--',
+      'game', 'shared/roles.json', 'web/main.js', 'web/index.html', 'web/style.css',
+      'web/preview-api.js', 'web/wx-bridge.js', 'web/pack3d-host.js', 'web/pack3d.html',
+      'web/vendor', 'tools/build-web.cjs']));
+    return {commit, dirty};
+  } catch (_) {
+    return {commit: null, dirty: null};
+  }
+}
 // Also supports the sample by itself in checkouts without the generated PAG/game assets.
 async function copyAthenaSample(output = OUTPUT) {
   await fs.mkdir(output, {recursive: true});
@@ -94,18 +110,30 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v159');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v160');
   const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
+  const indexSource = await fs.readFile(path.join(WEB, 'index.html'), 'utf8');
+  const builderSource = await fs.readFile(__filename, 'utf8');
+  const sourceRevision = readSourceRevision();
   const catalogSource = 'export default ' + JSON.stringify(roleData) + ';\n';
   const dependencyNames = ['preview-api.js', 'wx-bridge.js', 'pack3d-host.js', 'style.css'];
   const dependencies = await Promise.all(dependencyNames.map(async name => [name, await fs.readFile(path.join(WEB, name), 'utf8')]));
-  const contentHash = crypto.createHash('sha256').update(bundle).update(entrySource).update(catalogSource);
+  const contentHash = crypto.createHash('sha256').update(bundle).update(entrySource).update(indexSource)
+    .update(catalogSource).update(builderSource).update(JSON.stringify(sourceRevision));
   for (const [name, source] of dependencies) contentHash.update(name).update(source);
-  const buildVer = buildTag + '-' + contentHash.digest('hex').slice(0, 8);
+  const contentSha256 = contentHash.digest('hex');
+  const buildVer = buildTag + '-' + contentSha256.slice(0, 8);
+  const baseline = sourceRevision.commit
+    ? sourceRevision.commit + (sourceRevision.dirty ? '（含未提交改动）' : '（工作区干净）')
+    : '未提供 Git 信息';
+  const buildExplanation = '构建：' + buildVer + '\n内容指纹：' + contentSha256.slice(0, 8) +
+    '（预览资源 SHA-256，不是 Git commit）\n源码基线：' + baseline +
+    '\n同步提交由同步仓库生成；与内容指纹属于不同标识，数值无需相同。';
+  const buildIdentity = {buildTag, buildVer, contentSha256, sourceRevision, buildExplanation};
   const bundleFile = 'game.bundle.' + buildVer + '.js';
   const mainFile = 'main.' + buildVer + '.js';
   const catalogFile = 'catalog.' + buildVer + '.js';
-  await fs.writeFile(path.join(OUTPUT, catalogFile), 'export default ' + JSON.stringify({...roleData, buildVer}) + ';\n');
+  await fs.writeFile(path.join(OUTPUT, catalogFile), 'export default ' + JSON.stringify({...roleData, ...buildIdentity}) + ';\n');
   await fs.writeFile(path.join(OUTPUT, 'game.bundle.js'), bundle);
   await fs.writeFile(path.join(OUTPUT, bundleFile), bundle);
   const runtimeFiles = {catalog: catalogFile, bundle: bundleFile, main: mainFile};
@@ -117,7 +145,8 @@ export function requireGame(requested, parent = '') {
   }
   await fs.copyFile(path.join(WEB, 'favicon.svg'), path.join(OUTPUT, 'favicon.svg'));
   // #116 给 dist/index.html 与 dist/main.js 的脚本/样式引用附加构建版本 query，避免刷新命中旧 bundle 缓存
-  const indexHtml = (await fs.readFile(path.join(WEB, 'index.html'), 'utf8'))
+  const indexHtml = indexSource
+    .replace('__BUILD_EXPLANATION__', buildExplanation)
     .replace('./style.css', './' + runtimeFiles['style.css'] + '?v=' + buildVer)
     .replace('./main.js', './' + mainFile + '?v=' + buildVer);
   await fs.writeFile(path.join(OUTPUT, 'index.html'), indexHtml);
@@ -149,7 +178,7 @@ export function requireGame(requested, parent = '') {
   for (const file of Object.values(runtimeFiles))
     files[file] = crypto.createHash('sha256').update(await fs.readFile(path.join(OUTPUT, file))).digest('hex');
   await fs.writeFile(path.join(OUTPUT, 'manifest.json'), JSON.stringify({
-    version: 1, buildTag, buildVer, bundleFile, mainFile, catalogFile, runtimeFiles, files, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
+    version: 1, ...buildIdentity, bundleFile, mainFile, catalogFile, runtimeFiles, files, builtAt: new Date().toISOString(), roleCount: roles.roles.length,
     sdk: 'libpag-miniprogram@4.3.51', bundleSha256,
     dataMode: 'browser-local-preview',
     pages: {today:'3d-double-sided-card',calendar:'card-grid-3d-viewer',collection:'oil-painted-cards'},
@@ -161,4 +190,4 @@ export function requireGame(requested, parent = '') {
 if (require.main === module) (process.argv.includes('--athena-only') ? copyAthenaSample() : build()).then(() => {
   if (process.argv.includes('--serve')) require('./serve-web.cjs').start();
 }).catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = {build, copyAthenaSample, OUTPUT};
+module.exports = {build, copyAthenaSample, readSourceRevision, OUTPUT};

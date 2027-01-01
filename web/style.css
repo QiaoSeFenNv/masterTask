@@ -72,6 +72,28 @@ h1 { font-family: STSong, SimSun, serif; font-size: 21px; font-weight: 600; lett
   border: 1px solid var(--surface-border-teal);
   box-shadow: 0 1px 0 var(--surface-inner-glow) inset;
 }
+.build-info summary { list-style: none; cursor: pointer; }
+.build-info summary::-webkit-details-marker { display: none; }
+.build-info summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.build-info p {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--surface-border-teal);
+  border-radius: 12px;
+  background: var(--surface-top);
+  box-shadow: 0 4px 14px var(--surface-shadow-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 nav { display: flex; gap: 6px; flex-shrink: 0; }
 button {
   font: inherit;
