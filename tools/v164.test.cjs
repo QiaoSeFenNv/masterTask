@@ -57,10 +57,17 @@ for (const height of [568, 812]) for (const platform of ['web', 'ios']) {
     assert.ok(initial.some(z => z.id === 'sheet-intro-toggle'));
     assert.ok(initial.some(z => z.id === 'sheet-story-jump'));
     visibleCue(h, word);
+    const cardBeforeExpand = {...h.render.sheetHolo.rect()};
+    const scrollBeforeExpand = h.store.state.sheetScroll;
     h.store.toggleSheetIntro(); h.paint();
     visibleCue(h, word);
     const m = h.render.sheetMetricsFor(h.env.viewport(), h.store.state);
-    assert.ok(h.main.texts.some(p => p.text === h.role.motto && p.y >= m.bodyTop + 8 && p.y <= m.bodyBottom - 2), 'expanded motto stays visible');
+    assert.deepEqual(h.render.sheetHolo.rect(), cardBeforeExpand, '#229: expansion preserves the visible portrait');
+    assert.equal(h.store.state.sheetScroll, scrollBeforeExpand);
+    const mottoVisible = h.main.texts.some(p => p.text === h.role.motto && p.y >= m.bodyTop + 8 && p.y <= m.bodyBottom - 2);
+    assert.ok(mottoVisible || h.main.texts.some(p => /寄语.*↓/.test(p.text) && p.y >= m.bodyBottom), 'expanded motto is visible or signposted below');
+    h.store.state.sheetScroll = Math.min(m.maxScroll, Math.max(0, m.mottoStart + 24 - m.bodyBottom)); h.paint();
+    assert.ok(h.main.texts.some(p => p.text === h.role.motto && p.y >= m.bodyTop + 8 && p.y <= m.bodyBottom - 2), 'scrolling reaches the complete motto');
     const card = require('../game/js/layout.js').sheetCardRect(h.env.viewport());
     const handoff = card.y + card.h + 16 - m.bodyTop - 14;
     for (const scroll of [handoff - 1, handoff, handoff + 1]) {

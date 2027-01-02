@@ -20,7 +20,7 @@ export function installPack3DHost({game, requireGame, surface}) {
   }).catch(() => { /* The home screen can keep its existing cover. */ });
   const dimensions = () => {
     const vp = env.viewport(), scale = surface.clientWidth / 375;
-    const top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 48);
+    const top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 76);
     canvas.style.top = (top * scale) + 'px'; canvas.style.height = (height * scale) + 'px';
     return {width: surface.clientWidth, height: height * scale, focusHeight: .8, top};
   };

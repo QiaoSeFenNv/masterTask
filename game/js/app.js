@@ -412,7 +412,10 @@ function paint() {
       lastRevealContinueRect = revCont;
     }
   }
-  if (packStage === "packPick" && pack3DHost && st.pack3dActive) pack3DHost.paint(draw.getCtx());
+  if (packStage === "packPick" && st.pack3dActive) {
+    if (pack3DHost) pack3DHost.paint(draw.getCtx());
+    packview.paintPackPickFooter(v, st);
+  }
   // #212：汇总卡片可打开详情；详情的绘制和命中都位于汇总之上。
   if (st.selected) zones = view.renderSheet(v, st);
   else view.renderSheet(v, st);
@@ -801,6 +804,17 @@ function onTouchStart(e) {
   // 满 3 秒正在爆发进入视频的极短窗口内忽略新按下，避免打断爆发过渡。
   if (roleVideo.chargeSnapshot().phase === "bursting") return;
   if (drag && drag.longPressed) drag = null;
+  if (store.state.sharePreview) {
+    if (drag) return;
+    var shareTouch = firstTouch(e);
+    if (!shareTouch) return;
+    var sharePoint = toDesign(shareTouch), shareZone = topZoneAt(sharePoint.x, sharePoint.y);
+    drag = {sharePreview: true, primaryId: shareTouch.identifier, preview: store.state.sharePreview,
+      scroll: store.state.sharePreview.scroll || 0, startX: sharePoint.x, startY: sharePoint.y,
+      lastX: sharePoint.x, lastY: sharePoint.y, moved: false,
+      canScroll: Boolean(shareZone && shareZone.id === 'share-sheet')};
+    return;
+  }
   if (isViewerOpen()) {
     if (e && e.scrollOnly) return;
     if (drag && drag.viewer) return;
@@ -850,10 +864,10 @@ function onTouchStart(e) {
   var p = toDesign(t);
   var vp = env.viewport();
   var fusionZone = store.state.tab === "fusion" && !store.state.selected && !store.state.sharePreview && topZoneAt(p.x, p.y);
-  if (!(e && e.scrollOnly) && fusionZone && fusionZone.id === "fusion-card") {
+  if (!(e && e.scrollOnly) && fusionZone && (fusionZone.id === "fusion-card" || fusionZone.id === "fusion-swipe")) {
     // 合成卡比今日卡小；用卡宽的四分之一提交，避免桌面缩放后要拖过整张卡。
     drag = {fusionCard: true, primaryId: t.identifier, roleId: fusionZone.roleId,
-      commitPx: Math.max(28, Math.min(48, fusionZone.rect.w * 0.25)),
+      commitPx: Math.max(28, Math.min(48, (fusionZone.cardWidth || fusionZone.rect.w) * 0.25)),
       startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, scroll: store.state.scroll, axis: ""};
     return;
   }
@@ -1038,6 +1052,15 @@ function onTouchMove(e) {
     return;
   }
   if (!drag || drag.dismissVideo) return;
+  if (drag.sharePreview) {
+    var shareMove = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.touches, drag.primaryId);
+    if (!shareMove || store.state.sharePreview !== drag.preview) return;
+    var shareP = toDesign(shareMove), shareDy = shareP.y - drag.startY;
+    drag.lastX = shareP.x; drag.lastY = shareP.y;
+    if (Math.abs(shareDy) > 8 || (e && e.scrollOnly)) drag.moved = true;
+    if (drag.canScroll && drag.moved) drag.preview.scroll = Math.max(0, Math.min(drag.preview.scrollMax || 0, drag.scroll - shareDy));
+    requestFrame(); return;
+  }
   if (drag.fusionCard) {
     var ft = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.touches, drag.primaryId);
     if (!ft) return;
@@ -1299,6 +1322,14 @@ function onTouchMove(e) {
 function onTouchEnd(e) {
   if (pack3DHost && pack3DHost.touchEnd(e)) return;
   if (!drag) return;
+  if (drag.sharePreview) {
+    if (drag.primaryId != null && !(e && e.canceled) && e && e.changedTouches && e.changedTouches.length && !findTouchById(e.changedTouches, drag.primaryId)) return;
+    var shareEnd = drag, shareEnded = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);
+    var shareEndP = shareEnded ? toDesign(shareEnded) : {x: drag.lastX, y: drag.lastY};
+    drag = null;
+    if (!(e && e.canceled) && !shareEnd.moved && store.state.sharePreview === shareEnd.preview) dispatch(shareEndP.x, shareEndP.y);
+    requestFrame(); return;
+  }
   if (drag.fusionCard) {
     if (drag.primaryId != null && !(e && e.canceled) && e && e.changedTouches && e.changedTouches.length && !findTouchById(e.changedTouches, drag.primaryId)) return;
     var fe = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);

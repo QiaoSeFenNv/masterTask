@@ -44,6 +44,9 @@ function createServer() {
         res.setHeader('Pragma', 'no-cache');
       }
       res.setHeader('Content-Type', MIME[extension]);
+      // Versioned portrait paths are stable across app builds and can survive reloads.
+      if (/^\/cards\/greek18-v\d+\/[^/]+\.jpg$/.test(address))
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       // This single-file sample needs its exact inline blocks; retain the default CSP elsewhere.
       if (address === '/athena3d.html' || address === '/pack3d.html') {
         if (!entry.sampleCsp) {

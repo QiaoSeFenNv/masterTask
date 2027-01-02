@@ -181,7 +181,8 @@ function load(key, onDone) {
     notify();
     finishCallback(onDone);
   };
-  img.src = src;
+  if (key.indexOf('role:') === 0 && typeof w.downloadFile === 'function') require('./portrait-cache.js').load(w, img, src, img.onload, img.onerror);
+  else img.src = src;
 }
 
 /** 启动时调一次就够了，重复调不会重复加载；封面优先，其次当前主题背景 */

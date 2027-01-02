@@ -1,0 +1,33 @@
+{
+  "buildVer": "v174-5407c510",
+  "frames": [
+    "440-226-fusion",
+    "440-229-before",
+    "440-229-expanded",
+    "440-222-reading-start",
+    "440-222-reading-end",
+    "440-225-share-top",
+    "440-225-share-bottom",
+    "440-228-sparse-owned",
+    "440-227-canvas-carousel",
+    "568-226-fusion",
+    "568-229-before",
+    "568-229-expanded",
+    "568-222-reading-start",
+    "568-222-reading-end",
+    "568-225-share-top",
+    "568-225-share-bottom",
+    "568-228-sparse-owned",
+    "568-227-canvas-carousel",
+    "812-226-fusion",
+    "812-229-before",
+    "812-229-expanded",
+    "812-222-reading-start",
+    "812-222-reading-end",
+    "812-225-share-top",
+    "812-225-share-bottom",
+    "812-228-sparse-owned",
+    "812-227-canvas-carousel"
+  ],
+  "adapter": "Cairo replay of built Canvas2D commands; browser launch blocked by sandbox"
+}

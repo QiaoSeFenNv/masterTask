@@ -34,7 +34,7 @@ function installWxPack3D(options) {
   }
   function dimensions() {
     var vp = env.viewport(), scale = env.size().width / 375;
-    var top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 48);
+    var top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 76);
     return {width: env.size().width, height: height * scale, focusHeight: .8, top: top, designHeight: height};
   }
   var flow = createPack3DFlow(game.store, {

@@ -779,7 +779,7 @@ function renderPackPick(vp, state) {
   carouselOrder.sort(function (a, b) { return a.pose.depth - b.pose.depth || (a.slot === centerSlot ? 1 : b.slot === centerSlot ? -1 : a.slot - b.slot); });
   var c = draw.getCtx();
   c.save();
-  c.beginPath(); c.rect(0, top + 50, W, bottom - top - 98); c.clip();
+  c.beginPath(); c.rect(0, top + 50, W, bottom - top - 126); c.clip();
   // The soft shadows ground the pouches without a visible carousel rail.
   var image = assets.pack(s.id);
   for (var shadowIndex = 0; shadowIndex < carouselOrder.length; shadowIndex++) {
@@ -800,11 +800,18 @@ function renderPackPick(vp, state) {
   }
   c.restore();
   }
-  draw.text("同系列 · " + packPrint.variantOf(Math.round(position)).name + "封装 · " + ("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
-    { size: 10, color: theme.muted, align: "center" });
-  paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
+  paintPackPickFooter(vp, state);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
   return { zones: zones, contentH: layout.contentH(vp) };
+}
+/** Opaque copy surface is composited after the native WebGL canvas/reflection. */
+function paintPackPickFooter(vp, state) {
+  var bottom = layout.contentBottom(vp);
+  var position = packFlow.carouselPosition(state.packCarousel, now());
+  draw.fillRect(0, bottom - 76, W, 76, '#f4f8f5');
+  draw.text("同系列 · " + packPrint.variantOf(Math.round(position)).name + "封装 · " + ("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 58,
+    { size: 11.5, weight: '500', color: '#263f3b', align: "center" });
+  paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
 }
 function renderOpening(vp, state, anim) {
   packMotion.leave();
@@ -3857,6 +3864,7 @@ module.exports = {
   revealParallax:revealParallax,
   revealReady: revealReady,
   prepareReveal: prepareReveal,
+  paintPackPickFooter: paintPackPickFooter,
   render: render,
   busy: busy,
   hitRing: hitRing,

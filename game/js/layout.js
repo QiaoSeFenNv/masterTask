@@ -322,6 +322,7 @@ function calendarContentH(rows) {
 var COL_GAP = 12;
 
 function collectionColumns(vp) {
+  if (vp && vp.collectionColumns) return vp.collectionColumns;
   if (vp && vp.width > W) return Math.max(4, Math.floor((innerW(vp) + COL_GAP) / 190));
   var width = vp && vp.displayWidth || W;
   return width >= 500 ? 3 : 2;
