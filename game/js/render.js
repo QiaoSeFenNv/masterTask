@@ -2474,7 +2474,7 @@ function sheetMetricsFor(vp, state) {
   var introLayout = null;
   var introTextBottom = 0;
   var actionRowTop = 0;
-  var actionRowH = introExpanded ? 24 : 18;
+  var actionRowH = 36;
   var actionRowBottom = 0;
   var hasStoryJump = Boolean(unlock && unlock.allUnlocked);
   if (sel && sel.id) {
@@ -2508,8 +2508,18 @@ function sheetMetricsFor(vp, state) {
   var maxScroll = Math.max(0, Math.ceil(contentBottomY - bodyBottom));
   // #193：故事入口之前的卡面、简介和寄语不计入阅读进度。
   // 短故事的全文会先于标题到顶而全部可见，阅读区间必须保留可滚动距离。
-  var storyScrollStart = Math.max(0, Math.min(Math.max(0, maxScroll - 48), storyStartY - bodyTop - 4));
+  var lastStoryLine = storyLayout && storyLayout.blocks.filter(function (b) { return b.kind === 'paragraph'; }).pop();
+  // Paragraph baselines are 15px below their block origin; include the descender.
+  var storyScrollEnd = lastStoryLine ? Math.max(0, Math.min(maxScroll,
+    storyStartY + lastStoryLine.y + 15 + (lastStoryLine.lines.length - 1) * lastStoryLine.lineH + 4 - bodyBottom)) : maxScroll;
+  var storyScrollStart = Math.max(0, Math.min(Math.max(0, storyScrollEnd - 48), storyStartY - bodyTop - 4));
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
+  // Resolve against the current layout, including expanded text and viewport changes.
+  if (state && state.sheetStoryPending) {
+    var bookmark = state.storyBookmarks && sel && state.storyBookmarks[sel.id];
+    rawScroll = storyScrollStart + (bookmark ? bookmark.progress : 0) * (storyScrollEnd - storyScrollStart);
+    state.sheetStoryPending = false;
+  }
   var didIntroAutoScroll = false;
   if (state && state.sheetAutoScrollTo === "intro" && introLayout && maxScroll > 0) {
     var introScrollBottom = Math.max(actionRowBottom + 12, mottoBottom + 14);
@@ -2534,6 +2544,10 @@ function sheetMetricsFor(vp, state) {
       state.sheetScroll = sheetScroll;
     }
   }
+  if (state && sel && sel.owned !== false && state.sheetStoryReturn && sheetScroll >= storyScrollStart) {
+    require('./store.js').saveStoryProgress(sel.id, Math.min(1, Math.max(0,
+      (sheetScroll - storyScrollStart) / (storyScrollEnd - storyScrollStart))), state);
+  }
   var fusionFocus = false;
   var focusCard = null;
   var focusTierRects = null;
@@ -2548,6 +2562,7 @@ function sheetMetricsFor(vp, state) {
     storyLayout: storyLayout,
     storyStartY: storyStartY,
     storyScrollStart: storyScrollStart,
+    storyScrollEnd: storyScrollEnd,
     fusion: fInfo,
     fusionFocus: fusionFocus,
     focusCard: focusCard,
@@ -2932,17 +2947,17 @@ function paintSheetBackdrop(vp, state, metrics) {
   var darkPillBorder = "rgba(14,42,46,0.14)";
   // #174：卡下合并提示滚出视口后，由固定底栏接替，Canvas 内始终可见且不重复。
   // 居中大卡之后，简介入口可能在首屏之外；固定底栏仍可直接展开/读故事。
-  var pinActions = Boolean(sel.id && sel.owned !== false && !m.introExpanded &&
+  var pinActions = Boolean(sel.id && sel.owned !== false && !state.sheetStoryReturn &&
     m.actionRowTop + 12 - scrollY > bodyBottom - 2 &&
     ((m.introLayout && m.introLayout.needsExpand) || m.hasStoryJump));
   if (pinActions) {
     if (m.introLayout && m.introLayout.needsExpand) {
-      paintSheetDisclosure(PAD, close.y + 19.5, false, sheetKickerText, false);
+      paintSheetDisclosure(PAD, close.y + 19.5, m.introExpanded, sheetKickerText, false);
       zones.push({ id: "sheet-intro-toggle", rect: { x: PAD, y: close.y, w: m.hasStoryJump ? 88 : 132, h: 30 }, radius: 8 });
     }
     if (m.hasStoryJump) {
       var pinnedJumpW = 168;
-      var pinnedJumpLabel = "阅读完整故事 · " + (hasCardHint ? m.unlock.totalCount + "章 ↓" : scrollCue);
+      var pinnedJumpLabel = m.introExpanded ? "寄语在下方 · 完整故事 ↓" : "阅读完整故事 · " + (hasCardHint ? m.unlock.totalCount + "章 ↓" : scrollCue);
       draw.text(pinnedJumpLabel, footerRightEdge, close.y + 19.5,
         { size: fitSingleLineSize(pinnedJumpLabel, pinnedJumpW, 11.5, 10, "600", false),
           weight: "600", color: sheetKickerText, align: "right" });
@@ -2954,10 +2969,10 @@ function paintSheetBackdrop(vp, state, metrics) {
     }
   } else if (m.maxScroll > 0 && (!hasCardHint || scrollY > 0 || m.introExpanded)) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
-    var storyRange = m.maxScroll - m.storyScrollStart;
+    var storyRange = m.storyScrollEnd - m.storyScrollStart;
     var storyProgress = storyRange > 0 ? Math.max(0, (scrollY - m.storyScrollStart) / storyRange) : 0;
-    var storyAtEnd = storyProgress > 0 && atScrollEnd;
-    var pct = Math.min(99, Math.round(storyProgress * 100));
+    var storyAtEnd = Boolean(m.storyLayout && scrollY >= m.storyScrollEnd - .01);
+    var pct = storyAtEnd ? 100 : Math.min(99, Math.round(storyProgress * 100));
     var inStory = Boolean(m.storyLayout && scrollY >= m.storyScrollStart);
     var hiddenMotto = m.mottoLayout && m.mottoStart + 22 + (m.mottoLayout.lines.length - 1) * 19 - scrollY > bodyBottom - 2;
     var progLabel = hiddenMotto ? (hasCardHint ? "寄语在下方 ↓" : scrollCue + " · 寄语在下方") : m.unlock
@@ -3265,7 +3280,7 @@ function paintCardViewer(vp, sel, metrics, state) {
   });
 
   var filtered = state.tab === 'collection' && ((state.collectionFilter || 'all') !== 'all' || state.collectionQuery);
-  var scopeText = (filtered ? '当前筛选 · 已拥有 ' : '全部已拥有 ') + totalCount + ' 张';
+  var scopeText = (filtered ? '当前筛选 · 已拥有 ' : '已拥有 ') + totalCount + ' 张';
   var catalogText = '图鉴 ' + String(catalog.numberOf(activeSel)).padStart(2, '0') + ' / 18';
   var indexText = scopeText + ' · 第 ' + curNum + ' / ' + totalCount + ' 张 · ' + catalogText;
   draw.text(indexText, W / 2, vl.headerY + 24, {size:fitSingleLineSize(indexText, W-PAD*2, 10.5, 9.5, '400', false),color:theme.muted,align:'center'});
@@ -3808,7 +3823,7 @@ function renderFusionCelebration(vp, state) {
   var accent = isEffect ? (theme.ritualGold || "#c59436") : (theme.gold || "#0e7c7b");
 
   // 2. 金色大字时刻（#43 + #44 + #60 + #62 深青舞台高对比暖金字）
-  draw.text(isEffect ? "✦ 终于合出来啦 ✦" : "✦ 升级成功啦 ✦", W / 2, kickerY, {
+  draw.text(isEffect ? "终于合出来啦" : "升级成功啦", W / 2, kickerY, {
     size: 12.5,
     weight: "600",
     color: theme.stageKickerText || "#f5d88a",

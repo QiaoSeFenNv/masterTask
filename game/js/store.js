@@ -27,6 +27,31 @@ function roleDatesStorage() {
   return null;
 }
 
+var STORY_BOOKMARKS_KEY = 'roles.storyBookmarks.v1';
+function loadStoryBookmarks() {
+  var w = roleDatesStorage();
+  try {
+    var raw = w && w.getStorageSync(STORY_BOOKMARKS_KEY);
+    var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    var out = {};
+    if (parsed && typeof parsed === 'object') Object.keys(parsed).forEach(function (id) {
+      var p = Number(parsed[id] && parsed[id].progress);
+      if (isFinite(p) && p >= 0 && p <= 1) out[id] = {progress: p};
+    });
+    return out;
+  } catch (_) { return {}; }
+}
+function saveStoryProgress(id, progress, sourceState) {
+  if (!id || !isFinite(progress)) return;
+  var target = sourceState || state;
+  if (!target.storyBookmarks) target.storyBookmarks = {};
+  var old = target.storyBookmarks[id];
+  if (old && Math.abs(old.progress - progress) < .00001) return;
+  target.storyBookmarks[id] = {progress: progress};
+  var w = roleDatesStorage();
+  try { if (w) w.setStorageSync(STORY_BOOKMARKS_KEY, JSON.stringify(target.storyBookmarks)); } catch (_) {}
+}
+
 function normalizeRoleDates(raw) {
   var out = {};
   if (!raw || typeof raw !== "object") return out;
@@ -165,6 +190,8 @@ var state = {
   selected: null,
   scroll: 0,
   scrollMax: 0,
+  storyBookmarks: loadStoryBookmarks(),
+  sheetStoryPending: false,
   sheetScroll: 0,
   sheetScrollMax: 0,
   sheetScrollBeforeExpand: 0,
@@ -415,6 +442,7 @@ function applyTodayResponse(res, opts) {
     state.sheetFocus = "";
     state.sheetIntroExpanded = false;
     state.sheetStoryReturn = null;
+    state.sheetStoryPending = false;
   }
   state.date = res.date;
   lastLoadedLogicalDate = typeof o.nowDate === "string" && o.nowDate ? o.nowDate : logicalDate(o.nowMs);
@@ -1680,6 +1708,7 @@ function setTab(tab) {
   var nextTab = normalizeTab(tab);
   if (state.tab === nextTab) return;
   state.sheetStoryReturn = null;
+  state.sheetStoryPending = false;
   if (state.anim.kind === "packPick") pausePackCarousel();
   state.tab = nextTab;
   state.fusionSwipeOffset = 0;
@@ -1708,6 +1737,7 @@ function setTab(tab) {
 
 function openCollectionRole(roleId) {
   state.sheetStoryReturn = null;
+  state.sheetStoryPending = false;
   var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
   state.tab = "fusion";
   if (id) { state.fusionRoleId = id; state.lastRoleId = id; }
@@ -1737,6 +1767,7 @@ function setCollectionQuery(query) {
 }
 function selectCard(card) {
   state.sheetStoryReturn = null;
+  state.sheetStoryPending = false;
   if (!state.selected && state.tab === 'collection' && card) {
     state.collectionAnchor = {roleId: card.id, scroll: state.scroll || 0, at: 0};
   }
@@ -1760,6 +1791,7 @@ function selectCard(card) {
 
 function closeSelected() {
   state.sheetStoryReturn = null;
+  state.sheetStoryPending = false;
   if (state.tab === 'collection' && state.collectionAnchor) {
     state.scroll = state.collectionAnchor.scroll;
     state.collectionAnchor.at = animation.now();
@@ -1783,6 +1815,7 @@ function openSheetStory(targetScroll) {
       introExpanded: state.sheetIntroExpanded, beforeExpand: state.sheetScrollBeforeExpand, afterExpand: state.sheetScrollAfterExpand};
   }
   state.sheetAutoScrollTo = "";
+  state.sheetStoryPending = true;
   state.sheetScroll = Math.max(0, Math.min(state.sheetScrollMax || 0, targetScroll || 0));
   emit();
   return true;
@@ -1791,6 +1824,7 @@ function openSheetStory(targetScroll) {
 function returnToSheetDetail() {
   var saved = state.sheetStoryReturn;
   state.sheetStoryReturn = null;
+  state.sheetStoryPending = false;
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   if (saved && state.selected && saved.roleId === state.selected.id) {
@@ -1951,6 +1985,7 @@ module.exports = {
   selectCard: selectCard,
   closeSelected: closeSelected,
   openSheetStory: openSheetStory,
+  saveStoryProgress: saveStoryProgress,
   returnToSheetDetail: returnToSheetDetail,
   toggleSheetIntro: toggleSheetIntro,
   openConfirm: openConfirm,

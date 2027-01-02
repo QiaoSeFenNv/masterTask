@@ -15,6 +15,7 @@ var config = require("./config.js");
 
 var BASE = "assets/";
 var PRELOAD_CONCURRENCY = 3;
+var IMAGE_LOAD_TIMEOUT_MS = 12000;
 
 /** id -> { img, state }  state: "idle" | "loading" | "ok" | "fail" */
 var table = {};
@@ -164,8 +165,10 @@ function load(key, onDone) {
     return;
   }
 
+  var timer = null;
   img.onload = function () {
     if (entry.state !== "loading") return;
+    if (timer != null) clearTimeout(timer);
     pendingCount--;
     entry.img = img;
     entry.state = "ok";
@@ -175,14 +178,17 @@ function load(key, onDone) {
   };
   img.onerror = function () {
     if (entry.state !== "loading") return;
+    if (timer != null) clearTimeout(timer);
     pendingCount--;
     entry.state = "fail";
     settle(key);
     notify();
     finishCallback(onDone);
   };
-  if (key.indexOf('role:') === 0 && typeof w.downloadFile === 'function') require('./portrait-cache.js').load(w, img, src, img.onload, img.onerror);
-  else img.src = src;
+  timer = setTimeout(img.onerror, IMAGE_LOAD_TIMEOUT_MS);
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  if ((key.indexOf('role:') === 0 || key.indexOf('pack:') === 0) && typeof w.downloadFile === 'function') require('./portrait-cache.js').load(w, img, src, img.onload, img.onerror);
+  else { try { img.src = src; } catch (_) { img.onerror(); } }
 }
 
 /** 启动时调一次就够了，重复调不会重复加载；封面优先，其次当前主题背景 */

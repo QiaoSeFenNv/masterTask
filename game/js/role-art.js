@@ -59,7 +59,7 @@ function paint(rect, role, opts) {
   var o = opts || EMPTY_OPTS;
   var artFit = o.fit || (role.id === "athena" ? "cover-top" : "cover");
   // Always draw a complete first frame, even without image APIs or after decoding fails.
-  var painted = draw.image(assets.preloadRole(role.id), rect.x, rect.y, rect.w, rect.h, rect.r, null, artFit);
+  var painted = draw.image(assets.preloadRole(role.id), rect.x, rect.y, rect.w, rect.h, rect.r, null, require("./role-portrait.js").fit(role, artFit));
   if (!painted) {
     portraitStatus.paint(rect, role, assets.roleState(role.id));
   }

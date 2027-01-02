@@ -1962,7 +1962,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   ops.length = 0;
   animation.withTime(6000, () => app.render(6000));
   const celTexts44 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(celTexts44.includes("✦ 升级成功啦 ✦") && celTexts44.includes("彩光卡合好啦！"), "#44/#60: full-screen celebration shows human-friendly golden big title");
+  assert.ok(celTexts44.includes("升级成功啦") && celTexts44.includes("彩光卡合好啦！"), "#44/#60: full-screen celebration shows human-friendly golden big title");
   // Tapping outside confirm button does not close or leak click to underlying sheet
   app.dispatch(20, 20);
   assert.ok(store.state.fusionCelebration, "#44: celebration backdrop blocks click-through");
@@ -2190,8 +2190,8 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
   // #55: Stable button labels + separate count badge across ring / reveal / today / picker / collection
   // 1) 抽卡页：可用机会 N 次；视频可看/已用完文案稳定
   for (const cfg of [
-    { remaining: 2, adGrants: 0, expectMain: "可用机会 2 次 · 点卡包开始" },
-    { remaining: 1, adGrants: 1, expectMain: "可用机会 1 次 · 点卡包开始" },
+    { remaining: 2, adGrants: 0, expectMain: "一包 2 张 · 点卡包开始" },
+    { remaining: 1, adGrants: 1, expectMain: "一包 1 张 · 点卡包开始" },
     { remaining: 0, adGrants: 1, expectMain: "看视频得机会" },
     { remaining: 0, adGrants: 2, expectMain: "今日视频已用完" },
   ]) {
@@ -5442,8 +5442,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v174", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v174</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
+  assert.equal(config.BUILD_TAG, "v175", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v175</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("mainFile + '?v='") && buildWeb116.includes("bundleFile + '?v='"), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5548,9 +5548,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 1. Version tag synced to v155
-  assert.equal(config.BUILD_TAG, "v174", "SE128/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v175", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v174</, "SE128/SE132: web/index.html build-tag === v155");
+  assert.match(html128, /id="build-tag"[^>]*>v175</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5618,7 +5618,7 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     assert.equal(glassCaptures, 0, "SE128: pack screen performs zero glass.capture readbacks");
     const packTexts = events.filter((e) => e.op === "fillText");
     assert.equal(packTexts.filter((e) => e.text === "今天先不当自己了").length, 1, "SE128: slogan appears strictly once on pack screen");
-    assert.equal(packTexts.filter((e) => /可用机会\s*\d+/.test(e.text)).length, 1, "抽卡页可用机会只出现一次");
+    assert.equal(packTexts.filter((e) => /一包\s*\d+\s*张/.test(e.text)).length, 1, "抽卡页可用机会只出现一次");
     const packAdText = packTexts.find((e) => e.text === "看视频得机会");
     assert.ok(packAdText && packAdText.color === theme.ghostText && packAdText.color !== theme.disabledText,
       `SE128/#126: clickable video CTA uses crisp teal ghostText (${packAdText && packAdText.color}), not disabled gray (${theme.disabledText})`);
@@ -5635,7 +5635,7 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
     assert.equal(ringBusy, false, "SE128: ring screen stops RAF when idle");
     assert.equal(gradAllocs, 0, "SE128: ring steady-state frame allocates zero gradients (cached cardback)");
     const ringTexts = events.filter((e) => e.op === "fillText");
-    assert.equal(ringTexts.filter((e) => /可用机会\s*\d+/.test(e.text)).length, 1, "无环，抽卡页可用机会一次");
+    assert.equal(ringTexts.filter((e) => /一包\s*\d+\s*张/.test(e.text)).length, 1, "无环，抽卡页可用机会一次");
 
     // (c) Today Lv3 Athena idle stops RAF + no dark stage + wheel scroll on card area (#127)
     Object.assign(store.state, {
@@ -5706,13 +5706,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 0. Version v155 synced everywhere
-  assert.equal(config.BUILD_TAG, "v174", "SE131/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v175", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v174</, "SE131/SE132: web/index.html build-tag === v155");
-  assert.ok(main131.includes("'v174'"), "SE131/SE132: web/main.js fallback buildTag === v155");
-  assert.ok(build131.includes("'v174'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
+  assert.match(html131, /id="build-tag"[^>]*>v175</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v175'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v175'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6029,7 +6029,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v155 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v174", "SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v175", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

@@ -54,26 +54,26 @@ function harness(height = 812, platform = 'ios', cached = false) {
 }
 
 for (const height of [568, 812]) for (const cached of [false, true]) {
-  test('#193: Artemis story opens at 0%, advances only through story, and resets on reopen (' + height + ', cache=' + cached + ')', () => {
+  test('#193: Artemis story opens at 0%, advances only through story, and resumes on reopen (' + height + ', cache=' + cached + ')', () => {
     const h = harness(height, cached ? 'web' : 'ios', cached);
     const m = h.open('artemis'), initial = h.store.state.sheetScroll;
     assert.match(h.footer(), /阅读进度 0%/, JSON.stringify({footer: h.footer(), initial, maxScroll: m.maxScroll, storyHeight: m.storyLayout.totalH}));
     assert.ok(h.main.texts.some(p => p.text === '地图正面' && p.y > m.bodyTop && p.y < m.bodyBottom));
     for (let frame = 0; frame < 3; frame++) { h.paint(); assert.match(h.footer(), /阅读进度 0%/); }
     assert.ok(m.maxScroll > initial, 'story has remaining scroll after its opening');
-    h.scrollBy((m.maxScroll - initial) / 2);
+    h.scrollBy((m.storyScrollEnd - initial) / 2);
     assert.match(h.footer(), /阅读进度 50%/, 'the midpoint of the story scroll range is 50%');
     h.scrollBy(m.maxScroll);
     assert.match(h.footer(), /故事已读完/);
     h.tap('sheet-top');
     assert.equal(h.store.state.sheetScroll, 0);
-    h.tap('sheet-story-jump'); assert.match(h.footer(), /阅读进度 0%/);
+    h.tap('sheet-story-jump'); assert.match(h.footer(), /故事已读完/);
     h.tap('sheet-top'); h.store.toggleSheetIntro(true); h.paint();
-    h.tap('sheet-story-jump'); assert.match(h.footer(), /阅读进度 0%/, 'expanded intro uses the same story origin');
-    h.tap('sheet-close'); h.open('artemis'); assert.match(h.footer(), /阅读进度 0%/);
+    h.tap('sheet-story-jump'); assert.match(h.footer(), /故事已读完/, 'expanded intro preserves the completed bookmark');
+    h.tap('sheet-close'); h.open('artemis'); assert.match(h.footer(), /故事已读完/);
     h.store.selectCard(h.store.state.collection.cards.find(r => r.id === 'psycheeros'));
     h.paint(); h.store.state.sheetScroll = h.store.state.sheetScrollMax; h.paint();
-    h.open('artemis'); assert.match(h.footer(), /阅读进度 0%/, 'a previous long story does not leak progress');
+    h.open('artemis'); assert.match(h.footer(), /故事已读完/, 'a previous long story does not replace the Artemis bookmark');
   });
 }
 

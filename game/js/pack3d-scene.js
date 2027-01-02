@@ -439,6 +439,7 @@ function createPackScene(THREE, canvas, opts) {
     }
     if (confirmPending) angle = confirmFrom + (confirmTo - confirmFrom) * smooth(0, .5, CONFIRM_MS ? (now - confirmAt) / CONFIRM_MS : 1);
     layout(now); renderer.render(scene, camera);
+    opts.onFrame?.();
     // Commit only AFTER the enlarged packet has actually been rendered. The
     // flow can now dispose WebGL and hand its exact bounds to the tear stage.
     if (confirmPending && now - confirmAt >= CONFIRM_MS) {
@@ -455,7 +456,7 @@ function createPackScene(THREE, canvas, opts) {
     const fitWidth = 4.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
     camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-    layout(opts.now()); renderer.render(scene, camera); requestRender();
+    layout(opts.now()); renderer.render(scene, camera); opts.onFrame?.(); requestRender();
   }
   function projectedRect(mesh) {
     const box = geometry.boundingBox, point = new THREE.Vector3();
@@ -486,7 +487,7 @@ function createPackScene(THREE, canvas, opts) {
   function pointerDown(x, y, id = 0) {
     if (disposed || suspended || !enabled || dragging || selected) return false;
     const pressed = hit(x, y), settling = target !== null;
-    if (pressed === null) return false;
+    // Empty space belongs to the carousel too; a blank tap still cannot select.
     stopAuto(); target = null;
     dragging = {id, x, y, angle, pressed, settling, moved: false, vertical: false, samples: [{at: opts.now(), angle}]}; notify(); requestRender(); return true;
   }
@@ -577,6 +578,7 @@ function createPackScene(THREE, canvas, opts) {
   resize(opts.width, opts.height, opts.focusHeight);
   return {
     pointerDown, pointerMove, pointerUp, resize, setAuto, setSuspended, setEnabled,
+    invalidate: requestRender,
     step(direction) {
       if (disposed || suspended || !enabled || dragging || confirmPending) return;
       selected = false; stopAuto();

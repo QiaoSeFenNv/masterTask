@@ -43,7 +43,8 @@ function installWxPack3D(options) {
     hidden: function () { return hidden; }, dimensions: dimensions,
     show: function (value) { visible = value; },
     redraw: function () { game.render(); },
-    onPose: function () { if (visible) game.render(); },
+    // Redraw only after WebGL has produced the new frame.
+    onPose: function () {},
     onError: function (error) { console.warn('微信3D选包回退2D', error); },
     load: function () {
       var series = game.store.state.anim.series;
@@ -51,13 +52,13 @@ function installWxPack3D(options) {
         if (!art) throw new Error('Pack cover unavailable');
         var adapter = options.adapter || require('../subpackages/pack3d/index.js');
         // The primary canvas was created by app.boot; subsequent canvases are offscreen in mini-games.
-        canvas = w.createCanvas();
-        canvas.createImage = function () { return w.createImage(); };
-        var THREE = adapter.createScopedThreejs(canvas);
+        var nextCanvas = w.createCanvas();
+        nextCanvas.createImage = function () { return w.createImage(); };
+        var THREE = adapter.createScopedThreejs(nextCanvas);
         THREE.MathUtils = THREE.MathUtils || THREE.Math;
         var context = null, maxTextureSize = 0, device = {};
         try {
-          context = canvas.getContext('webgl', {alpha: true, antialias: true});
+          context = nextCanvas.getContext('webgl', {alpha: true, antialias: true, preserveDrawingBuffer: true});
           if (context) maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE);
         } catch (_) {}
         try {
@@ -69,13 +70,15 @@ function installWxPack3D(options) {
         if (art) assets.setPackSurface(series, artwork.front, artwork.back);
         return function (sceneOptions) {
           if (!context) throw new Error('wx WebGL context unavailable');
+          canvas = nextCanvas;
           return createPackScene(THREE, canvas, Object.assign({}, sceneOptions, {
             context: context, artwork: artwork, pixelRatio: env.size().pixelRatio,
             onSurface: art ? function (textures) { assets.setPackSurface(series, textures.front, textures.back); } : undefined,
             createCanvas: createPrintCanvas,
+            onFrame: function () { if (visible && canvas === nextCanvas) game.render(); },
             now: function () { return Date.now(); },
-            requestFrame: function (fn) { return canvas.requestAnimationFrame(function () { fn(Date.now()); }); },
-            cancelFrame: function (id) { canvas.cancelAnimationFrame(id); },
+            requestFrame: function (fn) { return nextCanvas.requestAnimationFrame(function () { fn(Date.now()); }); },
+            cancelFrame: function (id) { nextCanvas.cancelAnimationFrame(id); },
           }));
         };
       });
@@ -115,7 +118,7 @@ function installWxPack3D(options) {
     },
   };
   app.setPack3DHost(host);
-  loadPackage();
+  loadPackage().catch(function () { /* Selection retains its Canvas fallback. */ });
   return host;
 }
 module.exports = {installWxPack3D: installWxPack3D};

@@ -287,13 +287,13 @@ test('v147: 横拖实时跟手，松手平滑吸附邻包，拖后不选包不�
   assert.equal(h.busy(), false); assert.equal(h.render(2500), false, '所有短动画完成后渲染循环停止');
 });
 
-test('v147: 短促快划跨一个包，慢拖不足半包回原位，首尾可反向循环', async () => {
+test('v147: 短促快划跨一个包，慢划明确切包，轻微抖动回原位，首尾可反向循环', async () => {
   const h = await harness(); h.enter();
   let p = h.pointOf(h.zone('pack-option'));
   h.start(p); h.move({ x: p.x - 45, y: p.y }, 30); h.end({ x: p.x - 45, y: p.y }, 10);
   assert.equal(h.store.state.packCarousel.snap.to, 1); h.settle(); assertCentered(h, 1);
   p = h.pointOf(h.zone('pack-option'));
-  h.start(p); h.move({ x: p.x - 45, y: p.y }, 250); h.end({ x: p.x - 45, y: p.y }, 150);
+  h.start(p); h.move({ x: p.x - 20, y: p.y }, 250); h.end({ x: p.x - 20, y: p.y }, 150);
   assert.equal(h.store.state.packCarousel.snap.to, 1); h.settle(); assertCentered(h, 1);
   h.focus(0); p = h.pointOf(h.zone('pack-option'));
   h.start(p); h.move({ x: p.x + 130, y: p.y }, 300); h.end({ x: p.x + 130, y: p.y }, 150);

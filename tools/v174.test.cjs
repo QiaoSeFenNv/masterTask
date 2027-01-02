@@ -16,7 +16,7 @@ for (const height of [440, 568, 812, 1000]) test('#222: all stories have a real 
     assert.ok(m.maxScroll > m.storyScrollStart, card.id + ' has a nonzero reading interval');
     h.store.openSheetStory(m.storyScrollStart); h.paint();
     assert.ok(h.screen.texts.some(t => /阅读进度 0%/.test(t.text)));
-    h.store.state.sheetScroll = (m.storyScrollStart + m.maxScroll) / 2; h.paint();
+    h.store.state.sheetScroll = (m.storyScrollStart + m.storyScrollEnd) / 2; h.paint();
     assert.ok(h.screen.texts.some(t => /阅读进度 50%/.test(t.text)));
     h.store.state.sheetScroll = m.maxScroll; h.paint();
     assert.ok(h.screen.texts.some(t => /故事已读完/.test(t.text)), card.id);

@@ -1197,7 +1197,7 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
   }
 });
 
-test('Feedback #2: Athena 9:16 portrait top-aligns (sy=0) to avoid helmet crop while Psycheeros keeps centered cover for 2.5D parallax', () => {
+test('Feedback #2: Athena 9:16 portrait top-aligns (sy=0) to avoid helmet crop while Psycheeros excludes the repeated background couple', () => {
   const {art, assets, requests, ops} = setup();
   const cardface = require('../game/js/cardface.js');
   const todayCard = require('../game/js/today-card.js');
@@ -1224,7 +1224,7 @@ test('Feedback #2: Athena 9:16 portrait top-aligns (sy=0) to avoid helmet crop w
   cardface.paint(0, 0, 280, 420, 18, roles.find(r => r.id === 'psycheeros'));
   const peFaceDraw = ops.find(op => op[0] === 'image' && op[1] === psycheImg);
   assert.ok(peFaceDraw && peFaceDraw.length === 10, 'psycheeros cardface uses 9-arg cover drawImage');
-  assert.equal(peFaceDraw[3], 100, 'psycheeros keeps centered cover (sy=100) aligned with 2.5D parallax layers');
+  assert.ok(Math.abs(peFaceDraw[3] - 1280 * .18) < 1e-8, 'psycheeros excludes the repeated background pair while keeping the main couple');
 
   // 2. roleArt.paint (collection grid) matches top alignment for Athena
   ops.length = 0;

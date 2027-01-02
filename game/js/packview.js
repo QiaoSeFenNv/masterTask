@@ -514,7 +514,7 @@ function renderSeriesPick(vp, state, options) {
   var canAdNow = Boolean(rawQ && !adExhaustedNow && canWatchAd(rawQ, state && state.drawsToday));
   var packetHint = (q && typeof q.remaining === "number")
     ? (q.remaining > 0
-      ? ("可用机会 " + q.remaining + " 次 · 点卡包开始")
+      ? ("一包 " + q.remaining + " 张 · 点卡包开始")
       : "今日次数已用完")
     : "点卡包开始";
   pack.SERIES.forEach(function(s,i) {
@@ -750,7 +750,7 @@ function renderPackPick(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   draw.text("选一个卡包", W / 2, top + 18, { size: 15.5, weight: "600", serif: true, color: theme.text, align: "center" });
   var carousel = state.packCarousel;
-  draw.text(carousel && carousel.auto ? "左右滑动，选一个喜欢的卡包" : "点侧包转到中间 · 点中间包打开", W / 2, top + 42,
+  draw.text(carousel && carousel.auto ? "左右滑动，选一个喜欢的卡包" : "左右滑动切包 · 一包 " + Math.max(1, state.quota ? state.quota.remaining : 1) + " 张", W / 2, top + 42,
     { size: 11, color: theme.muted, align: "center" });
   var q = state.quota && typeof layout.normalizeQuota === "function" ? layout.normalizeQuota(state.quota, state.drawsToday) : state.quota;
   var enabled = state.tab === "today" && !state.adBusy && !state.adMock && !state.shifting && (!q || q.remaining > 0);

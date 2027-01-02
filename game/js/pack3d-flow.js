@@ -1,6 +1,6 @@
 /** Store/host bridge. A host owns canvas placement and input; this bridge never draws or spends chances. */
 function createPack3DFlow(store, host) {
-  var scene = null, loading = false, failed = false, disposed = false, ticket = 0;
+  var scene = null, loading = false, failed = false, disposed = false, ticket = 0, shown = false;
   function wanted() {
     var s = store.state;
     return !disposed && s.tab === 'today' && store.stage() === 'packPick';
@@ -23,6 +23,7 @@ function createPack3DFlow(store, host) {
     var old = scene; scene = null;
     store.state.pack3dActive = false;
     if (old) old.dispose();
+    shown = false;
     host.show(false);
     if (host.redraw) host.redraw();
   }
@@ -42,7 +43,11 @@ function createPack3DFlow(store, host) {
       if (reduced() || !enabled()) scene.setAuto(false);
       var hidden = Boolean(host.hidden && host.hidden());
       scene.setSuspended(hidden);
-      host.show(enabled() && !hidden);
+      var visible = enabled() && !hidden;
+      store.state.pack3dActive = visible;
+      host.show(visible);
+      if (visible && !shown && scene.invalidate) scene.invalidate();
+      shown = visible;
       return;
     }
     if (loading || failed || disposed) return;

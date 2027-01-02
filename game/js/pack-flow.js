@@ -18,6 +18,8 @@ function carouselRelease(origin, position, velocity) {
   // 已经拖到相邻包时，短甩不能再多跳一包。长拖仍可跨多个槽位。
   var start = Math.round(origin);
   if (Math.abs(position - origin) <= 1) target = Math.max(start - 1, Math.min(start + 1, target));
+  // A slow thumb swipe advances without requiring half a pouch width.
+  if (target === start && Math.abs(position - origin) >= .18) target = start + (position > origin ? 1 : -1);
   return { target: target, flingMs: ms };
 }
 function snapDuration(slots) {

@@ -559,7 +559,7 @@ test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn 
   animation.withTime(1600, () => app.render(1600));
   const adButtonTexts = ops.filter((op) => op[0] === "text" && op[1] === "看视频得机会");
   assert.equal(adButtonTexts.length, 1, "ring screen must render watch-ad CTA exactly once without 可选 wording, not duplicated behind ring");
-  assert.ok(ops.some((op) => op[0] === "text" && String(op[1]).includes("可用机会 1 次")), "抽卡页显示可用机会，无环");
+  assert.ok(ops.some((op) => op[0] === "text" && String(op[1]).includes("一包 1 张")), "抽卡页显示可用机会，无环");
 });
 
 test("Collection tap opens locked story sheet for unowned psycheeros and supports sheet touch scroll & back-to-top", () => {

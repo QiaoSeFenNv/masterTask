@@ -422,8 +422,8 @@ test('v147 a fresh 3D surface invalidates the cached back used by opening and te
 });
 
 
-test('v147 same short drag coasts to the next pack only when released with speed', async () => {
-  for (const [duration, expected] of [[40, 1], [400, 0]]) {
+test('v147 a deliberate short drag reaches the next pack at both fast and slow speeds', async () => {
+  for (const [duration, expected] of [[40, 1], [400, 1]]) {
     const h = await sceneHarness({autoRotate: false});
     h.scene.pointerDown(187.5, 220, 1); h.frame(duration);
     h.scene.pointerMove(137.5, 220, 1);
@@ -673,4 +673,15 @@ test('v169 #176: all twenty WebGL sleeves share five distinct maps and matching 
     }
     h.scene.dispose();
   }
+});
+
+test('v175 #232 blank carousel space accepts left drags while blank taps and vertical drags never select', async () => {
+  const h = await sceneHarness({autoRotate: false});
+  assert.equal(h.scene.pointerDown(5, 5, 1), true, 'the entire carousel surface accepts a gesture');
+  h.frame(200); h.scene.pointerMove(-55, 5, 1); h.scene.pointerUp(-55, 5, 1); h.settle();
+  assert.equal(h.scene.snapshot().index, 1); assert.deepEqual(h.selected, []);
+  h.scene.pointerDown(5, 5, 2); h.scene.pointerUp(5, 5, 2); h.settle();
+  assert.equal(h.scene.snapshot().index, 1); assert.deepEqual(h.selected, []);
+  h.scene.pointerDown(5, 5, 3); h.scene.pointerMove(9, 90, 3); h.scene.pointerUp(9, 90, 3); h.settle();
+  assert.equal(h.scene.snapshot().index, 1); assert.deepEqual(h.selected, []); h.scene.dispose();
 });

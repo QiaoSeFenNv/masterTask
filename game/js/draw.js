@@ -244,11 +244,14 @@ function image(img, x, y, w, h, radius, alpha, fit) {
   }
   try {
     if (fit !== "stretch" && iw > 0 && ih > 0) {
-      var k = Math.max(w / iw, h / ih);
-      var sw = w / k;
-      var sh = h / k;
-      var sy = (fit === "cover-top" || fit === "top") ? 0 : (ih - sh) / 2;
-      c.drawImage(img, (iw - sw) / 2, sy, sw, sh, x, y, w, h);
+      var crop = fit && typeof fit === "object" && fit.crop;
+      var cx = crop ? crop[0] * iw : 0, cy = crop ? crop[1] * ih : 0;
+      var cw = crop ? crop[2] * iw : iw, ch = crop ? crop[3] * ih : ih;
+      var k = Math.max(w / cw, h / ch);
+      var sw = w / k, sh = h / k;
+      var top = fit === "cover-top" || fit === "top" || (crop && fit.align === 'top');
+      var sy = top ? 0 : (ch - sh) / 2;
+      c.drawImage(img, cx + (cw - sw) / 2, cy + sy, sw, sh, x, y, w, h);
     } else {
       c.drawImage(img, x, y, w, h);
     }
