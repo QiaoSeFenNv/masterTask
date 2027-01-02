@@ -129,9 +129,10 @@ test("Story data matches story-psyche.md verbatim: 12 chapters + epilogue, title
 });
 
 test("Pure storyUnlockState enforces locked titles-only, owned full unlock, future 18-card mapping, and removes legacy hidden card state", () => {
-  // Athena has no story (do not fabricate)
-  assert.equal(story.storyForRole("athena"), null);
-  assert.equal(story.storyForRole({ id: "athena" }), null);
+  // v163: all catalog roles now have their own story; unknown roles still have none.
+  assert.equal(story.storyForRole("athena").roleId, "athena");
+  assert.equal(story.storyForRole({ id: "athena" }).roleId, "athena");
+  assert.equal(story.storyForRole("unknown"), null);
   assert.ok(story.storyForRole("psycheeros"), "psycheeros maps to Greek story");
   assert.equal(story.hiddenCardState, undefined, "legacy hiddenCardState is removed");
   assert.equal(storyData.stories.psycheeros.hiddenCard, undefined, "story-data has no hidden card metadata");
@@ -301,7 +302,7 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   assert.ok(endZones.some((z) => z.id === "sheet-close"), "scrolled story keeps close control");
   assert.equal(getShadowBlurWrites(), 0, "story sheet renders with zero shadowBlur");
 
-  // 5. Athena detail sheet has no story chapters (only scrollable fusion panel)
+  // 5. Athena has its own chapters and still keeps fusion out of appreciation.
   const ownedAthena = { ...roles.find((r) => r.id === "athena"), owned: true, times: 1, level: 1 };
   const athenaState = { selected: ownedAthena, sheetScroll: 0, sheetScrollMax: 0 };
   ops.length = 0;
@@ -310,7 +311,8 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   view.renderSheet(vp, athenaState);
   const athenaTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("\n");
   assert.ok(!athenaTexts.includes("卡牌合成"), "athena detail only appreciation, no fusion panel");
-  assert.ok(!athenaTexts.includes("第一章"), "athena detail sheet still has no story chapters");
+  assert.ok(view.sheetMetricsFor(vp, athenaState).unlock.roleId === "athena");
+  assert.ok(!athenaTexts.includes("被众人赞美的少女"), "athena never borrows Psyche's story");
 });
 
 test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only unique cards, omits 同角 copy, and preserves raw drawsToday", () => {
@@ -644,7 +646,7 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   const atZones0 = view.renderSheet(vp, store.state);
   const expandBtn = atZones0.find((z) => z.id === "sheet-intro-toggle");
   assert.ok(expandBtn, "athena exposes clickable sheet-intro-toggle zone");
-  assert.ok(!atZones0.some((z) => z.id === "sheet-story-jump"), "athena has no 12-chapter story jump button");
+  assert.ok(atZones0.some((z) => z.id === "sheet-story-jump"), "athena exposes its own story jump button");
 
   // Tap expand -> auto-scrolls so full Athena intro AND "收起 ▴" are immediately visible without manual scrolling
   app.dispatch(expandBtn.rect.x + expandBtn.rect.w / 2, expandBtn.rect.y + expandBtn.rect.h / 2);

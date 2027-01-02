@@ -1685,7 +1685,7 @@ function wrapStoryText(text, maxW, size, weight, serif) {
   return lines;
 }
 
-/** 根据当前选中卡与状态解析故事解锁态（雅典娜等无故事角色返回 null） */
+/** 根据当前选中卡与状态解析各卡自己的故事解锁态。 */
 function resolveSheetStory(state) {
   var sel = state && state.selected;
   if (!sel || !sel.id || typeof story.storyUnlockState !== "function") return null;
@@ -2416,7 +2416,7 @@ function sheetMetricsFor(vp, state) {
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
   var didIntroAutoScroll = false;
   if (state && state.sheetAutoScrollTo === "intro" && introLayout && maxScroll > 0) {
-    var introScrollBottom = actionRowBottom + 12;
+    var introScrollBottom = Math.max(actionRowBottom + 12, mottoBottom + 14);
     if (introScrollBottom > bodyBottom + rawScroll) {
       var desired = Math.ceil(introScrollBottom - bodyBottom);
       var maxStartScroll = Math.max(0, Math.floor(introStart - 16 - bodyTop));
@@ -2848,7 +2848,8 @@ function paintSheetBackdrop(vp, state, metrics) {
   } else if (m.maxScroll > 0 && scrollY > 0) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
-    var progLabel = m.unlock
+    var hiddenMotto = m.mottoLayout && m.mottoStart + 22 + (m.mottoLayout.lines.length - 1) * 19 - scrollY > bodyBottom - 2;
+    var progLabel = hiddenMotto ? "下滑看寄语 ↓" : m.unlock
       ? (!m.unlock.allUnlocked
         ? "章节目录"
         : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%"))

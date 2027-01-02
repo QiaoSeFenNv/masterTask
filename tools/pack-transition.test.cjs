@@ -18,6 +18,7 @@ function capture(t, { count = 1, collected = count, reduced = false, height = 81
   const back = { width: 600, height: 900 }, face = { width: 617, height: 1080 };
   t.mock.method(assets, 'cardBack', () => back);
   t.mock.method(assets, 'role', id => id === role.id && animation.now() >= 3200 + artAt ? face : null);
+  t.mock.method(assets, 'peekRole', id => id === role.id && animation.now() >= 3200 + artAt ? face : null);
   t.mock.method(motion, 'reduced', () => reduced);
   let frame, path, matrix = [1, 1, 0, 0];
   const stack = [];
@@ -146,13 +147,16 @@ test('151 减少动态时卡背原位过渡到正面，不转成窄边', t => {
   assert.deepEqual(sample(240).cards.map(c => c.side), ['face']);
 });
 
-test('151 正面展开中才到的角色图从占位渐入', t => {
+test('171 迟到的角色图就绪前保留卡背，就绪后走完整翻面', t => {
   const sample = capture(t, { artAt: 160 });
-  assert.equal(sample(144).cards.length, 0);
-  assert.ok((sample(160).cards[0]?.alpha || 0) < .1);
-  const half = sample(220).cards[0];
-  assert.ok(half.alpha > .3 && half.alpha < .7);
-  assert.equal(sample(280).cards[0].alpha, 1);
+  const waiting = sample(144);
+  assert.deepEqual(waiting.cards.map(c => c.side), ['back']);
+  assert.equal(waiting.labels['卡面加载中…'], 1);
+  assert.equal(waiting.labels['今天你是' + role.name], undefined);
+  assert.deepEqual(sample(160).cards.map(c => c.side), ['back']);
+  const ready = sample(240);
+  assert.deepEqual(ready.cards.map(c => c.side), ['face']);
+  assert.equal(ready.cards[0].alpha, 1);
 });
 
 test('151 未撕卡包经过 90° 时侧壁连续', t => {

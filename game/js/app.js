@@ -144,6 +144,11 @@ function syncPag() {
   syncTearPag(st, kind);
   if (st.tab !== "today" || st.status !== "ready") { pagReveal.release(); return; }
   if (kind === "reveal" && st.draw) {
+    // 当前包其余卡按已抽结果预热，不额外抽卡；首张仍由真实立绘门控。
+    for (var ri = 0; ri < (st.revealDraws || []).length; ri++) {
+      var nextRole = st.revealDraws[ri].role;
+      if (nextRole && nextRole.id) assets.preloadRole(nextRole.id);
+    }
     if (st.draw.role && st.draw.role.id) {
       if (typeof assets.preloadRole === "function") assets.preloadRole(st.draw.role.id);
     }
@@ -264,6 +269,7 @@ function paint() {
   var st = store.state;
   var time = animation.now();
   var anim = st.anim || {};
+  var revealArtReady = anim.kind !== "reveal" || packview.prepareReveal(st);
   // 所有阶段在画之前推进；一帧内的状态和命中区始终对应同一画面。
   if (anim.kind === "packPick") {
     store.tickPackCarousel(time);
@@ -283,7 +289,7 @@ function paint() {
     }
   } else if (anim.kind === "top" && time - anim.at >= pack.TOP_MS) {
     store.confirmPick().catch(function () {});
-  } else if (anim.kind === "reveal" && (!st.revealDraws || st.revealDraws.length <= 1) && time - anim.at >= pack.REVEAL_MS) {
+  } else if (anim.kind === "reveal" && revealArtReady && packview.revealReady(st) && (!st.revealDraws || st.revealDraws.length <= 1) && time - anim.at >= pack.REVEAL_MS) {
     // 多包等待逐张点击确认，不能因计时结束跳过尚未看过的卡。
     if (!store.advanceReveal()) {
       lastAutoRevealEndAt = time;
@@ -322,7 +328,7 @@ function paint() {
     if (packStage === "reveal" && anim.extracted) {
       var headerCtx = draw.getCtx();
       headerCtx.save();
-      headerCtx.globalAlpha *= animation.tween(0, 1, anim.at, packFlow.EXTRACTION_TURN_MS, "inOutCubic");
+      headerCtx.globalAlpha *= revealArtReady ? animation.tween(0, 1, anim.at, packFlow.EXTRACTION_TURN_MS, "inOutCubic") : 0;
       view.header(v, TAB_TITLES[st.tab] || "", sub);
       headerCtx.restore();
     } else {
@@ -446,6 +452,7 @@ var PRESSABLE_ZONES = {
   "collection-next-inspect": true,
   "collection-next-today": true,
   "reveal-continue": true,
+  "reveal-art-retry": true,
   "finish-draw": true,
   "resume-draw": true,
   "watch-ad": true,
@@ -1671,6 +1678,11 @@ function dispatch(x, y) {
   }
   if (z.id === "tab") {
     store.setTab(z.tab);
+    return;
+  }
+  if (z.id === "reveal-art-retry") {
+    if (st.draw && st.draw.role) assets.retryRole(st.draw.role.id);
+    requestFrame();
     return;
   }
   if (z.id === "reveal-continue") {

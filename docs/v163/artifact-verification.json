@@ -1,0 +1,264 @@
+{
+  "buildVer": "v163-4f7b34a0",
+  "bundleSha256": "63f89996274716d61bd1519749ac88dda4348892bd15c0eac07e5535f1e37ac1",
+  "sourceSnapshot": {
+    "commit": "647d6705341de6f0759af67c43e9278a1a457f89",
+    "bundleFile": "source.647d6705341d.bundle",
+    "bundleSha256": "7887a2dcbf20b082f7d7cb1227268d366ce45eee9b92ca9e96aab73d9e6c40de"
+  },
+  "visualVerified": false,
+  "results": [
+    {
+      "height": 812,
+      "seen": [
+        "chronos",
+        "hebe",
+        "pothos"
+      ],
+      "stories": [
+        {
+          "id": "athena",
+          "roleId": "athena"
+        },
+        {
+          "id": "psycheeros",
+          "roleId": "psycheeros"
+        },
+        {
+          "id": "chronos",
+          "roleId": "chronos"
+        },
+        {
+          "id": "hypnos",
+          "roleId": "hypnos"
+        },
+        {
+          "id": "hestia",
+          "roleId": "hestia"
+        },
+        {
+          "id": "nyx",
+          "roleId": "nyx"
+        },
+        {
+          "id": "hades",
+          "roleId": "hades"
+        },
+        {
+          "id": "artemis",
+          "roleId": "artemis"
+        },
+        {
+          "id": "muse",
+          "roleId": "muse"
+        },
+        {
+          "id": "eros",
+          "roleId": "eros"
+        },
+        {
+          "id": "ares",
+          "roleId": "ares"
+        },
+        {
+          "id": "dionysus",
+          "roleId": "dionysus"
+        },
+        {
+          "id": "momus",
+          "roleId": "momus"
+        },
+        {
+          "id": "aphrodite",
+          "roleId": "aphrodite"
+        },
+        {
+          "id": "persephone",
+          "roleId": "persephone"
+        },
+        {
+          "id": "hebe",
+          "roleId": "hebe"
+        },
+        {
+          "id": "nike",
+          "roleId": "nike"
+        },
+        {
+          "id": "pothos",
+          "roleId": "pothos"
+        }
+      ],
+      "remaining": 0,
+      "mottoVisible": true
+    },
+    {
+      "height": 568,
+      "seen": [
+        "chronos",
+        "hebe",
+        "pothos"
+      ],
+      "stories": [
+        {
+          "id": "athena",
+          "roleId": "athena"
+        },
+        {
+          "id": "psycheeros",
+          "roleId": "psycheeros"
+        },
+        {
+          "id": "chronos",
+          "roleId": "chronos"
+        },
+        {
+          "id": "hypnos",
+          "roleId": "hypnos"
+        },
+        {
+          "id": "hestia",
+          "roleId": "hestia"
+        },
+        {
+          "id": "nyx",
+          "roleId": "nyx"
+        },
+        {
+          "id": "hades",
+          "roleId": "hades"
+        },
+        {
+          "id": "artemis",
+          "roleId": "artemis"
+        },
+        {
+          "id": "muse",
+          "roleId": "muse"
+        },
+        {
+          "id": "eros",
+          "roleId": "eros"
+        },
+        {
+          "id": "ares",
+          "roleId": "ares"
+        },
+        {
+          "id": "dionysus",
+          "roleId": "dionysus"
+        },
+        {
+          "id": "momus",
+          "roleId": "momus"
+        },
+        {
+          "id": "aphrodite",
+          "roleId": "aphrodite"
+        },
+        {
+          "id": "persephone",
+          "roleId": "persephone"
+        },
+        {
+          "id": "hebe",
+          "roleId": "hebe"
+        },
+        {
+          "id": "nike",
+          "roleId": "nike"
+        },
+        {
+          "id": "pothos",
+          "roleId": "pothos"
+        }
+      ],
+      "remaining": 0,
+      "mottoVisible": true
+    },
+    {
+      "height": 812,
+      "seen": [
+        "chronos",
+        "hebe",
+        "pothos"
+      ],
+      "stories": [
+        {
+          "id": "athena",
+          "roleId": "athena"
+        },
+        {
+          "id": "psycheeros",
+          "roleId": "psycheeros"
+        },
+        {
+          "id": "chronos",
+          "roleId": "chronos"
+        },
+        {
+          "id": "hypnos",
+          "roleId": "hypnos"
+        },
+        {
+          "id": "hestia",
+          "roleId": "hestia"
+        },
+        {
+          "id": "nyx",
+          "roleId": "nyx"
+        },
+        {
+          "id": "hades",
+          "roleId": "hades"
+        },
+        {
+          "id": "artemis",
+          "roleId": "artemis"
+        },
+        {
+          "id": "muse",
+          "roleId": "muse"
+        },
+        {
+          "id": "eros",
+          "roleId": "eros"
+        },
+        {
+          "id": "ares",
+          "roleId": "ares"
+        },
+        {
+          "id": "dionysus",
+          "roleId": "dionysus"
+        },
+        {
+          "id": "momus",
+          "roleId": "momus"
+        },
+        {
+          "id": "aphrodite",
+          "roleId": "aphrodite"
+        },
+        {
+          "id": "persephone",
+          "roleId": "persephone"
+        },
+        {
+          "id": "hebe",
+          "roleId": "hebe"
+        },
+        {
+          "id": "nike",
+          "roleId": "nike"
+        },
+        {
+          "id": "pothos",
+          "roleId": "pothos"
+        }
+      ],
+      "remaining": 0,
+      "mottoVisible": true
+    }
+  ]
+}

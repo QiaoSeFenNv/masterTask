@@ -1879,7 +1879,7 @@ function paintCardStackThickness(c, frontFrame, backFrame, top, cardCount, stren
 /** 只滑出本次选中的卡，逐张错开，不再把九张候选卡展开成环。PAG 与 Canvas 共用。 */
 var extractedCardScratch = { x: 0, y: 0, w: 0, h: 0, opacity: 0 };
 var extractionTurnScratch = {};
-var extractionArt = new WeakMap();
+var revealArtWait = new WeakSet();
 function paintExtractedCards(c, state, packet, top, fin, s, dropPx, exitOpacity, exitScale, seamY, finishMs) {
   if (!(fin > 0)) return;
   var count = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || 1));
@@ -3342,29 +3342,48 @@ function splitCenteredLines(text, maxW, size, maxLines) {
   return lines;
 }
 
-// 仅抽出首张的 Canvas 路径需要处理迟到的立绘。保留上一帧实际使用的
-// 场景图或渐变作底，避免弱网时在已经展开的卡面上整张换图。
-function blendExtractionArt(c, anim, role, rect, elapsed) {
-  var image = assets.role(role.id);
-  var art = extractionArt.get(anim);
-  if (!art) {
-    extractionArt.set(anim, { current: image, previous: null, at: -120 });
-    return;
+// #171 只认可真实立绘。等待时停留卡背，图到后才启动这一张完整的翻面时钟。
+// app 在自动结束判定前也调用，避免单张弱网时被计时器跳过。
+function prepareReveal(state) {
+  var anim = state && state.anim;
+  if (!anim || anim.kind !== "reveal" || !anim.extracted || !state.draw || !state.draw.role) return true;
+  var id = state.draw.role.id;
+  assets.preloadRole(id);
+  if (!assets.peekRole(id)) {
+    revealArtWait.add(anim);
+    return false;
   }
-  if (image !== art.current) {
-    art.previous = art.current;
-    art.current = image;
-    art.at = elapsed;
+  if (revealArtWait.has(anim)) {
+    anim.at = now();
+    revealArtWait.delete(anim);
   }
-  var p = animation.progress(art.at, 120, elapsed);
-  if (p >= 1) { art.previous = null; return; }
-  if (!draw.image(art.previous, rect.x, rect.y, rect.w, rect.h, rect.r, null, cardFace.fitForRole(role))) {
-    draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h, role.gradient || [theme.packTop, theme.packBottom], 150, rect.r);
+  return true;
+}
+
+function renderRevealWaiting(vp, state, anim) {
+  var top = layout.contentTop(vp), target = revealLayout(vp, top);
+  var source = pack.tearRect(top, vp), series = pack.seriesOf(anim.series);
+  var count = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || anim.count || 1));
+  paintPackStage(vp);
+  for (var i = count - 1; i >= 0; i--) {
+    var frame = packFlow.sampleSlide(extractedCardScratch, i, count, 1, source, undefined, top + 6);
+    cardBack(frame.x, frame.y, frame.w, frame.h, 12, series, 1);
   }
-  c.globalAlpha *= animation.easing.inOutCubic(p);
+  var failed = assets.roleState(state.draw.role.id) === "failed";
+  var y = target.cy + target.h / 2 + 25;
+  draw.text(failed ? "卡面加载失败" : "卡面加载中…", W / 2, y,
+    {size: 13, color: theme.muted, align: "center"});
+  var zones = [];
+  if (failed) {
+    var rect = {x: W / 2 - 68, y: y + 18, w: 136, h: 38};
+    paintActionPill(rect.x, rect.y, rect.w, rect.h, "重试加载", "primary", 1, state.pressedZoneId === "reveal-art-retry", "", false);
+    zones.push({id: "reveal-art-retry", rect: rect, radius: 19});
+  }
+  return {zones: zones, contentH: target.available};
 }
 
 function renderReveal(vp, state, anim) {
+  if (!prepareReveal(state)) return renderRevealWaiting(vp, state, anim);
   var c = draw.getCtx();
   var role = state.draw.role;
   var top = layout.contentTop(vp);
@@ -3476,9 +3495,9 @@ function renderReveal(vp, state, anim) {
       c.globalAlpha *= turn.faceAlpha;
     }
     // paint 在正面第一次可见时锁定渲染器，卡背阶段仍可预载 PAG。
-    var pagPainted = revealLayers ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
+    // 抽出翻面直接画已确认就绪的原画，避免预先烘焙的 PAG 占位图冒充正面。
+    var pagPainted = revealLayers || anim.extracted ? false : pagReveal.paint(c, anim, role, { x: 0, y: 0, w: width, h: height }, revealP);
     if (!pagPainted) {
-      if (turn && elapsed < pack.REVEAL_MS - 180) blendExtractionArt(c, anim, role, localRect, elapsed);
       paintParallaxOrFace(localRect.x, localRect.y, width, height, 16, role, 0, 0, {
         emojiSize: 64, nameSize: 24, taglineSize: 11, border: "rgba(238,200,112,0.72)", borderWidth: 1.5,
         tier: fusion.TIER_PLAIN,
@@ -3689,7 +3708,10 @@ function busy(state) {
     return Boolean(anim.doneAt) && now() - anim.doneAt < Math.max(pack.TEAR_FINISH_MS, TEAR_STRIP_FLY_MS);
   }
   if (anim.kind === "tearFinish") return now() - anim.doneAt < Math.max(anim.finishMs || 0, TEAR_STRIP_FLY_MS);
-  if (anim.kind === "reveal") return since(anim) < pack.REVEAL_MS || revealParallax.busy();
+  if (anim.kind === "reveal") {
+    if (anim.extracted && state.draw && !assets.peekRole(state.draw.role.id)) return false;
+    return since(anim) < pack.REVEAL_MS || revealParallax.busy();
+  }
   if (anim.kind === "ring") {
     // 滑行中或翻牌/微粒动画中才出帧；静止即停帧（零 RAF 空转）。
     if (state.ringMotion && state.ringMotion.sliding) return true;
@@ -3767,7 +3789,8 @@ function leave() {
 }
 function revealReady(state) {
   return Boolean(state && state.anim && state.anim.kind === "reveal" &&
-    (!state.anim.extracted || (revealFrontAnim === state.anim && revealFrontDraw === state.draw)));
+    (!state.anim.extracted || (state.draw && assets.peekRole(state.draw.role.id) &&
+      revealFrontAnim === state.anim && revealFrontDraw === state.draw)));
 }
 function resetMotion() {
   packMotion.reset();
@@ -3779,6 +3802,7 @@ module.exports = {
   resetMotion:resetMotion,
   revealParallax:revealParallax,
   revealReady: revealReady,
+  prepareReveal: prepareReveal,
   render: render,
   busy: busy,
   hitRing: hitRing,

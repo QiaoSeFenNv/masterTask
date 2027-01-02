@@ -41,6 +41,8 @@ async function harness(width = 375, height = 812, cachedTextures = false) {
   const windowInfo = () => ({ windowWidth: width, windowHeight: height, pixelRatio: 2,
     platform: 'ios', safeArea: { top: 20, bottom: height } });
   env.setWx({
+    // Cached portrait fixture; delayed and failed art are exercised in v163.test.cjs.
+    createImage: () => ({width: 768, height: 1152, set src(value) { this.onload(); }}),
     getWindowInfo: windowInfo, getSystemInfoSync: windowInfo,
     getStorageSync: k => storage.get(k) ?? '', setStorageSync: (k, v) => storage.set(k, v), removeStorageSync: k => storage.delete(k),
     login: o => o.success({ code: 'carousel' }),

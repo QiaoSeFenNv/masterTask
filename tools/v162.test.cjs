@@ -54,6 +54,7 @@ for (const {count, height, duplicate} of [{count: 2, height: 812}, {count: 3, he
     draws.forEach((d,i) => { d.role = h.roles.find(r => r.id === (duplicate ? 'chronos' : ['chronos','hebe','athena','eros'][i])); });
     const art = new Map(h.roles.map(r => [r.id, {width: 768, height: 1152, roleId: r.id}]));
     t.mock.method(require('../game/js/assets.js'), 'role', id => art.get(id));
+    t.mock.method(require('../game/js/assets.js'), 'peekRole', id => art.get(id));
     t.mock.method(require('../game/js/pag-reveal.js'), 'paint', () => false);
     const fronts = [];
     for (let i = 0; i < count; i++) {

@@ -177,6 +177,7 @@ function load(key, onDone) {
     pendingCount--;
     entry.state = "fail";
     settle(key);
+    notify();
     finishCallback(onDone);
   };
   img.src = src;
@@ -277,6 +278,19 @@ function preloadRole(roleId) {
   var key = "role:" + roleId;
   if (hasAsset(key)) load(key);
   return get(key);
+}
+
+/** Portrait status excludes the scenery fallback. */
+function roleState(roleId) {
+  var entry = table["role:" + roleId];
+  return !entry ? "idle" : entry.state === "ok" ? "ready" : entry.state === "fail" ? "failed" : "loading";
+}
+
+/** An explicit retry never redraws or spends a draw. */
+function retryRole(roleId) {
+  var key = "role:" + roleId;
+  if (table[key] && table[key].state === "fail") delete table[key];
+  return preloadRole(roleId);
 }
 
 /** Whether a role has 2.5D 3-layer parallax artwork configured. */
@@ -499,6 +513,8 @@ module.exports = {
   bg: bg,
   role: role,
   peekRole: peekRole,
+  roleState: roleState,
+  retryRole: retryRole,
   preloadRole: preloadRole,
   hasParallax: hasParallax,
   peekParallax: peekParallax,

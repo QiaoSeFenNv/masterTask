@@ -38,7 +38,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v162");
+  assert.equal(config.BUILD_TAG, "v163");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -53,6 +53,8 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const mainCv = { width: 750, height: 1624, getContext: () => makeCtx(events) };
   const wxStorage = {};
   const wx = {
+    // Cached portrait fixture; no SE139 behavior changes.
+    createImage: () => ({width: 768, height: 1152, set src(value) { this.onload(); }}),
     getStorageSync: k => wxStorage[k] || "", setStorageSync: (k, v) => { wxStorage[k] = v; }, removeStorageSync: k => { delete wxStorage[k]; },
     login: o => o.success({ code: "se139" }),
     request: o => queueMicrotask(() => o.success(previewApi.request(o.method || "GET", o.url, o.data))),
@@ -184,7 +186,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v162<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v163<"));
 
   // 短屏自检：packPick/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");

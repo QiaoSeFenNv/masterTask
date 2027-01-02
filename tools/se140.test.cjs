@@ -27,6 +27,8 @@ async function harness(date = '2026-12-26', nativeAd = null) {
   const canvas = { width: 750, height: 1624, getContext: () => ctx };
   const env = require('../game/js/env.js');
   env.setWx({
+    // Cached portrait fixture; no SE140/141 behavior changes.
+    createImage: () => ({width: 768, height: 1152, set src(value) { this.onload(); }}),
     getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, safeArea: { top: 44, bottom: 778 } }),
     getSystemInfoSync: () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2, platform: 'ios', safeArea: { top: 44, bottom: 778 } }),
     getStorageSync: k => storage.get(k) ?? '', setStorageSync: (k, v) => storage.set(k, v), removeStorageSync: k => storage.delete(k),
@@ -316,7 +318,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v162');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v162</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v162'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v163');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v163</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v163'"));
 });
