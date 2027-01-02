@@ -38,7 +38,7 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(
 // 构建单独输出完整且带内容版本的目录；预览 API 与游戏模块共享同一个运行数组。
 // 旧两卡 bundle 数据不会成为本轮预览的抽卡或图鉴来源。
 if (previewCatalog.roles.length !== 18 || new Set(previewCatalog.roles.map(role => role.id)).size !== 18)
-  throw new Error('预览目录不完整，请重新构建 v170。');
+  throw new Error('预览目录不完整，请重新构建 v171。');
 const gameCatalog = requireGame('data/roles.js');
 gameCatalog.version = previewCatalog.version;
 gameCatalog.roles = previewCatalog.roles;
@@ -50,7 +50,7 @@ installWechatBridge({canvas, surface, api, modal: openModal, persistStorage: !at
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v170';
+const buildTag = (config && config.BUILD_TAG) || 'v171';
 if (previewCatalog.buildTag && previewCatalog.buildTag !== buildTag)
   throw new Error('构建版本不一致，请刷新页面。');
 const buildTagEl = document.querySelector('#build-tag');

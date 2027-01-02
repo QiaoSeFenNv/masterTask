@@ -854,7 +854,9 @@ function onTouchStart(e) {
   var vp = env.viewport();
   var fusionZone = store.state.tab === "fusion" && !store.state.selected && !store.state.sharePreview && topZoneAt(p.x, p.y);
   if (!(e && e.scrollOnly) && fusionZone && fusionZone.id === "fusion-card") {
+    // 合成卡比今日卡小；用卡宽的四分之一提交，避免桌面缩放后要拖过整张卡。
     drag = {fusionCard: true, primaryId: t.identifier, roleId: fusionZone.roleId,
+      commitPx: Math.max(28, Math.min(48, fusionZone.rect.w * 0.25)),
       startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, scroll: store.state.scroll, axis: ""};
     return;
   }
@@ -1307,8 +1309,9 @@ function onTouchEnd(e) {
     var fdx = fep.x - drag.startX, fdy = fep.y - drag.startY;
     var activeFusion = catalog.fusionSelection(store.state).card;
     var canStep = !(e && e.canceled) && drag.axis !== "y" && activeFusion && activeFusion.id === drag.roleId;
+    var commitFusion = Math.abs(fdx) >= drag.commitPx && Math.abs(fdx) > Math.abs(fdy) * SWIPE_COMMIT_RATIO;
     drag = null; store.state.fusionSwipeOffset = 0;
-    if (canStep && shouldCommitSwipe(fdx, fdy)) store.stepFusionRole(fdx < 0 ? 1 : -1);
+    if (canStep && commitFusion) store.stepFusionRole(fdx < 0 ? 1 : -1);
     requestFrame(); return;
   }
   if (drag.packCarousel) {
