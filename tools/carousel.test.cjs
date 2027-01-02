@@ -615,9 +615,11 @@ test('v147: 全流程点卡包→静止选包→滑动→中间撕包→短白�
       assert.equal(h.backs.length, 0); assert.equal(h.flashes.length, 0, '白闪不遮揭晓卡');
       if (i < count - 1) { h.at(() => h.store.finishReveal()); assert.equal(h.store.stage(), 'reveal', '未逐张确认不能提前结束'); }
       h.tap(h.zone('reveal-continue'));
-      assert.equal(h.store.stage(), i < count - 1 ? 'reveal' : '', '下一张才推进，最后确认才结束');
+      assert.equal(h.store.stage(), i < count - 1 ? 'reveal' : (count > 1 ? 'summary' : ''), '下一张才推进，最后确认才汇总');
       assert.deepEqual(h.store.state.quota, quota); assert.equal(h.draws().length, count, '逐张不重复抽取/扣次');
     }
+    assert.deepEqual(h.store.state.revealSummaryDraws, count > 1 ? results : []);
+    h.store.finishDrawing(); assert.equal(h.store.stage(), '');
     assert.deepEqual(h.store.state.revealDraws, []); assert.equal(h.store.state.draw, results.at(-1));
   }
 });

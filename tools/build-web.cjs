@@ -74,7 +74,9 @@ async function copyAthenaSample(output = OUTPUT) {
   const flowSource = await fs.readFile(path.join(ROOT, 'game/js/pack-flow.js'), 'utf8');
   await fs.writeFile(path.join(output, 'pack-flow.js'), flowSource.replace('module.exports =', 'export default'));
   await fs.writeFile(path.join(output, 'pack3d-scene.js'), sceneSource.replace("const packFlow = require('./pack-flow.js');", "import packFlow from './pack-flow.js';")
+    .replace("const packPrint = require('./pack-print.js');", "import packPrint from './pack-print.js';")
     .replace('module.exports = {createPackScene, createPackArtwork};', 'export {createPackScene, createPackArtwork};'));
+  await fs.writeFile(path.join(output, 'pack-print.js'), (await fs.readFile(path.join(ROOT, 'game/js/pack-print.js'), 'utf8')).replace('module.exports =', 'export default'));
   await fs.cp(path.join(WEB, 'vendor'), path.join(output, 'vendor'), {recursive: true});
   // Resolve the addon locally without an inline import map in the production CSP.
   const roomFile = path.join(output, 'vendor/three/examples/jsm/environments/RoomEnvironment.js');
@@ -148,7 +150,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v166');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v167');
   const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
   const indexSource = await fs.readFile(path.join(WEB, 'index.html'), 'utf8');
   const builderSource = await fs.readFile(__filename, 'utf8');

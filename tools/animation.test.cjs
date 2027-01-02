@@ -64,8 +64,8 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (!(name in dependencies) && name === "./pack.js") {
         dependencies[name] = require("../game/js/pack.js");
       }
-      if (!(name in dependencies) && name === "./pack-flow.js") {
-        dependencies[name] = require("../game/js/pack-flow.js");
+      if (!(name in dependencies) && (name === "./pack-flow.js" || name === "./pack-print.js")) {
+        dependencies[name] = require("../game/js/" + name.slice(2));
       }
       if (!(name in dependencies) && name === "./catalog.js") {
         dependencies[name] = require("../game/js/catalog.js");

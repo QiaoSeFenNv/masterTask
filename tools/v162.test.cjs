@@ -85,7 +85,9 @@ for (const {count, height, duplicate} of [{count: 2, height: 812}, {count: 3, he
       }
     }
     assert.deepEqual(fronts, draws.map(d => d.seed));
-    assert.equal(h.store.stage(), '');
+    assert.equal(h.store.stage(), 'summary');
+    assert.deepEqual(h.store.state.revealSummaryDraws, draws);
+    h.store.finishDrawing(); assert.equal(h.store.stage(), '');
     assert.equal(h.store.state.drawsToday.length, count);
   });
 }

@@ -20,6 +20,7 @@ var packMotion = require("./pack-motion.js");
 var tearFlight = require("./tear-flight.js");
 var roleLines = require("./role-lines.js");
 var packFlow = require("./pack-flow.js");
+var packPrint = require("./pack-print.js");
 
 var W = layout.W;
 var PAD = layout.PAD;
@@ -694,6 +695,7 @@ function paintCarouselPacket(c, image, r, s, pose) {
   traceCarouselFace(c); c.restore(); c.clip();
   packetSurface.draw(c, image, r, s, { shadow: false, softTilt: false });
   c.save(); c.translate(r.x, r.y); c.scale(r.w / 139, r.h / 278);
+  packPrint.paint(c, {x: 0, y: 0, w: 139, h: 278}, pose.packIndex);
   if (!(image && image._pack3dFace)) { if (tex.foil) c.drawImage(tex.foil, 0, 0, 139, 278); else paintCarouselFoil(c, false); }
   c.save(); c.globalAlpha *= pose.light;
   c.translate(139 * pose.sheen, 139); c.rotate(-.24);
@@ -770,6 +772,7 @@ function renderPackPick(vp, state) {
     p.offset = p.slot - position;
     packFlow.carouselRect(top, bottom, p.offset, p.rect);
     packFlow.carouselPose(p.offset, p.pose);
+    p.pose.packIndex = index;
     if (p.slot === centerSlot) center = p;
   }
   // 后排先画，正面最后；半槽等深时，当前可选的中间包最后画。
@@ -797,7 +800,7 @@ function renderPackPick(vp, state) {
   }
   c.restore();
   }
-  draw.text("同系列统一封面 · " + ("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
+  draw.text("同系列 · " + packPrint.variantOf(Math.round(position)).name + "封装 · " + ("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
     { size: 10, color: theme.muted, align: "center" });
   paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
@@ -3440,7 +3443,7 @@ function renderReveal(vp, state, anim) {
   var moreRemaining = 0; // 揭晓后去今日，剩余机会回抽卡页再开（无环、无继续翻）
   var revealCount = state.revealDraws && state.revealDraws.length || 1;
   var hasNext = (state.revealIndex || 0) + 1 < revealCount;
-  var continueLabel = hasNext ? "下一张" : "去今日";
+  var continueLabel = hasNext ? "下一张" : (revealCount > 1 ? "查看本次收获" : "去今日");
   // 单包尾段与今日页交叉淡出；多包逐张等点击，最后一张也保持可见直到确认。
   var fade = revealCount > 1 || moreRemaining > 0
     ? 1
@@ -3681,6 +3684,33 @@ function renderReveal(vp, state, anim) {
 
 /* ---------------- 入口 ---------------- */
 
+function renderSummary(vp, state) {
+  var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
+  var batch = state.revealSummaryDraws || [];
+  var count = batch.length;
+  paintPackStage(vp);
+  draw.text("本次收获", W / 2, top + 32, {size: 24, weight: "600", serif: true, color: theme.text, align: "center"});
+  draw.text("共 " + count + " 张 · 已加入图鉴", W / 2, top + 60, {size: 12, color: theme.muted, align: "center"});
+  var cols = count > 3 ? 2 : Math.max(1, count), rows = Math.ceil(count / cols);
+  var cellW = Math.min(146, (W - PAD * 2) / cols);
+  var gridTop = top + 84, gridBottom = bottom - 72;
+  var cellH = Math.max(0, (gridBottom - gridTop) / Math.max(1, rows));
+  var cardW = Math.max(24, Math.min(cellW - 16, (cellH - 55) * 2 / 3, 128));
+  var cardH = cardW * 1.5;
+  for (var i = 0; i < count; i++) {
+    var item = batch[i], role = item.role, col = i % cols, row = Math.floor(i / cols);
+    var cx = (W - cellW * cols) / 2 + cellW * (col + .5);
+    var y = gridTop + row * cellH + Math.max(0, (cellH - cardH - 50) / 2);
+    paintParallaxOrFace(cx - cardW / 2, y, cardW, cardH, 8, role, 0, 0, {tier: 1, nameSize: 12, tagline: false}, "reveal");
+    var lines = splitCenteredLines(role.name, cellW - 8, 11, 3);
+    for (var n = 0; n < lines.length; n++) draw.text(lines[n], cx, y + cardH + 17 + n * 14, {size: 11, color: theme.text, align: "center"});
+    draw.text(String(i + 1).padStart(2, "0"), cx, y - 7, {size: 9, color: theme.muted, align: "center"});
+  }
+  var button = {x: (W - 180) / 2, y: bottom - 52, w: 180, h: 42};
+  paintActionPill(button.x, button.y, button.w, button.h, "去今日", "primary", 1, state.pressedZoneId === "finish-draw");
+  return {zones: [{id: "finish-draw", rect: button, radius: 21}], contentH: bottom - top};
+}
+
 var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };
 function paintPackStage(vp, isolated) {
   var c = draw.getCtx(), top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
@@ -3704,6 +3734,7 @@ function paintPackStage(vp, isolated) {
 function render(vp, state) {
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
+  if (kind === "summary") return renderSummary(vp, state);
   if (kind === "packPick" || kind === "opening" || kind === "tear" || kind === "tearFinish") paintPackStage(vp, kind === "packPick");
   if (kind === "reveal" && state.draw) return renderReveal(vp, state, anim);
   if (kind === "packPick") return renderPackPick(vp, state);

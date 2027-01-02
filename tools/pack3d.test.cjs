@@ -356,11 +356,12 @@ test('v147 handoff bakes front/back from the same geometry once, restores DPR ca
   assert.notEqual(front, back); assert.deepEqual([front.width, front.height, back.width, back.height], [512, 1024, 512, 1024]);
   const mesh = h.renderedScene().children.find(o => o.userData.index === 0);
   assert.notEqual(front, mesh.material[4].map.image, 'handoff contains physical lighting rather than the flat print');
-  assert.equal(copies.length, 4); assert.equal(copies[2][0], copies[3][0]);
+  assert.equal(copies.length, 3 + 2 * require('../game/js/pack-print.js').count); assert.equal(copies.at(-2)[0], copies.at(-1)[0]);
+  const copiesAtRest = copies.length;
   assert.equal(h.renderCameras.filter(c => c.isOrthographicCamera).length, 2);
   assert.equal(h.scene.snapshot().pixelRatio, 2);
   h.settle(); const rendered = h.renders(); h.frame(1000);
-  assert.equal(h.frames.size, 0); assert.equal(h.renders(), rendered); assert.equal(copies.length, 4);
+  assert.equal(h.frames.size, 0); assert.equal(h.renders(), rendered); assert.equal(copies.length, copiesAtRest);
   h.scene.dispose();
 });
 
@@ -504,7 +505,7 @@ test('v149 lit front/back handoff keeps the chosen texture tier, independent of 
   ]) {
     const surfaces = [], h = await sceneHarness({deviceCapabilities, maxTextureSize, pixelRatio: 4, autoRotate: false, onSurface: s => surfaces.push(s)});
     const print = h.renderedScene().children.find(o => o.userData.index === 0).material[4].map.image;
-    assert.deepEqual([print.width, print.height], [width, width * 2]);
+    assert.deepEqual([print.width, print.height], [256, 512], 'sleeves share a bounded texture size; the tear handoff below retains the device tier');
     assert.equal(surfaces.length, 1);
     for (const side of ['front', 'back']) assert.deepEqual([surfaces[0][side].width, surfaces[0][side].height], [width, width * 2]);
     assert.equal(h.scene.snapshot().pixelRatio, 2);
@@ -617,4 +618,24 @@ test('v155 native r108 adapter keeps twenty-slot pose, reflections, side tap and
   assert.equal(h.scene.snapshot().index, 19); assert.deepEqual(h.selected, []);
   h.scene.selectCurrent(); h.settle(); assert.deepEqual(h.selected, [19]);
   h.scene.dispose(); assert.equal(h.frames.size, 0);
+});
+
+test('v167 #176: all twenty WebGL sleeves share five distinct maps and matching reflected prints on both Three builds', async () => {
+  const modern = await import('../web/vendor/three/three.module.js');
+  const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({}); native.MathUtils = native.Math;
+  for (const three of [modern, native]) {
+    const h = await sceneHarness({three, autoRotate: false});
+    const packs = h.renderedScene().children.filter(o => typeof o.userData.index === 'number');
+    assert.equal(packs.length, 20);
+    const reflected = h.renderedScene().children.filter(o => Array.isArray(o.material) && o.material[4]?.isMeshBasicMaterial);
+    assert.equal(reflected.length, 20);
+    assert.equal(new Set(reflected.map(p => p.material[4].map)).size, 5);
+    const maps = packs.map(p => p.material[4].map);
+    assert.equal(new Set(maps).size, 5);
+    for (let i = 0; i < 20; i++) {
+      assert.equal(maps[i], maps[i % 5]);
+      assert.notEqual(maps[i], maps[(i + 1) % 20]);
+    }
+    h.scene.dispose();
+  }
 });

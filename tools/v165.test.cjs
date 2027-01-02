@@ -60,13 +60,13 @@ for (const height of [568, 812]) test('#175: all unowned cards keep only a previ
   }
 });
 
-test('#176: Canvas and WebGL picker both explain the matching series covers without changing the 20 slots', () => {
+test('#176: Canvas and WebGL picker both identify the sleeve design without changing the 20 slots', () => {
   const h = harness(812, true);
   Object.assign(h.store.state, {tab: 'today', anim: {kind: 'packPick', series: 'joy'}, quota: {remaining: 1},
     packCarousel: {position: 0, auto: null}});
   for (const active of [false, true]) {
     h.store.state.pack3dActive = active; h.reset(); h.view.render(h.vp, h.store.state);
-    assert.ok(h.texts.some(p => /同系列.*统一封面/.test(p.text)));
+    assert.ok(h.texts.some(p => /同系列.*苍蓝封装/.test(p.text)));
     assert.ok(h.texts.some(p => p.text.includes('01 / 20')));
   }
 });

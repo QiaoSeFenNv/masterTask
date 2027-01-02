@@ -1,0 +1,74 @@
+{
+  "buildVer": "v167-27023e5b",
+  "contentSha256": "27023e5be569734fa4b17cc878c4c60aeca017e722c8ea85a65e71393207b370",
+  "sourceRevision": {
+    "commit": "eb0c6f5dd578c591d38854df812a6c4db0b783ed",
+    "dirty": true
+  },
+  "buildExplanation": "构建：v167-27023e5b\n源码提交：ac753e18c3aac9ca7e2ab5cc8e86b26d3864c4bc（本次完整构建输入的 Git 快照，含当前改动）\n下载下方 Git 包可验证此提交。\n工作区基线：eb0c6f5dd578c591d38854df812a6c4db0b783ed（含未提交改动）\n内容指纹：27023e5be569734fa4b17cc878c4c60aeca017e722c8ea85a65e71393207b370（SHA-256）",
+  "bundleSha256": "f822ffdcdd6abdc83ceedf80918ecc8c07724dd3dd678a64d0953090d2fcf7b3",
+  "roleFacesHTTP200": 18,
+  "runtime": [
+    {
+      "scenario": "fresh",
+      "catalog": 18,
+      "badge": "v167 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "legacy two-card history",
+      "catalog": 18,
+      "badge": "v167 · 18卡",
+      "owned": 1,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": "雅典娜·勇气"
+    },
+    {
+      "scenario": "after reset/reload",
+      "catalog": 18,
+      "badge": "v167 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    },
+    {
+      "scenario": "stale two-card module repaired at actual main entry",
+      "catalog": 18,
+      "badge": "v167 · 18卡",
+      "owned": 0,
+      "first": "普绪克×厄洛斯·正源之爱",
+      "last": "波托斯·渴望",
+      "fusionLast": "pothos",
+      "today": null
+    }
+  ],
+  "actualEntryDrawPool": [
+    "hypnos",
+    "eros",
+    "nike",
+    "chronos",
+    "athena",
+    "muse",
+    "hades",
+    "hestia",
+    "persephone",
+    "dionysus",
+    "artemis",
+    "momus",
+    "aphrodite",
+    "ares",
+    "psycheeros",
+    "nyx",
+    "pothos",
+    "hebe"
+  ],
+  "visualVerified": false
+}

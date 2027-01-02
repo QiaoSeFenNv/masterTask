@@ -352,23 +352,25 @@ function sheetRect(vp) {
   var safeBottom = Math.max(0, vp.safeBottom || 0);
   var bottom = Math.max(0, vp.height - safeBottom - 20);
   var minY = Math.min(safeTop, bottom);
-  // 详情覆盖整个安全可见区，卡片按完整主体居中，避免大屏上半空白。
+  // 详情覆盖整个安全可见区，标题、卡片和首屏信息作为整组居中，避免大屏上半空白。
   return { x: 0, y: minY, w: W, h: Math.max(0, bottom - minY) };
 }
 
 /** #108/#118 Large 2:3 appreciation card inside the detail sheet, enlarged to 232x348 cleanly without clipping or overlapping tier/fusion/story/close rows. */
 function sheetCardRect(vp) {
   var sheet = sheetRect(vp);
-  var topPad = 8;
+  var topPad = 36; // Full title above the artwork.
   var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
-  // 留足下方档位行(24+38) + 首屏简讯与展开/故事入口净空，避免压底栏或裁切
-  var maxHBySheet = Math.max(0, bodyBottomOff - topPad - 110);
+  // 标题与首屏信息一起参与布局，卡面上移且不挤压底部操作栏。
+  var infoH = 156; // Hint, series, encounters, intro preview and reading actions.
+  var maxHBySheet = Math.max(0, bodyBottomOff - 4 - topPad - infoH);
   var maxH = Math.min(348, maxHBySheet);
   var w = Math.min(232, Math.round(maxH * 2 / 3));
   var h = Math.round(w * 3 / 2);
   var bodyTop = sheet.y + 4;
   var bodyBottom = sheet.y + bodyBottomOff;
-  return { x: Math.round((W - w) / 2), y: bodyTop + (bodyBottom - bodyTop - h) / 2, w: w, h: h, r: 20 };
+  var groupH = topPad + h + infoH;
+  return { x: Math.round((W - w) / 2), y: bodyTop + topPad + Math.max(0, (bodyBottom - bodyTop - groupH) / 2), w: w, h: h, r: 20 };
 }
 
 /** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */

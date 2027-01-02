@@ -277,13 +277,12 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文 ▾').every(op => op[3] < close.rect.y));
   assert.ok(zones.filter(z => z.id === 'sheet-intro-toggle').every(z => z.rect.y + z.rect.h <= close.rect.y || z.rect.x + z.rect.w <= close.rect.x), '简介入口不压关闭按钮');
 
-  // Owned psycheeros detail sheet does not display motto (exclusive to today card back) and keeps text above close button.
+  // Owned detail may show its motto when there is room; every line stays above Close.
   ops.length = 0;
   const peZones = view.renderSheet(env.viewport(), {selected: card('psycheeros')});
   const peClose = peZones.find(z => z.id === 'sheet-close');
   assert.ok(peClose);
-  assert.ok(!ops.some(op => op[0] === 'text' && (String(op[1]).includes("For the one who doesn") || String(op[1]).includes('心有所向'))),
-    'collection detail sheet must not display motto');
+  assert.ok(ops.filter(op => op[0] === 'text' && String(op[1]).includes('心有所向')).every(op => op[3] < peClose.rect.y), 'owned motto stays above Close');
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), 'psycheeros 详情无合成引导');
   assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文 ▾' && !String(op[1]).startsWith('阅读完整故事')).every(op => op[3] < peClose.rect.y));
   assert.ok(peZones.filter(z => z.id === 'sheet-story-jump').every(z => z.rect.y + z.rect.h <= peClose.rect.y || z.rect.x + z.rect.w <= peClose.rect.x), '故事入口不压关闭按钮');
@@ -867,6 +866,14 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
   const athenaFxCalls = [];
   const origCreateRenderer = holoCard.createRenderer;
   const origAthenaPaint = athenaFx.paint;
+  const origAthenaRenderer = athenaFx.createRenderer;
+  athenaFx.createRenderer = function () {
+    const renderer = origAthenaRenderer();
+    return {release: renderer.release, surface(image, time, opts) {
+      athenaFxCalls.push({nx: opts && opts.nx, ny: opts && opts.ny});
+      return renderer.surface(image, time, opts);
+    }};
+  };
   holoCard.createRenderer = function (opts) {
     const inst = origCreateRenderer.call(this, opts);
     return {
@@ -1216,6 +1223,7 @@ test('Collection detail sheet card supports free omnidirectional 3D drag (rx/ry 
   } finally {
     holoCard.createRenderer = origCreateRenderer;
     athenaFx.paint = origAthenaPaint;
+    athenaFx.createRenderer = origAthenaRenderer;
   }
 });
 

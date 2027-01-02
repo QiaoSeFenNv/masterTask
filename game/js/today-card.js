@@ -13,6 +13,7 @@ var roleLines = require('./role-lines.js');
 var cardLevel = require('./card-level.js');
 var fusion = require('./fusion.js');
 var athenaFx = require('./athena-fx.js');
+var athenaSurface = athenaFx.createRenderer();
 var effects = require('./effects.js');
 var PI = Math.PI;
 var TURN_MS = 420;
@@ -455,7 +456,7 @@ assets.onLoad(function () {
     }
   }
   if (role && role.id && parallaxCard.hasRole(role) && typeof assets.peekParallax === 'function' && assets.peekParallax(role.id)) {
-    if (material) material.release();
+    if (material) material.release(); athenaSurface.release();
   }
 });
 
@@ -472,7 +473,7 @@ function sync(state) {
     yaw = 0; pitch = 0; gesture = null; motion = null; swipeOffsetX = 0; swipeRebound = null; releaseTextures(); ratio = 0;
     deviceTiltActive = false; lastParallaxActive = false; currentAthenaFx = false;
     parallaxRenderer.release();
-    if(holo) {holoCard.reset(holo);material.release();}
+    if(holo) {holoCard.reset(holo);material.release(); athenaSurface.release();}
   }
 }
 function sample(time) {
@@ -549,7 +550,7 @@ function reset() {
   key='';role=null;yaw=0;pitch=0;gesture=null;motion=null;swipeOffsetX=0;swipeRebound=null;
   deviceTiltActive=false;lastParallaxActive=false;currentLevel=1;currentAthenaFx=false;
   releaseTextures();parallaxRenderer.release();ratio=0;bounds=null;holoEnabled=false;
-  if(holo) {holoCard.reset(holo);material.release();}
+  if(holo) {holoCard.reset(holo);material.release(); athenaSurface.release();}
 }
 function setSwipeOffset(dx) {
   swipeRebound = null;
@@ -614,7 +615,7 @@ function snapshot() {
   var pIn = parallaxInput(isBack);
   var pBoost = cardLevel.parallaxBoostOf(currentLevel);
   var pOff = parallaxCard.computeOffsets(pIn.active ? pIn.nx : 0, pIn.active ? pIn.ny : 0, bounds ? bounds.w : TW, bounds ? bounds.h : TH, pBoost);
-  var fxBusy = false;
+  var fxBusy = Boolean(currentAthenaFx && !isBack && !reducedMotion());
   var foilActive = Boolean(holoEnabled && currentLevel >= 2 && !isBack && !motion);
   return {yaw:yaw, pitch:pitch, back:isBack, level:currentLevel, tier:currentLevel,
     athenaFx:Boolean(currentAthenaFx && !isBack),
@@ -1306,7 +1307,7 @@ function render(vp,state,opts) {
   var useParallax = Boolean(parallaxLayers);
   if (useParallax !== lastParallaxActive) {
     lastParallaxActive = useParallax;
-    if (material) material.release();
+    if (material) material.release(); athenaSurface.release();
   }
   var parX = pIn.active ? pIn.nx : 0;
   var parY = pIn.active ? pIn.ny : 0;
@@ -1319,6 +1320,11 @@ function render(vp,state,opts) {
   // 只有彩光/特效（tier >= 2）启用彩虹 holo 材质与彩光边；普卡（tier 1）保持拖动倾斜/翻面与克制按住反光，绝无彩光
   var showingHolo=hasHoloFoil && !back && !motion;
   if(showingHolo && image) image=material.surface(image,holo,effLevel);
+  var projectedAthena = false;
+  if (useAthenaFx && image && Math.cos(yaw) > 0.25) {
+    var fxImage = athenaSurface.surface(image, now, {reduced: reducedMotion(), nx: holo ? holo.nx : 0, ny: holo ? holo.ny : 0});
+    if (fxImage) { image = fxImage; projectedAthena = true; }
+  } else athenaSurface.release();
   var glareAlpha = touchGlareAlphaNow(back, showingHolo);
   var proj = projector.paintSurface(c, r, image, {
     yaw: yaw,
@@ -1335,11 +1341,10 @@ function render(vp,state,opts) {
     hasHoloFoil: hasHoloFoil,
     showingHolo: showingHolo,
     reducedMesh: showingHolo && holo.quality === 'reduced',
-    afterFace: useAthenaFx && Math.cos(yaw) > 0.25 ? function (ctx, rectNow) {
-      var fxInteractive = Boolean(gesture || motion || (holo && holoCard.busy(holo)));
+    afterFace: !projectedAthena && useAthenaFx && Math.cos(yaw) > 0.25 ? function (ctx, rectNow) {
       athenaFx.paint(ctx, rectNow, now, {
         radius: 18 * rectNow.w / TW,
-        reduced: reducedMotion() || !fxInteractive,
+        reduced: reducedMotion(),
         nx: holo ? holo.nx : 0,
         ny: holo ? holo.ny : 0,
         skipClip: true,
@@ -1365,10 +1370,9 @@ function render(vp,state,opts) {
     c.translate(midX,midY);c.scale(Math.max(.012,Math.abs(proj.cy))*r.w/TW,proj.cx*r.h/TH);
     c.translate(-TW/2,-TH/2);paintFace(back, parallaxLayers, parX, parY, effLevel);
     if (useAthenaFx && Math.cos(yaw) > 0.25) {
-      var fxInteractiveFb = Boolean(gesture || motion || (holo && holoCard.busy(holo)));
       athenaFx.paint(c, { x: 0, y: 0, w: TW, h: TH, r: 18 }, now, {
         radius: 18,
-        reduced: reducedMotion() || !fxInteractiveFb,
+        reduced: reducedMotion(),
         nx: holo ? holo.nx : 0,
         ny: holo ? holo.ny : 0,
       });

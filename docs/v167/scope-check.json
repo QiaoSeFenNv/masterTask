@@ -1,0 +1,38 @@
+{
+  "unchangedProtectedFiles": [
+    "game/js/assets.js",
+    "game/js/pack.js",
+    "game/js/pack-flow.js",
+    "game/js/pack3d-flow.js",
+    "game/js/pack3d-host-wx.js",
+    "game/js/packet-surface.js",
+    "game/js/pag-tear.js",
+    "game/js/tear-stage-layout.js",
+    "game/js/tear-flight.js",
+    "game/js/tear-textures.js",
+    "web/pack3d-host.js"
+  ],
+  "serverUnchanged": true,
+  "unchangedFunctions": {
+    "renderOpening": true,
+    "renderTear": true,
+    "renderTearFinish": true,
+    "paintPackArtStatus": true
+  },
+  "changedBuildInputs": [
+    "game/js/layout.js",
+    "game/js/athena-fx.js",
+    "game/js/packview.js",
+    "game/js/store.js",
+    "game/js/today-card.js",
+    "game/js/render.js",
+    "game/js/pack3d-scene.js",
+    "game/js/config.js",
+    "web/main.js",
+    "web/index.html",
+    "tools/build-web.cjs"
+  ],
+  "newRuntimeFiles": [
+    "game/js/pack-print.js"
+  ]
+}

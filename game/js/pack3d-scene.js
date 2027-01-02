@@ -1,4 +1,5 @@
 const packFlow = require('./pack-flow.js');
+const packPrint = require('./pack-print.js');
 
 /** Platform-neutral print layout shared by WebGL and its Canvas fallback. */
 function createPackArtwork(opts) {
@@ -257,6 +258,14 @@ function createPackScene(THREE, canvas, opts) {
     ...opts.deviceCapabilities, maxTextureSize: renderer.capabilities.maxTextureSize,
   }});
   const frontMap = texture(artwork.front), backMap = texture(artwork.back);
+  // Five small shared sleeve textures, never twenty full-size portrait textures.
+  const sleeveImages = Array.from({length: packPrint.count}, (_, index) => {
+    const {image, c} = surface(256, 512);
+    c.drawImage(artwork.front, 0, 0, 256, 512);
+    packPrint.paint(c, {x: 0, y: 0, w: 256, h: 512}, index);
+    return image;
+  });
+  const sleeveMaps = sleeveImages.map(image => texture(image));
   // Green = roughness, blue = metalness. Seals expose silver laminate while
   // the illustration stays readable under its glossy clear coating.
   const {image: finishImage, c: finishC} = surface(128, 256);
@@ -330,7 +339,7 @@ function createPackScene(THREE, canvas, opts) {
   const packs = [];
   for (let i = 0; i < COUNT; i++) {
     const foil = material({color: 0xd4e0e4, metalness: .9, roughness: .26, clearcoat: 1, clearcoatRoughness: .16, envMap: reflectionMap, envMapIntensity: .85, bumpMap: foilBump, bumpScale: .004, transparent: true});
-    const front = material({map: frontMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
+    const front = material({map: sleeveMaps[i % packPrint.count], metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
     mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back, pose: {}});
@@ -359,10 +368,10 @@ function createPackScene(THREE, canvas, opts) {
     c.fillStyle = fade; c.fillRect(0, 0, 256, 512);
     return texture(image);
   }
-  const reflectedFront = reflectionTexture(artwork.front), reflectedBack = reflectionTexture(artwork.back);
-  const reflections = packs.map(() => {
+  const reflectedFronts = sleeveImages.map(image => reflectionTexture(image)), reflectedBack = reflectionTexture(artwork.back);
+  const reflections = packs.map((pack, index) => {
     const edge = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false});
-    const front = new THREE.MeshBasicMaterial({map: reflectedFront, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide});
+    const front = new THREE.MeshBasicMaterial({map: reflectedFronts[index % packPrint.count], transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide});
     const back = new THREE.MeshBasicMaterial({map: reflectedBack, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide});
     materials.push(edge, front, back);
     const mesh = new THREE.Mesh(geometry, [edge, edge, edge, edge, front, back]);
@@ -572,7 +581,9 @@ function createPackScene(THREE, canvas, opts) {
       scene.updateMatrixWorld(true); renderer.render(scene, bakeCamera);
       c.drawImage(canvas, 0, 0, printW, printH); return image;
     }
+    packs[0].front.map = frontMap;
     const front = bakeFace(false), back = bakeFace(true);
+    packs[0].front.map = sleeveMaps[0];
     renderer.setPixelRatio(ratio);
     opts.onSurface({front, back});
   }

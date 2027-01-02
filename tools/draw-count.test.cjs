@@ -539,7 +539,8 @@ test('v159 client selects one pack, tears for all available draws, reveals each 
     if (i < multi.length - 1) store.advanceReveal();
   }
   store.finishReveal();
-  assert.equal(store.stage(), '', '逐张揭晓后去今日');
+  assert.equal(store.stage(), 'summary', '逐张揭晓后显示本次收获');
+  store.finishDrawing(); assert.equal(store.stage(), '', '汇总确认后去今日');
 
   // 再获得一次机会仍直接选包撕开，自动恢复单张流程。
   await store.resumeDraw();

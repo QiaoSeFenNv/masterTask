@@ -192,7 +192,8 @@ test('SE140/138: 基础1+两次视频攒3次，真实选一个卡包直接撕开
       assert.equal(h.store.advanceReveal(), true);
     }
   }
-  assert.equal(h.store.advanceReveal(), false); assert.equal(h.store.stage(), '');
+  assert.equal(h.store.advanceReveal(), false); assert.equal(h.store.stage(), 'summary');
+  h.store.finishDrawing(); assert.equal(h.store.stage(), '');
   assert.equal(h.store.state.drawsToday.length, 3);
 });
 
@@ -224,10 +225,10 @@ test('SE141/140: 多开3包等待也不跳张，真实触摸下一张逐张揭�
     const zones = h.animation.withTime(time + 1, h.render);
     const counter = h.texts.find(t => t.text === `第 ${i + 1} / 3 张`);
     assert.ok(counter && counter.alpha > 0.9, '等待后的每张卡仍保持可见，最后一张也不提前淡出');
-    assert.ok(h.texts.some(t => t.text === (i < 2 ? '下一张' : '去今日')));
+    assert.ok(h.texts.some(t => t.text === (i < 2 ? '下一张' : '查看本次收获')));
     if (i < 2) assert.ok(!zones.some(z => z.id === 'finish-draw' || z.id === 'watch-ad'));
     h.tap(zones.find(z => z.id === 'reveal-continue'), time + 1);
-    assert.equal(h.store.stage(), i < 2 ? 'reveal' : '');
+    assert.equal(h.store.stage(), i < 2 ? 'reveal' : 'summary');
     if (i < 2) {
       assert.equal(h.store.state.revealIndex, i + 1);
       assert.equal(h.store.state.draw, multi[i + 1]);
@@ -235,6 +236,10 @@ test('SE141/140: 多开3包等待也不跳张，真实触摸下一张逐张揭�
     assert.deepEqual(h.store.state.quota, quota, '逐张揭晓不重复扣次');
     assert.equal(draws(h).length, 3, '逐张揭晓不重复抽取');
   }
+  const summaryZones = h.animation.withTime(at + 40000, h.render);
+  h.app.render(at + 40000);
+  h.tap(summaryZones.find(z => z.id === 'finish-draw'), at + 40000);
+  assert.equal(h.store.stage(), '');
   assert.equal(h.store.state.draw, multi[2]);
   assert.equal(h.store.state.drawsToday.length, 3);
   assert.deepEqual(h.store.state.revealDraws, []);
@@ -267,13 +272,13 @@ test('SE140/138: 服务端刷新额度为0时不发抽卡请求；多开中途�
   assert.equal(h.store.stage(), 'pack');
 });
 
-test('SE140/139: 详情卡在可见主体区垂直居中，大小屏/未拥有/滚动命中一致', async () => {
+test('SE140/139: 详情卡与标题简介作为整组上移，大小屏/未拥有/滚动命中一致', async () => {
   const h = await harness(), layout = require('../game/js/layout.js'), view = require('../game/js/render.js');
   for (const vp of [h.vp, { width: 375, height: 960, safeTop: 48, safeBottom: 34 }, { width: 375, height: 568, safeTop: 20, safeBottom: 0 }, { width: 390, height: 440, safeTop: 16, safeBottom: 12 }]) {
     const sheet = layout.sheetRect(vp), card = layout.sheetCardRect(vp);
     const bodyTop = vp.safeTop + 4, bodyBottom = vp.height - vp.safeBottom - 20 - 54;
     assert.equal(sheet.y, vp.safeTop, '详情从顶部安全区开始，不能在大屏留下上半空白');
-    assert.ok(Math.abs(card.y + card.h / 2 - (bodyTop + bodyBottom) / 2) < 0.01);
+    assert.ok(card.y + card.h / 2 <= (bodyTop + bodyBottom) / 2 - 40);
     assert.ok(card.y >= bodyTop && card.y + card.h <= bodyBottom);
     for (const owned of [true, false]) {
       h.store.selectCard({ ...roles[0], intro: roles[0].intro.repeat(4), owned, times: owned ? 1 : 0, level: owned ? 1 : 0, tier: owned ? 1 : 0 });
@@ -318,7 +323,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v166');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v166</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v166'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v167');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v167</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v167'"));
 });

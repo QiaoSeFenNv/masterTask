@@ -504,6 +504,7 @@ function stageHintText(state, opts) {
     }
     return collectionHintText(Boolean(o.colScrollable), desktop);
   }
+  if (st.anim && st.anim.kind === "summary") return "本次收获已加入图鉴 · 点去今日开始今天";
   var stage = typeof o.stage === "string"
     ? o.stage
     : (st.draw && st.anim && st.anim.kind === "reveal"
@@ -525,7 +526,7 @@ function stageHintText(state, opts) {
     tear: "划一下，把包撕开",
     tearFinish: "开了，卡牌正在出来",
     top: "就这张了",
-    reveal: st.revealDraws && (st.revealIndex || 0) + 1 < st.revealDraws.length ? "点一下看下一张" : "点去今日看全部",
+    reveal: st.revealDraws && (st.revealIndex || 0) + 1 < st.revealDraws.length ? "点一下看下一张" : (st.revealDraws && st.revealDraws.length > 1 ? "查看本次收获" : "点去今日看全部"),
   };
   if (stage && Object.prototype.hasOwnProperty.call(hints, stage)) {
     return hints[stage];
@@ -844,6 +845,7 @@ var sheetHolo = holoCard.createHoloState();
 var sheetMaterial = holoCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H});
 var sheetParallax = parallaxCard.createRenderer({width: SHEET_CARD_W, height: SHEET_CARD_H, radius: 18});
 var sheetProjector = typeof todayCard.createProjector === "function" ? todayCard.createProjector() : null;
+var sheetAthenaSurface = athenaFx.createRenderer();
 var sheetDeviceTilt = false;
 var sheetParallaxActive = false;
 var sheetAllowParallax = false;
@@ -1269,7 +1271,7 @@ function resetSheetCardForViewerSwitch(card) {
   sheetAllowParallax = false;
   sheetAthenaFxActive = false;
   holoCard.reset(sheetHolo);
-  sheetMaterial.release();
+  sheetMaterial.release(); sheetAthenaSurface.release();
   sheetParallax.release();
   sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
   sheetYaw = 0; sheetPitch = 0; sheetPitchAnim = null; sheetDragPoseActive = false; sheetFlipLastP = 0; pack.resetFlipState(sheetFlipState);
@@ -1594,7 +1596,7 @@ var sheetHoloController = {
     var pActive = Boolean(pReady && !isBack && !roleVideo.isActive());
     var r = viewerOpen ? (viewerCardRectLast || sheetCardRectNow()) : sheetCardRectNow();
     var pOff = parallaxCard.computeOffsets(pActive ? sheetHolo.nx : 0, pActive ? sheetHolo.ny : 0, r ? r.w : SHEET_CARD_W, r ? r.h : SHEET_CARD_H);
-    var fxBusy = false;
+    var fxBusy = Boolean(sheetAthenaFxActive && !isBack && !sheetLocked && !sheetReducedMotion() && !roleVideo.isActive());
     var useFreePose = !viewerOpen && Boolean(sheetDragPoseActive || isDragFlipping || isFlipping || isPitchAnimating);
     var effPitch = (useFreePose ? sheetPitch : (sheetHolo.tiltX * Math.PI / 180)) || 0;
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
@@ -1621,7 +1623,7 @@ var sheetHoloController = {
     sheetGesture = null;
     resetCardViewerState();
     holoCard.reset(sheetHolo);
-    sheetMaterial.release();
+    sheetMaterial.release(); sheetAthenaSurface.release();
     sheetParallax.release();
     sheetFace = null; sheetFaceKey = ""; sheetFaceDpr = 0;
     sheetYaw = 0; sheetPitch = 0; sheetPitchAnim = null; sheetDragPoseActive = false;
@@ -1636,7 +1638,7 @@ assets.onLoad(function () {
   sheetFace = null;
   sheetBack = null;
   sheetBackImage = null;
-  if (sheetRoleKey) sheetMaterial.release();
+  if (sheetRoleKey) sheetMaterial.release(); sheetAthenaSurface.release();
 });
 
 function clearSheetCache() {
@@ -2522,7 +2524,7 @@ function renderSheet(vp, state) {
     if (viewerOpen && viewerCurKey && selKey === viewerCurKey) {
       var nextViewerRoleId = sheetEffRoleIdOf(viewerCur);
       if (nextViewerRoleId !== sheetRoleKey) {
-        sheetMaterial.release();
+        sheetMaterial.release(); sheetAthenaSurface.release();
         sheetParallax.release();
       }
       sheetSelKey = selKey;
@@ -2534,7 +2536,7 @@ function renderSheet(vp, state) {
     }
   } else if (!viewerOpen && effRoleId !== sheetRoleKey) {
     clearSheetCache();
-    sheetMaterial.release();
+    sheetMaterial.release(); sheetAthenaSurface.release();
     sheetParallax.release();
     sheetRoleKey = effRoleId;
   }
@@ -2948,7 +2950,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
         : (typeof sel.level === "number" && sel.level > 0 ? sel.level : 1)));
   var effLevel = selLevel || 1;
   if (effLevel !== sheetRoleLevel) {
-    sheetMaterial.release();
+    sheetMaterial.release(); sheetAthenaSurface.release();
   }
   sheetRoleLevel = effLevel;
   var pBoost = cardLevel.parallaxBoostOf(effLevel);
@@ -2959,7 +2961,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
   var useParallax = Boolean(parallaxLayers);
   if (useParallax !== sheetParallaxActive) {
     sheetParallaxActive = useParallax;
-    sheetMaterial.release();
+    sheetMaterial.release(); sheetAthenaSurface.release();
   }
   var useAthenaFx = Boolean(!back && fusion.shouldUseAthenaFx(displayRole, effLevel, "sheet"));
   sheetAthenaFxActive = useAthenaFx;
@@ -2994,7 +2996,11 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       try { img = sheetMaterial.surface(side, sheetHolo, effLevel); } catch (e) { img = null; }
     }
     if (img) {
-      var fxInteractive = Boolean(sheetGesture || viewerGesture || holoCard.busy(sheetHolo) || isFlipSettling || isPitchSettling);
+      var projectedAthena = false;
+      if (useAthenaFx && squash > 0.25) {
+        var fxImage = sheetAthenaSurface.surface(img, now, {reduced: sheetReducedMotion(), nx: sheetHolo.nx, ny: sheetHolo.ny});
+        if (fxImage) { img = fxImage; projectedAthena = true; }
+      } else sheetAthenaSurface.release();
       var sheetTiltMag = Math.min(1, Math.sqrt(sheetHolo.nx * sheetHolo.nx + sheetHolo.ny * sheetHolo.ny));
       var sheetGlareAlpha = (!hasHoloFoil && !back && !isFlipSettling)
         ? ((sheetGesture || viewerGesture) ? Math.max(0.08, sheetTiltMag * 0.22) : (holoCard.busy(sheetHolo) ? sheetTiltMag * 0.20 : 0))
@@ -3014,13 +3020,13 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
         hasHoloFoil: hasHoloFoil,
         showingHolo: hasHoloFoil,
         reducedMesh: hasHoloFoil && sheetHolo.quality === "reduced",
-        afterFace: useAthenaFx && squash > 0.25 ? function (ctx, rectNow, pose) {
+        afterFace: !projectedAthena && useAthenaFx && squash > 0.25 ? function (ctx, rectNow, pose) {
           ctx.save();
           ctx.translate(pose.midX, pose.midY);
           ctx.scale(Math.max(0.02, Math.abs(pose.cy)), Math.max(0.5, pose.cx));
           athenaFx.paint(ctx, { x: -rectNow.w / 2, y: -rectNow.h / 2, w: rectNow.w, h: rectNow.h, r: radius }, now, {
             radius: radius,
-            reduced: sheetReducedMotion() || !fxInteractive,
+            reduced: sheetReducedMotion(),
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
             skipClip: true,
@@ -3044,10 +3050,10 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       } else {
         sheetDrawSquashed(c, card, Math.abs(Math.cos(pYaw)), Math.cos(pPitch), function (x, y) {
           c.drawImage(img, x, y, card.w, card.h);
-          if (useAthenaFx && squash > 0.25) {
+          if (!projectedAthena && useAthenaFx && squash > 0.25) {
             athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
               radius: radius,
-              reduced: sheetReducedMotion() || !fxInteractive,
+              reduced: sheetReducedMotion(),
               nx: sheetHolo.nx,
               ny: sheetHolo.ny,
             });
@@ -3070,10 +3076,9 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
           cardface.paint(x, y, card.w, card.h, radius, displayRole, {nameSize: 32, tagline: false, border: "rgba(237,220,171,.65)", borderWidth: 1.2});
         }
         if (useAthenaFx && squash > 0.25) {
-          var fxInteractiveFb2 = Boolean(sheetGesture || viewerGesture || holoCard.busy(sheetHolo) || isFlipSettling || isPitchSettling);
           athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
             radius: radius,
-            reduced: sheetReducedMotion() || !fxInteractiveFb2,
+            reduced: sheetReducedMotion(),
             nx: sheetHolo.nx,
             ny: sheetHolo.ny,
           });

@@ -124,6 +124,7 @@ var state = {
   packCarousel: null, // 连续轮播槽位与吸附；数量页往返保留中间包
   revealDraws: [], // 本次撕包揭晓的全部卡（多包合并展示）
   revealIndex: 0,
+  revealSummaryDraws: [], // Only the completed batch, including repeated roles.
   status: "loading", // loading | ready | error；未落定时看 state.offer 判断显示哪一屏
   error: "",
   date: "",
@@ -445,6 +446,7 @@ function applyTodayResponse(res, opts) {
   state.drawCount = state.quota && state.quota.remaining > 0 ? state.quota.remaining : 1;
   state.selectedPacks = [];
   state.revealDraws = [];
+  state.revealSummaryDraws = [];
   state.revealIndex = 0;
   stopRing();
   state.ringSpin = 0;
@@ -1277,8 +1279,9 @@ function finishReveal() {
   if (state.revealIndex + 1 < state.revealDraws.length) return;
   if (state.revealDraws.length) state.draw = state.revealDraws[state.revealDraws.length - 1];
   state.activeDrawIndex = Math.max(0, state.drawsToday.length - 1);
-  state.inPackFlow = false;
-  state.anim = { kind: "", at: 0, series: "" };
+  state.revealSummaryDraws = state.revealDraws.length > 1 ? state.revealDraws.slice() : [];
+  state.inPackFlow = state.revealSummaryDraws.length > 0;
+  state.anim = { kind: state.inPackFlow ? "summary" : "", at: 0, series: "" };
   state.revealDraws = [];
   state.revealIndex = 0;
   state.scroll = 0;
@@ -1298,6 +1301,7 @@ function advanceReveal() {
 }
 function finishDrawing() {
   if (state.anim.kind === "reveal") { advanceReveal(); return; }
+  state.revealSummaryDraws = [];
   stopRing();
   state.inPackFlow = false;
   state.anim = { kind: "", at: 0, series: "" };
@@ -1312,6 +1316,7 @@ function resumeDraw(opts) {
   state.inPackFlow = true;
   state.selectedPacks = [];
   state.revealDraws = [];
+  state.revealSummaryDraws = [];
   state.revealIndex = 0;
   state.drawCount = availableChances() || 1;
   state.packCarousel = opts && opts.pickPack ? newPackCarousel(0) : null;

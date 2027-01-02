@@ -1,0 +1,29 @@
+{
+  "buildTag": "v167",
+  "buildVer": "v167-27023e5b",
+  "contentSha256": "27023e5be569734fa4b17cc878c4c60aeca017e722c8ea85a65e71393207b370",
+  "sourceSnapshot": {
+    "commit": "ac753e18c3aac9ca7e2ab5cc8e86b26d3864c4bc",
+    "bundleFile": "source.ac753e18c3aa.bundle",
+    "bundleSha256": "d7ae7775bc195e32bcf2854e6ca2f1e9ec1f8a90babb6fbf1201c5600a5a610f"
+  },
+  "archive": "docs/v167/roles-v167-27023e5b-preview.tar.gz",
+  "archiveSha256": "305aa8ff63290b8a7a0e484d566dadbd597adcb083ded9e61ca63ecc013db6dd",
+  "tests": {
+    "command": "node --test tools/*.test.cjs",
+    "files": 30,
+    "passed": 30,
+    "failed": 0
+  },
+  "build": {
+    "command": "npm run web:build",
+    "exitCode": 0
+  },
+  "visualVerified": false,
+  "publicPreviewSynced": false,
+  "blockers": [
+    "Chromium sandbox: Operation not permitted",
+    "Preview listener: listen EPERM 0.0.0.0:4173",
+    "No existing public preview address or deployment target supplied"
+  ]
+}

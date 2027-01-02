@@ -3,8 +3,8 @@
  * 改编自希腊包样张 athena-fx.html：
  * - 头后旋转智慧金环 + 定期智慧波纹扩散
  * - 猫头鹰金瞳呼吸辉光
- * - 美杜莎盾牌椭圆金纹呼吸光
- * - 长矛尖星芒十字闪光
+ * - 肩甲椭圆金纹呼吸光
+ * - 胸前宝石星芒十字闪光
  * - 星空闪烁 + 金色尘光上浮 + 橄榄叶轻盈飘落
  *
  * 性能红线：
@@ -18,16 +18,16 @@ var draw = require("./draw.js");
 var TAU = Math.PI * 2;
 var EMPTY_OPTS = {};
 
-// 归一化锚点（基于 9:16 原图适配卡面 rect，随分辨率自适应）
+// 归一化锚点（基于 greek18-v156/02-athena.jpg 的 2:3 原图适配卡面 rect，随分辨率自适应）
 var ANCHORS = {
-  head: [0.525, 0.232],
-  owlL: [0.648, 0.236],
-  owlR: [0.672, 0.236],
-  shield: [0.697, 0.596],
-  shieldRx: 0.168,
-  shieldRy: 0.128,
-  medusa: [0.728, 0.601],
-  spear: [0.167, 0.124],
+  head: [0.520, 0.345],
+  owlL: [0.806, 0.574],
+  owlR: [0.884, 0.564],
+  armor: [0.790, 0.757],
+  armorRx: 0.132,
+  armorRy: 0.074,
+  medallion: [0.730, 0.752],
+  jewel: [0.607, 0.772],
 };
 var OWL_EYES = [ANCHORS.owlL, ANCHORS.owlR];
 
@@ -39,7 +39,7 @@ function rnd() {
 }
 
 var STARS = [];
-for (var si = 0; si < 42; si++) {
+for (var si = 0; si < 24; si++) {
   var sx = rnd();
   var sy = Math.pow(rnd(), 1.7) * 0.60;
   if (rnd() < 0.35) sx = rnd() < 0.5 ? rnd() * 0.16 : 0.84 + rnd() * 0.16;
@@ -53,7 +53,7 @@ for (var si = 0; si < 42; si++) {
 }
 
 var MOTES = [];
-for (var mi = 0; mi < 20; mi++) {
+for (var mi = 0; mi < 12; mi++) {
   MOTES.push({
     x: rnd(),
     y: rnd(),
@@ -64,7 +64,7 @@ for (var mi = 0; mi < 20; mi++) {
 }
 
 var LEAVES = [];
-for (var li = 0; li < 12; li++) {
+for (var li = 0; li < 6; li++) {
   LEAVES.push({
     x: rnd(),
     y: rnd(),
@@ -297,7 +297,7 @@ function paint(ctx, rect, timeMs, opts) {
     }
   }
 
-  // 3-4. 星空闪烁与金色尘光（仅交互动态态显示，静止/减弱动效态不画常驻粒子）
+  // 3-4. 星空闪烁与金色尘光（特效档静置时也轻微流动；减弱动效时关闭）
   var scaleW = w / 280;
   if (!reduced) {
     for (var i = 0; i < STARS.length; i++) {
@@ -317,9 +317,9 @@ function paint(ctx, rect, timeMs, opts) {
     }
   }
 
-  // 5. 美杜莎盾牌呼吸光：椭圆金纹 + 中心辉光
-  var shx = ANCHORS.shield[0] * w + shiftX * 0.3;
-  var shy = ANCHORS.shield[1] * h + shiftY * 0.3;
+  // 5. 肩甲呼吸光：椭圆金纹 + 中心辉光
+  var shx = ANCHORS.armor[0] * w + shiftX * 0.3;
+  var shy = ANCHORS.armor[1] * h + shiftY * 0.3;
   var breath = 0.5 + 0.5 * Math.sin(t * 1.55);
   paintGlow(ctx, shx, shy, w * 0.24, (0.12 + breath * 0.18) * intensity, GOLD_GLOW_STOPS, "rgba(242,190,72,0.35)");
   for (var bi = 0; bi < 3; bi++) {
@@ -328,14 +328,14 @@ function paint(ctx, rect, timeMs, opts) {
     ctx.globalAlpha = baseAlpha * (0.34 - bi * 0.08) * intensity * (0.55 + breath * 0.45);
     ctx.strokeStyle = "#ffd977";
     ctx.lineWidth = Math.max(0.75, (1.5 - bi * 0.28) * scaleW);
-    traceEllipse(ctx, shx, shy, w * ANCHORS.shieldRx * bk, h * ANCHORS.shieldRy * bk, -0.04);
+    traceEllipse(ctx, shx, shy, w * ANCHORS.armorRx * bk, h * ANCHORS.armorRy * bk, -0.04);
     ctx.stroke();
     ctx.restore();
   }
   paintGlow(
     ctx,
-    ANCHORS.medusa[0] * w + shiftX * 0.3,
-    ANCHORS.medusa[1] * h + shiftY * 0.3,
+    ANCHORS.medallion[0] * w + shiftX * 0.3,
+    ANCHORS.medallion[1] * h + shiftY * 0.3,
     w * 0.09,
     (0.18 + breath * 0.24) * intensity,
     GOLD_GLOW_STOPS,
@@ -357,9 +357,9 @@ function paint(ctx, rect, timeMs, opts) {
     ctx.restore();
   }
 
-  // 7. 长矛尖星芒十字闪光
-  var px = ANCHORS.spear[0] * w - shiftX * 0.4;
-  var py = ANCHORS.spear[1] * h - shiftY * 0.4;
+  // 7. 胸前宝石星芒十字闪光
+  var px = ANCHORS.jewel[0] * w - shiftX * 0.4;
+  var py = ANCHORS.jewel[1] * h - shiftY * 0.4;
   var flare = 0.55 + 0.45 * Math.sin(t * 2.7);
   paintGlow(ctx, px, py, w * 0.082, flare * 0.58 * intensity, GOLD_GLOW_STOPS, "rgba(255,220,130,0.5)");
   ctx.save();
@@ -381,7 +381,7 @@ function paint(ctx, rect, timeMs, opts) {
   ctx.restore();
   paintSparkle(ctx, px, py, w * 0.04 * (0.72 + flare * 0.55), flare * intensity, t * 0.2);
 
-  // 8. 橄榄叶轻盈飘落（仅交互态显示，静止/减弱动效态不画常驻飘叶）
+  // 8. 橄榄叶轻盈飘落（减弱动效时关闭）
   ctx.globalCompositeOperation = "source-over";
   if (!reduced) {
     for (var k = 0; k < LEAVES.length; k++) {
@@ -398,7 +398,35 @@ function paint(ctx, rect, timeMs, opts) {
   return true;
 }
 
+/** Compose before projection so eyes, armor and particles follow the same 3D mesh as the art. */
+function createRenderer() {
+  var canvas = null;
+  function release() {
+    if (canvas) { canvas.width = 1; canvas.height = 1; }
+    canvas = null;
+  }
+  return {
+    release: release,
+    surface: function (image, timeMs, opts) {
+      if (!image || !image.width || !image.height) return null;
+      if (canvas && (canvas.width !== image.width || canvas.height !== image.height)) release();
+      if (!canvas) canvas = draw.createOffscreen(image.width, image.height);
+      if (!canvas) return null;
+      try {
+        draw.withCanvas(canvas, function (c) {
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.clearRect(0, 0, canvas.width, canvas.height);
+          c.drawImage(image, 0, 0);
+          paint(c, {x: 0, y: 0, w: canvas.width, h: canvas.height, r: canvas.width * 18 / 280}, timeMs, opts);
+        });
+        return canvas;
+      } catch (_) { release(); return null; }
+    },
+  };
+}
+
 module.exports = {
   ANCHORS: ANCHORS,
   paint: paint,
+  createRenderer: createRenderer,
 };
