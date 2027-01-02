@@ -5,11 +5,13 @@
  * - 本轮 2 卡测试：普绪克与厄洛斯（psycheeros）为希腊包故事卡，story-data.js 中
  *   全部 12 章 + 尾声的 cardId 均指向 "psycheeros"，拥有该卡（owned / times > 0）即解锁全文。
  * - 雅典娜（athena）暂无故事，storyForRole("athena") 返回 null，详情不显示故事区。
- * - 未来 18 卡：只需将 story-data.js 中每章的 cardId 改为对应章节插画卡 id，
+ * - 克洛诺斯、赫柏的小故事另存 role-stories.js，各自拥有时解锁，不改普绪克原稿。
+ * - 未来 18 卡：只需将故事中每章的 cardId 改为对应章节插画卡 id，
  *   storyUnlockState 与 UI 均无需改动即可按章解锁并统计 x/12 进度。
  */
 
 var storyData = require("./story-data.js");
+var stories = Object.assign({}, storyData.stories, require("../data/role-stories.js"));
 
 function normalizeOwnedIds(input) {
   var map = Object.create(null);
@@ -90,7 +92,6 @@ function normalizeOwnedIds(input) {
 }
 
 function allStories() {
-  var stories = (storyData && storyData.stories) || {};
   var keys = Object.keys(stories);
   var out = [];
   for (var i = 0; i < keys.length; i++) {
@@ -104,7 +105,6 @@ function getStory(storyOrRoleId) {
     return storyOrRoleId;
   }
   var key = typeof storyOrRoleId === "string" ? storyOrRoleId : (storyOrRoleId && storyOrRoleId.id) || "psycheeros";
-  var stories = (storyData && storyData.stories) || {};
   if (stories[key]) return stories[key];
   var list = allStories();
   for (var i = 0; i < list.length; i++) {
@@ -121,7 +121,6 @@ function getStory(storyOrRoleId) {
 function storyForRole(roleOrId) {
   var id = typeof roleOrId === "string" ? roleOrId : (roleOrId && roleOrId.id) || "";
   if (!id) return null;
-  var stories = (storyData && storyData.stories) || {};
   if (stories[id]) return stories[id];
   var list = allStories();
   for (var i = 0; i < list.length; i++) {
@@ -202,6 +201,7 @@ function storyUnlockState(ownedRoleIds, storyOrRoleId) {
     storyId: story.id,
     packId: story.packId || "greek",
     roleId: story.roleId || "",
+    unlockName: story.unlockName || "普绪克",
     title: story.title || "",
     subtitleEn: story.subtitleEn || "",
     subtitleZh: story.subtitleZh || "",

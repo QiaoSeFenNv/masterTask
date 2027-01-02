@@ -316,7 +316,7 @@ test('SE140: 实际选中张数逐张从包口滑出，无九张环与每帧数�
     }
     assert.equal(previous, count);
   }
-  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v161');
-  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v161</);
-  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v161'"));
+  assert.equal(require('../game/js/config.js').BUILD_TAG, 'v162');
+  assert.match(fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8'), />v162</);
+  for (const file of ['web/main.js', 'tools/build-web.cjs']) assert.ok(fs.readFileSync(path.join(ROOT, file), 'utf8').includes("'v162'"));
 });

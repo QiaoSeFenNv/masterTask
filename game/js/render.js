@@ -1726,8 +1726,8 @@ function measureStoryLayout(unlock, maxW) {
 
   // 故事总头部
   var statusText = unlock.allUnlocked
-    ? "完整故事 · 共 " + unlock.totalCount + " 章+尾声"
-    : "未解锁 · 抽到普绪克后解锁全文（" + unlock.progressText + "）";
+    ? "完整故事 · 共 " + unlock.totalCount + " 章" + (unlock.totalSections > unlock.totalCount ? "+尾声" : "")
+    : "未解锁 · 抽到" + unlock.unlockName + "后解锁全文（" + unlock.progressText + "）";
   blocks.push({
     kind: "storyHeader",
     y: y,

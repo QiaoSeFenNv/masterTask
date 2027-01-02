@@ -1,0 +1,95 @@
+{
+  "buildVer": "v162-b29dc78a",
+  "bundleSha256": "9db4bce127893e5c488ca10dc8f3af3ca05bfae8d05d042efd55213ed2e95854",
+  "visualVerified": false,
+  "results": [
+    {
+      "count": 1,
+      "requests": 1,
+      "remaining": 0,
+      "selectedPack": 19,
+      "stages": [
+        "packPick",
+        "packPick",
+        "opening",
+        "tear",
+        "tear",
+        "tear",
+        "reveal",
+        "",
+        ""
+      ]
+    },
+    {
+      "count": 2,
+      "requests": 2,
+      "remaining": 0,
+      "selectedPack": 19,
+      "stages": [
+        "pack",
+        "pack",
+        "pack",
+        "packPick",
+        "packPick",
+        "opening",
+        "tear",
+        "tear",
+        "tear",
+        "reveal",
+        "reveal",
+        "",
+        ""
+      ]
+    },
+    {
+      "count": 3,
+      "requests": 3,
+      "remaining": 0,
+      "selectedPack": 19,
+      "stages": [
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "packPick",
+        "packPick",
+        "opening",
+        "tear",
+        "tear",
+        "tear",
+        "reveal",
+        "reveal",
+        "reveal",
+        "",
+        ""
+      ]
+    },
+    {
+      "count": 4,
+      "requests": 4,
+      "remaining": 0,
+      "selectedPack": 19,
+      "stages": [
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "pack",
+        "packPick",
+        "packPick",
+        "opening",
+        "tear",
+        "tear",
+        "tear",
+        "reveal",
+        "reveal",
+        "reveal",
+        "reveal",
+        ""
+      ]
+    }
+  ]
+}

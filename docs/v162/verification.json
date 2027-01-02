@@ -1,0 +1,39 @@
+{
+  "buildTag": "v162",
+  "buildVer": "v162-b29dc78a",
+  "verification": {
+    "requiredFullCommand": {
+      "command": "node --test tools/*.test.cjs",
+      "exitCode": 0,
+      "files": 25
+    },
+    "individualTests": {
+      "command": "node --test --test-isolation=none <file> for each tools/*.test.cjs",
+      "files": 25,
+      "tests": 358,
+      "pass": 358,
+      "fail": 0,
+      "skipped": 0
+    },
+    "webBuild": {
+      "command": "npm run web:build",
+      "exitCode": 0
+    },
+    "packagedCatalogAndStories": {
+      "command": "node tools/preview-catalog-check.cjs",
+      "exitCode": 0
+    },
+    "revealRegression": {
+      "cases": [
+        "2 cards",
+        "3 cards on short screen",
+        "3 duplicate roles",
+        "4 cards on holiday"
+      ],
+      "withoutGuards": "All 4 cases fail: a tap on the back cannot skip the current front",
+      "withGuards": "All 4 pass; card and button taps during the turn do not advance"
+    }
+  },
+  "visualVerified": false,
+  "visualBlocker": "Chromium cannot launch in this container: FATAL content/browser/sandbox_host_linux.cc:41 shutdown: Operation not permitted (1). No preview screenshots were captured."
+}

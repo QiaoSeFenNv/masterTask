@@ -117,7 +117,7 @@ async function build() {
   }
   const roles = roleData;
   modules.push(['data/roles.js', 'module.exports = ' + JSON.stringify({version: roles.version, roles: roles.roles}) + ';']);
-  for (const name of ['data/reveal-pag.js', 'data/tear-pag.js', 'vendor/pag/libpag.js'])
+  for (const name of ['data/reveal-pag.js', 'data/tear-pag.js', 'data/role-stories.js', 'vendor/pag/libpag.js'])
     modules.push([name, await fs.readFile(path.join(ROOT, 'game', name), 'utf8')]);
   const loader = String.raw`
 const cache = Object.create(null);
@@ -148,7 +148,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v161');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v162');
   const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
   const indexSource = await fs.readFile(path.join(WEB, 'index.html'), 'utf8');
   const builderSource = await fs.readFile(__filename, 'utf8');

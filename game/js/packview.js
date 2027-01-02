@@ -322,6 +322,8 @@ var revealParallaxRenderer = parallaxCard.createRenderer({ width: 180, height: 2
 var revealPose = parallaxCard.createPose();
 var revealDragging = false;
 var revealRoleId = "";
+var revealFrontAnim = null;
+var revealFrontDraw = null;
 var revealAnimAt = 0;
 var revealLastRect = null;
 
@@ -3484,6 +3486,11 @@ function renderReveal(vp, state, anim) {
     }
     effects.sweep(localRect, animation.progress(anim.at + 100, 460));
     c.restore();
+    // 下一张只接受已经完整画出正面的这一张；同角色重复抽取也按 draw 区分。
+    if (!turn || elapsed >= packFlow.EXTRACTION_TURN_MS) {
+      revealFrontAnim = anim;
+      revealFrontDraw = state.draw;
+    }
   }
   c.restore();
 
@@ -3758,6 +3765,10 @@ function leave() {
   packMotion.leave();
   revealParallax.leave();
 }
+function revealReady(state) {
+  return Boolean(state && state.anim && state.anim.kind === "reveal" &&
+    (!state.anim.extracted || (revealFrontAnim === state.anim && revealFrontDraw === state.draw)));
+}
 function resetMotion() {
   packMotion.reset();
   revealParallax.reset();
@@ -3767,6 +3778,7 @@ module.exports = {
   leave:leave,
   resetMotion:resetMotion,
   revealParallax:revealParallax,
+  revealReady: revealReady,
   render: render,
   busy: busy,
   hitRing: hitRing,

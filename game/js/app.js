@@ -1674,6 +1674,7 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "reveal-continue") {
+    if (!packview.revealReady(st)) { requestFrame(); return; }
     // #71 显式点击「点一下，开始今天 / 继续抽」按钮立即响应，不吞点、不翻卡背
     lastAutoRevealEndAt = 0;
     lastRevealContinueRect = null;
@@ -1682,6 +1683,7 @@ function dispatch(x, y) {
     return;
   }
   if (z.id === "reveal") {
+    if (!packview.revealReady(st)) { requestFrame(); return; }
     if (animation.now() - st.anim.at >= pack.REVEAL_FOCUS_MS) {
       lastAutoRevealEndAt = 0;
       lastRevealContinueRect = null;

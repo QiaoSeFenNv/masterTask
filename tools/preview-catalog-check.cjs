@@ -42,6 +42,15 @@ async function check() {
     });
     assert.equal(req('js/config.js').BUILD_TAG, manifest.buildTag);
     assert.equal(JSON.stringify(req('data/roles.js').roles), JSON.stringify(roles));
+    // Check the packaged dependency too: render.js catches missing story modules
+    // and would otherwise silently hide every chapter in the browser preview.
+    const story = req('js/story.js');
+    for (const id of ['psycheeros', 'chronos', 'hebe']) {
+      const sourceStory = story.storyForRole(id);
+      assert.ok(sourceStory?.chapters.length > 1, id + ' chapters are in the shipped bundle');
+      assert.equal(story.storyUnlockState([], sourceStory).unlockedSections, 0);
+      assert.equal(story.storyUnlockState([id], sourceStory).allUnlocked, true);
+    }
     if (staleCatalog) req('data/roles.js').roles = roles.slice(0, 2).map(r => ({...r, name: '旧两卡名称'}));
     const elements = new Map(), globalEvents = {};
     const element = selector => {

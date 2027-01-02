@@ -8,11 +8,11 @@ const {build} = require('./build-web.cjs');
 const {createServer} = require('./serve-web.cjs');
 const {requestLocal} = require('./test-http.cjs');
 const {browserExecutable} = require('./build-pag-template.cjs');
-const OUT = path.resolve(__dirname, '../docs/v161');
+const OUT = path.resolve(__dirname, '../docs/v162');
 async function checkArtifact() {
   const manifest = JSON.parse(await fs.readFile(path.resolve(__dirname, '../web/dist/manifest.json'), 'utf8'));
   const source = await fs.readFile(path.resolve(__dirname, '../web/dist', manifest.bundleFile), 'utf8');
-  assert.equal(manifest.buildTag, 'v161');
+  assert.equal(manifest.buildTag, 'v162');
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'), manifest.bundleSha256);
   const {createPreviewAPI} = await import(require('node:url').pathToFileURL(path.resolve(__dirname, '../web/dist', manifest.runtimeFiles['preview-api.js'])).href);
   const results = [];
@@ -63,7 +63,7 @@ async function run() {
   await checkArtifact();
   if (process.argv.includes('--no-browser')) return;
   const executablePath = process.env.PAG_BROWSER || await browserExecutable();
-  const args = ['--no-sandbox', '--enable-unsafe-swiftshader'];
+  const args = ['--no-sandbox', '--enable-unsafe-swiftshader', '--disable-crashpad-for-testing'];
   if (executablePath === '/opt/meta-chromium/chrome') {
     const policy = '/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt';
     args.push('--hatch-webgl-allowed-domains-file=' + policy,
@@ -98,7 +98,7 @@ async function run() {
       await page.route('https://roles-api.keyseek.online/**', route => route.abort());
       await page.goto('http://direct-pack-preview.test/');
       await page.waitForFunction(() => globalThis.rolesPreview?.game.store.state.status === 'ready');
-      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v161');
+      assert.equal(await page.evaluate(() => rolesPreview.buildTag), 'v162');
       await page.evaluate(() => {
         const {game, requireGame} = rolesPreview, api = requireGame('js/api.js'), post = api.post;
         globalThis.directPackStages = []; globalThis.directPackRequests = 0;
@@ -177,7 +177,7 @@ async function run() {
       console.log(name + ': direct selection, horizontal tear and ' + spec.count + ' sequential reveals passed');
       await context.close();
     }
-    await fs.writeFile(path.join(OUT, 'direct-pack-verification.json'), JSON.stringify({buildTag: 'v161', verifiedAt: new Date().toISOString(), results}, null, 2) + '\n');
+    await fs.writeFile(path.join(OUT, 'direct-pack-verification.json'), JSON.stringify({buildTag: 'v162', verifiedAt: new Date().toISOString(), results}, null, 2) + '\n');
   } finally { await browser.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
