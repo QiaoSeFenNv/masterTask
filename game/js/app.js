@@ -271,8 +271,10 @@ function render(time) {
 }
 
 function paint() {
-  var v = env.viewport();
   var st = store.state;
+  env.setLayoutWidth(st.tab === 'collection' && !st.selected && env.size().width >= 900
+    ? env.size().width : env.DESIGN_WIDTH);
+  var v = env.viewport();
   var time = animation.now();
   var anim = st.anim || {};
   var revealArtReady = anim.kind !== "reveal" || packview.prepareReveal(st);
@@ -506,7 +508,7 @@ function topZoneAt(x, y) {
 
 /** 触摸坐标(逻辑像素)-> 设计稿单位 */
 function toDesign(touch) {
-  var sx = env.size().width / env.DESIGN_WIDTH;
+  var sx = env.scale();
   var x = touch.clientX;
   var y = touch.clientY;
   if (x == null) x = 0;

@@ -319,7 +319,7 @@ test('v158 / 154,160: preview startup replaces stale two-card runtime data; unfo
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id, 'build disclosure keyboard input does not change game state');
   store.state.confirmModal = {}; key('ArrowLeft');
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id); store.state.confirmModal = null;
-  assert.equal(element('#build-tag').textContent, 'v169 · 18卡', 'badge reports the running catalog');
+  assert.equal(element('#build-tag').textContent, 'v170 · 18卡', 'badge reports the running catalog');
   const flow = require('../game/js/pack-flow.js');
   Object.assign(store.state, {tab: 'today', draw: null, anim: {kind: 'packPick', series: 'joy'},
     quota: {base: 1, holiday: 1, adGrants: 0, adMax: 2, used: 0, remaining: 2},

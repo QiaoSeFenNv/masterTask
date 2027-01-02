@@ -308,13 +308,14 @@ function paintTabIcon(c, tabId, cx, cy, active) {
 function tabbarRects(vp) {
   var h = layout.tabbarH();
   var y = vp.height - vp.safeBottom - h;
-  var w = W / TABS.length;
+  var w = (vp.width || W) / TABS.length;
   return TABS.map(function (t, i) {
     return { id: t.id, label: t.label, x: i * w, y: y, w: w, h: h, r: 0 };
   });
 }
 
 function renderTabbar(vp, active, opts) {
+  var W = vp.width || layout.W;
   var rects = tabbarRects(vp);
   var top = rects[0].y;
   var barH = vp.safeBottom + layout.tabbarH();
@@ -667,6 +668,7 @@ function paintLockedPortrait(r) {
   c.restore();
 }
 function renderCollection(vp, state) {
+  var W = vp.width || layout.W;
   var zones = [];
   var col = state.collection;
   var top = layout.contentTop(vp);
@@ -678,7 +680,7 @@ function renderCollection(vp, state) {
       align: "center",
     });
     if (col.error) {
-      zones.push({ id: "retry-collection", rect: { x: PAD, y: top + 30, w: layout.innerW(), h: 70 } });
+      zones.push({ id: "retry-collection", rect: { x: PAD, y: top + 30, w: layout.innerW(vp), h: 70 } });
     }
     return { zones: zones, contentH: layout.contentH(vp) };
   }
@@ -726,7 +728,7 @@ function renderCollection(vp, state) {
   // Keep the summary fixed while the grid follows the scroll position.
   var scroll = state.scroll || 0;
   var filters = [{id:'all', label:'全部'}, {id:'owned', label:'已拥有'}, {id:'missing', label:'未拥有'}, {id:'fusible', label:'可合成'}];
-  var filterW = (layout.innerW() - 18) / 4;
+  var filterW = (layout.innerW(vp) - 18) / 4;
   for (var fi = 0; fi < filters.length; fi++) {
     var fr = {x:PAD + fi * (filterW + 6), y:top + 28, w:filterW, h:32};
     var active = (state.collectionFilter || 'all') === filters[fi].id;
@@ -736,7 +738,7 @@ function renderCollection(vp, state) {
     zones.push({id:'collection-filter-' + filters[fi].id, filter:filters[fi].id, rect:fr});
   }
   var searching = Boolean(state.collectionQuery);
-  var search = {x:PAD, y:top + 68, w:layout.innerW() - 60, h:36};
+  var search = {x:PAD, y:top + 68, w:layout.innerW(vp) - 60, h:36};
   fill(search, '#ffffff', 10); stroke(search, 'rgba(14,124,123,.24)', 10, 1);
   var queryLabel = searching ? state.collectionQuery : '搜索卡名 / 编号';
   draw.text(queryLabel, search.x + 12, search.y + 23, {size:fitSingleLineSize(queryLabel, search.w - 24, 12, 10, '400', false), color:theme.muted});

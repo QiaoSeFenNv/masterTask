@@ -8,6 +8,7 @@
 
 var DESIGN_WIDTH = 375;
 var MAX_PIXEL_RATIO = 2;
+var layoutWidth = DESIGN_WIDTH;
 
 var wxRef = null;
 var metrics = {
@@ -157,14 +158,18 @@ function size() {
 }
 
 function scale() {
-  return metrics.width / DESIGN_WIDTH;
+  return metrics.width / layoutWidth;
 }
 
-/** 以设计稿单位(375 宽)表示的视口 */
+function setLayoutWidth(width) {
+  layoutWidth = typeof width === 'number' && isFinite(width) && width >= DESIGN_WIDTH ? width : DESIGN_WIDTH;
+}
+
+/** 以设计稿单位表示的视口；宽屏图鉴扩展横向空间，其他页面沿用 375。 */
 function viewport() {
   var k = scale();
   return {
-    width: DESIGN_WIDTH,
+    width: layoutWidth,
     displayWidth: metrics.width,
     height: metrics.height / k,
     safeTop: metrics.safeTop / k,
@@ -233,6 +238,7 @@ module.exports = {
   refreshMetrics: refreshMetrics,
   size: size,
   scale: scale,
+  setLayoutWidth: setLayoutWidth,
   viewport: viewport,
   inputMode: inputMode,
   requestFrame: requestFrame,

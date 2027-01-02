@@ -1169,15 +1169,11 @@ function render(vp,state,opts) {
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
   var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
-  var cueReserve = (showScrollCue && viewH >= 390) ? (cueGap + cueH) : 0;
+  // #200: the clock and gesture hint each need their own row, including short screens.
+  var cueReserve = showScrollCue ? (cueGap + cueH) : 0;
   // #95/#101/#131 实测兜底：确保今日页首屏 scroll=0 下灰置按钮不压底栏，且多卡时左右箭头在安全区内绝不压卡。
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionActionable || showScrollCue || holTag)) {
     var belowCardH = nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
-    if (adExhausted && viewH - belowCardH - 12 < 84) {
-      // 极短视口优先压缩下方间距并收回 cueReserve，保证卡面与灰按钮+说明同屏完整可见
-      cueReserve = 0;
-      belowCardH = nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + 6;
-    }
     var hardCardFloor = Math.max(48, Math.min(84, viewH - belowCardH - 8));
     var minCardFloor = Math.min(150, Math.max(hardCardFloor, viewH - belowCardH - 8));
     var maxCardH = Math.max(minCardFloor, Math.min(baseRect.h, viewH - belowCardH - 12));

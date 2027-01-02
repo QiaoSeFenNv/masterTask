@@ -26,8 +26,8 @@ function contentH(vp) {
   return contentBottom(vp) - contentTop(vp);
 }
 
-function innerW() {
-  return W - PAD * 2;
+function innerW(vp) {
+  return ((vp && vp.width) || W) - PAD * 2;
 }
 
 var WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -322,12 +322,13 @@ function calendarContentH(rows) {
 var COL_GAP = 12;
 
 function collectionColumns(vp) {
+  if (vp && vp.width > W) return Math.max(4, Math.floor((innerW(vp) + COL_GAP) / 190));
   var width = vp && vp.displayWidth || W;
   return width >= 500 ? 3 : 2;
 }
 function collectionCardRect(i, vp) {
   var cols = collectionColumns(vp);
-  var w = (innerW() - COL_GAP * (cols - 1)) / cols;
+  var w = (innerW(vp) - COL_GAP * (cols - 1)) / cols;
   var row = Math.floor(i / cols);
   var col = i % cols;
   return {
@@ -341,7 +342,7 @@ function collectionCardRect(i, vp) {
 
 function collectionContentH(count, vp) {
   var cols = collectionColumns(vp);
-  var w = (innerW() - COL_GAP * (cols - 1)) / cols;
+  var w = (innerW(vp) - COL_GAP * (cols - 1)) / cols;
   var rows = Math.ceil(count / cols);
   return 50 + rows * (w * 1.5 + 42 + COL_GAP) + 24;
 }

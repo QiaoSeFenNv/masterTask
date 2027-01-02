@@ -117,8 +117,8 @@ function unit(n) {
 function clear() {
   var c = getCtx();
   if (!canvas) return;
-  // 每帧把坐标系重置成「设计稿单位」:1 个单位 = canvas.width / 375 设备像素
-  var s = canvas.width / env.DESIGN_WIDTH;
+  // 绘制与触摸共用视口宽度，宽屏图鉴增加空间而不是放大手机画面。
+  var s = canvas.width / env.viewport().width;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, canvas.width, canvas.height);
   // 底色交给背景层(starfield)铺满;这里只清屏,避免多刷一遍大面积渐变的开销
