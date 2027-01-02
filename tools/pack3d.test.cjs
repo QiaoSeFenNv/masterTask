@@ -620,7 +620,7 @@ test('v155 native r108 adapter keeps twenty-slot pose, reflections, side tap and
   h.scene.dispose(); assert.equal(h.frames.size, 0);
 });
 
-test('v168 #176: all twenty WebGL sleeves share five distinct maps and matching reflected prints on both Three builds', async () => {
+test('v169 #176: all twenty WebGL sleeves share five distinct maps and matching reflected prints on both Three builds', async () => {
   const modern = await import('../web/vendor/three/three.module.js');
   const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({}); native.MathUtils = native.Math;
   for (const three of [modern, native]) {

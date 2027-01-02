@@ -452,8 +452,8 @@ function paintPackArtStatus(seriesId, rect, opacity) {
 }
 
 /** A shared packet surface for the picker and its movement into the tear stage. */
-function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle, carouselPose) {
-  var image = assets.pack(s.id);
+function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle, carouselPose, packIndex) {
+  var image = assets.pack(s.id, packIndex);
   if (!image) { paintPackArtStatus(s.id, rect, opacity); return; }
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
@@ -821,10 +821,10 @@ function renderOpening(vp, state, anim) {
   if (fromFlip > 0.001 && packMotion.reduced()) {
     // 减弱动效下避免背面瞬间硬切正面：做平滑交叉淡化。
     var cross = animation.tween(0, 1, at, Math.min(260, pack.OPEN_MS), "outCubic");
-    if (1 - cross > 0.005) paintSeriesPacket(s, rect, 1 - cross, 0, fromFlip);
-    paintSeriesPacket(s, rect, cross, labelAlpha, 0);
+    if (1 - cross > 0.005) paintSeriesPacket(s, rect, 1 - cross, 0, fromFlip, null, false, null, anim.packIndex);
+    paintSeriesPacket(s, rect, cross, labelAlpha, 0, null, false, null, anim.packIndex);
   } else {
-    paintSeriesPacket(s, rect, 1, labelAlpha, packFlipOf(anim));
+    paintSeriesPacket(s, rect, 1, labelAlpha, packFlipOf(anim), null, false, null, anim.packIndex);
   }
   return {zones:[],contentH:layout.contentH(vp)};
 }
@@ -2117,7 +2117,7 @@ function renderTear(vp, state, anim) {
   var mouthOpen = anim.doneAt
     ? 0.90 + 0.10 * animation.easing.outCubic(pack.clamp01(Math.max(0, now() - anim.doneAt) / 216))
     : 0.62 + 0.38 * p;
-  var img = assets.pack(s.id);
+  var img = assets.pack(s.id, anim.packIndex);
   // 划动中银色内层与撕口蓝线自由端严格收齐到掀起片边缘内，避免在掀起片与包身缺口探出钝口；撕通飞离后归零展开整口。
   var interiorFreeInset = !anim.doneAt && tearP > 0.004
     ? sampleStripFreeInset(stripFreeInsetScratch, cw, tearP, stageScale, packMotion.reduced(), tiltDeg, direction, seamY - y0).frac

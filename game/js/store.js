@@ -759,7 +759,7 @@ function stepFusionRole(direction) {
 function enterTear() {
   var a = state.anim;
   if (!a || a.kind !== "opening" || !canOpenPack()) return;
-  state.anim = {kind:"tear",at:a.at+pack.OPEN_MS,series:a.series,p:0,doneAt:0,recoilAt:0,tilt:0,tiltAt:0,tearDirection:1,flipAt:0,flipFrom:0,flipTo:0};
+  state.anim = {kind:"tear",at:a.at+pack.OPEN_MS,series:a.series,packIndex:a.packIndex,p:0,doneAt:0,recoilAt:0,tilt:0,tiltAt:0,tearDirection:1,flipAt:0,flipFrom:0,flipTo:0};
   emit();
 }
 

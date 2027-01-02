@@ -28,6 +28,7 @@ var pumpingPreload = false;
 
 var PACK_IDS = ["joy"];
 var packSurfaces = {};
+var selectedPackSurfaces = {};
 var SOUND_FILES = {tear:"sfx/tear.wav",flip:"sfx/flip.wav",settle:"sfx/settle.wav"};
 var sounds = {};
 
@@ -202,11 +203,35 @@ function get(key) {
 }
 
 /** 优先使用合成后的包面，否则返回远端封面原图。 */
-function pack(seriesId) {
-  if (packSurfaces[seriesId]) return packSurfaces[seriesId];
+function pack(seriesId, packIndex) {
+  if (packSurfaces[seriesId]) return selectedPackSurface(seriesId, packSurfaces[seriesId], packIndex);
   var key = "pack:" + seriesId;
   if (hasAsset(key)) load(key);
-  return get(key);
+  return selectedPackSurface(seriesId, get(key), packIndex);
+}
+
+/** One cached selected sleeve; opening, body and detached strip share its pixels. */
+function selectedPackSurface(seriesId, source, index) {
+  if (!source || !Number.isInteger(index) || index < 0 || index >= 20) return source;
+  var print = require('./pack-print.js'), variant = index % print.count;
+  var entry = selectedPackSurfaces[seriesId];
+  if (entry && entry.source === source && entry.variant === variant) return entry.image;
+  var w = env.getWx(), canvas = null;
+  try {
+    if (w && typeof w.createOffscreenCanvas === 'function') canvas = w.createOffscreenCanvas({type: '2d', width: 417, height: 834});
+    else if (w && typeof w.createCanvas === 'function') canvas = w.createCanvas();
+    if (!canvas) return source;
+    canvas.width = 417; canvas.height = 834;
+    var c = canvas.getContext('2d');
+    if (!c) return source;
+    var rect = {x: 0, y: 0, w: canvas.width, h: canvas.height};
+    require('./packet-surface.js').paint(c, source, rect, require('./pack.js').seriesOf(seriesId), {shadow: false, foil: foil(seriesId), sheen: false});
+    print.paint(c, rect, index);
+    canvas._pack3dFace = true;
+    canvas._pack3dBack = source._pack3dBack;
+    selectedPackSurfaces[seriesId] = {source: source, variant: variant, image: canvas};
+    return canvas;
+  } catch (_) { return source; }
 }
 
 /** 封面与人物一起就绪；调用方在此之前显示加载提示，失败可显式重试。 */

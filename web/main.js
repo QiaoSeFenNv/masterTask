@@ -38,17 +38,19 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(
 // 构建单独输出完整且带内容版本的目录；预览 API 与游戏模块共享同一个运行数组。
 // 旧两卡 bundle 数据不会成为本轮预览的抽卡或图鉴来源。
 if (previewCatalog.roles.length !== 18 || new Set(previewCatalog.roles.map(role => role.id)).size !== 18)
-  throw new Error('预览目录不完整，请重新构建 v168。');
+  throw new Error('预览目录不完整，请重新构建 v169。');
 const gameCatalog = requireGame('data/roles.js');
 gameCatalog.version = previewCatalog.version;
 gameCatalog.roles = previewCatalog.roles;
 const catalogRoles = gameCatalog.roles;
-const api = createPreviewAPI(catalogRoles);
-installWechatBridge({canvas, surface, api, modal: openModal});
+// The test URL is a separate, entirely transient preview using production Canvas rendering.
+const athenaTest = typeof location !== 'undefined' && new URL(location.href).searchParams.get('test') === 'athena3d';
+const api = createPreviewAPI(catalogRoles, athenaTest ? {storage: null} : {});
+installWechatBridge({canvas, surface, api, modal: openModal, persistStorage: !athenaTest});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v168';
+const buildTag = (config && config.BUILD_TAG) || 'v169';
 if (previewCatalog.buildTag && previewCatalog.buildTag !== buildTag)
   throw new Error('构建版本不一致，请刷新页面。');
 const buildTagEl = document.querySelector('#build-tag');
@@ -65,6 +67,27 @@ const game = app.start();
 const pack3d = installPack3DHost({game, requireGame, surface});
 globalThis.rolesPreview = {game, requireGame, buildTag, buildVer: previewCatalog.buildVer,
   contentSha256: previewCatalog.contentSha256, sourceRevision: previewCatalog.sourceRevision, sourceSnapshot: previewCatalog.sourceSnapshot, pack3d};
+if (athenaTest) {
+  document.querySelector('.series-tag').textContent = '测试 · 不保存';
+  const link = document.querySelector('#athena-test');
+  link.href = './'; link.textContent = '返回普通预览';
+  let opened = false;
+  const openAthenaTest = () => {
+    if (opened || game.store.state.status !== 'ready') return;
+    opened = true;
+    const role = {...catalogRoles.find(role => role.id === 'athena'), owned: true, times: 1,
+      tier: 3, level: 3, maxTier: 3, displayTier: 3};
+    Object.assign(game.store.state, {tab: 'collection', scroll: 0,
+      collection: {loading: false, cards: [role]}, collectionFilter: 'all', collectionQuery: '',
+      fusion: {version: 1, roles: {athena: {plain: 0, holo: 0, effect: 1, seenTimes: 0, displayTier: 3}}}});
+    game.store.selectCard(role);
+    game.render();
+    requireGame('js/render.js').cardViewer.open(game.store.state);
+    game.render();
+  };
+  game.store.subscribe(openAthenaTest);
+  openAthenaTest();
+}
 function updateHint() {
   const state = game.store.state;
   const stage = typeof game.store.stage === 'function' ? game.store.stage() : ((state.anim && state.anim.kind) || '');

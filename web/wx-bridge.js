@@ -1,5 +1,5 @@
 /** The small wx surface used by the existing Canvas game, backed by browser APIs. */
-export function installWechatBridge({canvas, surface, api, modal}) {
+export function installWechatBridge({canvas, surface, api, modal, persistStorage = true}) {
   const events = {start: [], move: [], end: [], hide: [], show: [], hover: [], leave: [], tilt: []};
   const transientStorage = new Map();
   let mainCreated = false;
@@ -236,14 +236,17 @@ export function installWechatBridge({canvas, surface, api, modal}) {
       return {...windowInfo(), platform: 'web', system: navigator.platform || 'Web'};
     },
     getStorageSync(key) {
+      if (!persistStorage) return transientStorage.get(key) || '';
       try { return localStorage.getItem('roles.web.wx.' + key) || ''; } catch (_) { return transientStorage.get(key) || ''; }
     },
     setStorageSync(key, value) {
       transientStorage.set(key, value);
+      if (!persistStorage) return;
       try { localStorage.setItem('roles.web.wx.' + key, String(value)); } catch (_) {}
     },
     removeStorageSync(key) {
       transientStorage.delete(key);
+      if (!persistStorage) return;
       try { localStorage.removeItem('roles.web.wx.' + key); } catch (_) {}
     },
     login(options) { queueMicrotask(() => options.success({code: 'web-preview'})); },
