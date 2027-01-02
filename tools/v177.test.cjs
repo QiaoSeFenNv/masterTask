@@ -37,7 +37,7 @@ for (const width of [848,1232,1872]) test('#237: wide Today shows the card and i
   assert.equal(h.env.viewport().width,width);
   assert.ok(task,'task is visible without scrolling');assert.ok(task.rect.x>card.x+card.w+24);
   assert.equal(h.store.state.scrollMax,0);
-  assert.ok(out.zones.find(z=>z.id==='share-card').rect.x<width/2);
+  assert.ok(out.zones.find(z=>z.id==='share-card').rect.x>width/2,'#248 share action anchors the task column');
   h.tap(task);assert.equal(require('../game/js/today-card.js').isTaskDone('2027-01-02','muse'),true);
 });
 

@@ -2461,10 +2461,11 @@ function paintSheetDisclosure(x, y, expanded, color, centered) {
   c.lineTo(arrowX, y - (expanded ? 7 : 3)); c.closePath(); c.fill(); c.restore();
 }
 
-function measureSheetIntro(text, maxW, expanded, maxCollapsedLines) {
+function measureSheetIntro(text, maxW, expanded, maxCollapsedLines, fontSize) {
+  var size=fontSize || 12.5;
   var cleaned = cleanTrailingPeriod(text);
   if (!cleaned) return null;
-  var allLines = wrapStoryText(cleaned, maxW, 12.5, "400", false);
+  var allLines = wrapStoryText(cleaned, maxW, size, "400", false);
   if (!allLines.length) return null;
   var limit = Math.max(1, Math.floor(Number(maxCollapsedLines) || 2));
   var needsExpand = allLines.length > limit;
@@ -2480,7 +2481,7 @@ function measureSheetIntro(text, maxW, expanded, maxCollapsedLines) {
   var c = draw.getCtx();
   c.save();
   try {
-    c.font = draw.font(12.5, "400", false);
+    c.font = draw.font(size, "400", false);
     var lastIdx = preview.length - 1;
     var lastChars = Array.from(preview[lastIdx]);
     while (lastChars.length && c.measureText(lastChars.join("") + "…").width > maxW) {
@@ -2527,7 +2528,8 @@ function sheetMetricsFor(vp, state) {
   var introStart = 0;
   var contentLocked = Boolean(sel && sel.owned === false);
   var introExpanded = Boolean(!contentLocked && state && state.sheetIntroExpanded);
-  var introLineH = introExpanded ? 19 : 17;
+  var introSize = wide ? 16 : 12.5;
+  var introLineH = wide ? 25 : introExpanded ? 19 : 17;
   var introLayout = null;
   var introTextBottom = 0;
   var actionRowTop = 0;
@@ -2540,9 +2542,9 @@ function sheetMetricsFor(vp, state) {
     if (canVid) videoHintY = baseCardBottom + 32;
     infoTop = wide ? baseCard.y+24 : baseCardBottom + (sel.owned === false ? 64 : canVid ? 50 : 38);
     encounterY = infoTop + 20;
-    introStart = sel.owned === false ? infoTop + 24 : encounterY + 24;
+    introStart = contentLocked ? (wide ? encounterY+26 : infoTop+24) : encounterY+24;
     var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
-    introLayout = sel.intro ? measureSheetIntro(sel.intro, textW, introExpanded, wide ? 3 : collapsedLimit) : null;
+    introLayout = sel.intro ? measureSheetIntro(sel.intro, textW, introExpanded, wide ? 3 : collapsedLimit,introSize) : null;
     // 未拥有只留折叠预览；旧的展开状态也不能露出全文或生成展开命中区。
     if (contentLocked && introLayout) {
       introLayout = {lines: introLayout.lines, truncated: introLayout.truncated, needsExpand: false};
@@ -2557,9 +2559,22 @@ function sheetMetricsFor(vp, state) {
   var seriesText = sel && sel.id ? (sel.series || "希腊神话") + " · " +
     String(catalog.numberOf(sel)).padStart(2, "0") + "/18" : "";
   var motto = !contentLocked && sel && (sel.motto || roleLines.mottoOf(sel.id));
-  var mottoLayout = motto ? {lines: wrapStoryText(motto, textW, 12.5, "400", false)} : null;
+  var mottoSize = wide ? 15.5 : 12.5;
+  var mottoLineH = wide ? 24 : 19;
+  var mottoLayout = motto ? {lines: wrapStoryText(motto, textW, mottoSize, "400", false)} : null;
   var mottoStart = actionRowBottom + 28;
-  var mottoBottom = mottoLayout ? mottoStart + 22 + (mottoLayout.lines.length - 1) * 19 : actionRowBottom;
+  var mottoBottom = mottoLayout ? mottoStart + 22 + (mottoLayout.lines.length - 1) * mottoLineH : actionRowBottom;
+  // Existing chapter text gives the wide detail column a useful reading preview.
+  // Locked roles never supply paragraphs, and the full reader keeps its own scroll/bookmark.
+  var detailPreview = null;
+  if(wide && !contentLocked && storyLayout) {
+    var previewY=mottoBottom+36, previewMax=Math.floor((bodyBottom-previewY-32)/23);
+    var firstChapter=unlock.chapters.filter(function(ch){return ch.unlocked && ch.paragraphs && ch.paragraphs.length;})[0];
+    if(firstChapter && previewMax>0) detailPreview={y:previewY,title:firstChapter.title,
+      lines:firstChapter.paragraphs.reduce(function(lines,paragraph){
+        return lines.concat(wrapStoryText(paragraph,textW,15,'400',false));
+      },[]).slice(0,Math.min(12,previewMax))};
+  }
   var storyStartY = Math.max(bodyBottom + 14, Math.max(wide ? baseCardBottom : 0, mottoBottom || baseCardBottom + 56) + 24);
   var contentBottomY = Math.max(bodyBottom, (mottoBottom || 0) + 20);
   if (storyLayout) contentBottomY = Math.max(contentBottomY, storyStartY + storyLayout.totalH);
@@ -2639,6 +2654,7 @@ function sheetMetricsFor(vp, state) {
     videoHintY: videoHintY,
     seriesText: seriesText,
     mottoLayout: mottoLayout,
+    mottoSize:mottoSize, mottoLineH:mottoLineH, introSize:introSize, detailPreview:detailPreview,
     mottoStart: mottoStart,
     infoTop: infoTop,
     encounterY: encounterY,
@@ -2792,7 +2808,7 @@ function paintWideSheet(vp, state, m) {
   if(sel.owned!==false) draw.text(formatEncounter(sel),x,m.encounterY-scroll,{size:12,color:theme.muted});
   else draw.text('抽到后解锁立绘、故事全文与寄语',x,m.encounterY-scroll,{size:12,color:theme.muted});
   var lines=m.introLayout ? m.introLayout.lines : [];
-  for(var i=0;i<lines.length;i++) draw.text(lines[i],x,m.introStart-scroll+i*m.introLineH,{size:12.5,color:theme.body});
+  for(var i=0;i<lines.length;i++) draw.text(lines[i],x,m.introStart-scroll+i*m.introLineH,{size:m.introSize,color:theme.body});
   function action(id,label,ay,target) {
     draw.text(label,x,ay+21,{size:12.5,weight:'600',color:theme.gold});
     var a=Math.max(m.bodyTop,ay),b=Math.min(m.bodyBottom,ay+34);
@@ -2806,7 +2822,13 @@ function paintWideSheet(vp, state, m) {
   if(m.hasStoryJump) action('sheet-story-jump','阅读完整故事 · '+m.unlock.totalCount+'章 ↓',ay,m.storyScrollStart);
   if(m.mottoLayout) {
     draw.text('寄语',x,m.mottoStart-scroll,{size:11,weight:'600',color:theme.gold});
-    for(var j=0;j<m.mottoLayout.lines.length;j++) draw.text(m.mottoLayout.lines[j],x,m.mottoStart-scroll+22+j*19,{size:12.5,color:theme.body});
+    for(var j=0;j<m.mottoLayout.lines.length;j++) draw.text(m.mottoLayout.lines[j],x,m.mottoStart-scroll+22+j*m.mottoLineH,{size:m.mottoSize,color:theme.body});
+  }
+  if(m.detailPreview) {
+    var preview=m.detailPreview;
+    draw.fillRect(x,preview.y-scroll-16,textW,1,theme.line);
+    draw.text('故事片段',x,preview.y-scroll,{size:12,weight:'600',color:theme.gold});
+    for(var p=0;p<preview.lines.length;p++) draw.text(preview.lines[p],x,preview.y-scroll+27+p*23,{size:15,color:theme.body});
   }
   var hintY=card.y+card.h-scroll+22;
   draw.text(sel.owned===false ? '未拥有 · 抽到后解锁' : roleLines.DETAIL_HINT,card.x+card.w/2,hintY,

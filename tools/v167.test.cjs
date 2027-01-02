@@ -102,11 +102,11 @@ test('#141: Athena effect animates at rest; plain, holo, back, offscreen and red
   }
 });
 
-test('#176: twenty slots have five shared cover designs with distinct color and pattern in Canvas and WebGL', () => {
+test('#176/#246: twenty slots have twenty cover designs with distinct color and pattern in Canvas and WebGL', () => {
   const h = harness(812, true), print = require('../game/js/pack-print.js');
   const palettes = Array.from({length: 20}, (_, i) => print.variantOf(i));
-  assert.equal(new Set(palettes.map(v => v.color)).size, 5);
-  assert.equal(new Set(palettes.map(v => v.name)).size, 5);
+  assert.equal(new Set(palettes.map(v => v.color)).size, 20);
+  assert.equal(new Set(palettes.map(v => v.name)).size, 20);
   assert.deepEqual(print.variantOf(-1), print.variantOf(19));
   const calls = [], original = print.paint;
   print.paint = (...args) => { calls.push(args[2]); return original(...args); };

@@ -31,12 +31,12 @@ test('#161: Git provenance reports its baseline and local edits without inventin
   assert.deepEqual(readSourceRevision(root), {commit, dirty: true}, 'untracked game modules are part of the build too');
 });
 
-test('#161: v179 entry, running badge, catalog and manifest share one explained build identity', async () => {
+test('#161: v180 entry, running badge, catalog and manifest share one explained build identity', async () => {
   await build();
   const manifest = JSON.parse(await fs.readFile(path.join(OUTPUT, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.buildTag, 'v179');
+  assert.equal(manifest.buildTag, 'v180');
   assert.match(manifest.contentSha256, /^[a-f0-9]{64}$/);
-  assert.equal(manifest.buildVer, 'v179-' + manifest.contentSha256.slice(0, 8));
+  assert.equal(manifest.buildVer, 'v180-' + manifest.contentSha256.slice(0, 8));
   assert.deepEqual(manifest.sourceRevision, readSourceRevision());
   const {default: catalog} = await import(pathToFileURL(path.join(OUTPUT, manifest.catalogFile)).href);
   for (const key of ['buildTag', 'buildVer', 'contentSha256', 'sourceRevision', 'sourceSnapshot', 'buildExplanation'])
@@ -48,7 +48,7 @@ test('#161: v179 entry, running badge, catalog and manifest share one explained 
   if (manifest.sourceRevision.commit) assert.ok(manifest.buildExplanation.includes(manifest.sourceRevision.commit));
   if (manifest.sourceRevision.dirty) assert.match(manifest.buildExplanation, /含未提交改动/);
   const html = await fs.readFile(path.join(OUTPUT, 'index.html'), 'utf8');
-  assert.match(html, /<summary[^>]*id="build-tag"[^>]*>v179<\/summary>/);
+  assert.match(html, /<summary[^>]*id="build-tag"[^>]*>v180<\/summary>/);
   assert.ok(html.includes(manifest.buildExplanation), 'native badge disclosure works before the entry module runs');
   assert.ok(!html.includes('__BUILD_EXPLANATION__'));
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'roles-verify-source-'));

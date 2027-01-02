@@ -65,7 +65,7 @@ function createPack3DFlow(store, host) {
           // Synchronize an exact centered slot before using the selected pouch opening transition.
           pose({position: index, index: index, auto: false, dragging: false, settling: false});
           if (visual && visual.rect && store.state.packCarousel) {
-            var d = host.dimensions(), scale = 375 / d.width, r = visual.rect;
+            var d = host.dimensions(), scale = (d.designWidth || 375) / d.width, r = visual.rect;
             store.state.packCarousel.from3dRect = {x: r.x * scale, y: (d.top || 0) + r.y * scale, w: r.w * scale, h: r.h * scale};
           }
           store.choosePack(index);

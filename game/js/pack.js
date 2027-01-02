@@ -8,6 +8,7 @@
  */
 
 var animation = require("./animation.js");
+var env = require('./env.js');
 var layout = require("./layout.js");
 var packetSurface = require("./packet-surface.js");
 
@@ -33,7 +34,7 @@ function seriesOf(id) {
 /* ---------------- 时序 ---------------- */
 
 var OPEN_MS = 480; // 卡包放大移动到撕包位置
-var TEAR_SWIPE = 150; // 把包口整条划开要横向拖多远（设计稿单位，约等于包宽）
+var TEAR_SWIPE = 150; // 仅兼容旧工具的导出值，实际阈值由 tearRect 宽度与 packFlow.TEAR_RATIO 计算
 var TEAR_FINISH_MS = 480; // 撕通之后，上半条飘走的时长
 var TOP_MS = 620; // 翻开的卡飞到中央揭晓起点的时长
 var FLIP_MS = 420; // 圆环中单张卡翻开
@@ -271,6 +272,12 @@ function flipYawOf(f, p) {
 }
 
 function tearRect(top, vp) {
+  if (vp && vp.width >= env.WIDE_LAYOUT_MIN_WIDTH) {
+    var wideTop = layout.packContentTop(vp) + 16;
+    var wideH = Math.max(64, layout.contentBottom(vp) - wideTop - 44);
+    var wideW = wideH * packetSurface.WIDTH / packetSurface.HEIGHT;
+    return {x:(vp.width-wideW)/2,y:wideTop,w:wideW,h:wideH};
+  }
   var h=vp?Math.min(packetSurface.DISPLAY_H||packetSurface.HEIGHT,Math.max(64,layout.contentH(vp)-80)):packetSurface.HEIGHT;
   var w=h*packetSurface.WIDTH/packetSurface.HEIGHT;
   return {x:187.5-w/2,y:top+48,w:w,h:h};

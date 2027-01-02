@@ -74,7 +74,7 @@ test('#176: a newly baked shared face invalidates the selected print without los
   h.assets.setPackSurface('joy', replacement, h.back);
   const second = h.assets.pack('joy', 9);
   assert.notEqual(second, first);
-  assert.ok(second.texts.includes('鎏金 · 每日角色'));
+  assert.ok(second.texts.includes(h.print.variantOf(9).name + ' · 每日角色'));
   assert.ok(second.images.includes(replacement));
 });
 

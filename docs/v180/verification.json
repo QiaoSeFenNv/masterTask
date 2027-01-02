@@ -1,0 +1,42 @@
+{
+  "buildTag": "v180",
+  "buildVer": "v180-b5c02461",
+  "contentSha256": "b5c02461c1fa64eafd8961e29f3576095e3cefc266294ab52cd92ee472af152f",
+  "checks": {
+    "fullTests": {
+      "command": "node --test tools/*.test.cjs",
+      "passedFiles": 43,
+      "failedFiles": 0
+    },
+    "webBuild": {
+      "command": "npm run web:build",
+      "exitCode": 0
+    },
+    "visualCapture": {
+      "command": "node tools/v180-offscreen-check.cjs",
+      "exitCode": 0,
+      "frames": 43
+    }
+  },
+  "protectedSourcesUnchanged": [
+    "game/js/role-lines.js",
+    "game/js/story.js",
+    "game/data/role-stories.js",
+    "game/data/roles.js",
+    "shared/roles.json",
+    "game/js/tear-flight.js",
+    "game/js/tear-stage-layout.js",
+    "game/js/pag-tear.js"
+  ],
+  "visualReview": [
+    "desktop-248-packPick.png",
+    "desktop-248-tear.png",
+    "desktop-242-today-multi.png",
+    "desktop-237-detail.png",
+    "wide-short-249-task.png",
+    "phone-249-task.png",
+    "desktop-242-locked-detail.png",
+    "246-all-20-sleeves.png"
+  ],
+  "browserLimit": "Chromium could not start: hatch-chromium-sandbox: unshare: Operation not permitted. Canvas2D captures from the built preview were replayed with Cairo and visually reviewed. Actual browser/WebGL rasterization and WeChat device input were not retested."
+}

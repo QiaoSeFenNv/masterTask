@@ -33,9 +33,9 @@ function installWxPack3D(options) {
     return packageReady;
   }
   function dimensions() {
-    var vp = env.viewport(), scale = env.size().width / 375;
-    var top = layout.contentTop(vp) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 76);
-    return {width: env.size().width, height: height * scale, focusHeight: .8, top: top, designHeight: height};
+    var vp = env.viewport(), scale = env.scale();
+    var top = (layout.packContentTop ? layout.packContentTop(vp) : layout.contentTop(vp)) + 50, height = Math.max(1, layout.contentBottom(vp) - top - 76);
+    return {width: env.size().width, height: height * scale, focusHeight: vp.width >= 840 ? .96 : .8, designWidth: vp.width || 375, top: top, designHeight: height};
   }
   var flow = createPack3DFlow(game.store, {
     now: function () { return Date.now(); },
@@ -85,7 +85,7 @@ function installWxPack3D(options) {
     },
   });
   function point(touch) {
-    var d = dimensions(), scale = env.size().width / 375;
+    var d = dimensions(), scale = env.scale();
     return {x: touch.clientX != null ? touch.clientX : touch.x, y: (touch.clientY != null ? touch.clientY : touch.y) - d.top * scale};
   }
   function find(list) { return (list || []).filter(function (t) { return t.identifier === active; })[0]; }
@@ -110,7 +110,7 @@ function installWxPack3D(options) {
       var p = t ? point(t) : last, id = active; active = null;
       flow.pointerUp(p.x, p.y, id, Boolean(e.canceled)); return true;
     },
-    paint: function (ctx) { if (visible && canvas) { var d = dimensions(); ctx.drawImage(canvas, 0, d.top, 375, d.designHeight); } },
+    paint: function (ctx) { if (visible && canvas) { var d = dimensions(); ctx.drawImage(canvas, 0, d.top, d.designWidth, d.designHeight); } },
     snapshot: flow.snapshot,
     dispose: function () {
       if (ended) return; ended = true; flow.dispose(); app.setPack3DHost(null);

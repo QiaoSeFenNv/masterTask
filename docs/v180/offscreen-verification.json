@@ -1,0 +1,165 @@
+{
+  "buildVer": "v180-b5c02461",
+  "frames": [
+    "wide-short-248-pack",
+    "wide-short-248-packPick",
+    "wide-short-248-tear",
+    "wide-short-242-today-multi",
+    "wide-short-249-task",
+    "wide-short-237-detail",
+    "wide-short-242-locked-detail",
+    "desktop-248-pack",
+    "desktop-248-packPick",
+    "desktop-248-tear",
+    "desktop-242-today-multi",
+    "desktop-249-task",
+    "desktop-237-detail",
+    "desktop-242-locked-detail",
+    "desktop-large-248-pack",
+    "desktop-large-248-packPick",
+    "desktop-large-248-tear",
+    "desktop-large-242-today-multi",
+    "desktop-large-249-task",
+    "desktop-large-237-detail",
+    "desktop-large-242-locked-detail",
+    "phone-248-pack",
+    "phone-248-packPick",
+    "phone-248-tear",
+    "phone-242-today-multi",
+    "phone-249-task",
+    "phone-237-detail",
+    "phone-242-locked-detail",
+    "small-248-pack",
+    "small-248-packPick",
+    "small-248-tear",
+    "small-242-today-multi",
+    "small-249-task",
+    "small-237-detail",
+    "small-242-locked-detail",
+    "tall-248-pack",
+    "tall-248-packPick",
+    "tall-248-tear",
+    "tall-242-today-multi",
+    "tall-249-task",
+    "tall-237-detail",
+    "tall-242-locked-detail",
+    "246-all-20-sleeves"
+  ],
+  "checks": [
+    {
+      "label": "wide-short",
+      "viewport": {
+        "width": 900,
+        "displayWidth": 900,
+        "height": 568,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 307.33333333333337,
+        "y": 86,
+        "w": 285.3333333333333,
+        "h": 428,
+        "r": 24
+      },
+      "storyW": 760
+    },
+    {
+      "label": "desktop",
+      "viewport": {
+        "width": 1232,
+        "displayWidth": 1232,
+        "height": 786,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 400.6666666666667,
+        "y": 86,
+        "w": 430.66666666666663,
+        "h": 646,
+        "r": 24
+      },
+      "storyW": 760
+    },
+    {
+      "label": "desktop-large",
+      "viewport": {
+        "width": 1872,
+        "displayWidth": 1872,
+        "height": 966,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 696,
+        "y": 139,
+        "w": 480,
+        "h": 720,
+        "r": 24
+      },
+      "storyW": 760
+    },
+    {
+      "label": "phone",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 812,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 51.5,
+        "y": 218,
+        "w": 272,
+        "h": 408,
+        "r": 24
+      },
+      "storyW": 335
+    },
+    {
+      "label": "small",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 320,
+        "height": 665.625,
+        "safeTop": 23.4375,
+        "safeBottom": 23.4375,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 51.5,
+        "y": 144.8125,
+        "w": 272,
+        "h": 408,
+        "r": 24
+      },
+      "storyW": 335
+    },
+    {
+      "label": "tall",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 1000,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "viewer": {
+        "x": 51.5,
+        "y": 312,
+        "w": 272,
+        "h": 408,
+        "r": 24
+      },
+      "storyW": 335
+    }
+  ],
+  "adapter": "Built preview Canvas2D commands replayed with Cairo. Local art, layout and tap state checked; browser CSS, WebGL rasterization and WeChat device input require a working browser/device."
+}

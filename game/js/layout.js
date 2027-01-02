@@ -27,6 +27,15 @@ function contentH(vp) {
   return contentBottom(vp) - contentTop(vp);
 }
 
+/** Pack stages have their own title; wide canvases do not reserve a second header. */
+function packContentTop(vp) {
+  return vp.width >= env.WIDE_LAYOUT_MIN_WIDTH ? vp.safeTop + 12 : contentTop(vp);
+}
+
+function packContentH(vp) {
+  return contentBottom(vp) - packContentTop(vp);
+}
+
 function workspace(vp) {
   var laneW = Math.min(480, Math.floor((vp.width - 64) / 2));
   return {x: Math.round((vp.width - laneW * 2 - 24) / 2), laneW: laneW, gap: 24};
@@ -434,6 +443,8 @@ module.exports = {
   contentTop: contentTop,
   contentBottom: contentBottom,
   contentH: contentH,
+  packContentTop: packContentTop,
+  packContentH: packContentH,
   innerW: innerW,
   weekdayZh: weekdayZh,
   monthDay: monthDay,

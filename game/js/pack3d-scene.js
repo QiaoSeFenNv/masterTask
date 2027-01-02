@@ -245,7 +245,7 @@ function createPackScene(THREE, canvas, opts) {
     ...opts.deviceCapabilities, maxTextureSize: renderer.capabilities.maxTextureSize,
   }});
   const frontMap = texture(artwork.front), backMap = texture(artwork.back);
-  // Five small shared sleeve textures, never twenty full-size portrait textures.
+  // Twenty bounded sleeve textures; the full-resolution tear print stays cached separately.
   const sleeveImages = Array.from({length: packPrint.count}, (_, index) => {
     const {image, c} = surface(256, 512);
     c.drawImage(artwork.front, 0, 0, 256, 512);
@@ -486,7 +486,7 @@ function createPackScene(THREE, canvas, opts) {
     if (disposed) return;
     width = Math.max(1, w); height = Math.max(1, h);
     renderer.setSize(width, height, false); camera.aspect = width / height;
-    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .95, .56, .8));
+    const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .95, .56, .92));
     // #215: reserve both exposed prints in portrait view, not just the hero.
     const fitWidth = 4.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
     camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);

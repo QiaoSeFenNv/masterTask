@@ -777,19 +777,20 @@ function surface(back, level) {
     return null;
   }
 }
-function measureTaskPanel(roleObj, panelW, done) {
+function measureTaskPanel(roleObj, panelW, done, wide) {
   var lineText = typeof roleLines.lineOf === 'function' ? roleLines.lineOf(roleObj) : roleLines.todayOf(roleObj);
   var taskText = typeof roleLines.taskOf === 'function' ? roleLines.taskOf(roleObj) : '';
   var doneReply = typeof roleLines.doneReplyOf === 'function' ? roleLines.doneReplyOf(roleObj) : '';
   if (!lineText && !taskText) return null;
   var padX = 16, padY = 14, boxSize = 22, boxGap = 10;
-  var bodyTextW = Math.max(140, panelW - padX * 2);
+  var numberW = 28, taskSize = wide ? 16 : 13;
+  var bodyTextW = Math.max(100, panelW - padX * 2 - numberW);
   var headerH = boxSize;
   // The reveal owns the invitation; Today has one actionable task.
   var lineLines = [];
   var lineStep = 20;
-  var taskLines = taskText ? copyLines(taskText, bodyTextW, 13, '400') : [];
-  var taskStep = 20;
+  var taskLines = taskText ? copyLines(taskText, bodyTextW, taskSize, '400') : [];
+  var taskStep = wide ? 26 : 20;
   var replyLines = (done && doneReply) ? copyLines(doneReply, bodyTextW, 12.5, '500') : [];
   var replyStep = 18;
   var h = padY * 2 + headerH;
@@ -800,6 +801,7 @@ function measureTaskPanel(roleObj, panelW, done) {
     padX: padX, padY: padY, boxSize: boxSize, boxGap: boxGap,
     lineLines: lineLines, lineStep: lineStep, headerH: headerH,
     taskLines: taskLines, taskStep: taskStep,
+    taskSize: taskSize, numberW: numberW,
     replyLines: replyLines, replyStep: replyStep,
     h: Math.ceil(h),
   };
@@ -874,10 +876,11 @@ function paintTaskPanel(c, x, y, w, metrics, done) {
   }
   if (metrics.taskLines.length) {
     if (metrics.lineLines.length) curY += 6;
-    var taskBaseY = curY + 14;
+    var taskBaseY = curY + metrics.taskSize + 1;
+    draw.text('01', x + metrics.padX, taskBaseY, {size:13,weight:'600',color:theme.gold});
     for (var ti = 0; ti < metrics.taskLines.length; ti++) {
-      draw.text(metrics.taskLines[ti], x + metrics.padX, taskBaseY + ti * metrics.taskStep, {
-        size: 13, color: done ? theme.muted : theme.body,
+      draw.text(metrics.taskLines[ti], x + metrics.padX + metrics.numberW, taskBaseY + ti * metrics.taskStep, {
+        size: metrics.taskSize, color: done ? theme.muted : theme.body,
       });
     }
     curY += metrics.taskLines.length * metrics.taskStep;
@@ -1186,7 +1189,9 @@ function render(vp,state,opts) {
     ? layout.holidayBonusLabel(taskDateNow || (state && state.date), quota, state && state.drawsToday)
     : '';
   var taskDoneNow = typeof options.taskDone === 'boolean' ? options.taskDone : isTaskDone(taskDateNow, role.id);
-  var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW, taskDoneNow) : null;
+  var taskMetrics=showTaskArea ? measureTaskPanel(role, panelW, taskDoneNow, wide) : null;
+  var wideIntro=wide && role.intro ? copyLines(role.intro,panelW-32,15.5,'400') : [];
+  var wideMotto=wide ? copyLines(role.motto || roleLines.mottoOf(role) || '',panelW-32,15.5,'400') : [];
   var showNameLabel = Boolean(showTaskArea && taskMetrics && role && role.name);
   var showScrollCue = Boolean(showTaskArea && taskMetrics && !wide);
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
@@ -1213,7 +1218,7 @@ function render(vp,state,opts) {
   var cueReserve = showScrollCue ? (cueGap + cueH) : 0;
   // #95/#101/#131 实测兜底：确保今日页首屏 scroll=0 下灰置按钮不压底栏，且多卡时左右箭头在安全区内绝不压卡。
   if (showTaskArea && (showNameLabel || hasMultiDraws || hasQuotaBar || fusionActionable || showScrollCue || holTag)) {
-    var belowCardH = nameOffset + (wide ? hintOffset : 0) + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueReserve + 6;
+    var belowCardH = nameOffset + (wide ? hintOffset : 0) + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + (wide ? 0 : barGap + barH) + cueReserve + 6;
     var hardCardFloor = Math.max(48, Math.min(84, viewH - belowCardH - 8));
     var minCardFloor = Math.min(150, Math.max(hardCardFloor, viewH - belowCardH - 8));
     var maxCardH = Math.max(minCardFloor, Math.min(baseRect.h, viewH - belowCardH - 12));
@@ -1232,18 +1237,23 @@ function render(vp,state,opts) {
   }
   var panelGap=16, panelBottomPad=18;
   var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueGap + cueH;
-  var basePanelY=wide && taskMetrics ? contentTop + Math.max(12, (viewH-taskMetrics.h)/2) : Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
+  var basePanelY=wide && taskMetrics ? contentTop+12 : Math.max(contentBottom+panelGap, firstScreenBottom+panelGap);
+  var wideInfoY=basePanelY+(taskMetrics ? taskMetrics.h : 0)+30;
+  var wideMottoY=wideInfoY+wideIntro.length*25+30;
+  var wideInfoBottom=wideMotto.length ? wideMottoY+24+(wideMotto.length-1)*25+8 : wideInfoY+wideIntro.length*25;
+  var wideBarY=wide ? Math.max(wideInfoBottom+24,contentBottom-barH-8) : 0;
   var totalContentH=viewH;
   if (taskMetrics) {
     var neededH=basePanelY+taskMetrics.h+panelBottomPad-contentTop;
     if (neededH>totalContentH) totalContentH=neededH;
+    if(wide) totalContentH=Math.max(totalContentH,wideBarY+barH+8-contentTop);
   }
   var maxScroll=Math.max(0, totalContentH-viewH);
   var scroll=showTaskArea ? Math.max(0, Math.min((state && state.scroll) || 0, maxScroll)) : 0;
   var shiftX = hasMultiDraws ? swipeOffsetX : 0;
   // 下滑看今日任务时：卡面平滑上移停靠在内容区顶部以内并等比缩小，绝不向上越界裁掉角色头像/头部
   var r;
-  if (showTaskArea && taskMetrics && maxScroll > 0 && scroll > 0) {
+  if (showTaskArea && taskMetrics && maxScroll > 0 && scroll > 0 && !wide) {
     var scrollT = Math.max(0, Math.min(1, scroll / maxScroll));
     var minCardTop = Math.min(baseRect.y, contentTop + 8);
     var finalPanelY = basePanelY - maxScroll;
@@ -1254,7 +1264,7 @@ function render(vp,state,opts) {
     var curY = baseRect.y + (minCardTop - baseRect.y) * scrollT;
     r = { x: originX + (W - curW) / 2 + shiftX, y: curY, w: curW, h: curH };
   } else {
-    r = (scroll || shiftX) ? {x:baseRect.x+shiftX,y:baseRect.y-scroll,w:baseRect.w,h:baseRect.h} : baseRect;
+    r = ((!wide && scroll) || shiftX) ? {x:baseRect.x+shiftX,y:baseRect.y-(wide ? 0 : scroll),w:baseRect.w,h:baseRect.h} : baseRect;
   }
   bounds=r;
   var back=Math.cos(yaw)<0;
@@ -1505,7 +1515,7 @@ function render(vp,state,opts) {
           });
           cursorY += videoGap;
         }
-        var middleAlpha = scroll <= 0 ? 1 : Math.max(0, Math.min(1, 1 - scroll / Math.max(36, maxScroll * 0.45)));
+        var middleAlpha = wide || scroll <= 0 ? 1 : Math.max(0, Math.min(1, 1 - scroll / Math.max(36, maxScroll * 0.45)));
         var showMiddle = middleAlpha > 0.05;
         var pressedId = state && state.pressedZoneId;
         if (fusionActionable && showMiddle) {
@@ -1603,11 +1613,11 @@ function render(vp,state,opts) {
           }
           cursorY = holY + holBadgeH;
         }
-        if (hasQuotaBar && showMiddle) {
+        if (hasQuotaBar && (wide || showMiddle)) {
           // #178：次数与视频均耗尽时统一灰置，不保留抽卡命中区或金色行动角标。
-          var by = cursorY + barGap;
+          var by = wide ? wideBarY-scroll : cursorY + barGap;
           if (scroll <= 0 && adExhausted && by + barH > contentBottom - 4) {
-            by = Math.max(contentTop + 4, contentBottom - barH - 4);
+            if(!wide) by = Math.max(contentTop + 4, contentBottom - barH - 4);
           }
           var adLoading = Boolean(state && (state.adBusy || state.adMock));
           var adText = state && state.adMock ? '模拟播放中…' : (state && state.adBusy ? '视频加载中…' : '看视频再翻');
@@ -1619,20 +1629,21 @@ function render(vp,state,opts) {
           var bHitBot = Math.min(contentBottom, by + pillRowH);
           if (wide || by + barH <= panelY - 6 || (scroll <= 0 && adExhausted)) {
             c.save();
-            c.globalAlpha *= middleAlpha;
+            c.globalAlpha *= wide ? 1 : middleAlpha;
             var rwOnly = 200;
             var shareW = 82, shareGap = 10;
-            var rxOnly = originX + (W - rwOnly - shareGap - shareW) / 2;
+            var actionCX=wide ? panelX+panelW/2 : cardCX;
+            var rxOnly = actionCX-(rwOnly+shareGap+shareW)/2;
             var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '看视频得抽卡机会');
             paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, !drawDisabled && pressedId === 'resume-draw', Number(quota.remaining) > 0 ? '可用 ' + Number(quota.remaining) : '', onDarkStage);
-            if (!drawDisabled && bHitBot > bHitTop && middleAlpha > 0.25) {
+            if (!drawDisabled && bHitBot > bHitTop && (wide || middleAlpha > 0.25)) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
             }
             var shareX = rxOnly + rwOnly + shareGap;
             paintTodayPill(c, shareX, by, shareW, pillRowH, '分享卡图', 'ghost', pressedId === 'share-card', '', onDarkStage);
-            if (bHitBot > bHitTop && middleAlpha > .25) extraZones.push({id:'share-card', role:role, date:taskDateNow,
+            if (bHitBot > bHitTop && (wide || middleAlpha > .25)) extraZones.push({id:'share-card', role:role, date:taskDateNow,
               rect:{x:shareX,y:bHitTop,w:shareW,h:bHitBot-bHitTop},radius:pillRowH/2});
-            if (drawDisabled) draw.text(layout.quotaRefreshText(), cardCX, by+pillRowH+16, {size:12,color:theme.muted,align:'center'});
+            if (drawDisabled) draw.text(layout.quotaRefreshText(), actionCX, by+pillRowH+16, {size:12,color:theme.muted,align:'center'});
             c.restore();
           }
           cursorY = by + barH;
@@ -1656,6 +1667,16 @@ function render(vp,state,opts) {
           if (hitBottom>hitTop) {
             taskZone={id:'today-task',date:taskDateNow,roleId:role.id,
               rect:{x:panelX,y:hitTop,w:panelW,h:hitBottom-hitTop},radius:14};
+          }
+        }
+        if(wide) {
+          for(var wi=0;wi<wideIntro.length;wi++) draw.text(wideIntro[wi],panelX+16,wideInfoY-scroll+wi*25,
+            {size:15.5,color:theme.body});
+          if(wideMotto.length) {
+            draw.fillRect(panelX+16,wideMottoY-scroll-16,panelW-32,1,theme.line);
+            draw.text('寄语',panelX+16,wideMottoY-scroll,{size:12,weight:'600',color:theme.gold});
+            for(var wm=0;wm<wideMotto.length;wm++) draw.text(wideMotto[wm],panelX+16,wideMottoY-scroll+24+wm*25,
+              {size:15.5,color:theme.body});
           }
         }
       } else {

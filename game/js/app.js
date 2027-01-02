@@ -273,7 +273,7 @@ function render(time) {
 function paint() {
   var st = store.state;
   var widePage = st.selected || st.sharePreview || st.tab === 'collection' || st.tab === 'fusion' ||
-    (st.tab === 'today' && (store.stage() === 'summary' || (st.draw && !store.stage())));
+    (st.tab === 'today' && (store.stage() !== 'reveal'));
   env.setLayoutWidth(widePage && env.size().width >= env.WIDE_LAYOUT_MIN_WIDTH
     ? env.size().width : env.DESIGN_WIDTH);
   var v = env.viewport();
@@ -881,7 +881,7 @@ function onTouchStart(e) {
       render(animation.now());
     }
     var carouselZone = topZoneAt(p.x, p.y);
-    var canCarousel = !(e && e.scrollOnly) && p.y >= layout.contentTop(vp) + 54 && p.y < layout.contentBottom(vp) - 46;
+    var canCarousel = !(e && e.scrollOnly) && p.y >= layout.packContentTop(vp) + 54 && p.y < layout.contentBottom(vp) - 46;
     var interrupted = canCarousel && packFlow.carouselBusy(store.state.packCarousel, animation.now());
     var origin = interrupted ? store.beginPackCarousel() : packFlow.carouselPosition(store.state.packCarousel, animation.now());
     drag = { packCarousel: true, primaryId: t.identifier, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y,
@@ -893,7 +893,7 @@ function onTouchStart(e) {
   }
   var localPack=entryPoint(p.x,p.y,(store.state.anim||{}).kind);
   packview.hover(vp,store.state,localPack.x,localPack.y);
-  var packet = tearDragging(store.state) ? pack.tearRect(layout.contentTop(vp),vp) : null;
+  var packet = tearDragging(store.state) ? pack.tearRect(layout.packContentTop(vp),vp) : null;
   var packetPoint = entryPoint(p.x, p.y, "tear");
   function inPacket(point) {
     return packet && point.x >= packet.x - 12 && point.x <= packet.x + packet.w + 12 &&
@@ -1537,7 +1537,7 @@ function onTouchEnd(e) {
   // 点卡包不再翻面：翻面改成横着划（跟着手指走，过半松手就翻过去）。
   // 选包页点一下还是选包；撕包页双击还是直接拆包。
   if (tearing) {
-    var vp = env.viewport(), top = layout.contentTop(vp), pr = pack.tearRect(top, vp);
+    var vp = env.viewport(), top = layout.packContentTop(vp), pr = pack.tearRect(top, vp);
     if (point.x >= pr.x - 12 && point.x <= pr.x + pr.w + 12 && point.y >= pr.y && point.y <= pr.y + pr.h) {
       var nowMs = animation.now(), gap = nowMs - lastPackTapAt;
       lastPackTapAt = nowMs;

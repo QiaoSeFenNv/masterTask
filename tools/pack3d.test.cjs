@@ -45,6 +45,28 @@ async function realStore() {
   const store = require('../game/js/store.js'); await store.loadToday({nowDate: '2026-12-26'});
   return {store, draws};
 }
+
+test('v180 #246 WebGL binds twenty separate bounded sleeve textures, including slots five apart', async () => {
+  const h=await sceneHarness({autoRotate:false});
+  const meshes=h.renderedScene().children.filter(o=>Number.isInteger(o.userData.index));
+  assert.equal(meshes.length,20);
+  const images=meshes.map(o=>o.material[4].map.image);
+  assert.equal(new Set(images).size,20);
+  assert.ok(images.every(i=>i.width===256 && i.height===512));
+  h.scene.dispose();
+});
+
+test('v180 #248 wide 3D picker fills the stage vertically and preserves three separate fronts', async () => {
+  for(const [width,height] of [[900,344],[1280,676],[1920,856]]) {
+    const h=await sceneHarness({width,height,focusHeight:.96,autoRotate:false});
+    const ps=h.scene.snapshot().packs.filter(p=>p.visible), hero=ps.find(p=>p.index===0).rect;
+    assert.equal(ps.length,3);
+    assert.ok(hero.y<=height*.12 && hero.y+hero.h>=height*.88);
+    assert.ok(hero.x>=0 && hero.x+hero.w<=width);
+    for(const side of ps.filter(p=>p.index!==0)) assert.ok(side.rect.x+side.rect.w<=hero.x || side.rect.x>=hero.x+hero.w);
+    h.scene.dispose();
+  }
+});
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 function fakeHost(extra = {}) {
   const created = [], shown = [], errors = [];
@@ -194,6 +216,18 @@ test('v145 real store: packPick enters 3D, center select enters opening and tear
   assert.equal(store.stage(), 'opening'); assert.equal(store.state.pack3dActive, false); assert.equal(f.created[0].disposed, 1);
   assert.equal(draws.length, 0); assert.deepEqual(store.state.quota, before);
   store.enterTear(); assert.equal(store.stage(), 'tear'); flow.dispose();
+});
+
+test('v180 #248 3D selection keeps real wide coordinates through the opening handoff', async () => {
+  for(const [width,designWidth] of [[1280,1280],[1920,1920],[750,375]]) {
+    const {store,draws}=await realStore(),f=fakeHost({dimensions:()=>({width,designWidth,height:600,top:70})});
+    const flow=createPack3DFlow(store,f.host);store.chooseSeries('joy');await flush();
+    const before=structuredClone(store.state.quota), rect={x:width*.4,y:24,w:width*.2,h:460};
+    f.created[0].options.onSelect(6,{rect});
+    assert.deepEqual(store.state.anim.from3dRect,{x:rect.x*designWidth/width,y:70+24*designWidth/width,w:rect.w*designWidth/width,h:460*designWidth/width});
+    assert.equal(store.state.anim.packIndex,6);assert.equal(store.stage(),'opening');
+    assert.deepEqual(store.state.quota,before);assert.equal(draws.length,0);flow.dispose();
+  }
 });
 test('v145 real store: 3D drag/cancel/return cannot choose a pack or spend quota', async () => {
   const {store, draws} = await realStore(), f = fakeHost(), flow = createPack3DFlow(store, f.host);
@@ -655,7 +689,7 @@ test('v155 native r108 adapter keeps twenty-slot pose, reflections, side tap and
   h.scene.dispose(); assert.equal(h.frames.size, 0);
 });
 
-test('v169 #176: all twenty WebGL sleeves share five distinct maps and matching reflected prints on both Three builds', async () => {
+test('v180 #246: all twenty WebGL sleeves have distinct maps and matching reflected prints on both Three builds', async () => {
   const modern = await import('../web/vendor/three/three.module.js');
   const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({}); native.MathUtils = native.Math;
   for (const three of [modern, native]) {
@@ -664,11 +698,11 @@ test('v169 #176: all twenty WebGL sleeves share five distinct maps and matching 
     assert.equal(packs.length, 20);
     const reflected = h.renderedScene().children.filter(o => Array.isArray(o.material) && o.material[4]?.isMeshBasicMaterial);
     assert.equal(reflected.length, 20);
-    assert.equal(new Set(reflected.map(p => p.material[4].map)).size, 5);
+    assert.equal(new Set(reflected.map(p => p.material[4].map)).size, 20);
     const maps = packs.map(p => p.material[4].map);
-    assert.equal(new Set(maps).size, 5);
+    assert.equal(new Set(maps).size, 20);
     for (let i = 0; i < 20; i++) {
-      assert.equal(maps[i], maps[i % 5]);
+      assert.notEqual(maps[i], maps[(i + 5) % 20]);
       assert.notEqual(maps[i], maps[(i + 1) % 20]);
     }
     h.scene.dispose();
@@ -686,14 +720,14 @@ test('v175 #232 blank carousel space accepts left drags while blank taps and ver
   assert.equal(h.scene.snapshot().index, 1); assert.deepEqual(h.selected, []); h.scene.dispose();
 });
 
-test('v178 #246: all twenty identities use one tiny atlas on curved patches while five sleeve maps and print tiers stay shared', async () => {
+test('v180 #246: all twenty identities use one tiny atlas on curved patches and twenty bounded sleeve maps', async () => {
   const modern = await import('../web/vendor/three/three.module.js');
   const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({});native.MathUtils=native.Math;
   for(const three of [modern,native]) {
     const h=await sceneHarness({three,autoRotate:false});
     const packs=h.renderedScene().children.filter(o=>typeof o.userData.index==='number');
     const patches=packs.map(p=>p.children.find(c=>c.userData.packIdentity===p.userData.index));
-    assert.equal(new Set(packs.map(p=>p.material[4].map)).size,5);
+    assert.equal(new Set(packs.map(p=>p.material[4].map)).size,20);
     assert.ok(patches.every(Boolean));assert.equal(new Set(patches.map(p=>p.material.map)).size,1);
     const atlas=patches[0].material.map.image;assert.equal(atlas.width,256);assert.equal(atlas.height,128);
     const cells=new Set();

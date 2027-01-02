@@ -7,6 +7,7 @@
 var draw = require("./draw.js");
 var theme = require("./theme.js");
 var layout = require("./layout.js");
+var env = require("./env.js");
 var pack = require("./pack.js");
 var assets = require("./assets.js");
 var animation = require("./animation.js");
@@ -348,7 +349,7 @@ function paintParallaxOrFace(x, y, w, h, r, role, nx, ny, opts, stage) {
 
 function revealCardBox(vp) {
   if (revealLastRect) return revealLastRect;
-  var target = revealLayout(vp, layout.contentTop(vp));
+  var target = revealLayout(vp, layout.packContentTop(vp));
   return { x: target.cx - target.w / 2, y: target.cy - target.h / 2, w: target.w, h: target.h };
 }
 
@@ -479,22 +480,23 @@ function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, s
   c.restore();
 }
 function seriesRect(vp, index, at) {
-  var top = layout.contentTop(vp);
-  var gap = 12, count = pack.SERIES.length, maxW = (layout.innerW() - gap * (count - 1)) / count;
+  var top = layout.packContentTop(vp);
+  var gap = 12, count = pack.SERIES.length, maxW = (layout.innerW(vp) - gap * (count - 1)) / count;
   var tear = pack.tearRect(top, vp);
   // #84 小屏下为底部视频按钮与「今日视频次数已用完」留足净空，避免卡包副文案与按钮重叠
-  var cH = layout.contentH(vp);
-  var h = Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.90, Math.max(64, cH - 154));
+  var cH = layout.packContentH(vp);
+  var wide = vp.width >= env.WIDE_LAYOUT_MIN_WIDTH;
+  var h = wide ? Math.max(64, cH - 126) : Math.min(maxW * packetSurface.HEIGHT / packetSurface.WIDTH, tear.h * 0.90, Math.max(64, cH - 154));
   var w = h * packetSurface.WIDTH / packetSurface.HEIGHT;
   var left = (W - w * count - gap * (count - 1)) / 2;
   // 精简为单句 slogan 后，卡包主舞台居中上提成为绝对主角，点击进撕包时仍平滑放大落位。
   var maxBaseY = top + Math.min(52, Math.max(30, cH - h - 116));
-  var baseY = Math.max(top + 30, Math.min(maxBaseY, tear.y + (tear.h - h) * 0.34));
+  var baseY = wide ? top+42 : Math.max(top + 30, Math.min(maxBaseY, tear.y + (tear.h - h) * 0.34));
   return { x: left + index * (w + gap), y: baseY, w: w, h: h };
 }
 function renderSeriesPick(vp, state, options) {
   options = options || {};
-  var zones = [], top = layout.contentTop(vp);
+  var zones = [], top = layout.packContentTop(vp);
   var opacity = (options.opacity == null ? 1 : options.opacity) * draw.getCtx().globalAlpha;
   var at = options.at == null ? now() : options.at;
   // SE128 极简选包主舞台：仅保留唯一口号与主角卡包，去掉多余装饰横线
@@ -537,12 +539,12 @@ function renderSeriesPick(vp, state, options) {
     var btnX = (W - btnW) / 2;
     if (adExhaustedNow || !canAdNow) {
       // #101/#116 视频次数用完：硬编码显示灰置「今日视频已用完」、不挂 watch-ad zone，绝不显示「看视频再翻」
-      var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
+      var disY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.packContentH(vp) - btnH - 8);
       paintActionPill(btnX, disY, btnW, btnH, "今日视频已用完", "disabled", opacity * 0.94, false);
     } else {
       // #39/#55/#121 按钮主次与标签稳定：看视频再翻（watch-ad）全状态恒为 ghost；模拟播放/加载期间禁重复点击
       var freeUsedUp = q.remaining <= 0;
-      var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.contentH(vp) - btnH - 8);
+      var btnY = Math.min(layout.contentBottom(vp) - btnH - 8, top + layout.packContentH(vp) - btnH - 8);
       var adBusyPack = Boolean(state && (state.adBusy || state.adMock));
       var label = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
       var adVariant = adBusyPack ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
@@ -552,7 +554,7 @@ function renderSeriesPick(vp, state, options) {
       }
     }
   }
-  return {zones:zones,contentH:layout.contentH(vp)};
+  return {zones:zones,contentH:layout.packContentH(vp)};
 }
 
 // 轮播专用材质；原 packetSurface 的撕包与 PAG 默认绘制不变。
@@ -747,7 +749,7 @@ function carouselSideHit(r, center) {
   return hit.w > 0 && hit.h > 0 ? hit : null;
 }
 function renderPackPick(vp, state) {
-  var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
+  var top = layout.packContentTop(vp), bottom = layout.contentBottom(vp);
   draw.text("选一个卡包", W / 2, top + 18, { size: 15.5, weight: "600", serif: true, color: theme.text, align: "center" });
   var carousel = state.packCarousel;
   draw.text(carousel && carousel.auto ? "左右滑动，选一个喜欢的卡包" : "左右滑动切包 · 一包 " + Math.max(1, state.quota ? state.quota.remaining : 1) + " 张", W / 2, top + 42,
@@ -770,7 +772,7 @@ function renderPackPick(vp, state) {
     if (!p) { p = carouselPackets[index] = { rect: {}, pose: {} }; carouselOrder.push(p); }
     p.slot = index + Math.round((position - index) / packFlow.PACK_COUNT) * packFlow.PACK_COUNT;
     p.offset = p.slot - position;
-    packFlow.carouselRect(top, bottom, p.offset, p.rect);
+    packFlow.carouselRect(top, bottom, p.offset, p.rect, vp);
     packFlow.carouselPose(p.offset, p.pose);
     p.pose.packIndex = index;
     if (p.slot === centerSlot) center = p;
@@ -802,7 +804,7 @@ function renderPackPick(vp, state) {
   }
   paintPackPickFooter(vp, state);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });
-  return { zones: zones, contentH: layout.contentH(vp) };
+  return { zones: zones, contentH: layout.packContentH(vp) };
 }
 /** Opaque copy surface is composited after the native WebGL canvas/reflection. */
 function paintPackPickFooter(vp, state) {
@@ -817,8 +819,8 @@ function renderOpening(vp, state, anim) {
   packMotion.leave();
   var at = anim.at, s = pack.seriesOf(anim.series), index = pack.SERIES.indexOf(s);
   if (!(typeof assets.hasPackSurface === "function" && assets.hasPackSurface(s.id))) renderSeriesPick(vp,state,{skip:s.id,at:at,opacity:animation.tween(1,0,at,280,"outCubic")});
-  var from = anim.from3dRect || packFlow.carouselRect(layout.contentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0);
-  var target = pack.tearRect(layout.contentTop(vp),vp);
+  var from = anim.from3dRect || packFlow.carouselRect(layout.packContentTop(vp), layout.contentBottom(vp), anim.fromCarouselOffset || 0, null, vp);
+  var target = pack.tearRect(layout.packContentTop(vp),vp);
   var rect = {x:animation.tween(from.x,target.x,at,pack.OPEN_MS,"inOutCubic"),
     y:animation.tween(from.y,target.y,at,pack.OPEN_MS,"inOutCubic"),
     w:animation.tween(from.w,target.w,at,pack.OPEN_MS,"inOutCubic"),
@@ -833,7 +835,7 @@ function renderOpening(vp, state, anim) {
   } else {
     paintSeriesPacket(s, rect, 1, labelAlpha, packFlipOf(anim), null, false, null, anim.packIndex);
   }
-  return {zones:[],contentH:layout.contentH(vp)};
+  return {zones:[],contentH:layout.packContentH(vp)};
 }
 
 /* ---------------- 阶段二：撕开 ---------------- */
@@ -2093,7 +2095,7 @@ function paintFrontWallBendShading(c, packet, seamY, frontCurl, flare, stageScal
 
 function renderTear(vp, state, anim) {
   var zones = [];
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var p = pack.clamp01(anim.p || 0); // 撕口走过包口全长的比例
   var fin = anim.doneAt ? pack.clamp01((now() - anim.doneAt) / (anim.finishMs || tearFlight.DURATION_MS || pack.TEAR_FINISH_MS)) : 0;
   var s = pack.seriesOf(anim.series);
@@ -2289,7 +2291,7 @@ function renderTear(vp, state, anim) {
     });
   }
 
-  return { zones: zones, contentH: layout.contentH(vp) };
+  return { zones: zones, contentH: layout.packContentH(vp) };
 }
 
 /** The pouch and cards share one Canvas timeline. PAG contributes foil fibers. */
@@ -2297,12 +2299,12 @@ function renderTearFinish(vp, state, anim) {
   var result = renderTear(vp, state, anim);
   if (anim.finishMode === "pag") {
     var c = draw.getCtx();
-    var packet = pack.tearRect(layout.contentTop(vp), vp);
+    var packet = pack.tearRect(layout.packContentTop(vp), vp);
     var rect = tearStageLayout.stageRect(packet, tearTemplate);
     rect.direction = anim.tearDirection || 1;
     c.save();
     c.beginPath();
-    c.rect(0, layout.contentTop(vp), W, layout.contentH(vp));
+    c.rect(0, layout.packContentTop(vp), W, layout.packContentH(vp));
     c.clip();
     if (rect.direction === -1) {
       c.translate(W, 0);
@@ -2944,7 +2946,7 @@ function cardShadow(slot, w, h, shadow) {
 
 function renderRing(vp, state, anim) {
   var zones = [];
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var s = pack.seriesOf(anim.series);
   var list = ringOf(state, top);
   var c = draw.getCtx();
@@ -3186,7 +3188,7 @@ function renderRing(vp, state, anim) {
       zones.push({ id: "finish-draw", rect: { x: fx, y: actionBtnY, w: fw, h: actionBtnH }, radius: actionBtnH / 2 });
     }
   }
-  return { zones: zones, contentH: layout.contentH(vp), ring: list };
+  return { zones: zones, contentH: layout.packContentH(vp), ring: list };
 }
 
 // TOP_POSE_BEGIN
@@ -3223,7 +3225,7 @@ var topDstScratch = { x: 0, y: 0, w: 0, h: 0 };
 
 /** 翻卡飞行终点与揭晓聚焦共用同一中央几何，保证单向飞向中央并持续放大。 */
 function revealLayout(vp, top) {
-  var available = layout.contentH(vp);
+  var available = layout.packContentH(vp);
   // #211：先给标题、两行副标题和固定按钮留足空间，再计算卡高。
   // 矮屏不能强保 150 高，否则文字即使上移也会撞进按钮。
   var topReserve = 32, bottomReserve = 156;
@@ -3243,7 +3245,7 @@ function revealLayout(vp, top) {
 function renderTop(vp, state, anim) {
   // 翻面完成之前继续画整个环，不能把等待时间画成一张静止的卡背。
   if (now() < anim.at) return renderRing(vp, state, anim);
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var c = draw.getCtx();
   var s = pack.seriesOf(anim.series);
   var picked = pickedRolesOf(state);
@@ -3388,7 +3390,7 @@ function prepareReveal(state) {
 }
 
 function renderRevealWaiting(vp, state, anim) {
-  var top = layout.contentTop(vp), target = revealLayout(vp, top);
+  var top = layout.packContentTop(vp), target = revealLayout(vp, top);
   var source = pack.tearRect(top, vp), series = pack.seriesOf(anim.series);
   var count = Math.max(1, Math.min(packFlow.PACK_COUNT, state.drawCount || anim.count || 1));
   paintPackStage(vp);
@@ -3413,7 +3415,7 @@ function renderReveal(vp, state, anim) {
   if (!prepareReveal(state)) return renderRevealWaiting(vp, state, anim);
   var c = draw.getCtx();
   var role = state.draw.role;
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var target = revealLayout(vp, top);
   var available = target.available;
   var width = target.w;
@@ -3694,7 +3696,7 @@ function renderReveal(vp, state, anim) {
 function renderSummary(vp, state) {
   var env=require('./env.js');
   var W=vp.width || layout.W;
-  var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
+  var top = layout.packContentTop(vp), bottom = layout.contentBottom(vp);
   var batch = state.revealSummaryDraws || [];
   var count = batch.length, tiny = bottom-top < 320;
   paintPackStage(vp);
@@ -3734,7 +3736,7 @@ function renderSummary(vp, state) {
 var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };
 function paintPackStage(vp, isolated) {
   var W=vp.width || layout.W;
-  var c = draw.getCtx(), top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
+  var c = draw.getCtx(), top = layout.packContentTop(vp), bottom = layout.contentBottom(vp);
   if (packStagePaint.ctx !== c || packStagePaint.width !== W || packStagePaint.top !== top || packStagePaint.bottom !== bottom || packStagePaint.isolated !== isolated) {
     packStagePaint.width=W;
     packStagePaint.ctx = c; packStagePaint.top = top; packStagePaint.bottom = bottom; packStagePaint.isolated = isolated;
@@ -3754,6 +3756,7 @@ function paintPackStage(vp, isolated) {
 
 /** 按阶段画，返回 { zones, contentH, done } */
 function render(vp, state) {
+  W = vp.width || layout.W;
   var anim = state.anim || {};
   var kind = anim.kind || "pack";
   if (kind === "summary") return renderSummary(vp, state);
@@ -3808,7 +3811,7 @@ function busy(state) {
 function hitRingSlot(vp, state, x, y) {
   var anim = state.anim || {};
   if (anim.kind !== "ring" || !state.offer || !state.offer.length) return null;
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var list = ringOf(state, top);
   // 命中按绘制顺序的逆序找（近的优先）；不跳过已翻开的牌，确认失败回到环上后可点它重试。
   for (var i = list.length - 1; i >= 0; i--) {
@@ -3833,7 +3836,7 @@ function hitRing(vp, state, x, y) {
 /** 某张牌现在在屏幕上的中心点（测试和小游戏里都用得上） */
 function pointOf(vp, state, roleId) {
   if (!state.offer || !state.offer.length) return null;
-  var top = layout.contentTop(vp);
+  var top = layout.packContentTop(vp);
   var list = ringOf(state, top);
   for (var i = 0; i < list.length; i++) {
     var role = state.offer[list[i].i];
@@ -3852,7 +3855,7 @@ function hover(vp,state,x,y) {
   var kind=state.anim.kind,rect,id;
   if(kind==="pack") {
     for(var i=0;i<pack.SERIES.length;i++) {var r=seriesRect(vp,i,now());if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h) {rect=r;id=pack.SERIES[i].id;break;}}
-  } else if(kind==="tear") {rect=pack.tearRect(layout.contentTop(vp),vp);id=state.anim.series;}
+  } else if(kind==="tear") {rect=pack.tearRect(layout.packContentTop(vp),vp);id=state.anim.series;}
   if(rect&&x>=rect.x&&x<=rect.x+rect.w&&y>=rect.y&&y<=rect.y+rect.h) packMotion.move(id,x,y,rect);
   return kind==="pack" || kind==="tear";
 }

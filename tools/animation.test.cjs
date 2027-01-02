@@ -30,6 +30,11 @@ function harness(render, cancelWorks = true) {
 }
 
 function loadModule(file, dependencies = {}, globals = {}) {
+  if(dependencies['./layout.js']) {
+    var l=dependencies['./layout.js'];
+    l.packContentTop=l.packContentTop || l.contentTop;
+    l.packContentH=l.packContentH || l.contentH;
+  }
   const context = {
     module: { exports: {} }, Date, console,
     require: (name) => {
@@ -64,7 +69,7 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (!(name in dependencies) && name === "./pack.js") {
         dependencies[name] = require("../game/js/pack.js");
       }
-      if (!(name in dependencies) && (name === "./pack-flow.js" || name === "./pack-print.js")) {
+      if (!(name in dependencies) && (name === "./pack-flow.js" || name === "./pack-print.js" || name === "./env.js")) {
         dependencies[name] = require("../game/js/" + name.slice(2));
       }
       if (!(name in dependencies) && name === "./catalog.js") {

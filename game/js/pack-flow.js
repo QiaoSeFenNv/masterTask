@@ -75,16 +75,17 @@ function carouselFocus(depth) {
   return 1 - smooth(distance);
 }
 var rectPose = {};
-function carouselRect(top, bottom, offsetFromCenter, out) {
+function carouselRect(top, bottom, offsetFromCenter, out, vp) {
   var pose = carouselPose(offsetFromCenter, rectPose);
+  var wide = vp && vp.width >= 840;
   var stageH = bottom - top - 98;
-  var h = Math.max(24, Math.min(324, stageH * .82));
-  var frontY = top + 50 + (stageH - h) * .28;
+  var h = wide ? Math.max(24, bottom-top-140) : Math.max(24, Math.min(324, stageH * .82));
+  var frontY = wide ? top+60 : top + 50 + (stageH - h) * .28;
   var w = h / 2 * pose.scale * pose.width;
   // #215：中包限宽、侧包朝向正面；两侧露出六成印刷面，不只量外框。
   var sideW = h / 2 * .91 * (Math.cos(.22) + .14 * Math.sin(.22));
   var spread = Math.max(142, h / 4 + sideW / 2 + 10);
-  var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * spread;
+  var x = (vp ? vp.width/2 : 187.5) + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * spread;
   out = out || {};
   out.x = x - w / 2;
   out.y = frontY + h * (1 - pose.scale) / 2;

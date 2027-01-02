@@ -94,5 +94,5 @@ test('#208: wide collection resizes back to the existing phone/tablet grid and o
   const wide = h.resize(1280, 900);
   assert.ok(h.layout.collectionColumns(wide) > 3);
   h.store.state.tab = 'today';
-  assert.equal(h.paint().width, 375, 'pack and Today layout keep the established 375-unit space');
+  assert.equal(h.paint().width, 1280, '#248 pack and Today use the full wide viewport');
 });
