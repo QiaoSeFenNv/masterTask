@@ -171,7 +171,7 @@ test('v158 / 156: the fallback hero uses the tall stage while retaining space fo
   const h = await harness(390, 844); h.enter();
   const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
   const r = h.flow.carouselRect(top, bottom, 0);
-  assert.ok(r.h >= Math.min(360, (bottom - top - 98) * .73), 'hero fills the stage while leaving room for two half-exposed neighbors');
+  assert.ok(r.h >= Math.min(324, (bottom - top - 98) * .73), 'hero fills the stage while leaving room for two broad exposed neighbors');
   assert.ok(r.y >= top + 50 && r.y + r.h < bottom - 64);
 });
 

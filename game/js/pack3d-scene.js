@@ -36,16 +36,17 @@ function createPackArtwork(opts) {
     }
   }
   function paintPortraits(c, art) {
-    // #216：原始图上方本身含一张放大的脸，只取下方的单人物。
-    // 裁切框与印刷区同宽高比，横纵使用同一倍率，禁止把脸压扁。
+    // #216：原图右上大脸的下颌越过旧裁切线。限定到下方人物的
+    // 左侧取景框，连右上残片一起排除；单一半身构图，只印一次。
     const sourceWidth = art.naturalWidth || art.width;
     const sourceHeight = art.naturalHeight || art.height;
     const sourceY = sourceHeight * .3125;
     const top = 57, height = bandTop - top;
-    const cropH = sourceHeight - sourceY;
-    const cropW = Math.min(sourceWidth, cropH * PRINT_W / height);
+    const sourceX = sourceWidth * .08;
+    const cropW = Math.min(sourceWidth * .74, (sourceHeight - sourceY) * PRINT_W / height);
+    const cropH = cropW * height / PRINT_W;
     c.fillStyle = '#0b1e48'; c.fillRect(0, 20, PRINT_W, bandTop - 20);
-    c.drawImage(art, (sourceWidth - cropW) / 2, sourceY, cropW, cropH, 0, top, PRINT_W, height);
+    c.drawImage(art, sourceX, sourceY, cropW, cropH, 0, top, PRINT_W, height);
     paintLaurel(c, 66, bandTop - 124);
   }
   function paintLaurel(c, left, base) {
@@ -398,7 +399,7 @@ function createPackScene(THREE, canvas, opts) {
       pack.mesh.visible = pose.visible;
       const scale = pose.scale + (i === current ? confirmation * .075 : 0);
       const z = Math.cos(a) * RADIUS + .24 * focus + (i === current ? confirmation * .1 : 0);
-      pack.mesh.position.set(Math.sin(a) * RADIUS, 0, z);
+      pack.mesh.position.set(Math.sin(a) * (RADIUS + .5), 0, z);
       const facing = .17 * focus * (1 - confirmation);
       pack.mesh.rotation.set(0, pose.yaw + facing, 0, 'YXZ'); pack.mesh.scale.setScalar(scale);
       const brightness = pose.light;
@@ -450,8 +451,8 @@ function createPackScene(THREE, canvas, opts) {
     width = Math.max(1, w); height = Math.max(1, h);
     renderer.setSize(width, height, false); camera.aspect = width / height;
     const distance = PACK_H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * clamp(focusHeight * .95, .56, .8));
-    // Leave air around the front pack and room under it for a short reflection.
-    const fitWidth = 3.55 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    // #215: reserve both exposed prints in portrait view, not just the hero.
+    const fitWidth = 4.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
     camera.position.set(0, -.34, RADIUS + Math.max(distance, fitWidth)); camera.lookAt(0, -.34, RADIUS);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     layout(opts.now()); renderer.render(scene, camera); requestRender();

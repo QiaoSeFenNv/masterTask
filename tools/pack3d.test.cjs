@@ -80,7 +80,7 @@ test('v157 / 156: neighbors retain a readable colored face around an isolated he
     const p = h.scene.snapshot().packs, hero = p[0];
     assert.equal(p.length, 20); assert.equal(p.filter(p => p.visible).length, 3);
     for (const side of [p[1], p[19]]) {
-      assert.ok(side.rect.w >= hero.rect.w * .65 && side.rect.w <= hero.rect.w * .85, 'neighbor retains a broad printed face');
+      assert.ok(side.rect.w >= hero.rect.w * .78 && side.rect.w <= hero.rect.w * .96, 'neighbor retains a broad printed face');
       const visibleWidth = Math.min(width, side.rect.x + side.rect.w) - Math.max(0, side.rect.x);
       assert.ok(visibleWidth >= side.rect.w * .48 && visibleWidth >= hero.rect.w * .40, 'at least half of each sleeve remains recognizable on screen');
       assert.ok(side.brightness >= hero.brightness * .6, 'neighbor retains the printed colors');
@@ -92,11 +92,47 @@ test('v157 / 156: neighbors retain a readable colored face around an isolated he
     assert.equal(h.scene.snapshot().index, 0); h.scene.dispose();
   }
 });
+test('v173 / #215: actual front-print vertices expose two broad neighbors at rest and after wraparound', async () => {
+  const modern = await import('../web/vendor/three/three.module.js');
+  const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({}); native.MathUtils = native.Math;
+  for (const THREE of [modern, native]) for (const [width, height] of [[375, 440], [320, 600], [375, 280], [640, 740]]) {
+    const h = await sceneHarness({three: THREE, width, height, autoRotate: false});
+    function printBounds() {
+      const camera = h.renderCameras.at(-1), vertex = new THREE.Vector3();
+      return h.renderedScene().children.filter(o => o.visible && o.userData.index !== undefined).map(mesh => {
+        const g = mesh.geometry, group = g.groups[4], p = g.attributes.position;
+        let left = Infinity, right = -Infinity;
+        for (let i = group.start; i < group.start + group.count; i++) {
+          vertex.fromBufferAttribute(p, g.index.getX(i)).applyMatrix4(mesh.matrixWorld).project(camera);
+          const x = (vertex.x + 1) * width / 2; left = Math.min(left, x); right = Math.max(right, x);
+        }
+        return {index: mesh.userData.index, left, right, width: right - left};
+      });
+    }
+    for (const position of [0, 3, 19, 20]) {
+      if (position) {
+        const delta = position - h.scene.snapshot().position;
+        for (let i = 0; i < delta; i++) h.scene.step(1);
+        h.settle();
+      }
+      const prints = printBounds(), hero = prints.find(p => p.index === position % 20);
+      assert.equal(prints.length, 3);
+      for (const side of prints.filter(p => p !== hero)) {
+        const visible = Math.min(width, side.right) - Math.max(0, side.left);
+        assert.ok(side.width >= hero.width * .78, 'project the printed front, excluding the foil side wall');
+        assert.ok(visible >= side.width * .60 && visible >= hero.width * .54, `print ${side.index} at ${width}x${height}: ${visible} / ${side.width}`);
+        assert.ok(side.right <= hero.left - 8 * width / 375 || side.left >= hero.right + 8 * width / 375, 'no hero overlap');
+      }
+    }
+    h.scene.dispose();
+  }
+});
+
 test('v158 / 156: portrait stages enlarge the hero while leaving its entire pouch and a short reflection visible', async () => {
   for (const [width, height] of [[375, 440], [320, 600], [375, 280]]) {
     const h = await sceneHarness({width, height, autoRotate: false});
     const r = h.scene.snapshot().packs[0].rect;
-    assert.ok(r.h >= Math.min(height * .74, width * .95), 'portrait stage is occupied by the hero');
+    assert.ok(r.h >= Math.min(height * .74, width * .80), 'hero fills the stage with space for both broad side prints');
     assert.ok(r.y >= 0 && r.y + r.h <= height - 8, 'full hero fits, with floor space below');
     h.scene.dispose();
   }
@@ -403,7 +439,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
   const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 19);
-  assert.ok(sides.every(p => Math.abs(p.yaw) > .55 && Math.abs(p.yaw) < .7));
+  assert.ok(sides.every(p => Math.abs(p.yaw) > .18 && Math.abs(p.yaw) < .25));
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .85 && p.rect.h / main.rect.h < .95));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');
