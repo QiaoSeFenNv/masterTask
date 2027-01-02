@@ -158,6 +158,10 @@ var state = {
   toastAt: 0,
   calendar: { year: 0, month: 0, cells: [], streak: 0, loading: true, error: "" },
   collection: { cards: [], loading: true, error: "" },
+  collectionFilter: 'all',
+  collectionQuery: '',
+  collectionAnchor: null,
+  taskUndo: null,
   selected: null,
   scroll: 0,
   scrollMax: 0,
@@ -1719,7 +1723,18 @@ function openCollectionRole(roleId) {
   }
   return Promise.resolve(true);
 }
+function setCollectionFilter(filter) {
+  state.collectionFilter = ['all', 'owned', 'missing', 'fusible'].indexOf(filter) >= 0 ? filter : 'all';
+  state.scroll = 0; state.collectionAnchor = null; emit();
+}
+function setCollectionQuery(query) {
+  state.collectionQuery = String(query || '').trim().slice(0, 40);
+  state.scroll = 0; state.collectionAnchor = null; emit();
+}
 function selectCard(card) {
+  if (!state.selected && state.tab === 'collection' && card) {
+    state.collectionAnchor = {roleId: card.id, scroll: state.scroll || 0, at: 0};
+  }
   state.selected = card;
   state.fusionCelebration = null;
   if (card && card.id && card.owned !== false) {
@@ -1739,6 +1754,10 @@ function selectCard(card) {
 }
 
 function closeSelected() {
+  if (state.tab === 'collection' && state.collectionAnchor) {
+    state.scroll = state.collectionAnchor.scroll;
+    state.collectionAnchor.at = animation.now();
+  }
   state.selected = null;
   state.fusionCelebration = null;
   state.sheetScroll = 0;
@@ -1832,6 +1851,9 @@ module.exports = {
   closeSharePreview: closeSharePreview,
   resetToast: resetToast,
   logicalDate: logicalDate,
+  quotaRefreshText: layout.quotaRefreshText,
+  setCollectionFilter: setCollectionFilter,
+  setCollectionQuery: setCollectionQuery,
   loadToday: loadToday,
   refreshIfDayRolled: refreshIfDayRolled,
   loadStats: loadStats,

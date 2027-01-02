@@ -38,7 +38,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const roles = require("../shared/roles.json").roles;
   const previewApiMod = await import("file://" + path.join(ROOT, "web/preview-api.js"));
 
-  assert.equal(config.BUILD_TAG, "v167");
+  assert.equal(config.BUILD_TAG, "v168");
   assert.equal(pack.TEAR_SWIPE, 150);
   assert.equal(pack.FLIP_MS, 420);
   assert.deepEqual(render.TABS.map(t => t.id), ["today", "fusion", "collection"]);
@@ -165,7 +165,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   await store.loadCollection();
   events.length = 0;
   const cz = render.renderCollection(vp, store.state).zones;
-  assert.ok(cz.length && cz.every(z => z.id === "card"), "图鉴只有卡片入口: " + cz.map(z => z.id));
+  assert.ok(cz.length && cz.every(z => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), "图鉴只有卡片入口: " + cz.map(z => z.id));
   assert.ok(!texts().some(t => t.includes("去合成") || t.includes("集齐目标")), "图鉴不引导合成");
   const card = store.state.collection.cards.find(c => c.id === "psycheeros");
   store.selectCard(card);
@@ -186,7 +186,7 @@ test("SE139 v142: 三入口/合成独立/图鉴只鉴赏/选包-直接撕包-多
   const packSrc = fs.readFileSync(path.join(ROOT, "game/js/packview.js"), "utf8");
   assert.ok(!appSrc.includes("flipCard("), "app 无环翻牌入口");
   assert.ok(!packSrc.includes('kind === "ring") return renderRing'), "packview 流程无环");
-  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v167<"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8").includes(">v168<"));
 
   // 短屏自检：packPick/fusion/multi-reveal zones 不越界
   const layout = require("../game/js/layout.js");

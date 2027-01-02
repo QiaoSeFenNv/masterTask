@@ -18,6 +18,7 @@ function capture(t, { count = 1, collected = count, reduced = false, height = 81
   const back = { width: 600, height: 900 }, face = { width: 617, height: 1080 };
   t.mock.method(assets, 'cardBack', () => back);
   t.mock.method(assets, 'role', id => id === role.id && animation.now() >= 3200 + artAt ? face : null);
+  t.mock.method(assets, 'preloadRole', id => id === role.id && animation.now() >= 3200 + artAt ? face : null);
   t.mock.method(assets, 'peekRole', id => id === role.id && animation.now() >= 3200 + artAt ? face : null);
   t.mock.method(motion, 'reduced', () => reduced);
   let frame, path, matrix = [1, 1, 0, 0];
@@ -76,7 +77,7 @@ test('151 揭晓页头和日期随翻面渐入', t => {
   for (const [ms, opacity] of [[0, 0], [120, .5], [240, 1]]) {
     const { labels } = sample(ms);
     assert.equal(labels['今日角色'], opacity);
-    assert.equal(labels['12 / 30'], opacity);
+    assert.equal(labels['日期 12 / 30'], opacity);
   }
 });
 

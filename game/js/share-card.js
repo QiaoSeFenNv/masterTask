@@ -396,8 +396,9 @@ function renderSharePoster(canvas, content, portraitImg) {
   c.fillRect(pad + 34, pad + 76, CARD_W - (pad + 34) * 2, 1.8);
 
   // 4. 中央 2:3 角色卡图（跨域图片失败或未加载则自动绘制金青无图版）
-  var artW = 360;
-  var artH = 540;
+  // Reserve enough room for the longest current task and a separate footer band.
+  var artW = 320;
+  var artH = 480;
   var artBox = { x: (CARD_W - artW) / 2, y: pad + 92, w: artW, h: artH, r: 24 };
 
   if (portraitImg && portraitImg.width > 0 && portraitImg.height > 0) {
@@ -433,7 +434,11 @@ function renderSharePoster(canvas, content, portraitImg) {
   var nameY = artBox.y + artBox.h + 54;
   c.textAlign = "center";
   c.fillStyle = "#10191c";
-  c.font = '700 50px "PingFang SC", "STSong", serif';
+  var nameSize = 50;
+  do { c.font = '700 ' + nameSize + 'px "PingFang SC", "STSong", serif';
+    if (c.measureText(content.roleName).width <= CARD_W - pad * 2 - 32) break;
+    nameSize -= 1;
+  } while (nameSize > 32);
   c.fillText(content.roleName, CARD_W / 2, nameY);
 
   var divY = nameY + 18;

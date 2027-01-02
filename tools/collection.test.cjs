@@ -184,7 +184,7 @@ test('First frame is a complete gradient card, without the old emoji artwork', (
   assert.equal(art.paint(rect, card('athena')), false);
   assert.ok(ops.some(op => op[0] === 'fill'));
   const text = ops.filter(op => op[0] === 'text').map(op => op[1]);
-  assert.deepEqual(text, ['雅典娜·勇气'], '极简卡面只留卡名');
+  assert.deepEqual(text, ['卡图加载中…', '雅典娜·勇气'], '冷加载显示明确状态与卡名');
 });
 test('Loaded portraits render in both cards and caption-free detail thumbnails', () => {
   const {art, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
@@ -200,57 +200,27 @@ test('Canvas image drawing errors retain a complete gradient fallback', () => {
   assert.ok(ops.some(op => op[0] === 'fill'));
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
 });
-test('Locked and offscreen roles keep portraits hidden; card backs stay text-free and external captions identify the role', () => {
+test('Locked and offscreen roles use a silhouette with a lock and do not request portraits or backs', () => {
   const {view, requests, ops} = setup(); const list = cards();
-  // Keep both cards locked first to ensure zero role portraits are requested on locked collection grid.
-  // First paint before remote card-back loads: requests only shared card-back-greek.jpg (never any role portrait), draws text-free gradient fallback.
-  view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
+  for (let i=0; i<3; i++) view.renderCollection(env.viewport(), {collection: {cards:list,loading:false},scroll:0});
+  assert.equal(requests.length, 0);
   assert.ok(ops.some(op => op[0] === 'fill'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'), 'no 希腊弹 text overlay on card-back fallback');
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气' && op[3] > layout.collectionCardRect(0).y + layout.collectionCardRect(0).h + layout.contentTop(env.viewport())), 'name is outside the card back');
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
-  assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('For the one who doesn')), 'motto never appears on locked card-back');
-
-  // Once remote card-back-greek.jpg loads: renders remote artwork directly with zero text overlay.
-  ops.length = 0;
-  requests[0].onload();
-  view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
-  assert.equal(requests.length, 1, 'card-back-greek.jpg is cached and not re-requested');
-  assert.ok(ops.some(op => op[0] === 'image' && op[1] === requests[0]));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'), 'no double-layered text over remote card-back');
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '童话弹'), 'no double-layered text over remote card-back');
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '?'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '还没抽到'));
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'), 'loaded back keeps its external name');
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '未拥有 · 锁定'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'));
+  assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('For the one who doesn')));
 });
-test('Failed remote card-back decoding retains text-free gradient fallback without retry storms', () => {
-  const {view, assets, requests, ops} = setup(); const list = cards();
-  view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
+test('Failed remote card-back decoding retains the unchanged fallback without retry storms', () => {
+  const {assets, requests, ops} = setup();
+  const back = require('../game/js/cardback.js');
+  back.paint(20, 120, 160, 240, 14);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].source, 'https://roles-api.keyseek.online/cards/card-back-greek.jpg');
-  requests[0].onerror();
-  ops.length = 0;
-  for (let i = 0; i < 3; i++) {
-    assert.equal(assets.cardBack(), null);
-    view.renderCollection(env.viewport(), {collection: {cards: list, loading: false}, scroll: 0});
-  }
-  assert.equal(requests.length, 1, 'no retry storm after card-back load error');
+  requests[0].onerror(); ops.length = 0;
+  for (let i=0; i<3; i++) { assert.equal(assets.cardBack(), null); back.paint(20,120,160,240,14); }
+  assert.equal(requests.length, 1);
   assert.equal(assets.pending(), 0);
-  assert.equal(ops.filter(op => op[0] === 'image').length, 0);
   assert.ok(ops.some(op => op[0] === 'fill'));
-  assert.ok(!ops.some(op => op[0] === 'text' && op[1] === '希腊弹'));
-
-  // Canvas drawImage decode error on loaded card-back also falls back cleanly without overlaying text.
-  const thrown = setup();
-  thrown.view.renderCollection(env.viewport(), {collection: {cards: cards(), loading: false}, scroll: 0});
-  thrown.requests[0].onload();
-  thrown.failDraw();
-  thrown.ops.length = 0;
-  thrown.view.renderCollection(env.viewport(), {collection: {cards: cards(), loading: false}, scroll: 0});
-  assert.ok(thrown.ops.some(op => op[0] === 'fill'));
-  assert.ok(!thrown.ops.some(op => op[0] === 'text' && op[1] === '希腊弹'));
+  assert.ok(!ops.some(op => op[0] === 'text'));
 });
 test('2:3 grid renders all roles with hit zones clipped to content', () => {
   const {view} = setup(false), vp = env.viewport();
@@ -259,8 +229,8 @@ test('2:3 grid renders all roles with hit zones clipped to content', () => {
   const result = view.renderCollection(vp, state);
   state.scroll = Math.max(0, result.contentH - layout.contentH(vp));
   const scrolled = view.renderCollection(vp, state);
-  assert.ok(scrolled.zones.some(zone => zone.card.id === roles[roles.length - 1].id));
-  for (const zone of scrolled.zones) {
+  assert.ok(scrolled.zones.some(zone => zone.id === 'card' && zone.card.id === roles[roles.length - 1].id));
+  for (const zone of scrolled.zones.filter(z => z.id === 'card')) {
     assert.ok(zone.rect.y >= layout.contentTop(vp) + 42);
     assert.ok(zone.rect.y + zone.rect.h <= layout.contentTop(vp) + layout.contentH(vp));
   }
@@ -269,7 +239,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const {view, assets, requests, ops} = setup(); assets.role('athena'); requests[0].onload();
   const zones = view.renderSheet(env.viewport(), {selected: card('athena')});
   assert.equal(ops.filter(op => op[0] === 'image').length, 1);
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '相遇天数 1 天 · 累计抽到 2 次'));
   assert.ok(zones.some(z => z.id === 'sheet-card'), 'large holo card zone');
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
@@ -1317,12 +1287,12 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
   const preview = await import('../web/preview-api.js');
 
   // 1. Pure role-art formatting & legacy backward compatibility
-  assert.equal(art.encounterText({times: 2, days: 1}), '当过 1 天 · 抽到 2 次');
-  assert.equal(art.encounterText({times: 2, days: 2}), '当过 2 天 · 抽到 2 次');
-  assert.equal(art.encounterText({times: 3, dates: ['2026-12-24', '2026-12-24', '2026-12-25']}), '当过 2 天 · 抽到 3 次');
+  assert.equal(art.encounterText({times: 2, days: 1}), '相遇天数 1 天 · 累计抽到 2 次');
+  assert.equal(art.encounterText({times: 2, days: 2}), '相遇天数 2 天 · 累计抽到 2 次');
+  assert.equal(art.encounterText({times: 3, dates: ['2026-12-24', '2026-12-24', '2026-12-25']}), '相遇天数 2 天 · 累计抽到 3 次');
   // Legacy object with ONLY times: 2 (no days/dates) -> never inflates days to 2!
   assert.equal(art.daysOf({times: 2}), 1);
-  assert.equal(art.encounterText({times: 2}), '当过 1 天 · 抽到 2 次');
+  assert.equal(art.encounterText({times: 2}), '相遇天数 1 天 · 累计抽到 2 次');
   assert.equal(art.encounterText({times: 0}), '当过 0 天');
 
   // 2. Web preview API: same-day 2 draws of Athena -> days=1, times=2; cross-day -> days=2, times=3
@@ -1375,12 +1345,12 @@ test('Feedback #8: Distinct days vs draw times (same-day 2x = 1天2次, cross-da
   assert.ok(ops.some(op => op[0] === 'text' && op[1] === '雅典娜·勇气'), '极简网格卡只留卡名');
   ops.length = 0;
   view.renderSheet(vp, {selected: sameDayCard});
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 1 天 · 抽到 2 次'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '相遇天数 1 天 · 累计抽到 2 次'));
 
   const crossDayCard = {...roles.find(r => r.id === 'athena'), owned: true, days: 2, times: 2, tier: 1, level: 1};
   ops.length = 0;
   view.renderSheet(vp, {selected: crossDayCard});
-  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '当过 2 天 · 抽到 2 次'));
+  assert.ok(ops.some(op => op[0] === 'text' && op[1] === '相遇天数 2 天 · 累计抽到 2 次'));
 });
 
 test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollability hint & 2-vs-18 layout, and in-frame status hint placement', () => {
@@ -1420,8 +1390,8 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
 
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, scroll: 0});
-  assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2-card collection keeps strictly 2 card hit zones');
-  assert.ok(twoRes.zones.every(z => z.id === 'card'), '图鉴只鉴赏，无下一步/合成入口');
+  assert.equal(twoRes.zones.filter(z => z.id === "card").length, 2, '2-card collection keeps strictly 2 card hit zones');
+  assert.ok(twoRes.zones.every(z => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), '图鉴只鉴赏，无下一步/合成入口');
   assert.ok(twoRes.contentH <= layout.contentH(vp), '2-card contentH does not artificially trigger scrolling');
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   assert.ok(!twoTexts.some(t => t.includes('当前收录')), '#49 no duplicate pool count');
@@ -1443,7 +1413,7 @@ test('Fix #4, #5, #6: Detail sheet fusion scroll cue & jump, collection scrollab
   const max18 = Math.max(0, col18Top.contentH - layout.contentH(vp));
   assert.ok(max18 > 500, '18-card collection has full scroll range');
   const col18End = view.renderCollection(vp, {collection: {cards: eighteenCards, loading: false}, scroll: max18});
-  assert.ok(col18End.zones.some(z => z.card.id === 'role-18'), 'scrolling to bottom reaches the 18th card');
+  assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), 'scrolling to bottom reaches the 18th card');
 
   // 3. Fix #6: Operation hint (#status) lives inside .phone-frame (.hint-bar) above #screen, not in outer .caption footer
   const rootDir = path.resolve(__dirname, '..');
@@ -1522,12 +1492,12 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   ops.length = 0;
   const twoRes = view.renderCollection(vp, {collection: {cards: twoCards, loading: false}, fusion: invCanFuse, scroll: 0});
   const twoTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
-  assert.equal(twoRes.zones.filter(z => z.id === 'card').length, 2, '2/2 completed collection preserves 2 card zones');
+  assert.equal(twoRes.zones.filter(z => z.id === "card").length, 2, '2/2 completed collection preserves 2 card zones');
   assert.ok(!twoTexts.some(t => t.includes('集齐目标')), '图鉴只鉴赏，无目标面板');
   assert.equal(twoTexts.filter(t => t.includes('2/2')).length, 1, '#40: 2/2 ratio appears strictly ONCE across collection page');
   assert.ok(twoTexts.some(t => t === '已收集 2/2'), '2/2 只留一行收集进度');
   assert.ok(!twoTexts.some(t => t.includes('18')), '2-card test pool never hardcodes 18');
-  assert.ok(twoRes.zones.every(z => z.id === 'card'), '图鉴无合成/下一步入口，底部合成足够');
+  assert.ok(twoRes.zones.every(z => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), '图鉴无合成/下一步入口，底部合成足够');
 
   // #26 & #31 & #34: 18/18 collected (future full set) ALSO renders goal panel + real next-step buttons at bottom without blank dead-end
   const eighteenCards = Array.from({length: 18}, (_, i) => ({
@@ -1548,7 +1518,7 @@ test('Feedback #21 & #26: opaque detail sheet leaves zero ghosting on switch/scr
   assert.ok(col18End.zones.some(z => z.id === 'card' && z.card.id === 'role-18'), '18/18 bottom still exposes 18th card');
   assert.equal(end18Texts.filter(t => t.includes('18/18')).length, 1, '#40: 18/18 completed state renders 18/18 ratio strictly once');
   assert.ok(!end18Texts.some(t => t.includes('集齐目标')), '18/18 图鉴无目标面板');
-  assert.ok(col18End.zones.every(z => z.id === 'card'), '18/18 图鉴只有卡片入口');
+  assert.ok(col18End.zones.every(z => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), '18/18 图鉴只有卡片入口');
 
   // Verify fusion x2 red line untouched
   assert.equal(fusion.COST_HOLO, 2);
@@ -1584,7 +1554,7 @@ assert.ok(!partTexts.includes('集齐目标'), '图鉴无集齐目标面板');
   assert.equal(partTexts.filter(t => t === '已收集 1/2').length, 1, '已收集 1/2 只出现一次');
   assert.ok(!partTexts.some(t => t.includes('距离集齐')), '图鉴无目标文案');
   const colRes0 = view.renderCollection(vp, store.state);
-  assert.ok(colRes0.zones.length && colRes0.zones.every(z => z.id === 'card'), '图鉴只有卡片入口');
+  assert.ok(colRes0.zones.length && colRes0.zones.every(z => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), '图鉴只有卡片入口');
   // 底部三入口一键直达合成
   store.setTab('fusion');
   assert.equal(store.state.tab, 'fusion');

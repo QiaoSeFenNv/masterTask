@@ -595,7 +595,9 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   // Tapping disabled button must not deduct and shows insufficient toast
   app.dispatch(lowHoloBtn.rect.x + lowHoloBtn.rect.w / 2, lowHoloBtn.rect.y + lowHoloBtn.rect.h / 2);
   assert.equal(fusion.getRoleCounts(store.state.fusion, "athena").plain, 1);
-  assert.match(store.state.toast, /普卡不足.*还差 1 张/);
+  assert.match(store.state.confirmModal.message, /普卡不足.*还差 1 张/);
+  assert.equal(store.state.confirmModal.confirmText, '去抽卡');
+  store.resolveConfirm(false);
 
   // Now sync to 2 plain (step 1 of full x2 cycle: 2 plain -> 1 holo)
   store.syncFusionFromTimes({ athena: 2 });
@@ -1932,7 +1934,7 @@ test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS &
   const colInspectRes = render.renderCollection(vp, store.state);
   const colTexts40 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.equal(colTexts40.filter((t) => t.includes("2/2")).length, 1, "已收集 2/2 只出现一次");
-  assert.ok(colInspectRes.zones.every((z) => z.id === "card"), "图鉴只鉴赏：zones 只有卡片");
+  assert.ok(colInspectRes.zones.every((z) => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), "图鉴只鉴赏：zones 只有卡片");
   store.state.fusion.roles.athena.plain = 2;
   store.state.fusion.roles.psycheeros.plain = 2;
 
@@ -3425,7 +3427,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
       collection: { cards: cfg.cards, loading: false, error: "" },
       fusion: invFuseable, quota: cfg.quota, scroll: 0,
     }));
-    assert.ok(col.res.zones.every((z) => z.id === "card"), "图鉴 zones 只有卡片");
+    assert.ok(col.res.zones.every((z) => z.id === "card" || /^collection-(?:filter-(?:all|owned|missing|fusible)|search|clear)$/.test(z.id)), "图鉴 zones 只有卡片");
     assert.ok(!col.draws.some((d) => d.text.includes("下一步") || d.text.includes("去合成")), "图鉴不引导合成/下一步");
   }
 
@@ -3888,10 +3890,10 @@ test("Feedback #89-#94: mock-canvas fillText proof for exhausted video note acro
     const pvFooter = pvTexts.find((e) => e.text.includes("希腊神话"));
     const bodyTexts = pvTexts.filter((e) => e.y > paintedCard.y + paintedCard.h && e.y < pvFooter.y);
     const maxBodyY = Math.max(...bodyTexts.map((e) => e.y));
-    assert.ok(paintedCard.h / shZ.h >= 0.55, `#91 (${roleObj.id}): card dominates compact sheet (${(paintedCard.h / shZ.h * 100).toFixed(1)}% >= 55%)`);
-    assert.ok(shZ.y >= 150, `#91 (${roleObj.id}): sheet height fits content tightly on 812px (sheetY=${shZ.y} >= 150, no giant blank void)`);
+    assert.ok(paintedCard.h / shZ.h >= 0.50, `#91 (${roleObj.id}): card dominates compact sheet (${(paintedCard.h / shZ.h * 100).toFixed(1)}% >= 50%，为安全区与落款留位)`);
+    assert.ok(shZ.y >= 110, `#91 (${roleObj.id}): sheet height fits content tightly on 812px (sheetY=${shZ.y} >= 110, safe inset and footer included)`);
     assert.ok(pvFooter.y - maxBodyY <= 34, `#91 (${roleObj.id}): compact gap between body and footer (${pvFooter.y - maxBodyY}px <= 34px)`);
-    assert.ok(svZ.y - pvFooter.y <= 16, `#91 (${roleObj.id}): compact gap between footer and buttons (${svZ.y - pvFooter.y}px <= 16px)`);
+    assert.ok(svZ.y - pvFooter.y >= 22 && svZ.y - pvFooter.y <= 30, `#91 (${roleObj.id}): compact gap between footer and buttons (${svZ.y - pvFooter.y}px within 22–30px)`);
   }
 
   // === SE128: Minimal bright tabbar + clean pure light detail sheet (#125) ===
@@ -4177,7 +4179,7 @@ test("Feedback #95-#100: real 2026-12-25 playthrough exhausted note in initial v
     `#97: background layer omits 已收集 x/N while detail sheet is open (got ${JSON.stringify(aboveSheetTexts)})`);
   assert.ok(!aboveSheetTexts.some((t) => /×\d+/.test(t)),
     `#97: background cards omit tier ×N count while detail sheet is open (got ${JSON.stringify(aboveSheetTexts)})`);
-  const encounterCount = allSheetOpenTexts.filter((e) => e.text.includes("当过") && e.text.includes("抽到")).length;
+  const encounterCount = allSheetOpenTexts.filter((e) => e.text.includes("相遇天数") && e.text.includes("累计抽到")).length;
   assert.equal(encounterCount, 1, `#97: encounter count rendered strictly once inside detail sheet (got ${encounterCount})`);
   store.closeSelected();
 
@@ -4795,7 +4797,7 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
     assert.ok(closeZ && closeZ.rect.h >= 46, `#109 (${roleObj.id}): close button height matches primary`);
     assert.ok(saveTxt && saveTxt.size >= 14.5, `#109 (${roleObj.id}): larger share CTA font (${saveTxt && saveTxt.size}px >= 14.5px)`);
     const bottomPad = vpStd109.height - (saveZ.rect.y + saveZ.rect.h);
-    assert.ok(bottomPad >= 18 && bottomPad <= 30, `#109 (${roleObj.id}): balanced safe-area bottom margin (${bottomPad}px)`);
+    assert.ok(bottomPad >= vpStd109.safeBottom + 12 && bottomPad <= vpStd109.safeBottom + 22, `#109 (${roleObj.id}): balanced safe-area bottom margin (${bottomPad}px)`);
   }
 
   // === #107 & #110: Unified premium light surface tokens & helper (zero shadowBlur, consistent across surfaces) ===
@@ -5440,8 +5442,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v167", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v167</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
+  assert.equal(config.BUILD_TAG, "v168", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v168</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("mainFile + '?v='") && buildWeb116.includes("bundleFile + '?v='"), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5546,9 +5548,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 1. Version tag synced to v155
-  assert.equal(config.BUILD_TAG, "v167", "SE128/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v168", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v167</, "SE128/SE132: web/index.html build-tag === v155");
+  assert.match(html128, /id="build-tag"[^>]*>v168</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5704,13 +5706,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 0. Version v155 synced everywhere
-  assert.equal(config.BUILD_TAG, "v167", "SE131/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v168", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v167</, "SE131/SE132: web/index.html build-tag === v155");
-  assert.ok(main131.includes("'v167'"), "SE131/SE132: web/main.js fallback buildTag === v155");
-  assert.ok(build131.includes("'v167'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
+  assert.match(html131, /id="build-tag"[^>]*>v168</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v168'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v168'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6027,7 +6029,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v155 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v167", "SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v168", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");
@@ -6229,7 +6231,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
     events.length = 0;
     render.renderCollection(vp, store.state);
     const col133Texts = events.filter((e) => e.op === "fillText").map((e) => e.text);
-    assert.ok(!col133Texts.some((x) => x.includes("去合成") || x.includes("可合成")), "图鉴不引导合成");
+    assert.ok(!col133Texts.some((x) => x.includes("去合成")), "图鉴不引导合成");
     store.state.tab = "fusion";
     store.state.fusionRoleId = "athena";
     store.state.scroll = 0;

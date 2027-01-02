@@ -1164,7 +1164,7 @@ function render(vp,state,opts) {
   var stripH = hasMultiDraws ? 50 : 0, stripGap = hasMultiDraws ? 8 : 0;
   var holBadgeH = holTag ? 21 : 0, holBadgeGap = holTag ? 6 : 0;
   var adPrimaryToday = Boolean(!showResume && showAd);
-  var adNoteH = 0;
+  var adNoteH = adExhausted && quota && Number(quota.remaining) <= 0 ? 22 : 0;
   var pillRowH = showResume ? 38 : 0;
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
@@ -1590,6 +1590,7 @@ function render(vp,state,opts) {
             if (!drawDisabled && bHitBot > bHitTop && middleAlpha > 0.25) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
             }
+            if (drawDisabled) draw.text(layout.quotaRefreshText(), layout.W/2, by+pillRowH+16, {size:11,color:theme.muted,align:'center'});
             c.restore();
           }
           cursorY = by + barH;

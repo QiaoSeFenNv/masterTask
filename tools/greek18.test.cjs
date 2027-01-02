@@ -207,7 +207,7 @@ test('v157 / 158: every locked collection and fusion card identifies its full na
     assert.ok(ops.some(op => op[0] === 'text' && op[1] === cards[i].name));
     assert.ok(ops.some(op => op[0] === 'text' && /希腊神话/.test(op[1])));
     assert.ok(result.zones.some(z => z.id === 'fusion-card' && z.roleId === cards[i].id), 'locked card accepts swipe');
-    assert.ok(!result.zones.some(z => /^fuse-/.test(z.id) && !z.disabled), 'zero materials cannot fuse');
+    assert.ok(!result.zones.some(z => /^fuse-/.test(z.id) && z.enabled), 'zero materials cannot fuse');
   }
 });
 
@@ -319,7 +319,7 @@ test('v158 / 154,160: preview startup replaces stale two-card runtime data; unfo
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id, 'build disclosure keyboard input does not change game state');
   store.state.confirmModal = {}; key('ArrowLeft');
   assert.equal(store.state.fusionRoleId, ordered.at(-2).id); store.state.confirmModal = null;
-  assert.equal(element('#build-tag').textContent, 'v167 · 18卡', 'badge reports the running catalog');
+  assert.equal(element('#build-tag').textContent, 'v168 · 18卡', 'badge reports the running catalog');
   const flow = require('../game/js/pack-flow.js');
   Object.assign(store.state, {tab: 'today', draw: null, anim: {kind: 'packPick', series: 'joy'},
     quota: {base: 1, holiday: 1, adGrants: 0, adMax: 2, used: 0, remaining: 2},

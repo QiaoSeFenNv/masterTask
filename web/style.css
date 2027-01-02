@@ -224,3 +224,8 @@ button.primary { background: linear-gradient(180deg, #118a89 0%, var(--teal) 56%
   .toolbar .build-tag { background: transparent; border: 0; box-shadow: none; font-size: 9px; }
   .toolbar button { min-height: 44px; padding: 0 7px; font-size: 10px; border: 0; background: transparent; box-shadow: none; color: var(--muted); }
 }
+
+@media (min-width: 900px) {
+  .toolbar { width: min(100%, 640px); }
+  .phone-frame { width: min(100%, 640px); max-height: 960px; border-radius: 22px; }
+}

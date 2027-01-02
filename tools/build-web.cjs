@@ -150,7 +150,7 @@ export function requireGame(requested, parent = '') {
     modules.map(([name, source]) => JSON.stringify(name) + ': function(module, exports, require) {\n' + source + '\n}').join(',\n') +
     '\n};\n' + loader;
   const bundleSha256 = crypto.createHash('sha256').update(bundle).digest('hex');
-  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v167');
+  const buildTag = (require('../game/js/config.js').BUILD_TAG || 'v168');
   const entrySource = await fs.readFile(path.join(WEB, 'main.js'), 'utf8');
   const indexSource = await fs.readFile(path.join(WEB, 'index.html'), 'utf8');
   const builderSource = await fs.readFile(__filename, 'utf8');

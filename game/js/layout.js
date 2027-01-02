@@ -321,10 +321,15 @@ function calendarContentH(rows) {
 
 var COL_GAP = 12;
 
-function collectionCardRect(i) {
-  var w = (innerW() - COL_GAP) / 2;
-  var row = Math.floor(i / 2);
-  var col = i % 2;
+function collectionColumns(vp) {
+  var width = vp && vp.displayWidth || W;
+  return width >= 500 ? 3 : 2;
+}
+function collectionCardRect(i, vp) {
+  var cols = collectionColumns(vp);
+  var w = (innerW() - COL_GAP * (cols - 1)) / cols;
+  var row = Math.floor(i / cols);
+  var col = i % cols;
   return {
     x: PAD + col * (w + COL_GAP),
     y: 50 + row * (w * 1.5 + 42 + COL_GAP),
@@ -334,15 +339,16 @@ function collectionCardRect(i) {
   };
 }
 
-function collectionContentH(count) {
-  var w = (innerW() - COL_GAP) / 2;
-  var rows = Math.ceil(count / 2);
+function collectionContentH(count, vp) {
+  var cols = collectionColumns(vp);
+  var w = (innerW() - COL_GAP * (cols - 1)) / cols;
+  var rows = Math.ceil(count / cols);
   return 50 + rows * (w * 1.5 + 42 + COL_GAP) + 24;
 }
 
 function isCollectionScrollable(count, vp) {
   if (!count || !vp) return false;
-  return collectionContentH(count) > contentH(vp);
+  return collectionContentH(count, vp) > contentH(vp);
 }
 
 /* ---------------- 详情弹层 ---------------- */
@@ -370,7 +376,7 @@ function sheetCardRect(vp) {
   var bodyTop = sheet.y + 4;
   var bodyBottom = sheet.y + bodyBottomOff;
   var groupH = topPad + h + infoH;
-  return { x: Math.round((W - w) / 2), y: bodyTop + topPad + Math.max(0, (bodyBottom - bodyTop - groupH) / 2), w: w, h: h, r: 20 };
+  return { x: Math.round((W - w) / 2), y: bodyTop + topPad + Math.min(18, Math.max(0, (bodyBottom - bodyTop - groupH) / 2)), w: w, h: h, r: 20 };
 }
 
 /** 共享布局：三档（普卡/彩光/特效）展示档位选择器按钮几何，绘制与触摸命中共用同一份坐标 */
@@ -396,7 +402,17 @@ function tierSelectorRects(x, y, w, h) {
   });
 }
 
+/** Display-only clock; the server remains authoritative for quota. */
+function quotaRefreshText(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now();
+  var day = 86400000, shanghai = now + 8 * 3600000;
+  var seconds = Math.ceil((day - ((shanghai % day + day) % day)) / 1000);
+  var h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
+  return '距刷新 ' + [h, m, s].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+}
 module.exports = {
+  quotaRefreshText: quotaRefreshText,
+  collectionColumns: collectionColumns,
   W: W,
   PAD: PAD,
   tabbarH: tabbarH,

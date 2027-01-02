@@ -219,8 +219,7 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   ops.length = 0;
   requests.length = 0;
   const colLocked = view.renderCollection(vp, { collection: { cards: lockedCards, loading: false }, scroll: 0 });
-  assert.equal(requests.length, 1, "only requests unified card-back-greek.jpg");
-  assert.equal(requests[0].source, "https://roles-api.keyseek.online/cards/card-back-greek.jpg");
+  assert.equal(requests.length, 0, "locked silhouettes request no remote portraits or backs");
   assert.equal(colLocked.zones.filter((z) => z.id === "card").length, roles.length, "collection grid has strictly roles.length card slots (no extra bonus card slot)");
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(!lockedTexts.some((t) => t.includes("隐藏") || t.includes("集齐章节插画激活")), "no legacy bonus slot text");
@@ -654,7 +653,8 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.equal(store.state.sheetIntroExpanded, true);
   ops.length = 0;
   animation.withTime(1040, () => app.render(1040));
-  assert.ok(store.state.sheetScroll > 0, "expanding intro auto-scrolls so full text and collapse button stay in view");
+  const expandedMetrics = view.sheetMetricsFor(vp, store.state);
+  assert.ok(expandedMetrics.actionRowBottom - store.state.sheetScroll <= expandedMetrics.bodyBottom, "expanding intro keeps the full text and collapse button in view");
   const atExpandedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   const atJoined = atExpandedTexts.join("");
   assert.ok(atJoined.includes(athena.intro.slice(-20)), "expanded Athena intro shows full ending without ellipsis");

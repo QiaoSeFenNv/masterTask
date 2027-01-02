@@ -1,0 +1,14 @@
+{
+  "assets.js": {
+    "unchanged": true,
+    "sha256": "b224fc594c18cdba2261466d938b3ec6543801e554d54c301bdd5e1e1fa76e63"
+  },
+  "packview.js": {
+    "unchanged": true,
+    "sha256": "ba8085a2883413fb6d9de43df0df2f045ee7d9d504296df1ace54ad0ed458353"
+  },
+  "constants": {
+    "TEAR_SWIPE": 150,
+    "FLIP_MS": 420
+  }
+}

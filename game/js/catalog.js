@@ -25,4 +25,15 @@ function fusionSelection(state) {
   if (index < 0 && cards.length) index = 0;
   return {cards: cards, index: index, card: cards[index] || null};
 }
-module.exports = {roles: roles, numberOf: numberOf, currentRole: currentRole, fusionSelection: fusionSelection};
+function collectionCards(state) {
+  var f = require('./fusion.js');
+  var filter = state.collectionFilter || 'all';
+  var query = String(state.collectionQuery || '').trim().toLowerCase();
+  return ((state.collection && state.collection.cards) || []).filter(function (card) {
+    if (filter === 'owned' && !card.owned) return false;
+    if (filter === 'missing' && card.owned) return false;
+    if (filter === 'fusible' && !(f.canFuse(state.fusion, card.id, 'holo').ok || f.canFuse(state.fusion, card.id, 'effect').ok)) return false;
+    return !query || [card.name, card.id, card.camp, card.tagline, String(numberOf(card)).padStart(2, '0')].join(' ').toLowerCase().indexOf(query) >= 0;
+  });
+}
+module.exports = {collectionCards: collectionCards, roles: roles, numberOf: numberOf, currentRole: currentRole, fusionSelection: fusionSelection};

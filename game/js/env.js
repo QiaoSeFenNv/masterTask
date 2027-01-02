@@ -165,6 +165,7 @@ function viewport() {
   var k = scale();
   return {
     width: DESIGN_WIDTH,
+    displayWidth: metrics.width,
     height: metrics.height / k,
     safeTop: metrics.safeTop / k,
     safeBottom: metrics.safeBottom / k,

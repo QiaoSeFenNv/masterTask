@@ -2,6 +2,7 @@
 var draw = require("./draw.js");
 var theme = require("./theme.js");
 var assets = require("./assets.js");
+var portraitStatus = require("./portrait-status.js");
 var cardLevel = require("./card-level.js");
 
 var EMPTY_OPTS = {};
@@ -45,7 +46,7 @@ function encounterText(role) {
   var times = Math.max(0, Math.floor(Number(role && role.times) || 0));
   var days = daysOf(role);
   if (times > 0) {
-    return "当过 " + Math.max(1, days) + " 天 · 抽到 " + times + " 次";
+    return "相遇天数 " + Math.max(1, days) + " 天 · 累计抽到 " + times + " 次";
   }
   if (days > 0) {
     return "当过 " + days + " 天";
@@ -58,10 +59,9 @@ function paint(rect, role, opts) {
   var o = opts || EMPTY_OPTS;
   var artFit = o.fit || (role.id === "athena" ? "cover-top" : "cover");
   // Always draw a complete first frame, even without image APIs or after decoding fails.
-  var painted = draw.image(assets.role(role.id), rect.x, rect.y, rect.w, rect.h, rect.r, null, artFit);
+  var painted = draw.image(assets.preloadRole(role.id), rect.x, rect.y, rect.w, rect.h, rect.r, null, artFit);
   if (!painted) {
-    draw.fillGradientRect(rect.x, rect.y, rect.w, rect.h,
-      role.gradient || [theme.packTop, theme.packBottom], 150, rect.r);
+    portraitStatus.paint(rect, role, assets.roleState(role.id));
   }
   if (o.caption !== false) {
     var c = draw.getCtx();

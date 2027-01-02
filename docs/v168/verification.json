@@ -1,0 +1,12 @@
+{
+  "buildTag": "v168",
+  "buildVer": "v168-34dfb3f2",
+  "contentSha256": "34dfb3f2db148b38b4bf5057cdc629532e77dd384af054b300da45da3e089f03",
+  "sourceSnapshot": "cadd48051e48574ce2a4d9df183d54d305f15ac8",
+  "testFiles": 31,
+  "regressionCases": 21,
+  "testFailures": 0,
+  "buildPassed": true,
+  "visualVerified": false,
+  "visualBlocker": "Chromium sandbox startup: Operation not permitted"
+}

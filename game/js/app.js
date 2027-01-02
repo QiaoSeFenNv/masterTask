@@ -82,7 +82,6 @@ function resetTodayCardFront() {
   else todayCard.cancel();
 }
 var rolloverTimer = null;
-var ROLLOVER_CHECK_MS = 30000;
 var TAB_TITLES = { today: "今日角色", fusion: "卡牌合成", collection: "角色图鉴" };
 var ENTRY_MS = 220;
 var entryKey = "";
@@ -191,10 +190,17 @@ function syncRolePreload(st) {
   }
   if (st.selected && st.selected.id && st.selected.owned !== false) {
     var selRoleId = st.selected.id;
+    assets.preloadRole(selRoleId);
     var selDisplayTier = cardLevel.displayTierOfState(st, selRoleId, st.selected.displayTier || st.selected.tier);
     var allowSelPar = fusion.shouldUseParallax(selRoleId, selDisplayTier, "sheet");
     if (allowSelPar && typeof assets.preloadParallax === "function") assets.preloadParallax(selRoleId);
     if (typeof assets.cardBackFor === "function") assets.cardBackFor(selRoleId);
+  }
+  if (st.tab === 'fusion' && st.collection) {
+    var selection = catalog.fusionSelection(st);
+    for (var ni = Math.max(0, selection.index-1); ni <= Math.min(selection.cards.length-1, selection.index+1); ni++) {
+      if (selection.cards[ni].owned) assets.preloadRole(selection.cards[ni].id);
+    }
   }
   if (st.tab === "collection" && st.collection && !st.collection.loading && !st.collection.error) {
     var cards = st.collection.cards || [];
@@ -323,7 +329,7 @@ function paint() {
   if (!viewerFullscreen && (!packStage || packStage === "reveal")) {
     var sub = "";
     if (st.tab === "today") {
-      sub = st.draw ? layout.monthDay(st.draw.date) : "";
+      sub = st.draw ? "日期 " + layout.monthDay(st.draw.date) : "";
     }
     if (packStage === "reveal" && anim.extracted) {
       var headerCtx = draw.getCtx();
@@ -364,8 +370,10 @@ function paint() {
 
   var list = entryZones((result && result.zones) || []);
   var contentH = (result && result.contentH) || layout.contentH(v);
-  st.scrollMax = Math.max(0, contentH - layout.contentH(v));
-  if (st.scroll > st.scrollMax) st.scroll = st.scrollMax;
+  if (!st.selected) {
+    st.scrollMax = Math.max(0, contentH - layout.contentH(v));
+    if (st.scroll > st.scrollMax) st.scroll = st.scrollMax;
+  }
 
   var todayShareZone = null;
   if (!packStage && st.tab === "today" && st.status === "ready" && st.draw && !st.selected && typeof view.renderTodayShareButton === "function") {
@@ -415,6 +423,10 @@ function paint() {
   }
   // 提示条始终绘在弹层与开包过场之上，避免图鉴详情内合成 toast 被弹层遮住
   view.renderToast(v, st);
+  zones = zones.concat(view.renderTaskUndo(v, st));
+  if ((packStage === 'pack' || packStage === 'packPick') && st.quota && Number(st.quota.remaining) <= 0 && !store.canWatchAd(st.quota, st.drawsToday)) {
+    draw.text(layout.quotaRefreshText(), layout.W / 2, v.safeTop + 74, {size:11,color:'#425b54',align:'center'});
+  }
   if (roleVideo.isActive()) {
     roleVideo.paintOverlay(v);
   } else {
@@ -447,6 +459,8 @@ function paint() {
 /* ---------------- 命中 ---------------- */
 
 var PRESSABLE_ZONES = {
+  "task-undo": true,
+  "fusion-get-cards": true,
   "collection-next-draw": true,
   "collection-next-fuse": true,
   "collection-next-inspect": true,
@@ -1024,7 +1038,7 @@ function onTouchMove(e) {
   }
   if (!drag || drag.dismissVideo) return;
   if (drag.fusionCard) {
-    var ft = findTouchById(e && e.touches, drag.primaryId);
+    var ft = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.touches, drag.primaryId);
     if (!ft) return;
     var fp = toDesign(ft), fx = fp.x - drag.startX, fy = fp.y - drag.startY;
     drag.lastX = fp.x; drag.lastY = fp.y;
@@ -1285,8 +1299,8 @@ function onTouchEnd(e) {
   if (pack3DHost && pack3DHost.touchEnd(e)) return;
   if (!drag) return;
   if (drag.fusionCard) {
-    if (!(e && e.canceled) && e && e.changedTouches && e.changedTouches.length && !findTouchById(e.changedTouches, drag.primaryId)) return;
-    var fe = findTouchById(e && e.changedTouches, drag.primaryId);
+    if (drag.primaryId != null && !(e && e.canceled) && e && e.changedTouches && e.changedTouches.length && !findTouchById(e.changedTouches, drag.primaryId)) return;
+    var fe = drag.primaryId == null ? firstTouch(e) : findTouchById(e && e.changedTouches, drag.primaryId);
     var fep = fe ? toDesign(fe) : {x: drag.lastX, y: drag.lastY};
     var fdx = fep.x - drag.startX, fdy = fep.y - drag.startY;
     var activeFusion = catalog.fusionSelection(store.state).card;
@@ -1618,7 +1632,14 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
+  if (z.id === 'fusion-get-cards') { store.resumeDraw(); requestFrame(); return; }
   if (z.id === "fuse-holo" || z.id === "fuse-effect") {
+    if (!z.enabled) {
+      var shortage = fusion.canFuse(st.fusion, z.roleId, z.target);
+      if (shortage.code !== 'INSUFFICIENT') { store.fuseCard(z.roleId, z.target); requestFrame(); return; }
+      store.openConfirm({title:'材料还不够', message:shortage.reason || '抽到相同角色可累计合成材料', confirmText:'去抽卡', cancelText:'继续看看', onConfirm:function () { store.resumeDraw(); }});
+      requestFrame(); return;
+    }
     store.fuseCard(z.roleId, z.target || (z.id === "fuse-effect" ? "effect" : "holo"));
     requestFrame();
     return;
@@ -1664,10 +1685,25 @@ function dispatch(x, y) {
     var taskDate = z.date || (st.draw && st.draw.date) || st.date || "";
     var taskRoleId = z.roleId || (st.draw && st.draw.role && st.draw.role.id) || "";
     if (taskDate && taskRoleId && typeof todayCard.toggleTaskDone === "function") {
+      var previousDone = todayCard.isTaskDone(taskDate, taskRoleId);
+      var previousScroll = st.scroll;
       var nextDone = todayCard.toggleTaskDone(taskDate, taskRoleId);
-      store.toast(nextDone ? "今日任务完成！" : "已取消打勾，随时可以再打卡");
+      st.taskUndo = {date:taskDate, roleId:taskRoleId, before:previousDone, done:nextDone, scroll:previousScroll, at:animation.now()};
+      st.scroll = previousScroll;
       requestFrame();
     }
+    return;
+  }
+  if (z.id === 'task-undo' && st.taskUndo && animation.now()-st.taskUndo.at <= 5000) {
+    var undo = st.taskUndo;
+    todayCard.setTaskDone(undo.date, undo.roleId, undo.before);
+    st.taskUndo = null; requestFrame(); return;
+  }
+  if (z.id.indexOf('collection-filter-') === 0) { store.setCollectionFilter(z.filter); return; }
+  if (z.id === 'collection-clear') { st.collectionQuery = ''; store.setCollectionFilter('all'); return; }
+  if (z.id === 'collection-search') {
+    var w = env.getWx();
+    if (w && typeof w.showModal === 'function') w.showModal({title:'搜索图鉴', editable:true, content:st.collectionQuery || '', placeholderText:'输入卡名或编号', success:function (res) { if (res.confirm) store.setCollectionQuery(res.content || ''); }});
     return;
   }
   if (z.id === "share-card") {
@@ -1788,7 +1824,12 @@ function startRolloverWatcher() {
     if (typeof store.refreshIfDayRolled === "function") {
       store.refreshIfDayRolled();
     }
-  }, ROLLOVER_CHECK_MS);
+    var st = store.state;
+    var expiredUndo = st.taskUndo && animation.now() - st.taskUndo.at > 5000;
+    if (expiredUndo) st.taskUndo = null;
+    var clockVisible = st.tab === 'today' && st.quota && Number(st.quota.remaining) <= 0 && !store.canWatchAd(st.quota, st.drawsToday);
+    if (expiredUndo || st.taskUndo || clockVisible) requestFrame();
+  }, 1000);
   if (rolloverTimer && typeof rolloverTimer.unref === "function") {
     rolloverTimer.unref();
   }

@@ -2,6 +2,7 @@
 var draw = require("./draw.js");
 var theme = require("./theme.js");
 var assets = require("./assets.js");
+var portraitStatus = require("./portrait-status.js");
 
 var EMPTY_OPTS = {};
 
@@ -18,8 +19,8 @@ function paint(x, y, w, h, r, role, opts) {
   var o = opts || EMPTY_OPTS;
 
   // Role portrait fills the card (cover-crop); draw gradient only when the image is unavailable.
-  if (!draw.image(assets.role(role.id), x, y, w, h, r, null, fitForRole(role, o))) {
-    draw.fillGradientRect(x, y, w, h, role.gradient || [theme.packTop, theme.packBottom], 150, r);
+  if (!draw.image(assets.preloadRole(role.id), x, y, w, h, r, null, fitForRole(role, o))) {
+    portraitStatus.paint({x:x, y:y, w:w, h:h, r:r}, role, assets.roleState(role.id));
   }
   draw.strokeRoundRect(x, y, w, h, r, o.border || theme.frame, o.borderWidth || 1);
 }
