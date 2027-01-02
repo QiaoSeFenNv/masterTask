@@ -2418,6 +2418,8 @@ function sheetMetricsFor(vp, state) {
   var contentBottomY = Math.max(bodyBottom, (mottoBottom || 0) + 20);
   if (storyLayout) contentBottomY = Math.max(contentBottomY, storyStartY + storyLayout.totalH);
   var maxScroll = Math.max(0, Math.ceil(contentBottomY - bodyBottom));
+  // #193：故事入口之前的卡面、简介和寄语不计入阅读进度。
+  var storyScrollStart = Math.max(0, Math.min(maxScroll, storyStartY - bodyTop - 4));
   var rawScroll = (state && typeof state.sheetScroll === "number") ? state.sheetScroll : 0;
   var didIntroAutoScroll = false;
   if (state && state.sheetAutoScrollTo === "intro" && introLayout && maxScroll > 0) {
@@ -2455,6 +2457,7 @@ function sheetMetricsFor(vp, state) {
     unlock: unlock,
     storyLayout: storyLayout,
     storyStartY: storyStartY,
+    storyScrollStart: storyScrollStart,
     fusion: fInfo,
     fusionFocus: fusionFocus,
     focusCard: focusCard,
@@ -2779,7 +2782,7 @@ function paintSheetBackdrop(vp, state, metrics) {
               var jumpW = 168;
               zones.push({
                 id: "sheet-story-jump",
-                targetScroll: Math.max(0, m.storyStartY - m.bodyTop - 4),
+                targetScroll: m.storyScrollStart,
                 rect: { x: W - PAD - jumpW, y: actHitTop, w: jumpW, h: actHitBot - actHitTop },
                 radius: 6,
               });
@@ -2858,7 +2861,7 @@ function paintSheetBackdrop(vp, state, metrics) {
       draw.text(pinnedJumpLabel, footerRightEdge, close.y + 19.5,
         { size: fitSingleLineSize(pinnedJumpLabel, pinnedJumpW, 11.5, 10, "600", false),
           weight: "600", color: sheetKickerText, align: "right" });
-      zones.push({ id: "sheet-story-jump", targetScroll: Math.max(0, m.storyStartY - m.bodyTop - 4),
+      zones.push({ id: "sheet-story-jump", targetScroll: m.storyScrollStart,
         rect: { x: footerRightEdge - pinnedJumpW, y: close.y, w: pinnedJumpW, h: 30 }, radius: 8 });
     } else if (m.maxScroll > 0 && !hasCardHint) {
       draw.text(scrollCue, footerRightEdge, close.y + 19.5,
@@ -2866,13 +2869,17 @@ function paintSheetBackdrop(vp, state, metrics) {
     }
   } else if (m.maxScroll > 0 && (!hasCardHint || scrollY > 0)) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
-    var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
+    var storyRange = m.maxScroll - m.storyScrollStart;
+    var storyProgress = storyRange > 0 ? Math.max(0, (scrollY - m.storyScrollStart) / storyRange) : 0;
+    var storyAtEnd = storyProgress > 0 && atScrollEnd;
+    var pct = Math.min(99, Math.round(storyProgress * 100));
+    var inStory = Boolean(m.storyLayout && scrollY >= m.storyScrollStart);
     var hiddenMotto = m.mottoLayout && m.mottoStart + 22 + (m.mottoLayout.lines.length - 1) * 19 - scrollY > bodyBottom - 2;
     var progLabel = hiddenMotto ? (hasCardHint ? "寄语在下方 ↓" : scrollCue + " · 寄语在下方") : m.unlock
       ? (!m.unlock.allUnlocked
         ? (hasCardHint ? "章节目录" : scrollCue + " · 章节目录")
-        : (hasCardHint ? (atScrollEnd ? "故事已读完" : "阅读进度 " + pct + "%")
-          : (atScrollEnd ? "故事已读完 · " + scrollCue : scrollCue + (pct > 0 ? " · " + pct + "%" : ""))))
+        : (hasCardHint ? (storyAtEnd ? "故事已读完" : "阅读进度 " + pct + "%")
+          : (storyAtEnd ? "故事已读完 · " + scrollCue : scrollCue + (inStory ? " · 阅读进度 " + pct + "%" : ""))))
       : (hasCardHint ? "详情" : scrollCue);
     var hasTopBtn = scrollY > 180;
     if (hasTopBtn) {
