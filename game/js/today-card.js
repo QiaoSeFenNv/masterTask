@@ -650,13 +650,14 @@ function snapshot() {
 function rect(vp) {
   var ch = layout.contentH(vp);
   if (showTodayLine) {
-    var laneW = vp.width >= env.WIDE_LAYOUT_MIN_WIDTH ? Math.round(vp.width / 2) : layout.W;
+    var ws = vp.width >= env.WIDE_LAYOUT_MIN_WIDTH ? layout.workspace(vp) : null;
+    var laneW = ws ? ws.laneW : layout.W;
     var maxW = laneW - layout.PAD * 2 - 8;
     var maxH = maxW * TH / TW;
     var h = Math.max(120, Math.min(maxH, ch - 60));
     var w = h * TW / TH;
     var y = layout.contentTop(vp) + Math.max(10, (ch - h - 42) / 2);
-    return {x:(laneW-w)/2, y:y, w:w, h:h};
+    return {x:(ws ? ws.x : 0)+(laneW-w)/2, y:y, w:w, h:h};
   }
   var h2 = Math.max(150, Math.min(TH, ch - 104));
   var w2 = h2 * TW / TH;
@@ -1119,7 +1120,8 @@ function paintSideArrow(c, x, y, w, h, symbol, enabled) {
 function render(vp,state,opts) {
   var options=opts || EMPTY_OPTS;
   var wide = Boolean(showTodayLine && vp.width >= env.WIDE_LAYOUT_MIN_WIDTH && !options.rect);
-  var W = wide ? Math.round(vp.width / 2) : layout.W;
+  var ws = wide ? layout.workspace(vp) : null;
+  var W = ws ? ws.laneW : layout.W, originX = ws ? ws.x : 0, cardCX = originX + W / 2;
   var now=animation.now();
   sync(state); sample(now);
   holoEnabled=Boolean(holo && options.holoEnabled!==false && !(state.anim && state.anim.kind==='reveal'));
@@ -1167,7 +1169,7 @@ function render(vp,state,opts) {
   var adExhausted = Boolean(quota && (adExhaustedFlag || !showAd));
   var quotaExhausted = Boolean(quota && !showResume && (adExhausted || !showAd));
   var hasQuotaBar = showResume;
-  var panelX=wide ? W + 24 : layout.PAD, panelW=wide ? vp.width - panelX - layout.PAD : layout.innerW();
+  var panelX=wide ? originX + W + 24 : layout.PAD, panelW=wide ? W : layout.innerW();
   var taskDateNow = (activeDraw && activeDraw.date) || (state && state.draw && state.draw.date) || (state && state.date) || '';
   var holTag = (showTaskArea && quota && typeof layout.holidayBonusLabel === 'function')
     ? layout.holidayBonusLabel(taskDateNow || (state && state.date), quota, state && state.drawsToday)
@@ -1208,8 +1210,8 @@ function render(vp,state,opts) {
       }
     }
     var blockH = maxCardH + belowCardH - 6;
-    var startY = contentTop + Math.max(4, Math.min(14, (viewH - blockH) / 2));
-    baseRect = { x: (W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
+    var startY = contentTop + Math.max(4, wide ? (viewH - blockH) / 2 : Math.min(14, (viewH - blockH) / 2));
+    baseRect = { x: originX + (W - adjW) / 2, y: startY, w: adjW, h: maxCardH };
   }
   var panelGap=16, panelBottomPad=18;
   var firstScreenBottom = baseRect.y + baseRect.h + nameOffset + videoGap + fusionHintGap + fusionHintH + stripGap + stripH + holBadgeGap + holBadgeH + barGap + barH + cueGap + cueH;
@@ -1233,7 +1235,7 @@ function render(vp,state,opts) {
     var curH = baseRect.h + (dockCardH - baseRect.h) * scrollT;
     var curW = curH * TW / TH;
     var curY = baseRect.y + (minCardTop - baseRect.y) * scrollT;
-    r = { x: (W - curW) / 2 + shiftX, y: curY, w: curW, h: curH };
+    r = { x: originX + (W - curW) / 2 + shiftX, y: curY, w: curW, h: curH };
   } else {
     r = (scroll || shiftX) ? {x:baseRect.x+shiftX,y:baseRect.y-scroll,w:baseRect.w,h:baseRect.h} : baseRect;
   }
@@ -1430,7 +1432,7 @@ function render(vp,state,opts) {
   var extraZones=[];
   var taskZone=null;
   if (hasMultiDraws && options.hint !== false && !suppressHints && holo && taskMetrics) {
-    var arrowRects = computeSideArrowRects(wide ? Object.assign({},vp,{cardLaneWidth:W}) : vp, { x: baseRect.x, y: r.y, w: r.w, h: r.h });
+    var arrowRects = computeSideArrowRects(wide ? Object.assign({},vp,{cardLaneWidth:originX+W,safeLeft:originX+SIDE_ARROW_SAFE}) : vp, { x: baseRect.x, y: r.y, w: r.w, h: r.h });
     var prevR = arrowRects.prev;
     var nextR = arrowRects.next;
     if (prevR.y + prevR.h > contentTop && prevR.y < contentBottom) {
@@ -1474,7 +1476,7 @@ function render(vp,state,opts) {
           var frontHint = hasMultiDraws
             ? '左右滑切卡 · 按住看反光 · 点一下翻面'
             : '按住看反光 · 点一下翻面';
-          draw.text(back ? '点一下翻回正面' : frontHint, W/2, hintY, {
+          draw.text(back ? '点一下翻回正面' : frontHint, cardCX, hintY, {
             size: 12.5,
             color: onDarkStage ? 'rgba(245,243,236,0.92)' : theme.muted,
             align: 'center',
@@ -1482,7 +1484,7 @@ function render(vp,state,opts) {
           cursorY = hintY;
         }
         if (videoHint) {
-          draw.text(videoHint, W/2, cursorY + videoGap, {
+          draw.text(videoHint, cardCX, cursorY + videoGap, {
             size: 12,
             color: onDarkStage ? (theme.stageKickerText || '#f5d88a') : theme.gold,
             align: 'center',
@@ -1497,7 +1499,7 @@ function render(vp,state,opts) {
           if (fBtnY + fusionHintH <= panelY - 6 && fBtnY < contentBottom && fBtnY + fusionHintH > contentTop) {
             var fTextW = typeof draw.measure === 'function' ? draw.measure(fusionHint.text, 11.5, '500', false) : (fusionHint.text.length * 11.5);
             var fBtnW = Math.min(panelW, Math.max(168, Math.ceil(fTextW + 24)));
-            var fBtnX = Math.round((W - fBtnW) / 2);
+            var fBtnX = originX + Math.round((W - fBtnW) / 2);
             c.save();
             c.globalAlpha *= middleAlpha;
             paintSecondaryFusionLink(c, fBtnX, fBtnY, fBtnW, fusionHintH, fusionHint.text, pressedId === 'go-collection-fusion');
@@ -1518,7 +1520,7 @@ function render(vp,state,opts) {
         if (hasMultiDraws && showMiddle) {
           var tw = 34, th = 50, tgap = 10;
           var totalW = uniqueDraws.length * tw + (uniqueDraws.length - 1) * tgap;
-          var startX = (W - totalW) / 2;
+          var startX = originX + (W - totalW) / 2;
           var ty = cursorY + stripGap;
           if (wide || ty + th <= panelY - 6) {
             c.save();
@@ -1582,7 +1584,7 @@ function render(vp,state,opts) {
           if ((wide || holY + holBadgeH <= panelY - 6) && holY < contentBottom && holY + holBadgeH > contentTop) {
             c.save();
             c.globalAlpha *= middleAlpha;
-            paintTodayHolidayBadge(c, W / 2, holY, holTag, onDarkStage);
+            paintTodayHolidayBadge(c, cardCX, holY, holTag, onDarkStage);
             c.restore();
           }
           cursorY = holY + holBadgeH;
@@ -1606,7 +1608,7 @@ function render(vp,state,opts) {
             c.globalAlpha *= middleAlpha;
             var rwOnly = 200;
             var shareW = 82, shareGap = 10;
-            var rxOnly = (W - rwOnly - shareGap - shareW) / 2;
+            var rxOnly = originX + (W - rwOnly - shareGap - shareW) / 2;
             var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '看视频得抽卡机会');
             paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, !drawDisabled && pressedId === 'resume-draw', Number(quota.remaining) > 0 ? '可用 ' + Number(quota.remaining) : '', onDarkStage);
             if (!drawDisabled && bHitBot > bHitTop && middleAlpha > 0.25) {
@@ -1616,7 +1618,7 @@ function render(vp,state,opts) {
             paintTodayPill(c, shareX, by, shareW, pillRowH, '分享卡图', 'ghost', pressedId === 'share-card', '', onDarkStage);
             if (bHitBot > bHitTop && middleAlpha > .25) extraZones.push({id:'share-card', role:role, date:taskDateNow,
               rect:{x:shareX,y:bHitTop,w:shareW,h:bHitBot-bHitTop},radius:pillRowH/2});
-            if (drawDisabled) draw.text(layout.quotaRefreshText(), W/2, by+pillRowH+16, {size:12,color:theme.muted,align:'center'});
+            if (drawDisabled) draw.text(layout.quotaRefreshText(), cardCX, by+pillRowH+16, {size:12,color:theme.muted,align:'center'});
             c.restore();
           }
           cursorY = by + barH;
@@ -1637,7 +1639,7 @@ function render(vp,state,opts) {
                 cueSize = Math.max(10, Math.round((cueSize - 0.5) * 10) / 10);
               }
             }
-            draw.text(unifiedFirstHint, W / 2, cueY, {
+            draw.text(unifiedFirstHint, cardCX, cueY, {
               size: cueSize,
               weight: '500',
               color: theme.muted,
@@ -1657,13 +1659,13 @@ function render(vp,state,opts) {
         }
       } else {
         var plainHintY=r.y+r.h+(showTodayLine ? hintOffset : 42);
-        draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', W/2, plainHintY, {
+        draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', cardCX, plainHintY, {
           size: 12.5,
           color: onDarkStage ? (theme.stageBodyText || '#f5f3ec') : theme.muted,
           align: 'center',
         });
         if (videoHint) {
-          draw.text(videoHint, W/2, Math.min(contentBottom - 8, plainHintY+(showTodayLine ? videoGap : 18)), {
+          draw.text(videoHint, cardCX, Math.min(contentBottom - 8, plainHintY+(showTodayLine ? videoGap : 18)), {
             size: 12,
             color: onDarkStage ? (theme.stageKickerText || '#f5d88a') : theme.gold,
             align: 'center',
@@ -1671,7 +1673,7 @@ function render(vp,state,opts) {
         }
       }
     } else {
-      draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', W/2, r.y+r.h+48, {size:12.5, color:theme.muted, align:'center'});
+      draw.text(back ? '点一下翻回正面' : '按住看反光 · 点一下翻面', cardCX, r.y+r.h+48, {size:12.5, color:theme.muted, align:'center'});
     }
   }
   if (clipped) draw.restore();

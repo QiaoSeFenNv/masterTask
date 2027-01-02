@@ -249,7 +249,7 @@ function createPackScene(THREE, canvas, opts) {
   const sleeveImages = Array.from({length: packPrint.count}, (_, index) => {
     const {image, c} = surface(256, 512);
     c.drawImage(artwork.front, 0, 0, 256, 512);
-    packPrint.paint(c, {x: 0, y: 0, w: 256, h: 512}, index);
+    packPrint.paint(c, {x: 0, y: 0, w: 256, h: 512}, index, {identity: false});
     return image;
   });
   const sleeveMaps = sleeveImages.map(image => texture(image));
@@ -323,13 +323,47 @@ function createPackScene(THREE, canvas, opts) {
   }
   geometry.computeBoundingSphere(); geometry.computeBoundingBox(); geometries.push(geometry);
   function material(options) { const m = new THREE.MeshPhysicalMaterial(options); materials.push(m); return m; }
+  const {image: identityImage, c: identityC} = surface(256, 128);
+  identityC.fillStyle = '#fff2d1'; identityC.textAlign = 'center';
+  identityC.font = '700 24px Arial, sans-serif';
+  for (let i = 0; i < COUNT; i++) {
+    identityC.fillText(String(i+1).padStart(2,'0'),(i%5+.5)*256/5,Math.floor(i/5)*32+25);
+  }
+  const identityMap = texture(identityImage);
+  identityMap.generateMipmaps = false;
+  identityMap.minFilter = THREE.LinearFilter;
+  const patch = [], patchUV = [], uv = geometry.attributes.uv, frontGroup = geometry.groups[4];
+  const u0=100/139, u1=130/139, v0=1-61/278, v1=1-40/278;
+  for (let i=frontGroup.start;i<frontGroup.start+frontGroup.count;i+=3) {
+    const ids=[geometry.index.getX(i),geometry.index.getX(i+1),geometry.index.getX(i+2)];
+    if (!ids.every(id=>uv.getX(id)>=u0 && uv.getX(id)<=u1 && uv.getY(id)>=v0 && uv.getY(id)<=v1)) continue;
+    ids.forEach(id=>{
+      patch.push(positions.getX(id),positions.getY(id),positions.getZ(id)+.001);
+      patchUV.push((uv.getX(id)-u0)/(u1-u0),(uv.getY(id)-v0)/(v1-v0));
+    });
+  }
+  function identityMesh(index) {
+    const g = new THREE.BufferGeometry();
+    const coords = patchUV.map((n,i)=>i%2 ? (3-Math.floor(index/5)+n)/4 : (index%5+n)/5);
+    const setAttribute = g.setAttribute ? 'setAttribute' : 'addAttribute';
+    g[setAttribute]('position',new THREE.Float32BufferAttribute(patch,3));
+    g[setAttribute]('uv',new THREE.Float32BufferAttribute(coords,2));
+    geometries.push(g);
+    const m = new THREE.MeshBasicMaterial({map:identityMap,transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
+    materials.push(m);
+    const mesh = new THREE.Mesh(g,m);mesh.userData.packIdentity=index;
+    return mesh;
+  }
   const packs = [];
   for (let i = 0; i < COUNT; i++) {
     const foil = material({color: 0xd4e0e4, metalness: .9, roughness: .26, clearcoat: 1, clearcoatRoughness: .16, envMap: reflectionMap, envMapIntensity: .85, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const front = material({map: sleeveMaps[i % packPrint.count], metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const back = material({map: backMap, metalness: 1, roughness: 1, metalnessMap: finishMap, roughnessMap: finishMap, clearcoat: .55, clearcoatRoughness: .18, envMap: reflectionMap, envMapIntensity: .4, bumpMap: foilBump, bumpScale: .004, transparent: true});
     const mesh = new THREE.Mesh(geometry, [foil, foil, foil, foil, front, back]);
-    mesh.userData.index = i; scene.add(mesh); packs.push({mesh, foil, front, back, pose: {}});
+    mesh.userData.index = i;
+    const identity = identityMesh(i);mesh.add(identity);
+    scene.add(mesh); packs.push({mesh, foil, front, back, identity, pose: {}});
   }
   const {image: shadowImage, c: shadowC} = surface(256, 256);
   const shadowGradient = shadowC.createRadialGradient(128, 128, 0, 128, 128, 126);
@@ -407,6 +441,7 @@ function createPackScene(THREE, canvas, opts) {
       pack.front.color.setScalar(brightness); pack.back.color.setScalar(brightness);
       pack.foil.color.setRGB(.83 * brightness, .88 * brightness, .91 * brightness);
       pack.front.opacity = pack.back.opacity = pack.foil.opacity = pose.opacity;
+      pack.identity.material.opacity = pose.opacity;pack.identity.material.color.setScalar(brightness);
       const shadow = shadows[i]; shadow.visible = pose.visible;
       shadow.position.set(pack.mesh.position.x, -PACK_H * scale / 2 - .04, z);
       shadow.material.opacity = pose.opacity * (.15 + .65 * focus); shadow.scale.setScalar(scale);
@@ -570,8 +605,10 @@ function createPackScene(THREE, canvas, opts) {
       c.drawImage(canvas, 0, 0, printW, printH); return image;
     }
     packs[0].front.map = frontMap;
+    packs[0].identity.visible = false;
     const front = bakeFace(false), back = bakeFace(true);
     packs[0].front.map = sleeveMaps[0];
+    packs[0].identity.visible = true;
     renderer.setPixelRatio(ratio);
     opts.onSurface({front, back});
   }

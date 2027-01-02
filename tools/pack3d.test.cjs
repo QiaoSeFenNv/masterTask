@@ -685,3 +685,27 @@ test('v175 #232 blank carousel space accepts left drags while blank taps and ver
   h.scene.pointerDown(5, 5, 3); h.scene.pointerMove(9, 90, 3); h.scene.pointerUp(9, 90, 3); h.settle();
   assert.equal(h.scene.snapshot().index, 1); assert.deepEqual(h.selected, []); h.scene.dispose();
 });
+
+test('v178 #246: all twenty identities use one tiny atlas on curved patches while five sleeve maps and print tiers stay shared', async () => {
+  const modern = await import('../web/vendor/three/three.module.js');
+  const native = require('../game/subpackages/pack3d/index.js').createScopedThreejs({});native.MathUtils=native.Math;
+  for(const three of [modern,native]) {
+    const h=await sceneHarness({three,autoRotate:false});
+    const packs=h.renderedScene().children.filter(o=>typeof o.userData.index==='number');
+    const patches=packs.map(p=>p.children.find(c=>c.userData.packIdentity===p.userData.index));
+    assert.equal(new Set(packs.map(p=>p.material[4].map)).size,5);
+    assert.ok(patches.every(Boolean));assert.equal(new Set(patches.map(p=>p.material.map)).size,1);
+    const atlas=patches[0].material.map.image;assert.equal(atlas.width,256);assert.equal(atlas.height,128);
+    const cells=new Set();
+    for(let i=0;i<patches.length;i++) {
+      const g=patches[i].geometry;assert.ok(g.attributes.position.count>0);
+      const uv=g.attributes.uv,p=g.attributes.position;cells.add(Array.from(uv.array).join(','));
+      for(let j=0;j<uv.count;j++) {
+        assert.ok(uv.getX(j)>=i%5/5 && uv.getX(j)<=(i%5+1)/5+.00001);
+        assert.ok(uv.getY(j)>=(3-Math.floor(i/5))/4 && uv.getY(j)<=(4-Math.floor(i/5))/4+.00001);
+        assert.ok(p.getZ(j)>0,'identity follows the front surface');
+      }
+    }
+    assert.equal(cells.size,20);h.scene.dispose();assert.equal(h.frames.size,0);
+  }
+});

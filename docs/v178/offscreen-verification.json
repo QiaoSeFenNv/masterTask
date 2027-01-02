@@ -1,0 +1,347 @@
+{
+  "buildVer": "v178-4c37da3b",
+  "frames": [
+    "desktop-edge-237-empty-fusion",
+    "desktop-edge-237-today",
+    "desktop-edge-240-restart",
+    "desktop-edge-247-empty-filter",
+    "desktop-edge-248-summary-1",
+    "desktop-edge-248-summary-2",
+    "desktop-edge-248-summary-3",
+    "desktop-edge-245-share-muse",
+    "desktop-edge-245-share-muse-end",
+    "desktop-edge-245-share-psycheeros",
+    "desktop-edge-245-share-psycheeros-end",
+    "desktop-237-empty-fusion",
+    "desktop-237-today",
+    "desktop-240-restart",
+    "desktop-247-empty-filter",
+    "desktop-248-summary-1",
+    "desktop-248-summary-2",
+    "desktop-248-summary-3",
+    "desktop-245-share-muse",
+    "desktop-245-share-muse-end",
+    "desktop-245-share-psycheeros",
+    "desktop-245-share-psycheeros-end",
+    "desktop-239-today-idle",
+    "desktop-239-today-held",
+    "desktop-239-today-released",
+    "desktop-239-sheet-idle",
+    "desktop-244-story-action",
+    "desktop-222-story-65",
+    "desktop-222-story-reopened",
+    "desktop-239-sheet-held",
+    "desktop-239-sheet-released",
+    "desktop-239-viewer-idle",
+    "desktop-239-viewer-held",
+    "desktop-239-viewer-released",
+    "desktop-large-237-empty-fusion",
+    "desktop-large-237-today",
+    "desktop-large-240-restart",
+    "desktop-large-247-empty-filter",
+    "desktop-large-248-summary-1",
+    "desktop-large-248-summary-2",
+    "desktop-large-248-summary-3",
+    "desktop-large-245-share-muse",
+    "desktop-large-245-share-muse-end",
+    "desktop-large-245-share-psycheeros",
+    "desktop-large-245-share-psycheeros-end",
+    "desktop-short-237-empty-fusion",
+    "desktop-short-237-today",
+    "desktop-short-240-restart",
+    "desktop-short-247-empty-filter",
+    "desktop-short-248-summary-1",
+    "desktop-short-248-summary-2",
+    "desktop-short-248-summary-3",
+    "desktop-short-245-share-muse",
+    "desktop-short-245-share-muse-end",
+    "desktop-short-245-share-psycheeros",
+    "desktop-short-245-share-psycheeros-end",
+    "phone-237-empty-fusion",
+    "phone-237-today",
+    "phone-240-restart",
+    "phone-247-empty-filter",
+    "phone-248-summary-1",
+    "phone-248-summary-2",
+    "phone-248-summary-3",
+    "phone-245-share-muse",
+    "phone-245-share-muse-end",
+    "phone-245-share-psycheeros",
+    "phone-245-share-psycheeros-end",
+    "phone-239-today-idle",
+    "phone-239-today-held",
+    "phone-239-today-released",
+    "phone-239-sheet-idle",
+    "phone-244-story-action",
+    "phone-222-story-65",
+    "phone-222-story-reopened",
+    "phone-239-sheet-held",
+    "phone-239-sheet-released",
+    "phone-239-viewer-idle",
+    "phone-239-viewer-held",
+    "phone-239-viewer-released",
+    "short-237-empty-fusion",
+    "short-237-today",
+    "short-240-restart",
+    "short-247-empty-filter",
+    "short-248-summary-1",
+    "short-248-summary-2",
+    "short-248-summary-3",
+    "short-245-share-muse",
+    "short-245-share-muse-end",
+    "short-245-share-psycheeros",
+    "short-245-share-psycheeros-end",
+    "tiny-237-empty-fusion",
+    "tiny-237-today",
+    "tiny-240-restart",
+    "tiny-247-empty-filter",
+    "tiny-248-summary-1",
+    "tiny-248-summary-2",
+    "tiny-248-summary-3",
+    "tiny-245-share-muse",
+    "tiny-245-share-muse-end",
+    "tiny-245-share-psycheeros",
+    "tiny-245-share-psycheeros-end",
+    "poster-psycheeros",
+    "poster-athena",
+    "poster-chronos",
+    "poster-hypnos",
+    "poster-hestia",
+    "poster-nyx",
+    "poster-hades",
+    "poster-artemis",
+    "poster-muse",
+    "poster-eros",
+    "poster-ares",
+    "poster-dionysus",
+    "poster-momus",
+    "poster-aphrodite",
+    "poster-persephone",
+    "poster-hebe",
+    "poster-nike",
+    "poster-pothos",
+    "246-sleeves-20"
+  ],
+  "checks": [
+    {
+      "label": "desktop-edge",
+      "viewport": {
+        "width": 848,
+        "displayWidth": 848,
+        "height": 786,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 64,
+        "y": 170,
+        "w": 304,
+        "h": 456
+      },
+      "todayTask": {
+        "x": 436,
+        "y": 356,
+        "w": 392,
+        "h": 108
+      }
+    },
+    {
+      "label": "desktop",
+      "viewport": {
+        "width": 1232,
+        "displayWidth": 1232,
+        "height": 786,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 208,
+        "y": 170,
+        "w": 313,
+        "h": 470
+      },
+      "todayTask": {
+        "x": 628,
+        "y": 356,
+        "w": 480,
+        "h": 108
+      }
+    },
+    {
+      "label": "desktop",
+      "surface": "today",
+      "rect": {
+        "x": 197.49276974416017,
+        "y": 110.73915461624028,
+        "w": 333.0144605116797,
+        "h": 489.52169076751943
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "desktop",
+      "surface": "sheet",
+      "rect": {
+        "x": 72,
+        "y": 77.23076923076923,
+        "w": 232,
+        "h": 348,
+        "r": 20
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "desktop",
+      "surface": "viewer",
+      "rect": {
+        "x": 51.5,
+        "y": 189.8846153846153,
+        "w": 272,
+        "h": 408,
+        "r": 24
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "desktop-large",
+      "viewport": {
+        "width": 1872,
+        "displayWidth": 1872,
+        "height": 966,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 488,
+        "y": 170,
+        "w": 392,
+        "h": 588
+      },
+      "todayTask": {
+        "x": 948,
+        "y": 446,
+        "w": 480,
+        "h": 108
+      }
+    },
+    {
+      "label": "desktop-short",
+      "viewport": {
+        "width": 848,
+        "displayWidth": 848,
+        "height": 508,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 152,
+        "y": 170,
+        "w": 128,
+        "h": 192
+      },
+      "todayTask": {
+        "x": 436,
+        "y": 217,
+        "w": 392,
+        "h": 108
+      }
+    },
+    {
+      "label": "phone",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 812,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 90,
+        "y": 170,
+        "w": 196,
+        "h": 294
+      }
+    },
+    {
+      "label": "phone",
+      "surface": "today",
+      "rect": {
+        "x": 13.98498331479422,
+        "y": 112,
+        "w": 347.0300333704115,
+        "h": 509.2725250278087
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "phone",
+      "surface": "sheet",
+      "rect": {
+        "x": 72,
+        "y": 78,
+        "w": 232,
+        "h": 348,
+        "r": 20
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "phone",
+      "surface": "viewer",
+      "rect": {
+        "x": 51.5,
+        "y": 218,
+        "w": 272,
+        "h": 408,
+        "r": 24
+      },
+      "heldGlare": 0.56,
+      "releasedBack": false
+    },
+    {
+      "label": "short",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 568,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 64,
+        "y": 112,
+        "w": 96,
+        "h": 144
+      }
+    },
+    {
+      "label": "tiny",
+      "viewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 440,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "fusionCard": {
+        "x": 64,
+        "y": 112,
+        "w": 40,
+        "h": 60
+      }
+    }
+  ],
+  "adapter": "Cairo replay of the actual built preview Canvas2D commands. Checks local art, layout and reflection; does not validate browser CSS, native touch or remote-only card-back art."
+}

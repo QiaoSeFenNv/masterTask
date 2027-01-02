@@ -475,13 +475,19 @@ function renderSharePoster(canvas, content, portraitImg) {
     var peTaskStr = String(content.taskText || "").trim();
     var peTaskSize = 32;
     var peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
-    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW - 22, peTaskFont) : [];
+    var peTaskLines = peTaskStr ? wrapPosterText(c, peTaskStr, textMaxW - 36, peTaskFont) : [];
     if (peTaskLines.length > 2) {
       peTaskSize = 29;
       peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
-      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW - 22, peTaskFont);
+      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW - 36, peTaskFont);
     }
-    var peTaskLineH = peTaskSize >= 32 ? 42 : 38;
+    var fixedMottoH = zhLines.length * zhLineH + enGap + enLines.length * enLineH + 80;
+    while (peTaskSize > 21 && fixedMottoH + peTaskLines.length * (peTaskSize + 9) > zoneBot-zoneTop) {
+      peTaskSize -= 1;
+      peTaskFont = '600 ' + peTaskSize + 'px "PingFang SC", sans-serif';
+      peTaskLines = wrapPosterText(c, peTaskStr, textMaxW - 36, peTaskFont);
+    }
+    var peTaskLineH = peTaskSize + 9;
     var peTaskCardPadY = 12;
     var peTaskBoxH = peTaskLines.length ? (peTaskCardPadY * 2 + 34 + 10 + peTaskLines.length * peTaskLineH) : 0;
     var peTaskBlockH = peTaskLines.length ? (12 + peTaskBoxH) : 0;
@@ -542,14 +548,18 @@ function renderSharePoster(canvas, content, portraitImg) {
     // 非普绪克角色：独立任务卡盒 + 清晰青色标签 + 大字高对比今日任务正文（均衡断行、不小挤，绝不编造定稿金句）
     var taskSize = 38;
     var taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
-    var taskLines = wrapPosterText(c, content.bodyText, textMaxW - 22, taskFont);
+    var taskLines = wrapPosterText(c, content.bodyText, textMaxW - 36, taskFont);
     if (taskLines.length > 3) {
       taskSize = 34;
       taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
-      taskLines = wrapPosterText(c, content.bodyText, textMaxW - 22, taskFont);
+      taskLines = wrapPosterText(c, content.bodyText, textMaxW - 36, taskFont);
     }
-    taskLines = taskLines.slice(0, 4);
-    var taskLineH = taskSize >= 38 ? 54 : 48;
+    while (taskSize > 22 && 102 + taskLines.length * (taskSize + 14) > zoneBot-zoneTop) {
+      taskSize -= 1;
+      taskFont = '600 ' + taskSize + 'px "PingFang SC", sans-serif';
+      taskLines = wrapPosterText(c, content.bodyText, textMaxW - 36, taskFont);
+    }
+    var taskLineH = taskSize + 14;
 
     var pillW = 176;
     var pillH = 44;

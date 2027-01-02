@@ -220,9 +220,9 @@ function pack(seriesId, packIndex) {
 /** One cached selected sleeve; opening, body and detached strip share its pixels. */
 function selectedPackSurface(seriesId, source, index) {
   if (!source || !Number.isInteger(index) || index < 0 || index >= 20) return source;
-  var print = require('./pack-print.js'), variant = index % print.count;
+  var print = require('./pack-print.js'), slot = index;
   var entry = selectedPackSurfaces[seriesId];
-  if (entry && entry.source === source && entry.variant === variant) return entry.image;
+  if (entry && entry.source === source && entry.slot === slot) return entry.image;
   var w = env.getWx(), canvas = null;
   try {
     if (w && typeof w.createOffscreenCanvas === 'function') canvas = w.createOffscreenCanvas({type: '2d', width: 417, height: 834});
@@ -236,7 +236,7 @@ function selectedPackSurface(seriesId, source, index) {
     print.paint(c, rect, index);
     canvas._pack3dFace = true;
     canvas._pack3dBack = source._pack3dBack;
-    selectedPackSurfaces[seriesId] = {source: source, variant: variant, image: canvas};
+    selectedPackSurfaces[seriesId] = {source: source, slot: slot, image: canvas};
     return canvas;
   } catch (_) { return source; }
 }

@@ -26,6 +26,11 @@ function contentH(vp) {
   return contentBottom(vp) - contentTop(vp);
 }
 
+function workspace(vp) {
+  var laneW = Math.min(480, Math.floor((vp.width - 64) / 2));
+  return {x: Math.round((vp.width - laneW * 2 - 24) / 2), laneW: laneW, gap: 24};
+}
+
 function innerW(vp) {
   return ((vp && vp.width) || W) - PAD * 2;
 }
@@ -370,7 +375,7 @@ function sheetCardRect(vp) {
   var topPad = 36; // Full title above the artwork.
   var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
   // 标题与首屏信息一起参与布局，卡面上移且不挤压底部操作栏。
-  var infoH = 156; // Hint, series, encounters, intro preview and reading actions.
+  var infoH = 190; // Hint, series, encounters, intro preview and reading actions.
   var maxHBySheet = Math.max(0, bodyBottomOff - 4 - topPad - infoH);
   var maxH = Math.min(348, maxHBySheet);
   var w = Math.min(232, Math.round(maxH * 2 / 3));
@@ -413,6 +418,7 @@ function quotaRefreshText(nowMs) {
   return '距刷新 ' + [h, m, s].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
 }
 module.exports = {
+  workspace: workspace,
   quotaRefreshText: quotaRefreshText,
   collectionColumns: collectionColumns,
   W: W,

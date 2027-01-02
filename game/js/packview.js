@@ -3694,18 +3694,21 @@ function renderReveal(vp, state, anim) {
 function renderSummary(vp, state) {
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   var batch = state.revealSummaryDraws || [];
-  var count = batch.length;
+  var count = batch.length, tiny = bottom-top < 320;
   paintPackStage(vp);
-  draw.text("本次收获", W / 2, top + 32, {size: 24, weight: "600", serif: true, color: theme.text, align: "center"});
-  draw.text("共 " + count + " 张 · 已加入图鉴", W / 2, top + 60, {size: 12, color: theme.muted, align: "center"});
-  var cols = count > 3 ? 2 : Math.max(1, count), rows = Math.ceil(count / cols);
-  var cellW = Math.min(146, (W - PAD * 2) / cols);
-  var gridTop = top + 84, gridBottom = bottom - 72;
+  draw.text("本次收获", W / 2, top + (tiny ? 24 : 32), {size: 24, weight: "600", serif: true, color: theme.text, align: "center"});
+  draw.text("共 " + count + " 张 · 已加入图鉴", W / 2, top + (tiny ? 49 : 60), {size: 12, color: theme.muted, align: "center"});
+  var cols = count <= 3 && bottom-top < 480 ? Math.max(1,count) : count > 2 ? 2 : 1;
+  var rows = Math.ceil(count / cols);
+  var cellW = Math.min(count === 1 ? 260 : 170, (W - PAD * 2) / cols);
+  var gridTop = top + (tiny ? 70 : 84), gridBottom = bottom - 72;
   var availableCellH = Math.max(0, (gridBottom - gridTop) / Math.max(1, rows));
-  var cardW = Math.max(24, Math.min(cellW - 16, (availableCellH - 55) * 2 / 3, 128));
+  var cardW = Math.max(24, Math.min(cellW - 16, (availableCellH - 55) * 2 / 3, 244));
   var cardH = cardW * 1.5;
   // #212：按卡片实际高度排行，不在整屏高度的空单元格中垂直居中。
   var cellH = cardH + 55;
+  var groupH = rows * cellH + 66;
+  if (count === 1) gridTop += Math.max(0, (bottom - gridTop - groupH) / 2);
   var zones = [];
   for (var i = 0; i < count; i++) {
     var item = batch[i], role = item.role, col = i % cols, row = Math.floor(i / cols);
@@ -3718,7 +3721,7 @@ function renderSummary(vp, state) {
     for (var n = 0; n < lines.length; n++) draw.text(lines[n], cx, y + cardH + 17 + n * 14, {size: 11, color: theme.text, align: "center"});
     draw.text(String(i + 1).padStart(2, "0"), cx, y - 7, {size: 9, color: theme.muted, align: "center"});
   }
-  var button = {x: (W - 180) / 2, y: bottom - 52, w: 180, h: 42};
+  var button = {x: (W - 180) / 2, y: Math.min(bottom - 52, gridTop + rows * cellH + 12), w: 180, h: 42};
   paintActionPill(button.x, button.y, button.w, button.h, "去今日", "primary", 1, state.pressedZoneId === "finish-draw");
   zones.push({id: "finish-draw", rect: button, radius: 21});
   return {zones: zones, contentH: bottom - top};

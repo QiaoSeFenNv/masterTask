@@ -46,6 +46,7 @@ function saveStoryProgress(id, progress, sourceState) {
   var target = sourceState || state;
   if (!target.storyBookmarks) target.storyBookmarks = {};
   var old = target.storyBookmarks[id];
+  progress = Math.max(0, Math.min(1, progress), old ? old.progress : 0);
   if (old && Math.abs(old.progress - progress) < .00001) return;
   target.storyBookmarks[id] = {progress: progress};
   var w = roleDatesStorage();

@@ -585,8 +585,8 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   animation.withTime(950, () => app.render(950));
   const lowTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(lowTexts.some((t) => t.includes("2 张普卡合 1 张彩光") && t.includes("2 张彩光合 1 张特效")), "plain-language recipe text generated from COST_HOLO/COST_EFFECT=2");
-  assert.ok(lowTexts.includes("缺1张普卡 · 彩光"), "shortage identifies the missing plain card and the intended holo result");
-  assert.ok(lowTexts.includes("缺2张彩光 · 特效"), "shortage identifies the two missing holo materials for an effect card");
+  assert.ok(lowTexts.includes("缺1张普卡 → 彩光"), "shortage identifies the missing plain card and the intended holo result");
+  assert.ok(lowTexts.includes("缺2张彩光 → 特效"), "shortage identifies the two missing holo materials for an effect card");
   const lowZones = render.renderFusion(vp, store.state).zones;
   const lowHoloBtn = lowZones.find((z) => z.id === "fuse-holo");
   const lowEffBtn = lowZones.find((z) => z.id === "fuse-effect");
@@ -667,7 +667,7 @@ test("Collection sheet fusion interaction: x2 full cycle (2 plain -> 1 holo -> +
   animation.withTime(1320, () => app.render(1320));
   const textOps = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
   assert.ok(textOps.some((t) => t.includes("合成成功")), "fusion success toast drawn");
-  assert.ok(textOps.includes("缺1张彩光 · 特效"), "with 1 holo, effect button names the one missing holo material");
+  assert.ok(textOps.includes("缺1张彩光 → 特效"), "with 1 holo, effect button names the one missing holo material");
 
   // Step 2 of full x2 cycle: draw 2 more plain (times 2 -> 4) -> fuse 2nd holo
   store.syncFusionFromTimes({ athena: 4 });
@@ -5442,8 +5442,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v177", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v177</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
+  assert.equal(config.BUILD_TAG, "v178", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v178</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("mainFile + '?v='") && buildWeb116.includes("bundleFile + '?v='"), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5548,9 +5548,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 1. Version tag synced to v155
-  assert.equal(config.BUILD_TAG, "v177", "SE128/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v178", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v177</, "SE128/SE132: web/index.html build-tag === v155");
+  assert.match(html128, /id="build-tag"[^>]*>v178</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5706,13 +5706,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 0. Version v155 synced everywhere
-  assert.equal(config.BUILD_TAG, "v177", "SE131/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v178", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v177</, "SE131/SE132: web/index.html build-tag === v155");
-  assert.ok(main131.includes("'v177'"), "SE131/SE132: web/main.js fallback buildTag === v155");
-  assert.ok(build131.includes("'v177'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
+  assert.match(html131, /id="build-tag"[^>]*>v178</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v178'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v178'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6029,7 +6029,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v155 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v177", "SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v178", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");
@@ -6240,8 +6240,8 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
     render.renderFusion(vp, store.state);
     const sh133Texts = events.concat(offEvents).filter((e) => e.op === "fillText").map((e) => e.text);
     assert.ok(sh133Texts.includes(athena.name), "合成页完整卡名");
-    assert.ok(sh133Texts.includes("合成彩光（2/2）"), "合成按钮库存/所需 2/2");
-    assert.ok(sh133Texts.includes("缺2张彩光 · 特效"), "特效按钮明确缺少的彩光材料数量");
+    assert.ok(sh133Texts.includes("合成1张彩光"), "合成按钮明确产出1张彩光");
+    assert.ok(sh133Texts.includes("缺2张彩光 → 特效"), "特效按钮明确缺少的彩光材料数量");
     store.state.tab = "today";
     events.length = 0;
     todayCard.render(vp, store.state);

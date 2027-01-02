@@ -868,9 +868,9 @@ function onTouchStart(e) {
   var vp = env.viewport();
   var fusionZone = store.state.tab === "fusion" && !store.state.selected && !store.state.sharePreview && topZoneAt(p.x, p.y);
   if (!(e && e.scrollOnly) && fusionZone && (fusionZone.id === "fusion-card" || fusionZone.id === "fusion-swipe")) {
-    // 合成卡比今日卡小；用卡宽的四分之一提交，避免桌面缩放后要拖过整张卡。
+    // 卡面与留白统一阈值，轻晃不切卡；拖动 48 设计单位后切换一张。
     drag = {fusionCard: true, primaryId: t.identifier, roleId: fusionZone.roleId,
-      commitPx: Math.max(28, Math.min(48, (fusionZone.cardWidth || fusionZone.rect.w) * 0.25)),
+      commitPx: 48,
       startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, scroll: store.state.scroll, axis: ""};
     return;
   }
@@ -1668,12 +1668,23 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
-  if (z.id === 'fusion-get-cards') { store.resumeDraw(); requestFrame(); return; }
+  if (z.id === 'collection-empty-fusion') { store.setTab('fusion'); requestFrame(); return; }
+  if (z.id === 'fusion-get-cards') {
+    if (z.action === 'collection') store.setTab('collection');
+    else if (z.action === 'ad') store.watchAdForQuota();
+    else store.resumeDraw();
+    requestFrame(); return;
+  }
   if (z.id === "fuse-holo" || z.id === "fuse-effect") {
     if (!z.enabled) {
       var shortage = fusion.canFuse(st.fusion, z.roleId, z.target);
       if (shortage.code !== 'INSUFFICIENT') { store.fuseCard(z.roleId, z.target); requestFrame(); return; }
-      store.openConfirm({title:'材料还不够', message:shortage.reason || '抽到相同角色可累计合成材料', confirmText:'去抽卡', cancelText:'继续看看', onConfirm:function () { store.resumeDraw(); }});
+      var exhausted = st.quota && Number(st.quota.remaining) <= 0;
+      var canAd = exhausted && layout.canWatchAd(st.quota, st.drawsToday);
+      var unavailable = exhausted && !canAd;
+      store.openConfirm({title:'材料还不够', message:(shortage.reason || '抽到相同角色可累计合成材料') + (unavailable ? '。今日次数已用完，明日刷新后可继续收集。' : ''),
+        confirmText:unavailable ? '看图鉴' : canAd ? '看视频得机会' : '去抽卡', cancelText:'继续看看',
+        onConfirm:function () { if (unavailable) store.setTab('collection'); else if (canAd) store.watchAdForQuota(); else store.resumeDraw(); }});
       requestFrame(); return;
     }
     store.fuseCard(z.roleId, z.target || (z.id === "fuse-effect" ? "effect" : "holo"));
