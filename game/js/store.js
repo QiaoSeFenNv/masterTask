@@ -172,6 +172,7 @@ var state = {
   sheetAutoScrollTo: "",
   sheetFocus: "",
   sheetIntroExpanded: false,
+  sheetStoryReturn: null, // 阅读章节前的详情位置，关闭章节先回详情。
   confirmModal: null,
   sharePreview: null, // #45 分享预览 sheet { role, date, at }
 };
@@ -413,6 +414,7 @@ function applyTodayResponse(res, opts) {
     state.sheetAutoScrollTo = "";
     state.sheetFocus = "";
     state.sheetIntroExpanded = false;
+    state.sheetStoryReturn = null;
   }
   state.date = res.date;
   lastLoadedLogicalDate = typeof o.nowDate === "string" && o.nowDate ? o.nowDate : logicalDate(o.nowMs);
@@ -1677,6 +1679,7 @@ function buildCollectionCardsFromLocal() {
 function setTab(tab) {
   var nextTab = normalizeTab(tab);
   if (state.tab === nextTab) return;
+  state.sheetStoryReturn = null;
   if (state.anim.kind === "packPick") pausePackCarousel();
   state.tab = nextTab;
   state.fusionSwipeOffset = 0;
@@ -1704,6 +1707,7 @@ function setTab(tab) {
 }
 
 function openCollectionRole(roleId) {
+  state.sheetStoryReturn = null;
   var id = typeof roleId === "string" ? roleId : (roleId && roleId.id) || "";
   state.tab = "fusion";
   if (id) { state.fusionRoleId = id; state.lastRoleId = id; }
@@ -1732,6 +1736,7 @@ function setCollectionQuery(query) {
   state.scroll = 0; state.collectionAnchor = null; emit();
 }
 function selectCard(card) {
+  state.sheetStoryReturn = null;
   if (!state.selected && state.tab === 'collection' && card) {
     state.collectionAnchor = {roleId: card.id, scroll: state.scroll || 0, at: 0};
   }
@@ -1754,6 +1759,7 @@ function selectCard(card) {
 }
 
 function closeSelected() {
+  state.sheetStoryReturn = null;
   if (state.tab === 'collection' && state.collectionAnchor) {
     state.scroll = state.collectionAnchor.scroll;
     state.collectionAnchor.at = animation.now();
@@ -1767,6 +1773,32 @@ function closeSelected() {
   state.sheetAutoScrollTo = "";
   state.sheetFocus = "";
   state.sheetIntroExpanded = false;
+  emit();
+}
+
+function openSheetStory(targetScroll) {
+  if (!state.selected || state.selected.owned === false) return false;
+  if (!state.sheetStoryReturn) {
+    state.sheetStoryReturn = {roleId: state.selected.id, scroll: state.sheetScroll,
+      introExpanded: state.sheetIntroExpanded, beforeExpand: state.sheetScrollBeforeExpand, afterExpand: state.sheetScrollAfterExpand};
+  }
+  state.sheetAutoScrollTo = "";
+  state.sheetScroll = Math.max(0, Math.min(state.sheetScrollMax || 0, targetScroll || 0));
+  emit();
+  return true;
+}
+
+function returnToSheetDetail() {
+  var saved = state.sheetStoryReturn;
+  state.sheetStoryReturn = null;
+  state.sheetAutoScrollTo = "";
+  state.sheetFocus = "";
+  if (saved && state.selected && saved.roleId === state.selected.id) {
+    state.sheetScroll = saved.scroll;
+    state.sheetIntroExpanded = saved.introExpanded;
+    state.sheetScrollBeforeExpand = saved.beforeExpand;
+    state.sheetScrollAfterExpand = saved.afterExpand;
+  } else state.sheetScroll = 0;
   emit();
 }
 
@@ -1918,6 +1950,8 @@ module.exports = {
   setTab: setTab,
   selectCard: selectCard,
   closeSelected: closeSelected,
+  openSheetStory: openSheetStory,
+  returnToSheetDetail: returnToSheetDetail,
   toggleSheetIntro: toggleSheetIntro,
   openConfirm: openConfirm,
   resolveConfirm: resolveConfirm,

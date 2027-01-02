@@ -627,7 +627,7 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   const app = require("../game/js/app.js");
   app.setCanvas(canvas);
 
-  // 1. Owned Athena: initially truncated with clickable "展开全文 ▾", tapping expands full intro without ellipsis
+  // 1. Owned Athena: initially truncated with clickable "展开全文", tapping expands full intro without ellipsis
   const athena = { ...roles.find((r) => r.id === "athena"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
   Object.assign(store.state, {
     tab: "collection",
@@ -642,13 +642,13 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   ops.length = 0;
   animation.withTime(1000, () => app.render(1000));
   const atCollapsedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(atCollapsedTexts.includes("展开全文 ▾"), "athena collapsed intro shows clickable 展开全文 ▾");
+  assert.ok(atCollapsedTexts.includes("展开全文"), "athena collapsed intro shows clickable 展开全文");
   const atZones0 = view.renderSheet(vp, store.state);
   const expandBtn = atZones0.find((z) => z.id === "sheet-intro-toggle");
   assert.ok(expandBtn, "athena exposes clickable sheet-intro-toggle zone");
   assert.ok(atZones0.some((z) => z.id === "sheet-story-jump"), "athena exposes its own story jump button");
 
-  // Tap expand -> auto-scrolls so full Athena intro AND "收起 ▴" are immediately visible without manual scrolling
+  // Tap expand -> auto-scrolls so full Athena intro AND "收起" are immediately visible without manual scrolling
   app.dispatch(expandBtn.rect.x + expandBtn.rect.w / 2, expandBtn.rect.y + expandBtn.rect.h / 2);
   assert.equal(store.state.sheetIntroExpanded, true);
   ops.length = 0;
@@ -659,9 +659,9 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   const atJoined = atExpandedTexts.join("");
   assert.ok(atJoined.includes(athena.intro.slice(-20)), "expanded Athena intro shows full ending without ellipsis");
   assert.ok(!atJoined.includes("。。"), "expanded Athena intro has single period");
-  assert.ok(atExpandedTexts.includes("收起 ▴"), "expanded intro immediately exposes visible collapse button");
+  assert.ok(atExpandedTexts.includes("收起"), "expanded intro immediately exposes visible collapse button");
 
-  // Tap "收起 ▴" -> collapses intro ONLY, restores scroll cleanly, and STAYS on Athena detail sheet (never exits to collection list!)
+  // Tap "收起" -> collapses intro ONLY, restores scroll cleanly, and STAYS on Athena detail sheet (never exits to collection list!)
   const atZonesExpanded = view.renderSheet(vp, store.state);
   const collapseBtns = atZonesExpanded.filter((z) => z.id === "sheet-intro-toggle");
   const collapseBtn = collapseBtns[collapseBtns.length - 1];
@@ -673,16 +673,16 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   ops.length = 0;
   animation.withTime(1080, () => app.render(1080));
   const atReCollapsedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(atReCollapsedTexts.includes("展开全文 ▾"), "collapsed intro restores 展开全文 ▾ cue while staying on detail sheet");
+  assert.ok(atReCollapsedTexts.includes("展开全文"), "collapsed intro restores 展开全文 cue while staying on detail sheet");
 
-  // 2. Owned Psycheeros: exposes both "展开全文 ▾" and "阅读完整故事 · 12章 ↓" jumping to full story
+  // 2. Owned Psycheeros: exposes both "展开全文" and "阅读完整故事 · 12章 ↓" jumping to full story
   const psyche = { ...roles.find((r) => r.id === "psycheeros"), owned: true, days: 1, times: 1, tier: 1, level: 1 };
   store.selectCard(psyche);
   assert.equal(store.state.sheetIntroExpanded, false, "switching role resets sheetIntroExpanded");
   ops.length = 0;
   animation.withTime(1100, () => app.render(1100));
   const peTexts0 = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
-  assert.ok(peTexts0.includes("展开全文 ▾"), "owned psycheeros shows 展开全文 ▾");
+  assert.ok(peTexts0.includes("展开全文"), "owned psycheeros shows 展开全文");
   assert.ok(peTexts0.some((t) => t.includes("阅读完整故事")), "owned psycheeros shows jump-to-story CTA");
   const peZones0 = view.renderSheet(vp, store.state);
   const jumpBtn = peZones0.find((z) => z.id === "sheet-story-jump");

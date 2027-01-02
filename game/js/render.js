@@ -847,7 +847,8 @@ function renderFusion(vp, state) {
   var fInfo = resolveSheetFusion(state, sel);
   // 大卡焦点（无上方重复小卡）；短屏缩小卡高，面板仍完整可滚
   var availH = layout.contentH(vp);
-  var cardH = Math.max(180, Math.min(300, availH - 330));
+  // #221：首屏必须容纳选择器、卡片和完整卡名；材料面板继续随内容滚动。
+  var cardH = Math.max(60, Math.min(300, Math.max(180, availH - 330), availH - 140));
   var cardW = Math.round(cardH * 2 / 3);
   var cardRect = { x: Math.round((W - cardW) / 2) + (state.fusionSwipeOffset || 0), y: y, w: cardW, h: cardH, r: 16 };
   if (sel.owned) {
@@ -2378,6 +2379,19 @@ function formatEncounter(sel) {
   return "当过 0 天";
 }
 
+// #220：微信字体不一定包含三角字形，展开指示直接画路径。
+function paintSheetDisclosure(x, y, expanded, color, centered) {
+  var label = expanded ? "收起" : "展开全文";
+  draw.text(label, x, y, {size: 11.5, weight: "600", color: color, align: centered ? "center" : "left"});
+  var width = draw.measure(label, 11.5, "600", false);
+  var arrowX = x + (centered ? width / 2 : width) + 7;
+  var c = draw.getCtx();
+  c.save(); c.fillStyle = color; c.beginPath();
+  c.moveTo(arrowX - 3, y - (expanded ? 3 : 7));
+  c.lineTo(arrowX + 3, y - (expanded ? 3 : 7));
+  c.lineTo(arrowX, y - (expanded ? 7 : 3)); c.closePath(); c.fill(); c.restore();
+}
+
 function measureSheetIntro(text, maxW, expanded, maxCollapsedLines) {
   var cleaned = cleanTrailingPeriod(text);
   if (!cleaned) return null;
@@ -2619,7 +2633,7 @@ function renderSheet(vp, state) {
   var colCount = state.collection && Array.isArray(state.collection.cards) ? state.collection.cards.length : 0;
   var colLoading = Boolean(state.collection && state.collection.loading);
   var key = JSON.stringify([state.tab || "", colLoading, colCount, Boolean(metrics.fusionFocus), isDesktopInputMode(),
-    state.selected, unlockSig, fusionSig, Boolean(state.sheetIntroExpanded), vp.width, vp.height, vp.safeTop, vp.safeBottom,
+    state.selected, unlockSig, fusionSig, Boolean(state.sheetIntroExpanded), Boolean(state.sheetStoryReturn), vp.width, vp.height, vp.safeTop, vp.safeBottom,
     metrics.sheetScroll, theme.phase, theme.sheetFill, theme.stageDeepTop, theme.stageDeepMid, theme.stageDeepBottom, theme.scrim,
     theme.frame, theme.softBorder, theme.line, theme.text, theme.muted, theme.body, theme.faint, theme.closeFill,
     theme.gold, theme.packTop, theme.packBottom]);
@@ -2801,7 +2815,6 @@ function paintSheetBackdrop(vp, state, metrics) {
           var actHitTop = Math.max(bodyTop, actTopY);
           var actHitBot = Math.min(bodyBottom, actBotY);
           if (needsExpand) {
-            var toggleLabel = m.introExpanded ? "收起 ▴" : "展开全文 ▾";
             if (m.introExpanded) {
               var pillW = 68;
               var pillH = 22;
@@ -2809,14 +2822,10 @@ function paintSheetBackdrop(vp, state, metrics) {
               if (pillY + pillH >= bodyTop + 2 && pillY <= bodyBottom - 2) {
                 fill({ x: PAD, y: pillY, w: pillW, h: pillH, r: 11 }, "rgba(14,124,123,0.10)", 11);
                 stroke({ x: PAD, y: pillY, w: pillW, h: pillH }, "rgba(14,124,123,0.34)", 11, 0.95);
-                draw.text(toggleLabel, PAD + pillW / 2, pillY + 14.5, {
-                  size: 11.5, weight: "600", color: sheetKickerText, align: "center",
-                });
+                paintSheetDisclosure(PAD + pillW / 2, pillY + 14.5, true, sheetKickerText, true);
               }
             } else if (actionTextY >= bodyTop + 8 && actionTextY <= bodyBottom - 2) {
-              draw.text(toggleLabel, PAD, actionTextY, {
-                size: 11.5, weight: "600", color: sheetKickerText,
-              });
+              paintSheetDisclosure(PAD, actionTextY, false, sheetKickerText, false);
             }
             if (actHitBot > actHitTop) {
               zones.push({
@@ -2907,7 +2916,7 @@ function paintSheetBackdrop(vp, state, metrics) {
     ((m.introLayout && m.introLayout.needsExpand) || m.hasStoryJump));
   if (pinActions) {
     if (m.introLayout && m.introLayout.needsExpand) {
-      draw.text("展开全文 ▾", PAD, close.y + 19.5, { size: 11.5, weight: "600", color: sheetKickerText });
+      paintSheetDisclosure(PAD, close.y + 19.5, false, sheetKickerText, false);
       zones.push({ id: "sheet-intro-toggle", rect: { x: PAD, y: close.y, w: m.hasStoryJump ? 88 : 132, h: 30 }, radius: 8 });
     }
     if (m.hasStoryJump) {
@@ -2975,7 +2984,8 @@ function paintSheetBackdrop(vp, state, metrics) {
 
   fill(close, "#ffffff", close.r);
   stroke(close, "rgba(14,42,46,0.16)", close.r, 1.0);
-  draw.text("关闭", close.x + close.w / 2, close.y + 20, {
+  var readingStory = state.sheetStoryReturn || (m.storyLayout && scrollY >= m.storyScrollStart);
+  draw.text(readingStory ? "回详情" : "关闭", close.x + close.w / 2, close.y + 20, {
     size: 12.5,
     weight: "600",
     color: theme.text,

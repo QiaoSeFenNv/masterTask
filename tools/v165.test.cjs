@@ -50,7 +50,7 @@ for (const height of [568, 812]) test('#175: all unowned cards keep only a previ
       h.store.state.sheetScroll = scroll; h.reset();
       const zones = h.render.renderSheet(h.vp, h.store.state);
       assert.ok(!zones.some(z => /sheet-intro-toggle|sheet-story-jump/.test(z.id)));
-      assert.ok(!h.texts.some(p => p.text === '寄语' || p.text === role.motto || p.text === '展开全文 ▾'));
+      assert.ok(!h.texts.some(p => p.text === '寄语' || p.text === role.motto || p.text === '展开全文'));
     }
     assert.match(h.render.stageHintText(h.store.state), /抽到后解锁.*全文.*寄语/);
     h.store.selectCard({...role, owned: true, times: 1}); h.store.toggleSheetIntro(true);

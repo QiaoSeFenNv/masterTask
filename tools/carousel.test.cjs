@@ -122,8 +122,12 @@ function assertCentered(h, index) {
   assert.equal(zones.filter(z => z.id === 'pack-side').length, 2);
   const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
   const left = h.flow.carouselRect(top, bottom, -1), right = h.flow.carouselRect(top, bottom, 1);
-  assert.ok(center.rect.w > left.w * 1.8 && center.rect.w < left.w * 2.2 && center.rect.h > left.h, '邻包露出可辨认包面，中央完整包保持唯一重点');
-  assert.ok(left.x + left.w + 20 < center.rect.x && center.rect.x + center.rect.w + 20 < right.x, '主包两边留空');
+  assert.ok(left.w >= center.rect.w * .7 && center.rect.h > left.h, '邻包保留宽阔可辨认正面');
+  for (const side of [left, right]) {
+    const visibleWidth = Math.min(375, side.x + side.w) - Math.max(0, side.x);
+    assert.ok(visibleWidth >= side.w * .48 && visibleWidth >= center.rect.w * .4, '两侧各至少半露且可辨认');
+  }
+  assert.ok(left.x + left.w + 8 <= center.rect.x && center.rect.x + center.rect.w + 8 <= right.x, '主包两边留空');
   const leftZone = zones.find(z => z.id === 'pack-side' && z.rect.x < center.rect.x);
   const rightZone = zones.find(z => z.id === 'pack-side' && z.rect.x > 187.5);
   near(leftZone.rect.w, Math.min(375, left.x + left.w) - Math.max(0, left.x), '邻包屏内部分完整可点');
@@ -167,7 +171,7 @@ test('v158 / 156: the fallback hero uses the tall stage while retaining space fo
   const h = await harness(390, 844); h.enter();
   const top = h.layout.contentTop(h.vp), bottom = h.layout.contentBottom(h.vp);
   const r = h.flow.carouselRect(top, bottom, 0);
-  assert.ok(r.h >= (bottom - top - 98) * .73, 'hero occupies the available height');
+  assert.ok(r.h >= Math.min(360, (bottom - top - 98) * .73), 'hero fills the stage while leaving room for two half-exposed neighbors');
   assert.ok(r.y >= top + 50 && r.y + r.h < bottom - 64);
 });
 

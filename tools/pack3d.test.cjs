@@ -66,7 +66,7 @@ function fakeHost(extra = {}) {
   return {host, created, shown, errors};
 }
 
-test('v155 the static 20-slot carousel isolates the hero with two narrow neighbors and keeps confirmation on the front pouch', async () => {
+test('v172 the static 20-slot carousel isolates the hero with two readable neighbors and keeps confirmation on the front pouch', async () => {
   const h = await sceneHarness({autoRotate: false});
   assert.deepEqual(h.scene.snapshot().packs.filter(p => p.visible).map(p => p.index), [0, 1, 19]);
   const p = h.scene.snapshot().packs; assert.ok(p[0].z > p[1].z && p[0].scale > p[1].scale);
@@ -80,10 +80,12 @@ test('v157 / 156: neighbors retain a readable colored face around an isolated he
     const p = h.scene.snapshot().packs, hero = p[0];
     assert.equal(p.length, 20); assert.equal(p.filter(p => p.visible).length, 3);
     for (const side of [p[1], p[19]]) {
-      assert.ok(side.rect.w >= hero.rect.w * .3 && side.rect.w <= hero.rect.w * .55, 'neighbor shows a face, not a thin edge');
+      assert.ok(side.rect.w >= hero.rect.w * .65 && side.rect.w <= hero.rect.w * .85, 'neighbor retains a broad printed face');
+      const visibleWidth = Math.min(width, side.rect.x + side.rect.w) - Math.max(0, side.rect.x);
+      assert.ok(visibleWidth >= side.rect.w * .48 && visibleWidth >= hero.rect.w * .40, 'at least half of each sleeve remains recognizable on screen');
       assert.ok(side.brightness >= hero.brightness * .6, 'neighbor retains the printed colors');
       assert.ok(side.rect.y >= 0 && side.rect.y + side.rect.h <= height);
-      assert.ok(Math.min(Math.abs(side.rect.x + side.rect.w - hero.rect.x), Math.abs(side.rect.x - hero.rect.x - hero.rect.w)) > width * .07, 'hero stays isolated');
+      assert.ok(Math.min(Math.abs(side.rect.x + side.rect.w - hero.rect.x), Math.abs(side.rect.x - hero.rect.x - hero.rect.w)) >= 8, 'hero stays isolated');
     }
     assert.ok(p.filter(p => ![0, 1, 19].includes(p.index)).every(p => !p.visible));
     assert.ok(p.filter(p => p.visible).every(p => p.reflection), 'floor reflection accompanies every visible pouch');
@@ -401,7 +403,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   const h = await sceneHarness({autoRotate: false});
   const packs = h.scene.snapshot().packs.filter(p => p.visible);
   const main = packs.find(p => p.index === 0), sides = packs.filter(p => p.index === 1 || p.index === 19);
-  assert.ok(sides.every(p => Math.abs(p.yaw) > 1.05 && Math.abs(p.yaw) < 1.2));
+  assert.ok(sides.every(p => Math.abs(p.yaw) > .55 && Math.abs(p.yaw) < .7));
   assert.ok(sides.every(p => p.rect.h / main.rect.h > .85 && p.rect.h / main.rect.h < .95));
   h.scene.dispose();
   const {createPackArtwork} = require('../game/js/pack3d-scene.js');
@@ -413,7 +415,7 @@ test('v147 side pouches have readable perspectives, soft depth and a shared prin
   }});
   assert.equal(canvases.length, 2); assert.equal(artwork.front.width / artwork.front.height, .5);
   assert.deepEqual(artwork.front.texts, ['DAILY ROLE', 'GREEK MYTHOLOGY · VOL. 1']);
-  assert.equal(artwork.front.images.length, 2); assert.ok(artwork.front.images.every(draw => draw[0] === art));
+  assert.equal(artwork.front.images.length, 1); assert.ok(artwork.front.images.every(draw => draw[0] === art));
   assert.notEqual(artwork.front, artwork.back);
 });
 
@@ -451,7 +453,7 @@ test('v149 print tiers require device capacity and GPU support; DPR and unknown 
   }
 });
 
-test('v154 upper close-up and main portrait clear the crimp and 10.5% brand band at both resolutions', () => {
+test('v172 one undistorted portrait clears the crimp and 10.5% brand band at both resolutions', () => {
   for (const caps of [undefined, {deviceMemory: 8, maxTextureSize: 8192}]) {
     const {front, back} = artworkHarness(caps);
     const band = front.fills.find(({style}) => style?.points?.[2] === 512 && style.points[3] === 1004);
@@ -459,19 +461,16 @@ test('v154 upper close-up and main portrait clear the crimp and 10.5% brand band
     const [, top, , height] = band.rect;
     assert.ok(Math.abs(height / 1024 - .105) < 1e-10);
     assert.equal(top + height, 1004);
-    assert.equal(front.images.length, 2);
-    const [close, portrait] = front.images;
+    assert.equal(front.images.length, 1);
+    const [portrait] = front.images;
     for (const [, sx, sy, sw, sh, dx, dy, dw, dh] of front.images) {
       assert.ok(sx >= 0 && sx + sw <= 1024 && sy >= 0 && sy + sh <= 2048);
       assert.ok(Math.abs(sw / sh - dw / dh) < 1e-10, 'preserve illustration proportions');
       assert.ok(dx === 0 && dw === 512 && dy >= 20 && dy + dh <= top);
     }
     const projectY = (draw, y) => draw[6] + (y - draw[2]) * draw[8] / draw[4];
-    assert.ok(close[3] < .67 * portrait[3], 'detail must read larger than the foreground');
-    assert.ok(close[1] < 360 && close[1] + close[3] > 750, 'both eyes fit horizontally');
-    assert.ok(projectY(close, 715) > 95 && projectY(close, 930) < projectY(portrait, 350) - 10, 'eyes clear the border and foreground hair');
-    assert.ok(projectY(close, 1060) < projectY(portrait, 400), 'the upper smile is above the crown');
-    assert.ok(projectY(portrait, 350) > 220 && projectY(portrait, 1120) < top - 80);
+    assert.ok(portrait[2] >= 2048 * .3, 'the enlarged second face is excluded from the source crop');
+    assert.ok(projectY(portrait, 850) > 95 && projectY(portrait, 1120) < top - 80, 'single face clears the trim and brand band');
     assert.equal(portrait[6] + portrait[8], top);
     const shade = front.fills.find(({style}) => style?.points?.[1] === 830);
     assert.ok(shade.rect[3] / 1024 < .18 && projectY(portrait, 1120) < shade.rect[1]);

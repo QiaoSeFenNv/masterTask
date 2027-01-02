@@ -392,12 +392,6 @@ function paint() {
   }
   // 命中顺序 = 绘制顺序的逆序(上层优先):内容 → 今日分享按钮 → tabbar；弹层打开时独占命中避免点穿底层卡与导航
   zones = todayShareZone ? list.concat([todayShareZone], tabZones) : list.concat(tabZones);
-  if (st.selected) {
-    zones = view.renderSheet(v, st);
-  } else {
-    view.renderSheet(v, st);
-  }
-
   // 开卡包过场画在内容上方；揭晓的最后一段透出下面的今日卡牌。
   if (packStage) {
     // 选包放大和 PAG 自带完整时间轴，页面入场不叠加到这两段。
@@ -419,6 +413,9 @@ function paint() {
     }
   }
   if (packStage === "packPick" && pack3DHost && st.pack3dActive) pack3DHost.paint(draw.getCtx());
+  // #212：汇总卡片可打开详情；详情的绘制和命中都位于汇总之上。
+  if (st.selected) zones = view.renderSheet(v, st);
+  else view.renderSheet(v, st);
   // #44 合成结果全屏庆祝屏（绘于详情弹层之上、确认弹窗之下，关闭后回图鉴/详情）
   if (st.fusionCelebration && typeof view.renderFusionCelebration === "function") {
     zones = view.renderFusionCelebration(v, st);
@@ -1760,7 +1757,7 @@ function dispatch(x, y) {
     store.loadCollection();
     return;
   }
-  if (z.id === "card") {
+  if (z.id === "card" || z.id === "summary-card") {
     if (z.card) {
       store.selectCard(z.card);
     }
@@ -1798,18 +1795,23 @@ function dispatch(x, y) {
     var targetSheetS = typeof z.targetScroll === "number" ? z.targetScroll : 0;
     store.state.sheetFocus = "";
     store.state.sheetAutoScrollTo = "";
-    store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
+    if (z.id === "sheet-story-jump") store.openSheetStory(targetSheetS);
+    else store.state.sheetScroll = Math.max(0, Math.min(maxSheetS, targetSheetS));
     requestFrame();
     return;
   }
   if (z.id === "sheet-top") {
     store.state.sheetFocus = "";
     store.state.sheetScroll = 0;
+    store.state.sheetStoryReturn = null;
     requestFrame();
     return;
   }
   if (z.id === "sheet-close") {
-    store.closeSelected();
+    var sheetMetrics = view.sheetMetricsFor(env.viewport(), st);
+    if (st.sheetStoryReturn || (sheetMetrics.storyLayout && st.sheetScroll >= sheetMetrics.storyScrollStart)) {
+      store.returnToSheetDetail();
+    } else store.closeSelected();
     return;
   }
 }

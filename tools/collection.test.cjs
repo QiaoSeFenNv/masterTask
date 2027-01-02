@@ -244,7 +244,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   const close = zones.find(z => z.id === 'sheet-close');
   assert.ok(close);
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), '详情无合成引导');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文 ▾').every(op => op[3] < close.rect.y));
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文').every(op => op[3] < close.rect.y));
   assert.ok(zones.filter(z => z.id === 'sheet-intro-toggle').every(z => z.rect.y + z.rect.h <= close.rect.y || z.rect.x + z.rect.w <= close.rect.x), '简介入口不压关闭按钮');
 
   // Owned detail may show its motto when there is room; every line stays above Close.
@@ -254,7 +254,7 @@ test('Detail shows the artwork, role info and close control without overlapping 
   assert.ok(peClose);
   assert.ok(ops.filter(op => op[0] === 'text' && String(op[1]).includes('心有所向')).every(op => op[3] < peClose.rect.y), 'owned motto stays above Close');
   assert.ok(!ops.some(op => op[0] === 'text' && String(op[1]).includes('合成')), 'psycheeros 详情无合成引导');
-  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文 ▾' && !String(op[1]).startsWith('阅读完整故事')).every(op => op[3] < peClose.rect.y));
+  assert.ok(ops.filter(op => op[0] === 'text' && op[1] !== '关闭' && op[1] !== '展开全文' && !String(op[1]).startsWith('阅读完整故事')).every(op => op[3] < peClose.rect.y));
   assert.ok(peZones.filter(z => z.id === 'sheet-story-jump').every(z => z.rect.y + z.rect.h <= peClose.rect.y || z.rect.x + z.rect.w <= peClose.rect.x), '故事入口不压关闭按钮');
 });
 

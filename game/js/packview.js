@@ -3217,15 +3217,12 @@ var topDstScratch = { x: 0, y: 0, w: 0, h: 0 };
 /** 翻卡飞行终点与揭晓聚焦共用同一中央几何，保证单向飞向中央并持续放大。 */
 function revealLayout(vp, top) {
   var available = layout.contentH(vp);
-  var height = Math.min(348, available * 0.65);
-  var cy = top + available * 0.42;
-  // #89 矮屏（<525px）为下方金句铭牌 + 灰按钮 + 「今日视频次数已用完」留出净空，防止铭牌与按钮重叠
-  if (available < 525) {
-    var topReserve = 28;
-    var bottomReserve = 148;
-    height = Math.min(height, Math.max(150, available - topReserve - bottomReserve));
-    cy = top + Math.min(available * 0.42, topReserve + height / 2 + 4);
-  }
+  // #211：先给标题、两行副标题和固定按钮留足空间，再计算卡高。
+  // 矮屏不能强保 150 高，否则文字即使上移也会撞进按钮。
+  var topReserve = 32, bottomReserve = 156;
+  var height = Math.min(348, available * 0.65, Math.max(24, available - topReserve - bottomReserve));
+  var cy = top + Math.max(topReserve + height / 2,
+    Math.min(available * 0.42, available - bottomReserve - height / 2));
   var width = height * 2 / 3;
   revealTargetScratch.available = available;
   revealTargetScratch.cx = W / 2;
@@ -3694,21 +3691,27 @@ function renderSummary(vp, state) {
   var cols = count > 3 ? 2 : Math.max(1, count), rows = Math.ceil(count / cols);
   var cellW = Math.min(146, (W - PAD * 2) / cols);
   var gridTop = top + 84, gridBottom = bottom - 72;
-  var cellH = Math.max(0, (gridBottom - gridTop) / Math.max(1, rows));
-  var cardW = Math.max(24, Math.min(cellW - 16, (cellH - 55) * 2 / 3, 128));
+  var availableCellH = Math.max(0, (gridBottom - gridTop) / Math.max(1, rows));
+  var cardW = Math.max(24, Math.min(cellW - 16, (availableCellH - 55) * 2 / 3, 128));
   var cardH = cardW * 1.5;
+  // #212：按卡片实际高度排行，不在整屏高度的空单元格中垂直居中。
+  var cellH = cardH + 55;
+  var zones = [];
   for (var i = 0; i < count; i++) {
     var item = batch[i], role = item.role, col = i % cols, row = Math.floor(i / cols);
     var cx = (W - cellW * cols) / 2 + cellW * (col + .5);
-    var y = gridTop + row * cellH + Math.max(0, (cellH - cardH - 50) / 2);
+    var y = gridTop + row * cellH + 8;
     paintParallaxOrFace(cx - cardW / 2, y, cardW, cardH, 8, role, 0, 0, {tier: 1, nameSize: 12, tagline: false}, "reveal");
+    zones.push({id: "summary-card", card: Object.assign({}, role, {owned: true}),
+      drawIndex: i, rect: {x: cx - cardW / 2, y: y, w: cardW, h: Math.min(cardH + 44, gridBottom - y)}, radius: 8});
     var lines = splitCenteredLines(role.name, cellW - 8, 11, 3);
     for (var n = 0; n < lines.length; n++) draw.text(lines[n], cx, y + cardH + 17 + n * 14, {size: 11, color: theme.text, align: "center"});
     draw.text(String(i + 1).padStart(2, "0"), cx, y - 7, {size: 9, color: theme.muted, align: "center"});
   }
   var button = {x: (W - 180) / 2, y: bottom - 52, w: 180, h: 42};
   paintActionPill(button.x, button.y, button.w, button.h, "去今日", "primary", 1, state.pressedZoneId === "finish-draw");
-  return {zones: [{id: "finish-draw", rect: button, radius: 21}], contentH: bottom - top};
+  zones.push({id: "finish-draw", rect: button, radius: 21});
+  return {zones: zones, contentH: bottom - top};
 }
 
 var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };

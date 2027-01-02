@@ -47,7 +47,7 @@ function carouselPosition(carousel, time) {
 function carouselBusy(carousel, time) {
   return Boolean(carousel && (carousel.auto || carousel.dragging || (carousel.snap && time < carousel.snap.at + carousel.snap.ms)));
 }
-/** 二十槽转盘：完整中包、孤立间距、保留包面颜色的邻包。后半圈不抢画面。 */
+/** 二十槽转盘：完整中包、可辨认的半露邻包。后半圈不抢画面。 */
 function carouselPose(offsetFromCenter, out) {
   out = out || {};
   out.angle = Math.atan2(Math.sin(offsetFromCenter * CAROUSEL_ANGLE), Math.cos(offsetFromCenter * CAROUSEL_ANGLE));
@@ -57,7 +57,7 @@ function carouselPose(offsetFromCenter, out) {
   out.focus = carouselFocus(out.depth);
   out.turn = Math.sign(out.offset) * smooth(near);
   out.scale = 1 - .09 * near;
-  out.yaw = 1.13 * out.turn;
+  out.yaw = .62 * out.turn;
   out.width = Math.cos(out.yaw) + .14 * Math.abs(Math.sin(out.yaw));
   out.skew = -.055 * out.turn;
   out.thickness = .008 + .032 * out.turn;
@@ -76,12 +76,12 @@ var rectPose = {};
 function carouselRect(top, bottom, offsetFromCenter, out) {
   var pose = carouselPose(offsetFromCenter, rectPose);
   var stageH = bottom - top - 98;
-  var h = Math.max(24, Math.min(408, stageH * .82));
+  var h = Math.max(24, Math.min(360, stageH * .82));
   var frontY = top + 50 + (stageH - h) * .28;
   var w = h / 2 * pose.scale * pose.width;
-  // 高屏放大主包时，侧包允许裁切外缘，仍给主包两侧留出明确间隔。
-  var sideW = h / 2 * .91 * (Math.cos(1.13) + .14 * Math.sin(1.13));
-  var spread = Math.max(150, h / 4 + sideW / 2 + 24);
+  // #215：两侧各保留至少半张正面，同时给中包留出清楚的间距。
+  var sideW = h / 2 * .91 * (Math.cos(.62) + .14 * Math.sin(.62));
+  var spread = Math.max(142, h / 4 + sideW / 2 + 12);
   var x = 187.5 + Math.sin(pose.angle) / Math.sin(CAROUSEL_ANGLE) * spread;
   out = out || {};
   out.x = x - w / 2;

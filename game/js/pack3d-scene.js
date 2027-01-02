@@ -36,31 +36,17 @@ function createPackArtwork(opts) {
     }
   }
   function paintPortraits(c, art) {
-    // The original inset only has a cheek and the corner of one eye. Reframe
-    // the intact eyes on the same 1024x2048 sheet for the background portrait.
-    const unit = (art.naturalWidth || art.width) / 1024;
-    const detailWidth = 656, detailHeight = 540;
+    // #216：原始图上方本身含一张放大的脸，只取下方的单人物。
+    // 裁切框与印刷区同宽高比，横纵使用同一倍率，禁止把脸压扁。
+    const sourceWidth = art.naturalWidth || art.width;
+    const sourceHeight = art.naturalHeight || art.height;
+    const sourceY = sourceHeight * .3125;
+    const top = 57, height = bandTop - top;
+    const cropH = sourceHeight - sourceY;
+    const cropW = Math.min(sourceWidth, cropH * PRINT_W / height);
     c.fillStyle = '#0b1e48'; c.fillRect(0, 20, PRINT_W, bandTop - 20);
-    c.save(); c.translate(PRINT_W, 0); c.transform(-1, 0, 0, 1, 0, 0);
-    c.drawImage(art, 254 * unit, 610 * unit, detailWidth * unit, detailHeight * detailWidth / PRINT_W * unit,
-      0, 20, PRINT_W, detailHeight);
-    c.restore();
-    const veil = c.createLinearGradient(0, 48, 0, 20 + detailHeight);
-    veil.addColorStop(0, '#10275099'); veil.addColorStop(.36, '#285aa744');
-    veil.addColorStop(.7, '#153c7888'); veil.addColorStop(1, '#0b1e48');
-    c.fillStyle = veil; c.fillRect(0, 20, PRINT_W, detailHeight);
-
-    // Follow the ponytail and crown, overlapping the detail without a hard split.
-    const top = 200, height = bandTop - top;
-    c.save(); c.beginPath(); c.moveTo(0, top + 202);
-    c.bezierCurveTo(54, top + 161, 109, top + 178, 172, top + 211);
-    c.bezierCurveTo(231, top + 189, 287, top + 207, 320, top + 240);
-    c.bezierCurveTo(370, top + 245, 384, top + 308, 480, top + 312);
-    c.lineTo(512, top + 323); c.lineTo(512, bandTop); c.lineTo(0, bandTop); c.closePath();
-    c.strokeStyle = '#fce2a9'; c.lineWidth = 7; c.stroke(); c.clip();
-    c.drawImage(art, 0, 0, 1024 * unit, 2 * height * unit, 0, top, PRINT_W, height);
-    c.restore();
-    paintLaurel(c, 66, top + 364);
+    c.drawImage(art, (sourceWidth - cropW) / 2, sourceY, cropW, cropH, 0, top, PRINT_W, height);
+    paintLaurel(c, 66, bandTop - 124);
   }
   function paintLaurel(c, left, base) {
     c.save(); c.translate(left, base); c.rotate(-.96);
