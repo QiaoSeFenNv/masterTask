@@ -101,7 +101,7 @@ test('#239: auxiliary and disabled labels remain readable without adding disable
   h.store.state.tab='fusion';h.settle();
   for(const t of h.screen.texts.filter(t=>/^缺[0-9]+张/.test(t.text)))assert.ok(t.size>=12);
   const css=fs.readFileSync(require.resolve('../web/style.css'),'utf8');
-  assert.ok(css.includes('width: min(100%, 420px, calc((100dvh - 110px) * 0.56))'));
+  assert.ok(css.includes('.phone-frame.workspace-wide { width: 100%; max-height: none; }'));
 });
 
 test('#238: sharing stays with the Today action row and never jumps to a detached header on scroll', () => {

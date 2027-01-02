@@ -549,7 +549,10 @@ test("renderSheet caches static opaque backdrop across card drag and flip frames
     "./animation.js": animation,
     "./theme.js": theme,
     "./env.js": fakeEnv,
-    "./today-card.js": {},
+    "./today-card.js": {
+      plainGlareAlpha: require("../game/js/today-card.js").plainGlareAlpha,
+      isTapRelease: require("../game/js/today-card.js").isTapRelease,
+    },
     "./cardface.js": fakeCardface,
     "./holo-card.js": holoCard,
     "./role-art.js": {},

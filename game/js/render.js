@@ -813,6 +813,8 @@ function renderCollection(vp, state) {
 /* ==================== 合成（独立模块） ==================== */
 /** 合成页一屏讲清：选卡 -> 大卡焦点 -> 库存/还差几张 -> 档位选择与合成按钮。长卡名完整不截断。 */
 function renderFusion(vp, state) {
+  var wide = vp.width >= env.WIDE_LAYOUT_MIN_WIDTH;
+  var W = wide ? Math.round(vp.width / 2) : layout.W;
   var zones = [];
   var top = layout.contentTop(vp);
   var col = state.collection || { cards: [], loading: true };
@@ -866,7 +868,8 @@ function renderFusion(vp, state) {
   }
   var fInfo = resolveSheetFusion(state, sel);
   // #221/#226：短屏把缩略图与完整卡名并排，首屏留足材料面板与抽卡入口。
-  var cardH = compact ? compactCardH : Math.max(60, Math.min(300, availH - 328));
+  var cardH = wide ? Math.max(120, Math.min(480, availH - 126))
+    : (compact ? compactCardH : Math.max(60, Math.min(300, availH - 328)));
   var cardW = Math.round(cardH * 2 / 3);
   var cardRect = { x: (compact ? PAD + 44 : Math.round((W - cardW) / 2)) + (state.fusionSwipeOffset || 0), y: y, w: cardW, h: cardH, r: compact ? 6 : 16 };
   // #223：留白与面板标题都能拖；箭头、档位和合成按钮优先命中。
@@ -890,7 +893,11 @@ function renderFusion(vp, state) {
     y += 30;
   }
   var panelH = compact ? 174 : 200;
-  var panelZones = paintSheetFusionPanel(draw.getCtx(), y, panelH, fInfo, top, top + availH, { interactiveTiers: true, tierZoneId: "fusion-tier", onDark: false, compact: compact });
+  if (wide) y = top + Math.max(16, (availH - panelH) / 2);
+  var panelZones = paintSheetFusionPanel(draw.getCtx(), y, panelH, fInfo, top, top + availH, {
+    interactiveTiers: true, tierZoneId: "fusion-tier", onDark: false, compact: compact,
+    x: wide ? W + 24 : PAD, width: wide ? vp.width - W - PAD - 24 : layout.innerW(),
+  });
   for (var zi = 0; zi < panelZones.length; zi++) zones.push(panelZones[zi]);
   var contentH = (y + panelH + 16) - (top - scroll);
   return { zones: zones, contentH: Math.max(layout.contentH(vp), contentH) };
@@ -1461,7 +1468,7 @@ var cardViewerController = {
     var p = viewerHoloPoint(x, y, false);
     if (!p) return false;
     sheetDeviceTilt = false;
-    viewerGesture = { active: true };
+    viewerGesture = { active: true, at: animation.now() };
     holoCard.setTarget(sheetHolo, p.nx, p.ny);
     return true;
   },
@@ -1473,6 +1480,7 @@ var cardViewerController = {
   },
   end: function (cancelled, tapped) {
     if (!viewerGesture) return;
+    tapped = Boolean(tapped && todayCard.isTapRelease(viewerGesture.at));
     viewerGesture = null;
     holoCard.release(sheetHolo);
     if (tapped && !cancelled && !sheetLocked && !isSheetFlipAnimating(animation.now())) sheetFlip();
@@ -1515,6 +1523,7 @@ var cardViewerController = {
       ny: base.ny,
       holoOpacity: base.holoOpacity,
       holoMaterial: base.holoMaterial,
+      glareAlpha: base.glareAlpha,
       athenaFx: base.athenaFx,
       parallax: base.parallax,
       level: base.level,
@@ -1526,6 +1535,11 @@ var cardViewerController = {
   },
 };
 
+function sheetGlareAlphaNow(back, flipping) {
+  if (sheetLocked || (!back && sheetRoleLevel >= 2)) return 0;
+  var tilt = Math.min(1, Math.sqrt(sheetHolo.nx * sheetHolo.nx + sheetHolo.ny * sheetHolo.ny));
+  return todayCard.plainGlareAlpha(Boolean(sheetGesture || viewerGesture), tilt, holoCard.busy(sheetHolo), back, flipping);
+}
 var sheetHoloController = {
   begin: function (x, y) {
     if (viewerOpen || sheetLocked) return false;
@@ -1537,6 +1551,7 @@ var sheetHoloController = {
     sheetSample(animation.now());
     sheetGesture = {
       active: true,
+      at: animation.now(),
       startX: x,
       startY: y,
       cardW: r.w,
@@ -1581,6 +1596,7 @@ var sheetHoloController = {
   },
   end: function (cancelled, tapped) {
     if (!sheetGesture) return;
+    tapped = Boolean(tapped && todayCard.isTapRelease(sheetGesture.at));
     var wasEngaged = sheetGesture.engaged;
     sheetGesture = null;
     holoCard.release(sheetHolo);
@@ -1669,6 +1685,7 @@ var sheetHoloController = {
     return {nx: sheetHolo.nx, ny: sheetHolo.ny, holoOpacity: sheetHolo.holoOpacity,
       holoAngle: sheetHolo.holoAngle, active: sheetHolo.target.active, level: sheetRoleLevel, tier: sheetRoleLevel,
       holoMaterial: Boolean(!isBack && !sheetLocked && sheetRoleLevel >= 2),
+      glareAlpha: sheetGlareAlphaNow(isBack, isFlipping),
       athenaFx: Boolean(sheetAthenaFxActive && !isBack),
       dragging: Boolean(sheetGesture || viewerGesture),
       dragFlipping: isDragFlipping,
@@ -2122,8 +2139,8 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   var interactiveTiers = Boolean(o.interactiveTiers);
   var compact = Boolean(o.compact);
   var dark = Boolean(o.onDark);
-  var x = PAD;
-  var w = W - PAD * 2;
+  var x = typeof o.x === 'number' ? o.x : PAD;
+  var w = typeof o.width === 'number' ? o.width : W - PAD * 2;
   if (panelY + panelH < bodyTop - 4 || panelY > bodyBottom + 4) return zones;
 
   // 面板底框（零 shadowBlur，深青金舞台琉璃质感 / 浅色暖瓷质感）
@@ -3089,6 +3106,12 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
     ? sheetPitch * pitchEdgeDamp
     : (isFlipSettling ? 0 : (sheetHolo.tiltX * Math.PI / 180));
   var hasHoloFoil = Boolean(!back && !sheetLocked && effLevel >= 2);
+  var sheetGlareAlpha = sheetGlareAlphaNow(back, isFlipSettling);
+  function paintFallbackGlare(x, y) {
+    if (sheetProjector) sheetProjector.paintGlare(c, {x:x,y:y,w:card.w,h:card.h}, {
+      radius:radius,glareX:sheetHolo.glareX,glareY:sheetHolo.glareY,glareAlpha:sheetGlareAlpha,
+    });
+  }
   var drawn = false;
   if (side) {
     var img = side;
@@ -3102,10 +3125,6 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
         var fxImage = sheetAthenaSurface.surface(img, now, {reduced: sheetReducedMotion(), nx: sheetHolo.nx, ny: sheetHolo.ny});
         if (fxImage) { img = fxImage; projectedAthena = true; }
       } else sheetAthenaSurface.release();
-      var sheetTiltMag = Math.min(1, Math.sqrt(sheetHolo.nx * sheetHolo.nx + sheetHolo.ny * sheetHolo.ny));
-      var sheetGlareAlpha = (!hasHoloFoil && !back && !isFlipSettling)
-        ? ((sheetGesture || viewerGesture) ? Math.max(0.08, sheetTiltMag * 0.22) : (holoCard.busy(sheetHolo) ? sheetTiltMag * 0.20 : 0))
-        : 0;
       var proj = sheetProjector ? sheetProjector.paintSurface(c, card, img, {
         yaw: sheetYaw,
         pitch: pPitch,
@@ -3151,6 +3170,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
       } else {
         sheetDrawSquashed(c, card, Math.abs(Math.cos(pYaw)), Math.cos(pPitch), function (x, y) {
           c.drawImage(img, x, y, card.w, card.h);
+          paintFallbackGlare(x, y);
           if (!projectedAthena && useAthenaFx && squash > 0.25) {
             athenaFx.paint(c, { x: x, y: y, w: card.w, h: card.h, r: radius }, now, {
               radius: radius,
@@ -3186,6 +3206,7 @@ function paintSheetCardBody(card, sel, metrics, state, opts) {
         }
         if (effLevel >= 2) cardLevel.paintBorder(x, y, card.w, card.h, radius, effLevel);
       }
+      paintFallbackGlare(x, y);
     });
   }
   // 合成成功轻扫光反馈（零 shadowBlur）

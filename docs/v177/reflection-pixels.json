@@ -1,0 +1,77 @@
+{
+  "buildVer": "v177-2eb695ea",
+  "checks": [
+    {
+      "surface": "desktop-239-today",
+      "cardBoxPixels": [
+        283,
+        221,
+        949,
+        1201
+      ],
+      "heldMeanChannelDifference": 21.633,
+      "heldPeakChannelDifference": 180,
+      "releasedMatchesIdle": true
+    },
+    {
+      "surface": "desktop-239-sheet",
+      "cardBoxPixels": [
+        144,
+        154,
+        608,
+        850
+      ],
+      "heldMeanChannelDifference": 24.737,
+      "heldPeakChannelDifference": 179,
+      "releasedMatchesIdle": true
+    },
+    {
+      "surface": "desktop-239-viewer",
+      "cardBoxPixels": [
+        103,
+        380,
+        647,
+        1196
+      ],
+      "heldMeanChannelDifference": 24.513,
+      "heldPeakChannelDifference": 178,
+      "releasedMatchesIdle": true
+    },
+    {
+      "surface": "phone-239-today",
+      "cardBoxPixels": [
+        28,
+        224,
+        722,
+        1243
+      ],
+      "heldMeanChannelDifference": 22.681,
+      "heldPeakChannelDifference": 182,
+      "releasedMatchesIdle": true
+    },
+    {
+      "surface": "phone-239-sheet",
+      "cardBoxPixels": [
+        144,
+        156,
+        608,
+        852
+      ],
+      "heldMeanChannelDifference": 24.015,
+      "heldPeakChannelDifference": 178,
+      "releasedMatchesIdle": true
+    },
+    {
+      "surface": "phone-239-viewer",
+      "cardBoxPixels": [
+        103,
+        436,
+        647,
+        1252
+      ],
+      "heldMeanChannelDifference": 23.98,
+      "heldPeakChannelDifference": 178,
+      "releasedMatchesIdle": true
+    }
+  ]
+}

@@ -7,6 +7,8 @@
  */
 
 var DESIGN_WIDTH = 375;
+// The desktop preview's 900px breakpoint leaves about 850px after padding/borders.
+var WIDE_LAYOUT_MIN_WIDTH = 840;
 var MAX_PIXEL_RATIO = 2;
 var layoutWidth = DESIGN_WIDTH;
 
@@ -165,7 +167,7 @@ function setLayoutWidth(width) {
   layoutWidth = typeof width === 'number' && isFinite(width) && width >= DESIGN_WIDTH ? width : DESIGN_WIDTH;
 }
 
-/** 以设计稿单位表示的视口；宽屏图鉴扩展横向空间，其他页面沿用 375。 */
+/** 以设计稿单位表示的视口；宽屏主页面扩展横向空间，手机沿用 375。 */
 function viewport() {
   var k = scale();
   return {
@@ -231,6 +233,7 @@ function inputMode() {
 
 module.exports = {
   DESIGN_WIDTH: DESIGN_WIDTH,
+  WIDE_LAYOUT_MIN_WIDTH: WIDE_LAYOUT_MIN_WIDTH,
   MAX_PIXEL_RATIO: MAX_PIXEL_RATIO,
   isNode: isNode,
   getWx: getWx,

@@ -227,7 +227,7 @@ button.primary { background: linear-gradient(180deg, #118a89 0%, var(--teal) 56%
 }
 
 @media (min-width: 900px) {
-  .toolbar { width: min(100%, 640px); }
-  .phone-frame { width: min(100%, 420px, calc((100dvh - 110px) * 0.56)); max-height: 860px; border-radius: 22px; }
-  .phone-frame.collection-wide { width: min(100%, 1280px); }
+  .toolbar { width: 100%; }
+  .phone-frame { max-height: 860px; border-radius: 22px; }
+  .phone-frame.workspace-wide { width: 100%; max-height: none; }
 }

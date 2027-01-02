@@ -272,7 +272,9 @@ function render(time) {
 
 function paint() {
   var st = store.state;
-  env.setLayoutWidth(st.tab === 'collection' && !st.selected && env.size().width >= 900
+  var widePage = st.tab === 'collection' || st.tab === 'fusion' ||
+    (st.tab === 'today' && st.draw && !store.stage());
+  env.setLayoutWidth(widePage && !st.selected && env.size().width >= env.WIDE_LAYOUT_MIN_WIDTH
     ? env.size().width : env.DESIGN_WIDTH);
   var v = env.viewport();
   var time = animation.now();
