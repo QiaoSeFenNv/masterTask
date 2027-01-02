@@ -2625,6 +2625,12 @@ function paintSheetBackdrop(vp, state, metrics) {
   var sheetBodyText = theme.body || "#2c3a3f";
   var sheetMutedText = theme.muted || "#27383e";
   var sheetLineCol = theme.line || "rgba(14,42,46,0.08)";
+  var scrollVerb = isDesktopInputMode() ? "滚轮" : "往下划";
+  var atScrollEnd = m.maxScroll > 0 && m.maxScroll - scrollY <= 1;
+  var scrollCue = atScrollEnd
+    ? (isDesktopInputMode() ? "滚轮向上看详情 ↑" : "往上划看详情 ↑")
+    : scrollVerb + "看详情 ↓";
+  var hasCardHint = false;
 
   // 可滚动主体区严格裁在底部操作栏上方，绝不遮挡「关闭」按钮
   draw.clipRect(0, bodyTop, W, Math.max(0, bodyBottom - bodyTop));
@@ -2663,12 +2669,14 @@ function paintSheetBackdrop(vp, state, metrics) {
       }
       {
         var canVideo = roleVideo.canPlay(sel);
-        var hasFooterScrollCue = false;
         // #130/#132 一屏最多一处操作提示 + 统一「按住看反光 · 点一下看大图」口径
         var flipHintY = cardBottom + 16;
-        if (!isLocked && !hasFooterScrollCue && flipHintY >= bodyTop - 16 && flipHintY <= bodyBottom - 2) {
-          draw.text(roleLines.DETAIL_HINT, W / 2, flipHintY, {
-            size: 12.5, weight: "500", color: sheetMutedText, align: "center",
+        if (!isLocked && flipHintY >= bodyTop + 14 && flipHintY <= bodyBottom - 2) {
+          hasCardHint = true;
+          var cardHint = roleLines.DETAIL_HINT + (m.maxScroll > 0 ? " · " + scrollCue : "");
+          draw.text(cardHint, W / 2, flipHintY, {
+            size: fitSingleLineSize(cardHint, W - PAD * 2, 12.5, 10.5, "500", false),
+            weight: "500", color: sheetMutedText, align: "center",
           });
         }
         var selectorBottom = cardBottom + 24;
@@ -2829,6 +2837,7 @@ function paintSheetBackdrop(vp, state, metrics) {
   var footerRightEdge = close.x - 8;
   var darkPillBg = "#ffffff";
   var darkPillBorder = "rgba(14,42,46,0.14)";
+  // #174：卡下合并提示滚出视口后，由固定底栏接替，Canvas 内始终可见且不重复。
   // 居中大卡之后，简介入口可能在首屏之外；固定底栏仍可直接展开/读故事。
   var pinActions = Boolean(sel.id && sel.owned !== false && !m.introExpanded &&
     m.actionRowTop + 12 - scrollY > bodyBottom - 2 &&
@@ -2840,20 +2849,26 @@ function paintSheetBackdrop(vp, state, metrics) {
     }
     if (m.hasStoryJump) {
       var pinnedJumpW = 168;
-      draw.text("阅读完整故事 · " + m.unlock.totalCount + "章 ↓", footerRightEdge, close.y + 19.5,
-        { size: 11.5, weight: "600", color: sheetKickerText, align: "right" });
+      var pinnedJumpLabel = "阅读完整故事 · " + (hasCardHint ? m.unlock.totalCount + "章 ↓" : scrollCue);
+      draw.text(pinnedJumpLabel, footerRightEdge, close.y + 19.5,
+        { size: fitSingleLineSize(pinnedJumpLabel, pinnedJumpW, 11.5, 10, "600", false),
+          weight: "600", color: sheetKickerText, align: "right" });
       zones.push({ id: "sheet-story-jump", targetScroll: Math.max(0, m.storyStartY - m.bodyTop - 4),
         rect: { x: footerRightEdge - pinnedJumpW, y: close.y, w: pinnedJumpW, h: 30 }, radius: 8 });
+    } else if (m.maxScroll > 0 && !hasCardHint) {
+      draw.text(scrollCue, footerRightEdge, close.y + 19.5,
+        {size: 11.5, weight: "500", color: sheetMutedText, align: "right"});
     }
-  } else if (m.maxScroll > 0 && scrollY > 0) {
+  } else if (m.maxScroll > 0 && (!hasCardHint || scrollY > 0)) {
     draw.fillRect(0, close.y - 7, W, 1, sheetLineCol);
     var pct = Math.min(100, Math.round((scrollY / m.maxScroll) * 100));
     var hiddenMotto = m.mottoLayout && m.mottoStart + 22 + (m.mottoLayout.lines.length - 1) * 19 - scrollY > bodyBottom - 2;
-    var progLabel = hiddenMotto ? "下滑看寄语 ↓" : m.unlock
+    var progLabel = hiddenMotto ? (hasCardHint ? "寄语在下方 ↓" : scrollCue + " · 寄语在下方") : m.unlock
       ? (!m.unlock.allUnlocked
-        ? "章节目录"
-        : (pct >= 99 ? "故事已读完" : "阅读进度 " + pct + "%"))
-      : "详情";
+        ? (hasCardHint ? "章节目录" : scrollCue + " · 章节目录")
+        : (hasCardHint ? (atScrollEnd ? "故事已读完" : "阅读进度 " + pct + "%")
+          : (atScrollEnd ? "故事已读完 · " + scrollCue : scrollCue + (pct > 0 ? " · " + pct + "%" : ""))))
+      : (hasCardHint ? "详情" : scrollCue);
     var hasTopBtn = scrollY > 180;
     if (hasTopBtn) {
       var topBtn = { x: close.x - 68, y: close.y, w: 60, h: 30, r: 15 };
