@@ -124,11 +124,11 @@ test('#201: checking and undoing a task keeps scroll and offers an undo overlay'
   hit(h, 'task-undo', () => ({zones: h.render.renderTaskUndo(h.vp, h.store.state)}));
   assert.equal(today.isTaskDone(d.date, d.role.id), false); assert.equal(h.store.state.scroll, before);
 });
-test('#202: viewer uses the filtered owned order and labels both subset and catalog index', () => {
+test('#202: viewer uses the filtered owned order and keeps filtered scope and a single stable catalog index', () => {
   const h = harness(812, 'ios', true); h.store.state.collectionFilter = 'owned'; h.store.state.collectionQuery = '雅典娜';
   h.store.selectCard(h.store.state.collection.cards.find(r => r.id === 'athena')); h.paint(); h.render.cardViewer.open(h.store.state); h.paint();
   assert.equal(h.render.cardViewer.next(), false);
-  assert.ok(h.main.texts.some(p => /当前筛选.*已拥有.*1/.test(p.text)));
+  assert.ok(h.main.texts.some(p => /图鉴 02 \/ 18 · 当前筛选/.test(p.text)));
   assert.ok(h.main.texts.some(p => /图鉴.*02.*18/.test(p.text)));
 });
 test('#203: every exported poster leaves safe footer spacing and fits its full role name', () => {

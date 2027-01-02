@@ -3692,34 +3692,38 @@ function renderReveal(vp, state, anim) {
 /* ---------------- 入口 ---------------- */
 
 function renderSummary(vp, state) {
+  var env=require('./env.js');
+  var W=vp.width || layout.W;
   var top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
   var batch = state.revealSummaryDraws || [];
   var count = batch.length, tiny = bottom-top < 320;
   paintPackStage(vp);
   draw.text("本次收获", W / 2, top + (tiny ? 24 : 32), {size: 24, weight: "600", serif: true, color: theme.text, align: "center"});
   draw.text("共 " + count + " 张 · 已加入图鉴", W / 2, top + (tiny ? 49 : 60), {size: 12, color: theme.muted, align: "center"});
-  var cols = count <= 3 && bottom-top < 480 ? Math.max(1,count) : count > 2 ? 2 : 1;
+  var wide=W>=env.WIDE_LAYOUT_MIN_WIDTH;
+  var cols = wide ? Math.max(1,Math.min(count,4)) : count <= 3 && bottom-top < 430 ? Math.max(1,count) : count > 2 ? 2 : 1;
   var rows = Math.ceil(count / cols);
-  var cellW = Math.min(count === 1 ? 260 : 170, (W - PAD * 2) / cols);
+  var cellW = Math.min(wide ? 340 : W-PAD*2, (W - PAD * 2) / cols);
   var gridTop = top + (tiny ? 70 : 84), gridBottom = bottom - 72;
   var availableCellH = Math.max(0, (gridBottom - gridTop) / Math.max(1, rows));
-  var cardW = Math.max(24, Math.min(cellW - 16, (availableCellH - 55) * 2 / 3, 244));
+  var cardW = Math.max(24, Math.min(cellW - 16, (availableCellH - 55) * 2 / 3));
   var cardH = cardW * 1.5;
   // #212：按卡片实际高度排行，不在整屏高度的空单元格中垂直居中。
-  var cellH = cardH + 55;
+  var cellH = rows>1 ? availableCellH : cardH + 55;
   var groupH = rows * cellH + 66;
   if (count === 1) gridTop += Math.max(0, (bottom - gridTop - groupH) / 2);
   var zones = [];
   for (var i = 0; i < count; i++) {
     var item = batch[i], role = item.role, col = i % cols, row = Math.floor(i / cols);
-    var cx = (W - cellW * cols) / 2 + cellW * (col + .5);
+    var rowCount=Math.min(cols,count-row*cols);
+    var cx = (W - cellW * rowCount) / 2 + cellW * (col + .5);
     var y = gridTop + row * cellH + 8;
     paintParallaxOrFace(cx - cardW / 2, y, cardW, cardH, 8, role, 0, 0, {tier: 1, nameSize: 12, tagline: false}, "reveal");
     zones.push({id: "summary-card", card: Object.assign({}, role, {owned: true}),
       drawIndex: i, rect: {x: cx - cardW / 2, y: y, w: cardW, h: Math.min(cardH + 44, gridBottom - y)}, radius: 8});
     var lines = splitCenteredLines(role.name, cellW - 8, 11, 3);
     for (var n = 0; n < lines.length; n++) draw.text(lines[n], cx, y + cardH + 17 + n * 14, {size: 11, color: theme.text, align: "center"});
-    draw.text(String(i + 1).padStart(2, "0"), cx, y - 7, {size: 9, color: theme.muted, align: "center"});
+    draw.text('图鉴 '+String(require('./catalog.js').numberOf(role)).padStart(2, "0"), cx, y - 7, {size: 9, color: theme.muted, align: "center"});
   }
   var button = {x: (W - 180) / 2, y: Math.min(bottom - 52, gridTop + rows * cellH + 12), w: 180, h: 42};
   paintActionPill(button.x, button.y, button.w, button.h, "去今日", "primary", 1, state.pressedZoneId === "finish-draw");
@@ -3729,8 +3733,10 @@ function renderSummary(vp, state) {
 
 var packStagePaint = { ctx: null, top: 0, bottom: 0, paper: null, light: null };
 function paintPackStage(vp, isolated) {
+  var W=vp.width || layout.W;
   var c = draw.getCtx(), top = layout.contentTop(vp), bottom = layout.contentBottom(vp);
-  if (packStagePaint.ctx !== c || packStagePaint.top !== top || packStagePaint.bottom !== bottom || packStagePaint.isolated !== isolated) {
+  if (packStagePaint.ctx !== c || packStagePaint.width !== W || packStagePaint.top !== top || packStagePaint.bottom !== bottom || packStagePaint.isolated !== isolated) {
+    packStagePaint.width=W;
     packStagePaint.ctx = c; packStagePaint.top = top; packStagePaint.bottom = bottom; packStagePaint.isolated = isolated;
     var paper = c.createLinearGradient(0, top, 0, bottom);
     paper.addColorStop(0, "#fffdf9"); paper.addColorStop(.56, isolated ? "#f4f7f4" : "#e6f0ed"); paper.addColorStop(1, "#fffdfa");

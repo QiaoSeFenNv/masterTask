@@ -785,7 +785,8 @@ function measureTaskPanel(roleObj, panelW, done) {
   var padX = 16, padY = 14, boxSize = 22, boxGap = 10;
   var bodyTextW = Math.max(140, panelW - padX * 2);
   var headerH = boxSize;
-  var lineLines = lineText ? copyLines(lineText, bodyTextW, 14, '600') : [];
+  // The reveal owns the invitation; Today has one actionable task.
+  var lineLines = [];
   var lineStep = 20;
   var taskLines = taskText ? copyLines(taskText, bodyTextW, 13, '400') : [];
   var taskStep = 20;
@@ -1117,6 +1118,16 @@ function paintSideArrow(c, x, y, w, h, symbol, enabled) {
   });
   c.restore();
 }
+function gestureHintLines(text,width,size,weight) {
+  var lines=[],line='';
+  text.split(' · ').forEach(function(phrase){
+    var candidate=line ? line+' · '+phrase : phrase;
+    if(line && draw.measure(candidate,size,weight,false)>width) {lines.push(line);line=phrase;}
+    else line=candidate;
+  });
+  if(line) lines.push(line);
+  return lines;
+}
 function render(vp,state,opts) {
   var options=opts || EMPTY_OPTS;
   var wide = Boolean(showTodayLine && vp.width >= env.WIDE_LAYOUT_MIN_WIDTH && !options.rect);
@@ -1180,7 +1191,13 @@ function render(vp,state,opts) {
   var showScrollCue = Boolean(showTaskArea && taskMetrics && !wide);
   var contentTop=layout.contentTop(vp), contentBottom=layout.contentBottom(vp), viewH=layout.contentH(vp);
   var nameOffset = showNameLabel ? 22 : 0;
-  var hintOffset = showNameLabel ? 19 : 22;
+  var frontHint = hasMultiDraws ? '左右滑切卡 · 按住看反光 · 点一下翻面' : '按住看反光 · 点一下翻面';
+  var isDesktopInput = typeof env.inputMode === 'function' && env.inputMode() === 'desktop';
+  var scrollCuePart = isDesktopInput ? '滚轮看今日任务 ↓' : '往下划看今日任务 ↓';
+  var hintBack=Math.cos(yaw)<0;
+  var hintLines = gestureHintLines(hintBack ? '点一下翻回正面' : frontHint,W-layout.PAD*2,12.5,'400');
+  var cueLines = gestureHintLines(hintBack ? scrollCuePart : frontHint+' · '+scrollCuePart,W-layout.PAD*2,11.5,'500');
+  var hintOffset = (showNameLabel ? 19 : 22) + (hintLines.length-1)*17;
   var videoGap=videoHint ? 15 : 0;
   var fusionHintGap = fusionActionable ? 6 : 0;
   var fusionHintH = fusionActionable ? 24 : 0;
@@ -1191,7 +1208,7 @@ function render(vp,state,opts) {
   var pillRowH = showResume ? 38 : 0;
   var barH = pillRowH + (hasQuotaBar ? adNoteH : 0);
   var barGap = hasQuotaBar ? 8 : 0;
-  var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18 : 0;
+  var cueGap = showScrollCue ? 6 : 0, cueH = showScrollCue ? 18+(cueLines.length-1)*16 : 0;
   // #200: the clock and gesture hint each need their own row, including short screens.
   var cueReserve = showScrollCue ? (cueGap + cueH) : 0;
   // #95/#101/#131 实测兜底：确保今日页首屏 scroll=0 下灰置按钮不压底栏，且多卡时左右箭头在安全区内绝不压卡。
@@ -1472,16 +1489,13 @@ function render(vp,state,opts) {
         var useBottomSingleHint = cueAlpha > 0.02;
         var cursorY = showNameLabel ? nameY : (r.y + r.h);
         if (!useBottomSingleHint) {
-          var hintY = cursorY + hintOffset;
-          var frontHint = hasMultiDraws
-            ? '左右滑切卡 · 按住看反光 · 点一下翻面'
-            : '按住看反光 · 点一下翻面';
-          draw.text(back ? '点一下翻回正面' : frontHint, cardCX, hintY, {
+          var hintY = cursorY + (showNameLabel ? 19 : 22);
+          hintLines.forEach(function(line,index){draw.text(line, cardCX, hintY+index*17, {
             size: 12.5,
             color: onDarkStage ? 'rgba(245,243,236,0.92)' : theme.muted,
             align: 'center',
-          });
-          cursorY = hintY;
+          });});
+          cursorY += hintOffset;
         }
         if (videoHint) {
           draw.text(videoHint, cardCX, cursorY + videoGap, {
@@ -1624,28 +1638,15 @@ function render(vp,state,opts) {
           cursorY = by + barH;
         }
         if (useBottomSingleHint) {
-          var cueY = Math.min(contentBottom - 8, cursorY + cueGap + 12);
+          var cueY = Math.min(contentBottom - 8-(cueLines.length-1)*16, cursorY + cueGap + 12);
           if (cueY > contentTop && cueY <= contentBottom - 4) {
-            var isDesktopInput = typeof env.inputMode === 'function' && env.inputMode() === 'desktop';
-            var scrollCuePart = isDesktopInput ? '滚轮看今日任务 ↓' : '往下划看今日任务 ↓';
-            var unifiedFirstHint = back
-              ? scrollCuePart
-              : (hasMultiDraws
-                ? ('左右滑切卡 · 按住看反光 · 点一下翻面 · ' + scrollCuePart)
-                : ('按住看反光 · 点一下翻面 · ' + scrollCuePart));
-            var cueSize = 11.5;
-            if (typeof draw.measure === 'function') {
-              while (cueSize > 10 && draw.measure(unifiedFirstHint, cueSize, '500', false) > layout.innerW()) {
-                cueSize = Math.max(10, Math.round((cueSize - 0.5) * 10) / 10);
-              }
-            }
-            draw.text(unifiedFirstHint, cardCX, cueY, {
-              size: cueSize,
+            cueLines.forEach(function(line,index){draw.text(line, cardCX, cueY+index*16, {
+              size: 11.5,
               weight: '500',
               color: theme.muted,
               align: 'center',
               alpha: cueAlpha,
-            });
+            });});
           }
         }
         if (panelY < contentBottom && panelY + taskMetrics.h > contentTop) {

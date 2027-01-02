@@ -65,7 +65,7 @@ test('#230: home and picker explain one pack contains the currently available ca
 test('#231: viewer describes an owned subset without suggesting the full catalogue is owned', () => {
   const h=harness();h.store.state.collection.cards.forEach((c,i)=>c.owned=i===0);
   h.store.selectCard(h.store.state.collection.cards[0]);h.settle();h.view.cardViewer.open(h.store.state);h.settle();
-  assert.ok(h.screen.texts.some(t=>/已拥有 1 张/.test(t.text)));
+  assert.ok(h.screen.texts.some(t=>/图鉴 01 \/ 18 · 已拥有/.test(t.text)));
   assert.ok(!h.screen.texts.some(t=>/全部已拥有/.test(t.text)));
 });
 

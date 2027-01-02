@@ -272,9 +272,9 @@ function render(time) {
 
 function paint() {
   var st = store.state;
-  var widePage = st.tab === 'collection' || st.tab === 'fusion' ||
-    (st.tab === 'today' && st.draw && !store.stage());
-  env.setLayoutWidth(widePage && !st.selected && env.size().width >= env.WIDE_LAYOUT_MIN_WIDTH
+  var widePage = st.selected || st.sharePreview || st.tab === 'collection' || st.tab === 'fusion' ||
+    (st.tab === 'today' && (store.stage() === 'summary' || (st.draw && !store.stage())));
+  env.setLayoutWidth(widePage && env.size().width >= env.WIDE_LAYOUT_MIN_WIDTH
     ? env.size().width : env.DESIGN_WIDTH);
   var v = env.viewport();
   var time = animation.now();
@@ -1836,6 +1836,13 @@ function dispatch(x, y) {
     store.toggleSheetIntro();
     requestFrame();
     return;
+  }
+  if (z.id === 'sheet-locked-chapter') {
+    var unlock = view.sheetMetricsFor(env.viewport(), st).unlock;
+    store.openConfirm({title:'章节尚未解锁',
+      message:'抽到' + (unlock ? unlock.unlockName : st.selected.name) + '后解锁本章与故事全文。',
+      confirmText:'知道了', cancelText:'返回目录'});
+    requestFrame(); return;
   }
   if (z.id === "sheet-story-jump" || z.id === "sheet-fusion-jump") {
     var maxSheetS = store.state.sheetScrollMax || 0;

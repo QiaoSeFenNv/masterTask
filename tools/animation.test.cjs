@@ -1483,7 +1483,7 @@ test("reveal stage and today card back use exclusive/unified card-back without c
     textOps.length = 0;
     animation.withTime(BASE, () => todayCard.render(vp, { ...state, scroll: maxScroll }));
     const scrolledFrontStrs = textOps.map((op) => op[0]);
-    assert.ok(scrolledFrontStrs.join("").includes(roleLines.todayOf(role)), `missing scrolled front today line for ${role.id}`);
+    assert.ok(scrolledFrontStrs.join("").includes(roleLines.taskOf(role)), `missing scrolled front today line for ${role.id}`);
     assert.ok(!scrolledFrontStrs.join("").includes("For the one who doesn"), `task panel must not duplicate motto on front for ${role.id}`);
     assert.ok(!scrolledFrontStrs.join("").includes("心有所向"), `task panel must not duplicate Chinese motto on front for ${role.id}`);
 
@@ -1507,7 +1507,7 @@ test("reveal stage and today card back use exclusive/unified card-back without c
     animation.withTime(BASE + todayCard.TURN_MS, () => todayCard.render(vp, { ...state, scroll: maxScroll }));
     const pageStrs = textOps.map((op) => op[0]);
     assert.ok(pageStrs.includes("点一下翻回正面"), `missing back flip hint for ${role.id}`);
-    assert.ok(pageStrs.join("").includes(roleLines.lineOf(role)), `task panel line still shown after scrolling for ${role.id}`);
+    assert.ok(pageStrs.join("").includes(roleLines.taskOf(role)), `task panel line still shown after scrolling for ${role.id}`);
     assert.equal(pageStrs.filter((s) => s.includes("心有所向") || s.includes("For the one who doesn")).length, 0, `${role.id} never draws fillText motto on back or task panel`);
   }
   todayCard.reset();
@@ -1745,7 +1745,7 @@ test("today page task area renders v2 line/task without motto duplication below 
       textOps.length = 0;
       const botRes = animation.withTime(BASE, () => todayCard.render(vp, { ...baseState, scroll: maxScroll }));
       const joined = textOps.map((op) => op[0]).join("");
-      assert.ok(joined.includes(roleLines.lineOf(role)), `missing v2 line after scroll for ${role.id} at h=${height}`);
+      assert.ok(joined.includes(roleLines.taskOf(role)), `missing v2 line after scroll for ${role.id} at h=${height}`);
       assert.ok(joined.includes(roleLines.taskOf(role)), `missing full v2 task after scroll for ${role.id} at h=${height}`);
       assert.ok(!joined.includes("For the one who doesn"), `task area must not duplicate motto for ${role.id} at h=${height}`);
       assert.ok(!joined.includes("心有所向"), `task area must not duplicate Chinese motto for ${role.id} at h=${height}`);

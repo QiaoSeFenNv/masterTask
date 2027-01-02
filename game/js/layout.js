@@ -5,6 +5,7 @@
  * vp = { width, height, safeTop, safeBottom }(设计稿单位)
  */
 
+var env = require('./env.js');
 var W = 375;
 var PAD = 20;
 
@@ -366,12 +367,18 @@ function sheetRect(vp) {
   var bottom = Math.max(0, vp.height - safeBottom - 20);
   var minY = Math.min(safeTop, bottom);
   // 详情覆盖整个安全可见区，标题、卡片和首屏信息作为整组居中，避免大屏上半空白。
-  return { x: 0, y: minY, w: W, h: Math.max(0, bottom - minY) };
+  return { x: 0, y: minY, w: vp.width || W, h: Math.max(0, bottom - minY) };
 }
 
 /** #108/#118 Large 2:3 appreciation card inside the detail sheet, enlarged to 232x348 cleanly without clipping or overlapping tier/fusion/story/close rows. */
 function sheetCardRect(vp) {
   var sheet = sheetRect(vp);
+  if (vp.width >= env.WIDE_LAYOUT_MIN_WIDTH) {
+    var groupW = Math.min(1080, vp.width - 80);
+    var wideH = Math.max(150, Math.min(590, sheet.h - 126));
+    var wideW = Math.min(394, Math.round(wideH * 2 / 3), groupW * .42);
+    return {x:(vp.width-groupW)/2, y:sheet.y+48, w:wideW, h:wideW*1.5, r:20};
+  }
   var topPad = 36; // Full title above the artwork.
   var bodyBottomOff = Math.max(0, sheet.h - 46 - 8);
   // 标题与首屏信息一起参与布局，卡面上移且不挤压底部操作栏。

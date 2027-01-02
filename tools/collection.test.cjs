@@ -332,7 +332,7 @@ test('Sheet tap opens fullscreen card viewer without flipping; tapping card face
     'viewer-backdrop', 'viewer-card', 'viewer-close',
   ], 'viewer 只鉴赏：无档位切换控件');
   assert.ok(!viewerZones.some(z => z.id === 'sheet-close' || z.id === 'sheet-card'), 'viewer owns hit zones exclusively');
-  assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('第 1 / 1 张')), 'viewer shows header with N/M count');
+  assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('图鉴 02 / 18')), 'viewer shows header with N/M count');
   assert.ok(ops.some(op => op[0] === 'text' && String(op[1]).includes('点一下翻面')), 'viewer shows tap-to-flip hint');
 
   // Flip inside viewer animates to athena unified back (420ms).
@@ -1583,7 +1583,8 @@ assert.ok(!partTexts.includes('集齐目标'), '图鉴无集齐目标面板');
   animation.withTime(1250, () => view.renderSheet(vp, store.state));
   const viewerTexts = ops.filter(op => op[0] === 'text').map(op => String(op[1]));
   const nmMatches = viewerTexts.filter(t => /第\s*\d+\s*\/\s*\d+\s*张/.test(t));
-  assert.equal(nmMatches.length, 1, 'card viewer renders 第 N / M 张 count strictly ONCE (no duplication)');
+  assert.equal(nmMatches.length, 0, 'viewer uses the stable catalog number without a second browsing index');
+  assert.equal(viewerTexts.filter(t => /图鉴 \d+ \/ 18/.test(t)).length, 1);
   assert.equal(viewerTexts.filter(t => t.includes('抽到') && t.includes('次')).length, 0, 'card viewer does not leak sheet encounter count underneath');
   view.cardViewer.close();
   view.renderSheet(vp, {selected: null});
