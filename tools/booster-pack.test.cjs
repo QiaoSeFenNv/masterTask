@@ -16,7 +16,8 @@ function context() {
 }
 function setup(height) {
   const win=()=>({windowWidth:375,windowHeight:height,pixelRatio:2,safeArea:{top:0,bottom:height}});
-  env.setWx({getWindowInfo:win,getSystemInfoSync:win});
+  env.setWx({getWindowInfo:win,getSystemInfoSync:win,
+    createImage:()=>({width:512,height:1024,set src(value){if(value.includes('pack-front-'))this.onload();}})});
   const result=context();draw.init({width:750,height:height*2,getContext:()=>result.c});
   return {...result,vp:env.viewport(),state:{status:'ready',tab:'today',offer:roles.slice(),picked:[],anim:{kind:'pack'},scroll:0}};
 }

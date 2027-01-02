@@ -97,7 +97,8 @@ test('#164: real collection records retain all 18 mottos, and Chronos/Hebe expos
   for (const card of h.store.state.collection.cards) {
     h.store.selectCard(card);
     const m = h.render.sheetMetricsFor(h.vp, h.store.state);
-    assert.ok(m.mottoLayout?.lines.length, card.id + ' collection motto survives projection');
+    assert.ok(card.motto, card.id + ' collection motto survives projection');
+    assert.equal(Boolean(m.mottoLayout?.lines.length), card.owned !== false, card.id + ' motto unlock follows ownership');
   }
   h.store.state.collection.cards = [];
   h.store.setTab('fusion');
@@ -111,7 +112,7 @@ test('#164: real collection records retain all 18 mottos, and Chronos/Hebe expos
     assert.equal(m.unlock.roleId, id); assert.equal(m.unlock.allUnlocked, owned);
     h.store.state.sheetScroll = Math.max(0, m.mottoStart - m.bodyTop - 24);
     h.texts.length = 0; h.render.renderSheet(h.vp, h.store.state);
-    assert.ok(h.texts.some(p => p.text === '寄语'));
+    assert.equal(h.texts.some(p => p.text === '寄语'), owned);
     for (const chapter of m.unlock.chapters) {
       assert.equal(chapter.unlocked, owned);
       assert.equal(chapter.paragraphs.length > 0, owned);

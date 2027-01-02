@@ -17,7 +17,7 @@ function installWxPack3D(options) {
   // The 2D print is independent of the optional Three.js subpackage.
   var artReady = assets.waitPackArt('joy');
   artReady.then(function (art) {
-    if (ended) return;
+    if (ended || !art) return;
     var print = packScene.createPackArtwork({art: art, createCanvas: createPrintCanvas});
     assets.setPackSurface('joy', print.front, print.back);
     game.render();
@@ -47,7 +47,8 @@ function installWxPack3D(options) {
     onError: function (error) { console.warn('微信3D选包回退2D', error); },
     load: function () {
       var series = game.store.state.anim.series;
-      return loadPackage().then(function () { return artReady; }).then(function (art) {
+      return loadPackage().then(function () { return assets.waitPackArt(series); }).then(function (art) {
+        if (!art) throw new Error('Pack cover unavailable');
         var adapter = options.adapter || require('../subpackages/pack3d/index.js');
         // The primary canvas was created by app.boot; subsequent canvases are offscreen in mini-games.
         canvas = w.createCanvas();

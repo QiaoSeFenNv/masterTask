@@ -57,22 +57,24 @@ test('#166: two complete videos retain the originating page, allowing another vi
   assert.equal((await h.store.watchAdForQuota({mockDelayMs:0})).reason,'limit');
   assert.equal(h.calls.filter(p=>p.endsWith('/ad-grant')).length,2);
 });
-test('#164: all 18 locked and owned sheets contain series, story text and motto', async () => {
+test('#164/#175: all 18 sheets contain series; full story text and motto require ownership', async () => {
   const h = await harness();
   for(const role of h.roles) for(const owned of [false,true]) {
     h.store.selectCard({...role,owned,times:owned?1:0});
     h.store.state.sheetIntroExpanded=true; h.texts.length=0;
     const m=h.render.sheetMetricsFor(h.vp,h.store.state);
-    assert.ok(m.introLayout?.allLines.join('').includes(role.intro),role.id+' story remains available');
+    if(owned) assert.ok(m.introLayout?.allLines.join('').includes(role.intro),role.id+' owned story remains available');
+    else assert.ok(m.introLayout?.lines.length <= 2 && !m.introLayout.needsExpand,role.id+' locked preview cannot expand');
     assert.equal(m.seriesText,'希腊神话 · '+String(require('../game/js/catalog.js').numberOf(role)).padStart(2,'0')+'/18');
-    assert.ok(m.mottoLayout?.lines.length,role.id+' motto');
+    assert.equal(Boolean(m.mottoLayout?.lines.length),owned,role.id+' motto requires ownership');
     h.store.state.sheetScroll=Math.max(0,m.infoTop-m.bodyTop-24);
     h.render.renderSheet(h.vp,h.store.state);
     assert.ok(h.texts.includes(m.seriesText),role.id+' series is painted');
     h.texts.length=0;
     h.store.state.sheetScroll=Math.max(0,m.mottoStart-m.bodyTop-24);
     h.render.renderSheet(h.vp,h.store.state);
-    for(const line of m.mottoLayout.lines) assert.ok(h.texts.includes(line),role.id+' motto is painted');
+    if(owned) for(const line of m.mottoLayout.lines) assert.ok(h.texts.includes(line),role.id+' motto is painted');
+    else assert.ok(!h.texts.includes(role.motto),role.id+' locked motto stays hidden');
   }
 });
 test('#167 / #169: holiday name and owned detail gestures use consistent copy', async () => {

@@ -209,6 +209,18 @@ function pack(seriesId) {
   return get(key);
 }
 
+/** 封面与人物一起就绪；调用方在此之前显示加载提示，失败可显式重试。 */
+function packState(seriesId) {
+  if (packSurfaces[seriesId]) return "ready";
+  var entry = table["pack:" + seriesId];
+  return !entry ? "idle" : entry.state === "ok" ? "ready" : entry.state === "fail" ? "failed" : "loading";
+}
+function retryPack(seriesId) {
+  var key = "pack:" + seriesId;
+  if (table[key] && table[key].state === "fail") delete table[key];
+  return pack(seriesId);
+}
+
 /** Keep the locally printed 3D pouch face through opening and PAG tearing. */
 function setPackSurface(seriesId, front, back) {
   if (!front || !front.width || !front.height) return;
@@ -505,6 +517,8 @@ module.exports = {
   releaseSounds: releaseSounds,
   SOUND_FILES: SOUND_FILES,
   pack: pack,
+  packState: packState,
+  retryPack: retryPack,
   setPackSurface: setPackSurface,
   hasPackSurface: function (seriesId) { return Boolean(packSurfaces[seriesId]); },
   cardBack: cardBack,

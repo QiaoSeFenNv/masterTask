@@ -724,7 +724,7 @@ test('Feedback #1, #6, #9: Today page shows role name below card (switches on sw
 
   // Feedback #6: Quota exhausted replaces watch-ad button with explicit hint (no watch-ad/resume zone)
   assert.ok(!topZones.includes('watch-ad'), 'watch-ad button hidden once adGrants reaches limit');
-  assert.ok(topZones.includes('resume-draw'), '抽卡页保留：用完也能进抽卡页');
+  assert.ok(!topZones.includes('resume-draw'), '#178 次数和视频均耗尽后今日按钮不可点');
   assert.ok(topTexts.includes('今日次数已用完'), '视频也用完时今日主按钮今日次数已用完');
 
   // Feedback #9 (multi-card switch): switching active card to psycheeros immediately switches displayed role name

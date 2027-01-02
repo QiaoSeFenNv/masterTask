@@ -442,17 +442,27 @@ var revealParallax = {
 
 /* ---------------- 阶段一：卡包展示 ---------------- */
 
+function paintPackArtStatus(seriesId, rect, opacity) {
+  var failed = assets.packState(seriesId) === "failed";
+  var hit = {x: rect.x, y: rect.y + rect.h / 2 - 22, w: rect.w, h: 44};
+  draw.text(failed ? "封面加载失败 · 点此重试" : "封面加载中…", W / 2, hit.y + 26,
+    {size: 12, color: theme.muted, align: "center", alpha: opacity == null ? 1 : opacity});
+  return failed ? {id: "pack-art-retry", seriesId: seriesId, rect: hit, radius: 12} : null;
+}
+
 /** A shared packet surface for the picker and its movement into the tear stage. */
 function paintSeriesPacket(s, rect, opacity, labelOpacity, flipP, captionHint, showTitle, carouselPose) {
+  var image = assets.pack(s.id);
+  if (!image) { paintPackArtStatus(s.id, rect, opacity); return; }
   var c=draw.getCtx();c.save();c.globalAlpha=opacity;
   flipP = flipP || 0;
   var pose = packMotion.sample(s.id);
   if (carouselPose) {
-    paintCarouselPacket(c, assets.pack(s.id), rect, s, carouselPose);
+    paintCarouselPacket(c, image, rect, s, carouselPose);
   } else if (flipP !== 0) {
-    paintFlippedPacket(c, assets.pack(s.id), rect, s, flipP, {pose: pose});
+    paintFlippedPacket(c, image, rect, s, flipP, {pose: pose});
   } else {
-    packetSurface.draw(c,assets.pack(s.id),rect,s,{pose:pose});
+    packetSurface.draw(c,image,rect,s,{pose:pose});
   }
   var cx=rect.x+rect.w/2,alpha=opacity*labelOpacity;
   if (alpha > 0) {
@@ -509,6 +519,11 @@ function renderSeriesPick(vp, state, options) {
   pack.SERIES.forEach(function(s,i) {
     if (s.id === options.skip) return;
     var rect = seriesRect(vp,i,at);
+    if (!assets.pack(s.id)) {
+      var retry = paintPackArtStatus(s.id, rect, opacity);
+      if (retry && !state.adBusy && !state.adMock) zones.push(retry);
+      return;
+    }
     paintSeriesPacket(s,rect,opacity,1,packFlipOf(state.anim),packetHint,false);
     // The foil pouch and its caption are one selectable option.
     if ((!q || q.remaining > 0) && !state.adBusy && !state.adMock) {
@@ -742,7 +757,12 @@ function renderPackPick(vp, state) {
   var interactive = enabled && !(carousel && (carousel.dragging || (carousel.snap && now() < carousel.snap.at + carousel.snap.ms)));
   var centerSlot = Math.round(position);
   var zones = [], s = pack.seriesOf(state.anim.series), center;
-  if (!state.pack3dActive) {
+  var cover = assets.pack(s.id);
+  if (!cover && !state.pack3dActive) {
+    var artRetry = paintPackArtStatus(s.id, {x: PAD, y: top + 50, w: W - PAD * 2, h: bottom - top - 98});
+    if (artRetry && !state.adBusy && !state.adMock) zones.push(artRetry);
+  }
+  if (!state.pack3dActive && cover) {
   for (var index = 0; index < packFlow.PACK_COUNT; index++) {
     var p = carouselPackets[index];
     if (!p) { p = carouselPackets[index] = { rect: {}, pose: {} }; carouselOrder.push(p); }
@@ -777,7 +797,7 @@ function renderPackPick(vp, state) {
   }
   c.restore();
   }
-  draw.text(("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
+  draw.text("同系列统一封面 · " + ("0" + (packFlow.packIndex(Math.round(position)) + 1)).slice(-2) + " / " + packFlow.PACK_COUNT, W / 2, bottom - 54,
     { size: 10, color: theme.muted, align: "center" });
   paintActionPill((W - 120) / 2, bottom - 44, 120, 44, "返回", "ghost", 1, false);
   zones.push({ id: "pack-pick-back", rect: { x: (W - 120) / 2, y: bottom - 44, w: 120, h: 44 }, radius: 16 });

@@ -1747,6 +1747,11 @@ function closeSelected() {
 }
 
 function toggleSheetIntro(force) {
+  if (state.selected && state.selected.owned === false) {
+    state.sheetIntroExpanded = false;
+    state.sheetAutoScrollTo = "";
+    return false;
+  }
   var next = typeof force === "boolean" ? force : !state.sheetIntroExpanded;
   state.sheetFocus = "";
   if (next && !state.sheetIntroExpanded) {

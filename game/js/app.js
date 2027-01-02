@@ -1628,6 +1628,7 @@ function dispatch(x, y) {
     requestFrame();
     return;
   }
+  if (z.id === "pack-art-retry") { assets.retryPack(z.seriesId); requestFrame(); return; }
   if (z.id === "pack-pick-back") { store.backToPackPick(); requestFrame(); return; }
   if (z.id === "pack-side") {
     if (st.anim.kind === "packPick") store.centerPack(z.packIndex, z.carouselSlot);

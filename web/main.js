@@ -32,7 +32,7 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(
 // 构建单独输出完整且带内容版本的目录；预览 API 与游戏模块共享同一个运行数组。
 // 旧两卡 bundle 数据不会成为本轮预览的抽卡或图鉴来源。
 if (previewCatalog.roles.length !== 18 || new Set(previewCatalog.roles.map(role => role.id)).size !== 18)
-  throw new Error('预览目录不完整，请重新构建 v164。');
+  throw new Error('预览目录不完整，请重新构建 v165。');
 const gameCatalog = requireGame('data/roles.js');
 gameCatalog.version = previewCatalog.version;
 gameCatalog.roles = previewCatalog.roles;
@@ -42,7 +42,7 @@ installWechatBridge({canvas, surface, api, modal: openModal});
 const app = requireGame('js/app.js');
 const env = requireGame('js/env.js');
 const config = requireGame('js/config.js');
-const buildTag = (config && config.BUILD_TAG) || 'v164';
+const buildTag = (config && config.BUILD_TAG) || 'v165';
 if (previewCatalog.buildTag && previewCatalog.buildTag !== buildTag)
   throw new Error('构建版本不一致，请刷新页面。');
 const buildTagEl = document.querySelector('#build-tag');
@@ -107,7 +107,7 @@ function updateHint() {
       ? ((viewerCount > 1 ? '左右滑切卡 · ' : '') + '按住看反光 · 点一下翻面')
       : (state.selected && state.selected.id
         ? (state.selected.owned === false
-          ? (state.sheetScrollMax > 0 ? ('未拥有 · ' + scrollVerb + '看故事与寄语') : '未拥有 · 抽到后解锁立绘')
+          ? '未拥有 · 抽到后解锁立绘、全文与寄语'
           : (state.sheetScrollMax > 0
             ? ('按住看反光 · 点一下看大图 · ' + scrollVerb + '可以合成')
             : '按住看反光 · 点一下看大图') + (sheetVideo ? ' · 长按3秒看角色动起来' : ''))

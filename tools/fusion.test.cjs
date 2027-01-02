@@ -1719,7 +1719,9 @@ test("Feedback #29, #30, #32, #33, #36: reveal/draw button hierarchy without 可
   assert.equal(pack.FLIP_MS, 420, "red line: FLIP_MS untouched");
 });
 
-test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS & fallback, stable button hierarchy, count/tier dedup, today-role next-step routing, single slogan/no footer, gold-teal atmosphere, and fusion celebration screen", async () => {
+test("Feedback #37-#44: reveal pink/gold celebration restored, share-card CORS & fallback, stable button hierarchy, count/tier dedup, today-role next-step routing, single slogan/no footer, gold-teal atmosphere, and fusion celebration screen", async t => {
+  const cover165 = {width:512,height:1024};
+  t.mock.method(require('../game/js/assets.js'), 'pack', () => cover165);
   const { vp, ops, canvas } = makeCanvasSetup();
   freshModules(["theme", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "share-card", "render", "store", "app"]);
   const theme = require("../game/js/theme.js");
@@ -2161,7 +2163,9 @@ test("Feedback #53-#54: unified share-save toast (no 典藏版) & balanced large
   }
 });
 
-test("Feedback #55-#60: stable button labels + count badges, localized deep reveal stage, detail tier dedup, crisp gold-teal motif, golden dynamic collection panel, and human fusion celebration copy", () => {
+test("Feedback #55-#60: stable button labels + count badges, localized deep reveal stage, detail tier dedup, crisp gold-teal motif, golden dynamic collection panel, and human fusion celebration copy", t => {
+  const cover165 = {width:512,height:1024};
+  t.mock.method(require('../game/js/assets.js'), 'pack', () => cover165);
   const { vp, ops, canvas, getShadowBlurWrites } = makeCanvasSetup();
   freshModules(["theme", "backdrop", "starfield", "effects", "pag-reveal", "pack", "packview", "today-card", "render", "store", "app"]);
   const theme = require("../game/js/theme.js");
@@ -2218,7 +2222,7 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     { remaining: 2, adGrants: 0, expect: "抽卡", badge: "可用 2" },
     { remaining: 1, adGrants: 2, expect: "抽卡", badge: "可用 1" },
     { remaining: 0, adGrants: 0, expect: "抽卡 · 看视频得机会", badge: "可用 0" },
-    { remaining: 0, adGrants: 2, expect: "今日次数已用完", badge: "可用 0" },
+    { remaining: 0, adGrants: 2, expect: "今日次数已用完", badge: null },
   ]) {
     ops.length = 0;
     todayCard.render(vp, {
@@ -2229,7 +2233,8 @@ test("Feedback #55-#60: stable button labels + count badges, localized deep reve
     });
     const tTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1]));
     assert.ok(tTexts.includes(cfg.expect), `today rem=${cfg.remaining}: ${cfg.expect}`);
-    assert.ok(tTexts.includes(cfg.badge), `today badge ${cfg.badge}`);
+    if (cfg.badge) assert.ok(tTexts.includes(cfg.badge), `today badge ${cfg.badge}`);
+    else assert.ok(!tTexts.includes("可用 0"), "#178 disabled button has no gold action badge");
     assert.ok(!tTexts.includes("继续抽"), "今日无继续抽旧文案");
   }
 
@@ -3392,7 +3397,7 @@ test("Feedback #84-#88: consistent exhausted video CTA across pack/ring/reveal/t
       const expectLabel = qTod.remaining > 0 ? "抽卡" : "今日次数已用完";
       assert.ok(tdEx.draws.some((d) => d.text === expectLabel), `today rem=${qTod.remaining}: ${expectLabel}`);
       assert.ok(!tdEx.res.zones.some((z) => z.id === "watch-ad"), "today 无 watch-ad zone");
-      assert.ok(tdEx.res.zones.some((z) => z.id === "resume-draw"), "today 抽卡入口保留");
+      assert.equal(tdEx.res.zones.some((z) => z.id === "resume-draw"), qTod.remaining > 0, "#178 today 耗尽按钮不保留命中区");
     }
     const tdAv = captureTextDraws(() => animation.withTime(4050, () => todayCard.render(testVp, {
       tab: "today", status: "ready", date: "2026-12-24",
@@ -4685,7 +4690,7 @@ test("Feedback #106-#110: real-path ad exhaustion sync (AD_LIMIT / migrated prof
       const hasWatchZone = res.zones.some((z) => z.id === "watch-ad");
       if (s.name === "today") {
         assert.ok(!hasWatchZone, `#106 ${label} (today): 今日无 watch-ad，视频在抽卡页`);
-        assert.ok(res.zones.some((z) => z.id === "resume-draw") || texts.some((x) => x.includes("抽卡")), `#106 ${label} (today): 抽卡入口`);
+        assert.equal(res.zones.some((z) => z.id === "resume-draw"), Number(quotaObj.remaining) > 0 || expectCanWatch, `#178 ${label} (today): 耗尽按钮不可点`);
         continue;
       }
       if (expectCanWatch) {
@@ -5435,8 +5440,8 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   const serveWeb116 = fs.readFileSync(path.join(ROOT, "tools/serve-web.cjs"), "utf8");
   assert.ok(!indexHtml116.includes("看视频得机会"), "#116 web/index.html has zero stale video CTA copy");
   assert.ok(!mainJs116.includes("看视频得机会"), "#116 web/main.js has zero stale video CTA copy");
-  assert.equal(config.BUILD_TAG, "v164", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
-  assert.match(indexHtml116, /id="build-tag"[^>]*>v164</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
+  assert.equal(config.BUILD_TAG, "v165", "#116/SE132 config.js exports BUILD_TAG=v155 (bundled into game.bundle.js)");
+  assert.match(indexHtml116, /id="build-tag"[^>]*>v165</, "#116/SE132 web/index.html displays restrained visible v155 build tag");
   assert.ok(mainJs116.includes("BUILD_TAG") && mainJs116.includes("#build-tag"), "#116 web/main.js syncs visible #build-tag from bundle config.BUILD_TAG");
   assert.ok(buildWeb116.includes("mainFile + '?v='") && buildWeb116.includes("bundleFile + '?v='"), "#116 build-web stamps version query on dist/index.html and dist/main.js");
   assert.ok(serveWeb116.includes("no-store, no-cache, must-revalidate"), "#116 serve-web sends no-store cache-control for app shell");
@@ -5518,9 +5523,11 @@ test("Feedback #116-#120: hard-gated exhausted video copy + build tag & cache-bu
   assert.equal(getShadowBlurWrites(), 0, "#116-#120: zero shadowBlur writes");
 });
 
-test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap<=2, pointer coalescing) & visual subtraction (#124/#125/#126/#127, single count/slogan, button hierarchy, v128)", () => {
+test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap<=2, pointer coalescing) & visual subtraction (#124/#125/#126/#127, single count/slogan, button hierarchy, v128)", t => {
+  const cover165 = {width:512,height:1024};
+  t.mock.method(require('../game/js/assets.js'), 'pack', () => cover165);
   const { getShadowBlurWrites } = makeCanvasSetup();
-  freshModules(["env", "api", "config", "theme", "layout", "starfield", "effects", "cardback", "glass", "pag-reveal", "pack", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
+  freshModules(["env", "api", "config", "theme", "layout", "starfield", "effects", "cardback", "glass", "pag-reveal", "pack", "packet-surface", "packview", "today-card", "share-card", "role-art", "cardface", "render", "store", "app"]);
   const env = require("../game/js/env.js");
   const config = require("../game/js/config.js");
   const draw = require("../game/js/draw.js");
@@ -5539,9 +5546,9 @@ test("SE128: performance (idle RAF=0, 0 ring gradients, 0 glass.capture, DPR cap
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 1. Version tag synced to v155
-  assert.equal(config.BUILD_TAG, "v164", "SE128/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v165", "SE128/SE132: config.BUILD_TAG === v155");
   const html128 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
-  assert.match(html128, /id="build-tag"[^>]*>v164</, "SE128/SE132: web/index.html build-tag === v155");
+  assert.match(html128, /id="build-tag"[^>]*>v165</, "SE128/SE132: web/index.html build-tag === v155");
 
   // 2. Redlines untouched
   assert.equal(pack.TEAR_SWIPE, 150, "SE128 redline: TEAR_SWIPE=150");
@@ -5697,13 +5704,13 @@ test("SE131 (#121-#123, #128-#131, v131): simulated ad countdown/cancel/no-doubl
   const roles = require("../shared/roles.json").roles.slice(0, 2); // Existing two-card interaction fixture.
 
   // 0. Version v155 synced everywhere
-  assert.equal(config.BUILD_TAG, "v164", "SE131/SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v165", "SE131/SE132: config.BUILD_TAG === v155");
   const html131 = fs.readFileSync(path.join(ROOT, "web/index.html"), "utf8");
   const main131 = fs.readFileSync(path.join(ROOT, "web/main.js"), "utf8");
   const build131 = fs.readFileSync(path.join(ROOT, "tools/build-web.cjs"), "utf8");
-  assert.match(html131, /id="build-tag"[^>]*>v164</, "SE131/SE132: web/index.html build-tag === v155");
-  assert.ok(main131.includes("'v164'"), "SE131/SE132: web/main.js fallback buildTag === v155");
-  assert.ok(build131.includes("'v164'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
+  assert.match(html131, /id="build-tag"[^>]*>v165</, "SE131/SE132: web/index.html build-tag === v155");
+  assert.ok(main131.includes("'v165'"), "SE131/SE132: web/main.js fallback buildTag === v155");
+  assert.ok(build131.includes("'v165'"), "SE131/SE132: tools/build-web.cjs fallback buildTag === v155");
 
   const makeCtxSpy = (events) => {
     const stack = [];
@@ -6020,7 +6027,7 @@ test("SE132 (#121 P1, #132, #133, #134, v132): real-path preview-api+store+app a
   const previewApiMod = await import(pathToFileURL(path.join(ROOT, "web/preview-api.js")).href);
 
   // 0. Version v155 & redlines preserved
-  assert.equal(config.BUILD_TAG, "v164", "SE132: config.BUILD_TAG === v155");
+  assert.equal(config.BUILD_TAG, "v165", "SE132: config.BUILD_TAG === v155");
   assert.equal(pack.TEAR_SWIPE, 150, "SE132 redline: TEAR_SWIPE=150");
   assert.equal(pack.FLIP_MS, 420, "SE132 redline: FLIP_MS=420");
   assert.equal(roleLines.mottoOf("psycheeros"), "For the one who doesn't know. 心有所向，行有所往。", "SE132 redline: Psyche motto verbatim");

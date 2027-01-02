@@ -494,7 +494,7 @@ function stageHintText(state, opts) {
     if (st.selected && st.selected.id) {
       var scrollVerb = desktop ? "滚轮" : "往下划";
       if (st.selected.owned === false) {
-        return st.sheetScrollMax > 0 ? ("未拥有 · " + scrollVerb + "看故事与寄语") : "未拥有 · 抽到后解锁立绘";
+        return "未拥有 · 抽到后解锁立绘、全文与寄语";
       }
       var sheetVid = Boolean(o.sheetVideo);
       return (st.sheetScrollMax > 0
@@ -2380,7 +2380,8 @@ function sheetMetricsFor(vp, state) {
   var infoTop = 0;
   var encounterY = 0;
   var introStart = 0;
-  var introExpanded = Boolean(state && state.sheetIntroExpanded);
+  var contentLocked = Boolean(sel && sel.owned === false);
+  var introExpanded = Boolean(!contentLocked && state && state.sheetIntroExpanded);
   var introLineH = introExpanded ? 19 : 17;
   var introLayout = null;
   var introTextBottom = 0;
@@ -2397,6 +2398,10 @@ function sheetMetricsFor(vp, state) {
     introStart = sel.owned === false ? infoTop + 24 : encounterY + 24;
     var collapsedLimit = (bodyBottom - introStart < 38) ? 1 : 2;
     introLayout = sel.intro ? measureSheetIntro(sel.intro, W - PAD * 2, introExpanded, collapsedLimit) : null;
+    // 未拥有只留折叠预览；旧的展开状态也不能露出全文或生成展开命中区。
+    if (contentLocked && introLayout) {
+      introLayout = {lines: introLayout.lines, truncated: introLayout.truncated, needsExpand: false};
+    }
     var showActionRow = Boolean((introLayout && introLayout.needsExpand) || hasStoryJump);
     var introLinesCount = introLayout ? introLayout.lines.length : 0;
     introTextBottom = introLinesCount ? (introStart + (introLinesCount - 1) * introLineH + 4) : (encounterY + 4);
@@ -2405,7 +2410,7 @@ function sheetMetricsFor(vp, state) {
   }
   var seriesText = sel && sel.id ? (sel.series || "希腊神话") + " · " +
     String(catalog.numberOf(sel)).padStart(2, "0") + "/18" : "";
-  var motto = sel && (sel.motto || roleLines.mottoOf(sel.id));
+  var motto = !contentLocked && sel && (sel.motto || roleLines.mottoOf(sel.id));
   var mottoLayout = motto ? {lines: wrapStoryText(motto, W - PAD * 2, 12.5, "400", false)} : null;
   var mottoStart = actionRowBottom + 28;
   var mottoBottom = mottoLayout ? mottoStart + 22 + (mottoLayout.lines.length - 1) * 19 : actionRowBottom;
@@ -2661,7 +2666,7 @@ function paintSheetBackdrop(vp, state, metrics) {
         }
         var lSubY = lHintY + 20;
         if (lSubY >= bodyTop - 16 && lSubY <= bodyBottom - 2) {
-          var lockCopy = m.unlock ? "还没抽到这张卡，抽到后解锁立绘与故事全文" : "还没抽到这张卡，抽到后即可收集";
+          var lockCopy = "抽到后解锁立绘、故事全文与寄语";
           draw.text(lockCopy, W / 2, lSubY, {
             size: 12, weight: "500", color: sheetMutedText, align: "center",
           });

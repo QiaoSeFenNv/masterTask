@@ -13,7 +13,7 @@ export function installPack3DHost({game, requireGame, surface}) {
   const createCanvas = () => document.createElement('canvas');
   const artReady = assets.waitPackArt('joy');
   artReady.then(source => {
-    if (ended) return;
+    if (ended || !source) return;
     const print = createArtwork({art: source, createCanvas});
     assets.setPackSurface('joy', print.front, print.back);
     game.render();
@@ -45,7 +45,8 @@ export function installPack3DHost({game, requireGame, surface}) {
     onError(error) { console.warn('真3D选包不可用，已回退到2D轮播。', error); },
     async load() {
       const series = game.store.state.anim.series;
-      const source = await artReady;
+      const source = await assets.waitPackArt(series);
+      if (!source) throw new Error('Pack cover unavailable');
       let context = null, maxTextureSize = 0;
       try {
         context = canvas.getContext('webgl2', {alpha: true, antialias: true}) || canvas.getContext('webgl', {alpha: true, antialias: true});

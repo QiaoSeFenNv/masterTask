@@ -1563,15 +1563,15 @@ function render(vp,state,opts) {
           cursorY = holY + holBadgeH;
         }
         if (hasQuotaBar && showMiddle) {
-          // #39/#55/#77/#95/#101/#121 今日页按钮主次与标签恒定：继续抽（resume-draw）恒为实心 primary + 计数 badge 角标，看视频再翻（watch-ad）可点时恒为 ghost；
-          // 播放模拟中禁用重复点击；视频次数用完时按钮本身文案直接为「今日视频已用完」（灰置不可点、不挂 watch-ad zone）。
+          // #178：次数与视频均耗尽时统一灰置，不保留抽卡命中区或金色行动角标。
           var by = cursorY + barGap;
           if (scroll <= 0 && adExhausted && by + barH > contentBottom - 4) {
             by = Math.max(contentTop + 4, contentBottom - barH - 4);
           }
           var adLoading = Boolean(state && (state.adBusy || state.adMock));
           var adText = state && state.adMock ? '模拟播放中…' : (state && state.adBusy ? '视频加载中…' : '看视频再翻');
-          var resumeVar = typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary';
+          var drawDisabled = Number(quota.remaining) <= 0 && adExhausted;
+          var resumeVar = drawDisabled ? 'disabled' : (typeof theme.buttonVariant === 'function' ? theme.buttonVariant('resume-draw') : 'primary');
           var adVar = adLoading ? 'disabled' : (typeof theme.buttonVariant === 'function' ? theme.buttonVariant('watch-ad') : 'ghost');
           var resumeBadge = '剩' + quota.remaining;
           var bHitTop = Math.max(contentTop, by);
@@ -1582,8 +1582,8 @@ function render(vp,state,opts) {
             var rwOnly = 200;
             var rxOnly = (layout.W - rwOnly) / 2;
             var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '抽卡 · 看视频得机会');
-            paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, pressedId === 'resume-draw', '可用 ' + Math.max(0, Number(quota.remaining) || 0), onDarkStage);
-            if (bHitBot > bHitTop && middleAlpha > 0.25) {
+            paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, !drawDisabled && pressedId === 'resume-draw', drawDisabled ? '' : '可用 ' + Math.max(0, Number(quota.remaining) || 0), onDarkStage);
+            if (!drawDisabled && bHitBot > bHitTop && middleAlpha > 0.25) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
             }
             c.restore();

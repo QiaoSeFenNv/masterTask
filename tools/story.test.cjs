@@ -267,7 +267,7 @@ test("Collection renders only role slots without extra bonus slot, and detail sh
   assert.ok(lockedJoined.includes("尾声：灵魂与爱"), "locked sheet renders epilogue title");
   assert.ok(lockedJoined.includes("未解锁"), "locked sheet renders locked indicator");
   assert.ok(!lockedJoined.includes(firstParaSnippet), "locked sheet NEVER renders story body text");
-  assert.ok(lockedJoined.includes("心有所向，行有所往"), "#164 locked sheet includes its public motto");
+  assert.ok(!lockedJoined.includes("心有所向，行有所往"), "#175 locked sheet hides its motto");
   assert.ok(!lockedJoined.includes("灵魂找到了爱，而爱也终于拥有了灵魂"), "locked chapter bodies remain hidden");
   assert.ok(
     !requests.slice(reqCountBeforeLockedSheet).some((img) => img.source.includes("greek-psyche-eros")),
@@ -526,7 +526,8 @@ test("Today multi-card merges duplicate roles, shows ×N and Lv, swipes only uni
   assert.equal(todayCard.isTaskDone("2026-12-22", "psycheeros"), false);
 });
 
-test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn >=1 card and continues on ring", () => {
+test("Ring screen renders watch-ad button ONLY ONCE when user has already drawn >=1 card and continues on ring", t => {
+  t.mock.method(require('../game/js/assets.js'), 'pack', () => ({width:512,height:1024}));
   const { ops, canvas } = makeCanvasSetup();
   freshModules(["store", "today-card", "render", "packview", "app"]);
   const store = require("../game/js/store.js");
@@ -696,13 +697,13 @@ test("Feedback #4: Detail sheet intro expands to full text without ellipsis, own
   assert.ok(jumpedTexts.includes("第一章：被众人赞美的少女"), "jumping lands on Chapter 1");
   assert.ok(jumpedTexts.includes("很久以前"), "Chapter 1 body text is readable immediately after jump");
 
-  // 3. Locked Psycheeros: public intro expands; chapter body still needs ownership.
+  // 3. #175 Locked Psycheeros: intro expansion and chapter body need ownership.
   const lockedPe = { ...roles.find((r) => r.id === "psycheeros"), owned: false, days: 0, times: 0, tier: 0, level: 0 };
   store.selectCard(lockedPe);
   ops.length = 0;
   animation.withTime(1200, () => app.render(1200));
   const lockedZones = view.renderSheet(vp, store.state);
-  assert.ok(lockedZones.some((z) => z.id === "sheet-intro-toggle"), "#164 locked role exposes public intro");
+  assert.ok(!lockedZones.some((z) => z.id === "sheet-intro-toggle"), "#175 locked role has no full intro action");
   assert.ok(!lockedZones.some((z) => z.id === "sheet-story-jump"), "locked chapters have no unlocked-story jump");
   const lockedTexts = ops.filter((op) => op[0] === "text").map((op) => String(op[1])).join("");
   assert.ok(!lockedTexts.includes("很久以前"), "locked psycheeros never leaks story body");

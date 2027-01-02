@@ -1104,7 +1104,7 @@ test("opening zooms pack toward user and flips smoothly back to front when click
     "./theme.js": { text: "#000", muted: "#666", bodyBright: "#333" },
     "./layout.js": layout,
     "./pack.js": pack,
-    "./assets.js": { pack: () => null },
+    "./assets.js": { pack: () => ({width:512,height:1024}) },
     "./animation.js": animation,
     "./effects.js": { halo: noop, sweep: noop, burst: noop },
     "./pag-reveal.js": { paint: () => false },
