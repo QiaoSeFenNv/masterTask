@@ -1706,6 +1706,14 @@ function buildCollectionCardsFromLocal() {
 
 function setTab(tab) {
   var nextTab = normalizeTab(tab);
+  // #234：今日始终回到已抽到的卡与任务，抽卡仅由明确的抽卡入口进入。
+  if (nextTab === "today" && state.draw && state.inPackFlow &&
+      (state.anim.kind === "pack" || state.anim.kind === "packPick" || state.anim.kind === "summary")) {
+    state.tab = "today";
+    state.selected = null;
+    finishDrawing();
+    return;
+  }
   if (state.tab === nextTab) return;
   state.sheetStoryReturn = null;
   state.sheetStoryPending = false;

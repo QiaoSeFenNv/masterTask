@@ -827,6 +827,10 @@ function renderFusion(vp, state) {
   var cards = selection.cards, sel = selection.card;
   var availH = layout.contentH(vp);
   var compact = availH < 380;
+  var compactCardH = Math.max(60, Math.min(144, availH - 198));
+  var compactTextLeft = PAD + 44 + Math.round(compactCardH * 2 / 3) + 12;
+  var compactTextW = W - PAD - 44 - compactTextLeft;
+  var compactTextX = compactTextLeft + compactTextW / 2;
   var scroll = state.scroll || 0;
   var y = top - scroll;
   {
@@ -847,20 +851,22 @@ function renderFusion(vp, state) {
         zones.push({id: "fusion-select", roleId: arrow.card.id, rect: {x: arrow.x, y: y, w: arrowW, h: selectorH}, radius: 17});
       }
     }
-    draw.text(compact ? sel.name : "希腊神话 · 第一弹", compact ? 212 : W / 2, y + 18, {
-      size: compact ? fitSingleLineSize(sel.name, 190, 13, 11, '600', true) : 13,
+    draw.text(compact ? sel.name : "希腊神话 · 第一弹", compact ? compactTextX : W / 2, y + 18, {
+      size: compact ? fitSingleLineSize(sel.name, compactTextW, 13, 11, '600', true) : 13,
       weight: "600", serif: true, color: theme.text, align: "center",
     });
-    draw.text((selectedIndex + 1) + " / " + cards.length + (selectedIndex === 0 ? " · 第一张" : selectedIndex === cards.length - 1 ? " · 最后一张" : ""), compact ? 212 : W / 2, y + 36, {
-      size: 11, color: theme.muted, align: "center",
+    draw.text((selectedIndex + 1) + " / " + cards.length + (selectedIndex === 0 ? " · 第一张" : selectedIndex === cards.length - 1 ? " · 最后一张" : ""), compact ? compactTextX : W / 2, y + 36, {
+      size: 12, color: theme.muted, align: "center",
     });
-    if (compact) draw.text(sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料", 212, y + 54,
-      {size: 10, color: theme.muted, align: 'center'});
+    if (compact) {
+      draw.text(sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有", compactTextX, y + 54, {size:12,color:theme.body,align:'center'});
+      if (!sel.owned && compactCardH >= 96) draw.text("抽到后累计材料", compactTextX, y + 74, {size:12,color:theme.muted,align:'center'});
+    }
     if (!compact) y += selectorH + 14;
   }
   var fInfo = resolveSheetFusion(state, sel);
   // #221/#226：短屏把缩略图与完整卡名并排，首屏留足材料面板与抽卡入口。
-  var cardH = compact ? 60 : Math.max(60, Math.min(300, availH - 328));
+  var cardH = compact ? compactCardH : Math.max(60, Math.min(300, availH - 328));
   var cardW = Math.round(cardH * 2 / 3);
   var cardRect = { x: (compact ? PAD + 44 : Math.round((W - cardW) / 2)) + (state.fusionSwipeOffset || 0), y: y, w: cardW, h: cardH, r: compact ? 6 : 16 };
   // #223：留白与面板标题都能拖；箭头、档位和合成按钮优先命中。
@@ -880,7 +886,7 @@ function renderFusion(vp, state) {
       size: fitSingleLineSize(sel.name || "", layout.innerW(), 17, 12, "600", true),
       weight: "600", serif: true, color: theme.text, align: "center",
     });
-    draw.text(sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料", W / 2, y + 18, {size: 11, color: theme.muted, align: "center"});
+    draw.text(sel.owned ? "已拥有 · 左右滑动切卡" : "未拥有 · 抽到后累计材料", W / 2, y + 18, {size: 12, color: theme.muted, align: "center"});
     y += 30;
   }
   var panelH = compact ? 174 : 200;
@@ -2287,20 +2293,16 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
   var btnH = compact ? 32 : 34;
 
   var holoEnabled = !fInfo.isLocked && fInfo.holoCheck.ok;
-  var holoLabel = fInfo.isLocked
-    ? "彩光还差 " + fInfo.holoCheck.missing + " 张 · 查看"
-    : (holoEnabled
+  var holoLabel = holoEnabled
       ? ("合成彩光（" + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost + "）")
-      : ("合成彩光（" + fInfo.holoCheck.have + "/" + fInfo.holoCheck.cost + "，差" + fInfo.holoCheck.missing + "张）"));
+      : ("缺" + fInfo.holoCheck.missing + "张普卡 · 彩光");
 
   var effectEnabled = !fInfo.isLocked && fInfo.effectCheck.ok;
-  var effectLabel = fInfo.isLocked
-    ? "特效还差 " + fInfo.effectCheck.missing + " 张 · 查看"
-    : (hasEffect
+  var effectLabel = hasEffect
       ? "已拥有特效"
       : (effectEnabled
         ? ("合成特效（" + fInfo.effectCheck.have + "/" + fInfo.effectCheck.cost + "）")
-        : ("合成特效（" + fInfo.effectCheck.have + "/" + fInfo.effectCheck.cost + "，差" + fInfo.effectCheck.missing + "张）")));
+        : ("缺" + fInfo.effectCheck.missing + "张彩光 · 特效"));
 
   var btns = [
     {
@@ -2347,7 +2349,7 @@ function paintSheetFusionPanel(c, panelY, panelH, fInfo, bodyTop, bodyBottom, op
       if (btnTextY >= bodyTop && btnTextY <= bodyBottom - 2) {
         var btnWeight = b.enabled || b.ownedEffect ? "600" : "500";
         draw.text(b.label, b.x + btnW / 2, btnTextY, {
-          size: fitSingleLineSize(b.label, btnW - 10, b.ownedEffect ? 12.5 : 12, 9.5, btnWeight, false),
+          size: fitSingleLineSize(b.label, btnW - 10, 12.5, 12, btnWeight, false),
           weight: btnWeight,
           color: textColor,
           align: "center",

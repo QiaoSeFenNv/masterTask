@@ -155,8 +155,8 @@ function paintActionPill(x, y, w, h, label, variant, opacity, pressed, badge, on
     }
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
-    size: isPrimary ? 13 : (isDisabled ? (w < 118 ? 11.5 : 12) : 12.5),
-    weight: isDisabled ? "500" : "600",
+    size: isPrimary ? 13 : 12.5,
+    weight: "600",
     color: isDisabled
       ? (onDark ? (theme.disabledDarkText || "rgba(212,222,224,0.72)") : (theme.disabledText || "#2e3e44"))
       : (isPrimary
@@ -3594,15 +3594,13 @@ function renderReveal(vp, state, anim) {
   var zones = [{ id: "reveal", rect: { x: 0, y: top, w: W, h: available } }];
   var actionAlpha = animation.tween(0, 1, anim.at + Math.round(pack.REVEAL_FOCUS_MS * 0.65), 180);
   var pressedId = state && state.pressedZoneId;
-  // #38/#62/#81 揭晓右上角深底克制 ghost 分享按钮：完整收进安全区，避开右边缘与四角 motif 折框不截断
+  // #238 分享跟随底部行动组，绘制与点击始终使用同一位置。
   var safeRight = Math.max(0, (vp && vp.safeRight) || 0);
-  var shareW = 62, shareH = 26;
+  var shareW = 62, shareH = revBtnH;
   var shareRightInset = Math.max(32, safeRight + 24);
   var shareX = Math.max(PAD, W - shareRightInset - shareW);
-  var shareY = top + 16;
+  var shareY = revActionTop;
   var shareVariant = typeof theme.buttonVariant === "function" ? theme.buttonVariant("share-card") : "ghost";
-  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, titleIn * 0.96, pressedId === "share-card", "", false);
-  zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   var revAdBusy = Boolean(state && (state.adBusy || state.adMock));
   var revAdVar = revAdBusy ? "disabled" : (typeof theme.buttonVariant === "function" ? theme.buttonVariant("watch-ad") : "ghost");
   var revAdLabel = state && state.adMock ? "模拟播放中…" : (state && state.adBusy ? "视频加载中…" : "看视频得机会");
@@ -3640,9 +3638,10 @@ function renderReveal(vp, state, anim) {
     var startAlpha = animation.tween(0, 1, anim.at + 60, 140);
     var startPriVar = typeof theme.buttonVariant === "function" ? theme.buttonVariant("reveal-continue") : "primary";
     if (adExhaustedReveal && !hasNext) {
-      var rGapDis = 10, startWDis = 172, adWDisRev = 136;
-      var startXDis = Math.round((W - startWDis - adWDisRev - rGapDis) / 2);
+      var rGapDis = 8, startWDis = 100, adWDisRev = 116;
+      var startXDis = Math.round((W - startWDis - adWDisRev - shareW - rGapDis * 2) / 2);
       var adXDisRev = startXDis + startWDis + rGapDis;
+      shareX = adXDisRev + adWDisRev + rGapDis;
       paintActionPill(startXDis, startBtnY, startWDis, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
       paintActionPill(adXDisRev, startBtnY, adWDisRev, startBtnH, "今日视频已用完", "disabled", startAlpha * 0.96, false, "", false);
       zones.push({
@@ -3651,9 +3650,10 @@ function renderReveal(vp, state, anim) {
         radius: startBtnH / 2,
       });
     } else if (canAdReveal && !hasNext) {
-      var rGapAd = 10, startWAd = 180, adWRev = 114;
-      var startXAd = Math.round((W - startWAd - adWRev - rGapAd) / 2);
+      var rGapAd = 8, startWAd = 114, adWRev = 100;
+      var startXAd = Math.round((W - startWAd - adWRev - shareW - rGapAd * 2) / 2);
       var adXRev = startXAd + startWAd + rGapAd;
+      shareX = adXRev + adWRev + rGapAd;
       paintActionPill(startXAd, startBtnY, startWAd, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
       paintActionPill(adXRev, startBtnY, adWRev, startBtnH, revAdLabel, revAdVar, startAlpha * 0.96, !revAdBusy && pressedId === "watch-ad", "", false);
       zones.push({
@@ -3670,7 +3670,8 @@ function renderReveal(vp, state, anim) {
       }
     } else {
       var startBtnW = 196;
-      var startBtnX = Math.round((W - startBtnW) / 2);
+      var startBtnX = Math.round((W - startBtnW - shareW - 10) / 2);
+      shareX = startBtnX + startBtnW + 10;
       paintActionPill(startBtnX, startBtnY, startBtnW, startBtnH, continueLabel, startPriVar, startAlpha, pressedId === "reveal-continue", "", false);
       zones.push({
         id: "reveal-continue",
@@ -3679,6 +3680,8 @@ function renderReveal(vp, state, anim) {
       });
     }
   }
+  paintActionPill(shareX, shareY, shareW, shareH, "分享", shareVariant, actionAlpha, pressedId === "share-card", "", false);
+  zones.push({ id: "share-card", role: role, date: (state.draw && state.draw.date) || state.date || "", rect: { x: shareX, y: shareY, w: shareW, h: shareH }, radius: shareH / 2 });
   c.restore();
   return {
     zones: zones,

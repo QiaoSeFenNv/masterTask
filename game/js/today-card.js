@@ -314,7 +314,7 @@ function createProjector() {
     c.translate(gx, gy);
     c.rotate(-0.42);
     c.scale(bandW, 1);
-    c.globalAlpha = prevAlpha * Math.min(0.28, glareAlpha);
+    c.globalAlpha = prevAlpha * Math.min(0.48, glareAlpha * 1.7);
     c.fillStyle = draw.gradient(-0.5, 0, 0.5, 0, TOUCH_GLARE_STOPS);
     c.fillRect(-0.5, -bandH * 0.5, 1, bandH);
     c.restore();
@@ -603,8 +603,8 @@ function parallaxInput(back) {
 function touchGlareAlphaNow(isBack, showingHolo) {
   if (showingHolo || isBack || motion) return 0;
   var tiltMag = holo ? Math.min(1, Math.sqrt(holo.nx * holo.nx + holo.ny * holo.ny)) : 0;
-  if (gesture) return Math.max(0.08, tiltMag * 0.22);
-  if (holo && holoCard.busy(holo)) return tiltMag * 0.20;
+  if (gesture) return Math.max(0.22, tiltMag * 0.25);
+  if (holo && holoCard.busy(holo)) return tiltMag * 0.24;
   return 0;
 }
 function snapshot() {
@@ -934,8 +934,8 @@ function paintTodayPill(c, x, y, w, h, label, variant, pressed, badge, onDark) {
       isPrimary || isGhost ? 1.25 : 1);
   }
   draw.text(label, x + w / 2, py + h / 2 + 4.5, {
-    size: isPrimary ? 13 : (isDisabled ? 12 : 12.5),
-    weight: isDisabled ? '500' : '600',
+    size: isPrimary ? 13 : 12.5,
+    weight: '600',
     color: isDisabled
       ? (onDark ? (theme.disabledDarkText || 'rgba(212,222,224,0.76)') : (theme.disabledText || '#2e3e44'))
       : (isPrimary
@@ -1430,15 +1430,16 @@ function render(vp,state,opts) {
     if(holo) {
       if (taskMetrics) {
         var nameY = r.y + r.h + nameOffset;
-        if (showNameLabel) {
-          draw.text(role.name, r.x + r.w / 2, nameY, {
-            size: 16, weight: '600', serif: true, color: onDarkStage ? (theme.stageGoldText || '#ffe69e') : theme.text, align: 'center',
-          });
-        }
         var panelY = basePanelY - scroll;
         var cueAlpha = (showScrollCue && maxScroll > 0)
           ? (panelY < contentBottom - 8 ? 0 : Math.max(0, Math.min(1, 1 - scroll / 36)))
           : 0;
+        if (showNameLabel) {
+          // #238：卡背的返回说明紧贴卡下，不再藏在远处的滚动提示里。
+          draw.text(back && cueAlpha > .02 ? '点一下翻回正面' : role.name, r.x + r.w / 2, nameY, {
+            size: back && cueAlpha > .02 ? 12.5 : 16, weight: '600', serif: true, color: onDarkStage ? (theme.stageGoldText || '#ffe69e') : theme.text, align: 'center',
+          });
+        }
         // #130 一屏最多一处操作提示 + 统一手势说法：
         // - 首屏可滚动（cueAlpha > 0.02）时，仅底部展示唯一一句合并提示（含按住看反光/点一下翻面/往下划/滚轮）；
         // - 滚到下方或不可滚动时，仅在卡下展示唯一一句翻转提示（不重复第二处提示）。
@@ -1580,13 +1581,18 @@ function render(vp,state,opts) {
             c.save();
             c.globalAlpha *= middleAlpha;
             var rwOnly = 200;
-            var rxOnly = (layout.W - rwOnly) / 2;
-            var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '抽卡 · 看视频得机会');
-            paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, !drawDisabled && pressedId === 'resume-draw', drawDisabled ? '' : '可用 ' + Math.max(0, Number(quota.remaining) || 0), onDarkStage);
+            var shareW = 82, shareGap = 10;
+            var rxOnly = (layout.W - rwOnly - shareGap - shareW) / 2;
+            var drawLabel = Number(quota.remaining) > 0 ? '抽卡' : (adExhausted ? '今日次数已用完' : '看视频得抽卡机会');
+            paintTodayPill(c, rxOnly, by, rwOnly, pillRowH, drawLabel, resumeVar, !drawDisabled && pressedId === 'resume-draw', Number(quota.remaining) > 0 ? '可用 ' + Number(quota.remaining) : '', onDarkStage);
             if (!drawDisabled && bHitBot > bHitTop && middleAlpha > 0.25) {
               extraZones.push({ id: 'resume-draw', rect: { x: rxOnly, y: bHitTop, w: rwOnly, h: bHitBot - bHitTop }, radius: pillRowH / 2 });
             }
-            if (drawDisabled) draw.text(layout.quotaRefreshText(), layout.W/2, by+pillRowH+16, {size:11,color:theme.muted,align:'center'});
+            var shareX = rxOnly + rwOnly + shareGap;
+            paintTodayPill(c, shareX, by, shareW, pillRowH, '分享卡图', 'ghost', pressedId === 'share-card', '', onDarkStage);
+            if (bHitBot > bHitTop && middleAlpha > .25) extraZones.push({id:'share-card', role:role, date:taskDateNow,
+              rect:{x:shareX,y:bHitTop,w:shareW,h:bHitBot-bHitTop},radius:pillRowH/2});
+            if (drawDisabled) draw.text(layout.quotaRefreshText(), layout.W/2, by+pillRowH+16, {size:12,color:theme.muted,align:'center'});
             c.restore();
           }
           cursorY = by + barH;
@@ -1597,7 +1603,7 @@ function render(vp,state,opts) {
             var isDesktopInput = typeof env.inputMode === 'function' && env.inputMode() === 'desktop';
             var scrollCuePart = isDesktopInput ? '滚轮看今日任务 ↓' : '往下划看今日任务 ↓';
             var unifiedFirstHint = back
-              ? ('点一下翻回正面 · ' + scrollCuePart)
+              ? scrollCuePart
               : (hasMultiDraws
                 ? ('左右滑切卡 · 按住看反光 · 点一下翻面 · ' + scrollCuePart)
                 : ('按住看反光 · 点一下翻面 · ' + scrollCuePart));

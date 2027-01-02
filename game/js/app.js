@@ -378,7 +378,8 @@ function paint() {
   }
 
   var todayShareZone = null;
-  if (!packStage && st.tab === "today" && st.status === "ready" && st.draw && !st.selected && typeof view.renderTodayShareButton === "function") {
+  if (!packStage && st.tab === "today" && st.status === "ready" && st.draw && !st.selected && !st.quota &&
+      !list.some(function (z) { return z.id === 'share-card'; }) && typeof view.renderTodayShareButton === "function") {
     todayShareZone = view.renderTodayShareButton(v, st);
   }
 
@@ -1694,7 +1695,9 @@ function dispatch(x, y) {
   }
   if (z.id === "fusion-select") { store.selectFusionRole(z.roleId); requestFrame(); return; }
   if (z.id === "resume-draw") {
-    store.resumeDraw();
+    // #235：按钮已承诺看视频；零次时这一点直接开始播放并保留今日卡。
+    if (st.quota && Number(st.quota.remaining) <= 0) store.watchAdForQuota();
+    else store.resumeDraw();
     return;
   }
   if (z.id === "watch-ad") {

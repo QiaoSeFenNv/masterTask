@@ -105,7 +105,7 @@ test('#199/#205: insufficient fusion is a clickable warning with a draw route; i
   assert.ok(h.store.state.confirmModal); assert.equal(h.store.state.confirmModal.confirmText, '去抽卡');
   assert.equal(JSON.stringify(h.store.state.fusion), stock);
   h.store.resolveConfirm(false); h.paint();
-  assert.ok(h.main.texts.some(p => p.text.includes('差') && p.color === '#8a4b08'));
+  assert.ok(h.main.texts.some(p => /缺[0-9]+张(?:普卡|彩光)/.test(p.text) && p.color === '#8a4b08'));
   hit(h, 'fusion-get-cards', () => h.render.renderFusion(h.vp, h.store.state)); assert.equal(h.store.state.tab, 'today');
 });
 test('#200: refresh countdown follows Shanghai midnight including the date boundary', () => {

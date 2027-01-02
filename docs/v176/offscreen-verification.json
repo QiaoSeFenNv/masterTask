@@ -1,0 +1,156 @@
+{
+  "buildVer": "v176-a23d28c3",
+  "frames": [
+    "tiny-236-237-empty-fusion",
+    "tiny-236-owned-shortage",
+    "tiny-234-today-exhausted",
+    "tiny-238-back-hint-share-row",
+    "tiny-234-today-task",
+    "tiny-235-video-entry",
+    "tiny-235-first-tap-playing",
+    "tiny-238-reveal-actions",
+    "tiny-239-plain-idle",
+    "tiny-239-plain-held",
+    "tiny-239-plain-released",
+    "short-236-237-empty-fusion",
+    "short-236-owned-shortage",
+    "short-234-today-exhausted",
+    "short-238-back-hint-share-row",
+    "short-234-today-task",
+    "short-235-video-entry",
+    "short-235-first-tap-playing",
+    "short-238-reveal-actions",
+    "short-239-plain-idle",
+    "short-239-plain-held",
+    "short-239-plain-released",
+    "phone-236-237-empty-fusion",
+    "phone-236-owned-shortage",
+    "phone-234-today-exhausted",
+    "phone-238-back-hint-share-row",
+    "phone-234-today-task",
+    "phone-235-video-entry",
+    "phone-235-first-tap-playing",
+    "phone-238-reveal-actions",
+    "phone-239-plain-idle",
+    "phone-239-plain-held",
+    "phone-239-plain-released",
+    "desktop-frame-236-237-empty-fusion",
+    "desktop-frame-236-owned-shortage",
+    "desktop-frame-234-today-exhausted",
+    "desktop-frame-238-back-hint-share-row",
+    "desktop-frame-234-today-task",
+    "desktop-frame-235-video-entry",
+    "desktop-frame-235-first-tap-playing",
+    "desktop-frame-238-reveal-actions",
+    "desktop-frame-239-plain-idle",
+    "desktop-frame-239-plain-held",
+    "desktop-frame-239-plain-released"
+  ],
+  "checks": [
+    {
+      "label": "tiny",
+      "width": 375,
+      "height": 440,
+      "logicalViewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 440,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "todayShare": {
+        "x": 251.5,
+        "y": 271,
+        "w": 82,
+        "h": 38
+      },
+      "revealShare": {
+        "x": 273,
+        "y": 310,
+        "w": 62,
+        "h": 38
+      },
+      "glareAlpha": 0.22
+    },
+    {
+      "label": "short",
+      "width": 375,
+      "height": 568,
+      "logicalViewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 568,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "todayShare": {
+        "x": 251.5,
+        "y": 397,
+        "w": 82,
+        "h": 38
+      },
+      "revealShare": {
+        "x": 273,
+        "y": 438,
+        "w": 62,
+        "h": 38
+      },
+      "glareAlpha": 0.22
+    },
+    {
+      "label": "phone",
+      "width": 375,
+      "height": 812,
+      "logicalViewport": {
+        "width": 375,
+        "displayWidth": 375,
+        "height": 812,
+        "safeTop": 20,
+        "safeBottom": 20,
+        "safeRight": 0
+      },
+      "todayShare": {
+        "x": 251.5,
+        "y": 641,
+        "w": 82,
+        "h": 38
+      },
+      "revealShare": {
+        "x": 273,
+        "y": 682,
+        "w": 62,
+        "h": 38
+      },
+      "glareAlpha": 0.22
+    },
+    {
+      "label": "desktop-frame",
+      "width": 420,
+      "height": 786,
+      "logicalViewport": {
+        "width": 375,
+        "displayWidth": 420,
+        "height": 701.7857142857142,
+        "safeTop": 17.857142857142854,
+        "safeBottom": 17.857142857142854,
+        "safeRight": 0
+      },
+      "todayShare": {
+        "x": 251.5,
+        "y": 532.9285714285713,
+        "w": 82,
+        "h": 38
+      },
+      "revealShare": {
+        "x": 273,
+        "y": 573.9285714285713,
+        "w": 62,
+        "h": 38
+      },
+      "glareAlpha": 0.22
+    }
+  ],
+  "adapter": "Cairo replay of built preview Canvas2D commands; browser launch restricted by unshare EPERM. Remote-only card backs are not fetched. This checks Canvas layout, copy and locally available role art, not remote artwork, browser CSS or real device touch."
+}

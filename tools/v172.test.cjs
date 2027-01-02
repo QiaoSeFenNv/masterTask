@@ -55,8 +55,7 @@ for (const [width, height] of [[375, 440], [375, 568], [320, 568], [390, 844], [
       const button = output.zones.find(z => z.id === 'reveal-continue').rect;
       const nameIndex = h.screen.texts.findIndex(t => t.text === '今天你是' + role.name);
       assert.ok(nameIndex >= 0);
-      const shareIndex = h.screen.texts.findIndex((t, i) => i > nameIndex && t.text === '分享');
-      const subtitle = h.screen.texts.slice(nameIndex + 1, shareIndex);
+      const subtitle = h.screen.texts.slice(nameIndex + 1).filter(t => t.y > h.screen.texts[nameIndex].y && t.y < button.y);
       assert.ok(subtitle.length, role.id + ' has its subtitle');
       assert.equal(subtitle.map(t => t.text).join(''), '「' + role.tagline + '」', 'every subtitle line stays present');
       assert.ok(subtitle.every(t => t.y + 5 <= button.y - 8), role.id + ' subtitle has an eight-unit gap above the button');
